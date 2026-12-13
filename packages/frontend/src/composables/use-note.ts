@@ -36,7 +36,6 @@ import { i18n } from '@/i18n.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
-import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { isLikeReaction, countLikes } from '@/utility/like-reaction.js';
 import { notePage } from '@@/js/note.js';
 
@@ -265,128 +264,71 @@ export function useNote(
 		});
 	}
 
-	async function react(createReactionMock?: (reaction: string) => void) {
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn) return;
-		showMovedDialog();
-
-		if (appearNote.reactionAcceptance === 'likeOnly') {
-			sound.playMisskeySfx('reaction');
-			if (props.mock) return;
-			misskeyApi('notes/reactions/create', {
-				noteId: appearNote.id,
-				reaction: '❤️',
-			}).then(() => {
-				noteEvents.emit(`reacted:${appearNote.id}`, { userId: $i!.id, reaction: '❤️' });
-			});
-			if (els.reactButton != null && els.reactButton.value != null && prefer.s.animation) {
-				const rect = els.reactButton.value.getBoundingClientRect();
-				const { dispose } = os.popup(MkRippleEffect, {
-					x: rect.left + (els.reactButton.value.offsetWidth / 2),
-					y: rect.top + (els.reactButton.value.offsetHeight / 2),
-				}, {
-					end: () => dispose(),
-				});
-			}
-		} else {
-			blur();
-			reactionPicker.show(els.reactButton?.value ?? null, rawNote, async (reaction) => {
-				if (prefer.s.confirmOnReact) {
-					const confirm = await os.confirm({
-						type: 'question',
-						text: i18n.tsx.reactAreYouSure({ emoji: reaction.replace('@.', '') }),
-					});
-					if (confirm.canceled) return;
-				}
-				sound.playMisskeySfx('reaction');
-				if (props.mock) {
-					if (createReactionMock) createReactionMock(reaction);
-					return;
-				}
-				misskeyApi('notes/reactions/create', {
-					noteId: appearNote.id,
-					reaction: reaction,
-				}).then(() => {
-					noteEvents.emit(`reacted:${appearNote.id}`, { userId: $i!.id, reaction: reaction });
-				});
-				if (appearNote.text && appearNote.text.length > 100 && (Date.now() - new Date(appearNote.createdAt).getTime() < 1000 * 3)) {
-					claimAchievement('reactWithoutRead');
-				}
-			}, () => { focus(); });
-		}
-	}
-
-	async function reactViaMfmEmoji(reaction: string) {
-		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn) return;
-		showMovedDialog();
-		sound.playMisskeySfx('reaction');
-		misskeyApi('notes/reactions/create', {
-			noteId: appearNote.id,
-			reaction: reaction,
-		}).then(() => {
-			noteEvents.emit(`reacted:${appearNote.id}`, {
-				userId: $i!.id,
-				reaction: reaction,
-			});
-		});
-	}
-
-	function undoReact(): void {
-		const oldReaction = $appearNote.myReaction;
-		if (!oldReaction) return;
-		if (props.mock) return;
-		misskeyApi('notes/reactions/delete', { noteId: appearNote.id }).then(() => {
-			noteEvents.emit(`unreacted:${appearNote.id}`, { userId: $i!.id, reaction: oldReaction });
-		});
-	}
-
-	function toggleReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
-			react(customMockCallback);
-		} else {
-			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
-			} else {
-				undoReact();
-			}
-		}
-	}
-
 	const likePending = ref(false);
-	const liked = computed(() => isLikeReaction($appearNote.myReaction));
-	const likeCount = computed(() => countLikes($appearNote.reactions));
+	const liked = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.myReaction != null : isLikeReaction($appearNote.myReaction));
+	const likeCount = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.reactionCount : countLikes($appearNote.reactions));
 	const extraReactions = computed(() => Object.fromEntries(Object.entries($appearNote.reactions).filter(([reaction]) => !isLikeReaction(reaction))));
 
-	async function toggleLike() {
-		if (props.mock || likePending.value) return;
+	async function applyReaction(reaction: string | null, mockCallback?: (emoji: string) => void) {
+		if (likePending.value) return;
 		likePending.value = true;
 		try {
-			if (!await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
-			if ($appearNote.myReaction && !liked.value) {
-				const confirmation = await os.confirm({ type: 'question', text: i18n.ts._community.switchReaction });
-				if (confirmation.canceled) return;
-			}
-			const wasLiked = liked.value;
 			const previous = $appearNote.myReaction;
-			if (previous) {
-				await misskeyApi('notes/reactions/delete', { noteId: appearNote.id });
-				noteEvents.emit(`unreacted:${appearNote.id}`, { userId: $i!.id, reaction: previous });
+			const same = previous != null && reaction != null && previous.replace('@.', '').replace(/\ufe0f/g, '') === reaction.replace('@.', '').replace(/\ufe0f/g, '');
+			if (reaction && (previous || prefer.s.confirmOnReact)) {
+				const emoji = reaction.replace('@.', '');
+				const text = same ? i18n.ts.cancelReactionConfirm : previous
+					? (reaction === '❤' ? i18n.ts._community.switchReaction : i18n.tsx._community.switchEmoji({ emoji }))
+					: i18n.tsx.reactAreYouSure({ emoji });
+				if ((await os.confirm({ type: 'question', text })).canceled) return;
 			}
-			if (!wasLiked) {
-				await misskeyApi('notes/reactions/create', { noteId: appearNote.id, reaction: '❤' });
-				noteEvents.emit(`reacted:${appearNote.id}`, { userId: $i!.id, reaction: '❤' });
+			if (previous !== $appearNote.myReaction) return;
+			if (same) reaction = null;
+			if (props.mock) {
+				if (previous) mockCallback?.(previous);
+				if (reaction) mockCallback?.(reaction);
+				return;
+			}
+			const noteId = appearNote.id;
+			const userId = $i!.id;
+			if (reaction) {
+				// The server replaces the existing reaction after validating the new one.
+				await misskeyApi('notes/reactions/create', { noteId, reaction });
+				if (previous && $appearNote.myReaction === previous) noteEvents.emit(`unreacted:${noteId}`, { userId, reaction: previous });
+				noteEvents.emit(`reacted:${noteId}`, { userId, reaction });
+				sound.playMisskeySfx('reaction');
+				if (appearNote.text && appearNote.text.length > 100 && Date.now() - new Date(appearNote.createdAt).getTime() < 3000) {
+					claimAchievement('reactWithoutRead');
+				}
+			} else if (previous) {
+				await misskeyApi('notes/reactions/delete', { noteId });
+				noteEvents.emit(`unreacted:${noteId}`, { userId, reaction: previous });
 			}
 		} catch (error) {
 			await os.alert({ type: 'error', text: error instanceof Error ? error.message : i18n.ts.somethingHappened });
 		} finally {
-			try {
-				const current = await misskeyApi('notes/show', { noteId: appearNote.id });
-				Object.assign(appearNote, current);
-				Object.assign($appearNote, current);
-			} catch { /* The next server update will reconcile the state. */ } finally { likePending.value = false; }
+			likePending.value = false;
 		}
+	}
+
+	async function toggleLike(mockCallback?: (emoji: string) => void) {
+		if (!await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		showMovedDialog();
+		await applyReaction(liked.value ? null : '❤', mockCallback);
+	}
+
+	async function react(mockCallback?: (reaction: string) => void) {
+		if (appearNote.reactionAcceptance === 'likeOnly') return toggleLike(mockCallback);
+		if (!await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		showMovedDialog();
+		blur();
+		reactionPicker.show(els.reactButton?.value ?? null, appearNote, reaction => applyReaction(reaction, mockCallback), () => { focus(); });
+	}
+
+	async function reactViaMfmEmoji(reaction: string) {
+		if (props.mock || !await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		showMovedDialog();
+		await applyReaction(reaction);
 	}
 
 	function onContextmenu(ev: PointerEvent): void {
@@ -510,7 +452,6 @@ export function useNote(
 		reply,
 		react,
 		reactViaMfmEmoji,
-		toggleReact,
 		onContextmenu,
 		showMenu,
 		clip,

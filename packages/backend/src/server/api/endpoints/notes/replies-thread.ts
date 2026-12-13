@@ -32,6 +32,9 @@ export const paramDef = {
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
+		sinceId: { type: 'string', format: 'misskey:id' },
+		oldestFirst: { type: 'boolean', default: false },
+		authorOnly: { type: 'boolean', default: false },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
 	},
 	required: ['noteId'],
@@ -59,11 +62,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// Visibility is tested before traversal, so a hidden node cannot bridge to descendants.
 			// The visited path also protects installations containing malformed reply cycles.
 			const cte = (pruneHidden: boolean) => `WITH RECURSIVE thread AS (
-				SELECT child.id, ARRAY[child.id]::varchar[] AS path, 0 AS depth
+				SELECT child.id, child."userId", ARRAY[child.id]::varchar[] AS path, 0 AS depth
 				FROM note child WHERE child.id = :rootId AND EXISTS (${visible.getQuery()})
 				${pruneHidden ? 'AND NOT child.id = ANY(:hiddenIds)' : ''}
 				UNION ALL
-				SELECT child.id, thread.path || child.id, thread.depth + 1
+				SELECT child.id, child."userId", thread.path || child.id, thread.depth + 1
 				FROM thread JOIN note child ON child."replyId" = thread.id
 				WHERE thread.depth < ${pruneHidden ? 100 : 101} AND NOT child.id = ANY(thread.path)
 				AND EXISTS (${visible.getQuery()})
@@ -72,11 +75,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// IDs encode creation time in several configurable formats. Parse them through
 			// IdService instead of comparing a randomly generated cutoff ID. Only policy
 			// metadata is fetched here; hidden content never leaves the database.
-			const rows = await this.db.transaction('REPEATABLE READ', async manager => {
+			const [{ ids, truncated }] = await this.db.transaction('REPEATABLE READ', async manager => {
 				const execute = async <T>(sql: string, extra = {}) => {
 					const [query, parameters] = this.db.driver.escapeQueryWithParameters(sql, {
 						...visible.getParameters(), rootId: ps.noteId, viewerId: me?.id ?? null,
-						untilId: ps.untilId, fetchLimit: ps.limit + 1, ...extra,
+						untilId: ps.untilId, sinceId: ps.sinceId, fetchLimit: ps.limit + 1, ...extra,
 					});
 					return await manager.query(query, parameters) as T[];
 				};
@@ -96,21 +99,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						&& shouldHideNoteByTime(policy.makeNotesFollowersOnlyBefore, date)
 						&& (!me || (policy.replyUserId !== me.id && !policy.mentions.includes(me.id) && !policy.follows));
 				}).map(policy => policy.id);
-				return execute<{ id: string; truncated: boolean }>(`${cte(true)}
-					SELECT id, EXISTS (SELECT 1 FROM thread edge JOIN note child ON child."replyId" = edge.id
+				// Return the depth limit even if no matching author is in the visible page.
+				return execute<{ ids: string[]; truncated: boolean }>(`${cte(true)}
+					SELECT ARRAY(
+						SELECT id FROM thread WHERE depth > 0 ${ps.untilId ? 'AND id < :untilId' : ''}
+						${ps.sinceId ? 'AND id > :sinceId' : ''}
+						${ps.authorOnly ? 'AND "userId" = (SELECT "userId" FROM note WHERE id = :rootId)' : ''}
+						ORDER BY id ${ps.oldestFirst ? 'ASC' : 'DESC'} LIMIT :fetchLimit
+					) AS ids, EXISTS (SELECT 1 FROM thread edge JOIN note child ON child."replyId" = edge.id
 						WHERE edge.depth = 100 AND NOT child.id = ANY(edge.path) AND NOT child.id = ANY(:hiddenIds)
-						AND EXISTS (${visible.getQuery()})) AS truncated
-					FROM thread WHERE depth > 0 ${ps.untilId ? 'AND id < :untilId' : ''}
-					ORDER BY id DESC LIMIT :fetchLimit`, { hiddenIds });
+						AND EXISTS (${visible.getQuery()})) AS truncated`, { hiddenIds });
 			});
-			const selected = rows.slice(0, ps.limit);
-			const notes = selected.length ? await repository.findBy({ id: In(selected.map(row => row.id)) }) : [];
+			const selected = ids.slice(0, ps.limit);
+			const notes = selected.length ? await repository.findBy({ id: In(selected) }) : [];
 			const byId = new Map(notes.map(note => [note.id, note]));
-			const ordered = selected.map(row => byId.get(row.id)).filter((note): note is MiNote => note != null);
+			const ordered = selected.map(id => byId.get(id)).filter((note): note is MiNote => note != null);
 			return {
 				items: await this.noteEntityService.packMany(ordered, me),
-				nextCursor: rows.length > ps.limit ? selected.at(-1)!.id : null,
-				hasMore: rows.length > ps.limit, truncated: rows.some(row => row.truncated),
+				nextCursor: ids.length > ps.limit ? selected.at(-1)! : null,
+				hasMore: ids.length > ps.limit,
+				truncated,
 			};
 		});
 	}

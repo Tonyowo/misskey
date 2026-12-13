@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
+import { computed, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -264,7 +264,9 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 	return items;
 });
 
-const headerTabs = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => ({
+const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const headerTabs = computed(() => mobileMenu.value ? mobileTabs.value : headerTabsForMenu.value);
+const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => ({
 	key: 'list:' + l.id,
 	title: l.name,
 	icon: 'ti ti-star',
@@ -290,6 +292,24 @@ const headerTabs = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => (
 	iconOnly: true,
 	onClick: chooseChannel,
 }] as Tab[]);
+
+const mobileTabs = computed(() => {
+	const primary = headerTabsForMenu.value.filter(t => t.key === 'home' || t.key === 'local' || t.key === src.value);
+	return [...primary.map(t => ({
+		key: t.key,
+		title: t.key === 'home' ? i18n.ts._community.following : t.key === 'local' ? i18n.ts._community.local : t.title,
+	})), { title: i18n.ts.more, onClick: openTimelineMenu }] as Tab[];
+});
+
+function openTimelineMenu(ev: PointerEvent) {
+	const items = headerTabsForMenu.value.filter(t => !['home', 'local'].includes(t.key)).map((t): MenuItem => ({
+		text: t.title,
+		icon: t.icon,
+		active: t.key === src.value,
+		action: t.onClick ?? (() => { src.value = t.key as TimelinePageSrc; }),
+	}));
+	os.popupMenu(items, ev.currentTarget ?? ev.target);
+}
 
 const headerTabsWhenNotLogin = computed(() => [...availableBasicTimelines().map(tl => ({
 	key: tl,

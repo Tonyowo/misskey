@@ -14,7 +14,7 @@ import { i18n } from '@/i18n.js';
 import type { UseNoteProps, UseNoteElements, UseNoteOptions } from '@/composables/use-note.js';
 
 const { actions, states, handlers, api, push } = vi.hoisted(() => ({
-	actions: { reply: vi.fn(), renote: vi.fn(), toggleReact: vi.fn(), showMenu: vi.fn() },
+	actions: { reply: vi.fn(), renote: vi.fn(), react: vi.fn(), toggleLike: vi.fn(), showMenu: vi.fn() },
 	states: new Map<string, any>(),
 	handlers: new Map<string, (payload: any) => void>(),
 	api: vi.fn(),
@@ -63,6 +63,8 @@ const options = { global: {
 		MkInfo: true,
 		MkError: true,
 		MkLoading: true,
+		MkResult: true,
+		MkUserName: true,
 	},
 	directives: { hotkey: {} },
 } };
@@ -88,13 +90,41 @@ describe('comment actions', () => {
 
 		await fireEvent.click(reply);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.reposts }));
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.reactions }));
-		await fireEvent.mouseDown(view.getByRole('button', { name: i18n.ts.more }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.react }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.like }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
 		for (const action of Object.values(actions)) expect(action).toHaveBeenCalledOnce();
 		expect(push).not.toHaveBeenCalled();
 
 		states.get('comment').isDeleted.value = true;
 		await nextTick();
+		expect(view.queryByText('comment body')).toBeNull();
+	});
+
+	test('does not offer the emoji picker on likes-only notes', () => {
+		const view = render(MkNote, { ...options, props: { note: { ...comment(), reactionAcceptance: 'likeOnly' } } });
+		expect(view.queryByRole('button', { name: i18n.ts._community.react })).toBeNull();
+		expect(view.getByRole('button', { name: i18n.ts._community.like })).toBeTruthy();
+	});
+
+	test('folds and reopens replies without fetching twice', async () => {
+		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'child body' }]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		const toggle = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) });
+		await fireEvent.click(toggle);
+		await waitFor(() => expect(view.queryByText('child body')).not.toBeNull());
+		await fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		expect(api).toHaveBeenCalledOnce();
+	});
+
+	test('requests author replies from the oldest cursor without repeating the original post', async () => {
+		api.mockResolvedValueOnce({ ...response(), hasMore: true, nextCursor: 'cursor' }).mockResolvedValueOnce(response());
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), authorOnly: true, oldestFirst: true } });
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', sinceId: 'cursor', limit: 20, authorOnly: true, oldestFirst: true });
 		expect(view.queryByText('comment body')).toBeNull();
 	});
 
@@ -109,13 +139,13 @@ describe('comment actions', () => {
 		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'child body' }]))
 			.mockResolvedValueOnce(response([{ ...comment(), id: 'new-child', replyId: 'child', text: 'new reply' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
-		await fireEvent.click(view.getByRole('button', { name: `${i18n.ts.loadReplies} (1)` }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
 		await waitFor(() => expect(view.queryByText('child body')).not.toBeNull());
 		expect(view.getAllByRole('button', { name: i18n.ts.reply })).toHaveLength(2);
 		expect(states.get('child').options.forceCapture).toBe(true);
 		handlers.get('notePosted')!({ replyId: 'child' });
 		await waitFor(() => expect(view.queryByText('new reply')).not.toBeNull());
-		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', untilId: undefined, limit: 20 });
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', untilId: undefined, limit: 20, authorOnly: false, oldestFirst: false });
 		expect(view.queryByText('child body')).toBeNull();
 	});
 
@@ -124,7 +154,7 @@ describe('comment actions', () => {
 		api.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }))
 			.mockResolvedValueOnce(response([{ ...comment(), id: 'new-child', text: 'new reply' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
-		await fireEvent.click(view.getByRole('button', { name: `${i18n.ts.loadReplies} (1)` }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
 		handlers.get('notePosted')!({ replyId: 'comment' });
 		complete(response());
 		await waitFor(() => expect(view.queryByText('new reply')).not.toBeNull());
@@ -137,7 +167,7 @@ describe('comment actions', () => {
 			.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }))
 			.mockResolvedValueOnce(response([{ ...comment(), id: 'nested', replyId: 'child', text: 'nested reply' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
-		await fireEvent.click(view.getByRole('button', { name: `${i18n.ts.loadReplies} (1)` }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
 		await waitFor(() => expect(view.queryByText('child body')).not.toBeNull());
 		handlers.get('notePosted')!({ replyId: 'comment' });
 		handlers.get('notePosted')!({ replyId: 'child' });

@@ -13,24 +13,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="activeSectionKey === HOME_SECTION_KEY">
 			<div ref="homeScrollEl" :class="$style.home">
 				<section>
-					<h2 :class="[$style.sectionTitle, $style.homeSectionTitle]">{{ i18n.ts.recentUsed }}</h2>
+					<h2 :class="[$style.sectionTitle, $style.homeSectionTitle]">{{ homeTitle }}</h2>
 					<MkEmojiPickerGrid
-						v-if="recentlyUsedEmojis.length > 0"
 						ref="recentGrid"
-						:items="recentlyUsedEmojis"
+						:items="homeEmojis"
 						:disabledItems="recentDisabledEmojis"
 						:columns="columns"
 						:itemSize="cellSize"
 						:virtualized="false"
 						:responsive="asDrawer || asWindow"
 						:animated="prefer.s.animation"
-						:ariaLabel="i18n.ts.recentUsed"
+						:ariaLabel="homeTitle"
 						@chosen="chosen"
 					/>
-					<div v-else :class="$style.emptyState">
-						<i class="ti ti-mood-smile" aria-hidden="true"></i>
-						<span>{{ i18n.ts._emojiPicker.noFrequentlyUsedEmojis }}</span>
-					</div>
 				</section>
 			</div>
 		</template>
@@ -178,7 +173,7 @@ const recentGrid = useTemplateRef('recentGrid');
 const homeScrollEl = useTemplateRef('homeScrollEl');
 const bottomBarTrack = useTemplateRef('bottomBarTrack');
 const panelId = `emoji-picker-panel-${useId()}`;
-const activeSectionKey = ref(HOME_SECTION_KEY);
+
 const showPrevArrow = ref(false);
 const showNextArrow = ref(false);
 let railResizeObserver: ResizeObserver | null = null;
@@ -189,6 +184,12 @@ const {
 } = prefer.r;
 const recentlyUsedEmojis = computed(() => store.r.recentlyUsedEmojis.value.slice(0, RECENTLY_USED_EMOJIS_LIMIT));
 
+const suggestedEmojis = ['😀', '😂', '🥰', '😍', '😊', '🤔', '😅', '🥹', '🤣', '😭', '😎', '🤗', '😆', '😮', '🫠', '🙌', '👏', '👍', '🙏', '🤝', '❤️', '💯', '🎉', '✨', '🌹', '🍵', '🔥', '🐶', '🌙', '☀️'];
+const activeSectionKey = ref(HOME_SECTION_KEY);
+// Keep the grid stable during multi-select. Refresh the history on each opening.
+const homeHistory = ref(recentlyUsedEmojis.value);
+const homeEmojis = computed(() => homeHistory.value.length ? homeHistory.value : suggestedEmojis);
+const homeTitle = computed(() => homeHistory.value.length ? i18n.ts.recentUsed : i18n.ts._emojiPicker.frequentlyUsed);
 const size = computed(() => emojiPickerScale.value);
 const width = computed(() => emojiPickerWidth.value);
 const cellSize = computed(() => [40, 45, 50, 55, 60][Math.min(Math.max(size.value - 1, 0), 4)] ?? 45);
@@ -227,7 +228,7 @@ const unicodeSections = computed<PickerSection[]>(() => unicodeEmojiCategories.m
 }));
 const homeSection = computed<PickerSection>(() => ({
 	key: HOME_SECTION_KEY,
-	title: i18n.ts.recentUsed,
+	title: homeTitle.value,
 	emojis: [],
 	icon: null,
 	iconClass: 'ti ti-clock',
@@ -239,7 +240,7 @@ const navigationSections = computed<PickerSection[]>(() => [
 ]);
 const activeSection = computed(() => navigationSections.value.find(section => section.key === activeSectionKey.value) ?? homeSection.value);
 const activeSectionDisabledEmojis = computed(() => activeSection.value.emojis.filter(emoji => !canReact(emoji)));
-const recentDisabledEmojis = computed(() => recentlyUsedEmojis.value.filter(emoji => !canReact(emoji)));
+const recentDisabledEmojis = computed(() => homeEmojis.value.filter(emoji => !canReact(emoji)));
 
 const rootStyle = computed(() => ({
 	width: props.asDrawer || props.asWindow ? undefined : `${cellSize.value * columns.value + 16}px`,
@@ -355,7 +356,7 @@ function chosen(emoji: string, event?: PointerEvent) {
 
 function focus() {
 	if (!['smartphone', 'tablet'].includes(deviceKind) && !isTouchUsing) {
-		if (activeSectionKey.value === HOME_SECTION_KEY && recentlyUsedEmojis.value.some(canReact)) {
+		if (activeSectionKey.value === HOME_SECTION_KEY && homeEmojis.value.some(canReact)) {
 			recentGrid.value?.focus();
 		} else if (activeSectionKey.value !== HOME_SECTION_KEY && activeSection.value.emojis.some(canReact)) {
 			grid.value?.focus();
@@ -366,6 +367,7 @@ function focus() {
 }
 
 function reset() {
+	homeHistory.value = recentlyUsedEmojis.value;
 	activeSectionKey.value = HOME_SECTION_KEY;
 	if (homeScrollEl.value) homeScrollEl.value.scrollTop = 0;
 	grid.value?.reset();

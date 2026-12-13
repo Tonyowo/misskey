@@ -61,10 +61,6 @@ const initialReactions = new Set(Object.keys(props.reactions));
 const _reactions = ref<[string, number][]>([]);
 const hasMoreReactions = ref(false);
 
-if (props.myReaction != null && !(props.myReaction in props.reactions)) {
-	_reactions.value.push([props.myReaction, props.reactions[props.myReaction]]);
-}
-
 function onMockToggleReaction(emoji: string, count: number) {
 	if (!mock) return;
 
@@ -119,7 +115,7 @@ watch([() => props.reactions, () => props.maxNumber], ([newSource, maxNumber]) =
 
 	newReactions = newReactions.slice(0, props.maxNumber);
 
-	if (props.myReaction && !newReactions.some(([x]) => x === props.myReaction)) {
+	if (props.myReaction && newSource[props.myReaction] && !newReactions.some(([x]) => x === props.myReaction)) {
 		newReactions.push([props.myReaction, newSource[props.myReaction]]);
 	}
 

@@ -5,8 +5,8 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { nextTick } from 'vue';
-import { preferState } from '../setup.unit.js';
+import { nextTick, ref } from 'vue';
+import { preferReactive } from '../setup.unit.js';
 import MobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
 import { mainRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
@@ -15,7 +15,7 @@ import { $i } from '@/i.js';
 
 vi.mock('@/router.js', async () => {
 	const { shallowRef } = await import('vue');
-	return { mainRouter: { currentRoute: shallowRef({ path: '/' }), push: vi.fn() } };
+	return { mainRouter: { currentRef: shallowRef({ props: new Map([['acct', 'alice']]) }), currentRoute: shallowRef({ path: '/' }), push: vi.fn() } };
 });
 vi.mock('@/os.js', () => ({ post: vi.fn() }));
 vi.mock('@/navbar.js', async () => {
@@ -28,58 +28,77 @@ vi.mock('@/navbar.js', async () => {
 });
 vi.mock('@/i.js', async () => {
 	const { reactive } = await import('vue');
-	return { $i: reactive({ hasUnreadNotification: true, unreadNotificationsCount: 123, hasUnreadChatMessages: true }) };
+	return { $i: reactive({ username: 'alice', hasUnreadNotification: true, unreadNotificationsCount: 123, hasUnreadChatMessages: true }) };
 });
 
 const options = { global: { directives: { tooltip: {} } } };
 afterEach(() => {
-	cleanup(); vi.clearAllMocks(); delete preferState.menu;
+	cleanup(); vi.clearAllMocks(); delete preferReactive.communityMobileNavigation;
 	$i!.hasUnreadNotification = true;
 	$i!.hasUnreadChatMessages = true;
 });
 
-describe('mobile icon navigation', () => {
-	test('keeps buttons named for accessibility while hiding visible labels and opening the full menu', async () => {
-		preferState.menu = ['messages'];
-		const view = render(MobileFooterMenu, { ...options, props: { drawerMenuShowing: false } });
-		expect(view.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-			i18n.ts.menu, i18n.ts._community.home, i18n.ts.notifications, i18n.ts.widgets, i18n.ts.note,
+describe('mobile community navigation', () => {
+	test('opens the five labeled destinations without depending on the desktop sidebar', async () => {
+		preferReactive.communityMobileNavigation = ref(true);
+		const view = render(MobileFooterMenu, options);
+		const labels = i18n.ts._community;
+		const buttons = view.getAllByRole('button');
+		expect(buttons.map(button => button.textContent?.trim())).toEqual([
+			labels.home, labels.discover, labels.publish, labels.messages, labels.myProfile,
 		]);
-		for (const button of view.getAllByRole('button')) expect(button.textContent?.trim()).toBe(button.getAttribute('aria-label') === i18n.ts.notifications ? '99+' : '');
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
-		expect(view.emitted('update:drawerMenuShowing')[0]).toEqual([true]);
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.widgets }));
-		expect(view.emitted('update:widgetsShowing')[0]).toEqual([true]);
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
-		expect(mainRouter.push).toHaveBeenCalledWith('/my/notifications');
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.note }));
+		for (const button of buttons) await fireEvent.click(button);
+		expect(mainRouter.push).toHaveBeenCalledWith('/');
+		expect(mainRouter.push).toHaveBeenCalledWith('/explore');
+		expect(mainRouter.push).toHaveBeenCalledWith('/my/messages');
+		expect(mainRouter.push).toHaveBeenCalledWith('/@:acct/:page?', { params: { acct: 'alice' } });
 		expect(os.post).toHaveBeenCalledOnce();
 	});
 
-	test('tracks the current destination rather than showing a static selected icon', async () => {
-		preferState.menu = ['messages'];
-		mainRouter.currentRoute.value = { path: '/', component: {} };
+	test('keeps the old drawer, notifications and widgets when disabled', async () => {
+		preferReactive.communityMobileNavigation = ref(true);
 		const view = render(MobileFooterMenu, options);
-		expect(view.getByRole('button', { name: i18n.ts._community.home }).getAttribute('aria-current')).toBe('page');
-		mainRouter.currentRoute.value = { path: '/my/notifications', component: {} };
+		expect(view.queryByRole('navigation')).not.toBeNull();
+		preferReactive.communityMobileNavigation.value = false;
 		await nextTick();
-		expect(view.getByRole('button', { name: i18n.ts._community.home }).hasAttribute('aria-current')).toBe(false);
-		expect(view.getByRole('button', { name: i18n.ts.notifications }).getAttribute('aria-current')).toBe('page');
-		mainRouter.currentRoute.value = { path: '/chat', component: {} };
-		await nextTick();
-		expect(view.getByRole('button', { name: i18n.ts.notifications }).hasAttribute('aria-current')).toBe(false);
+		expect(view.queryByRole('navigation')).toBeNull();
+		const buttons = view.getAllByRole('button');
+		expect(buttons[2].textContent?.trim()).toBe('99+');
+		for (const button of buttons) await fireEvent.click(button);
+		expect(view.emitted('update:drawerMenuShowing')[0]).toEqual([true]);
+		expect(view.emitted('update:widgetsShowing')[0]).toEqual([true]);
+		expect(mainRouter.push).toHaveBeenCalledWith('/my/notifications');
 	});
 
-	test('separates notification counts from unread chat menu indicators', async () => {
-		preferState.menu = ['messages'];
-		$i!.hasUnreadChatMessages = false;
+	test('retains the drawer in Deck even with community navigation enabled', () => {
+		preferReactive.communityMobileNavigation = ref(true);
+		const view = render(MobileFooterMenu, { ...options, props: { legacy: true } });
+		expect(view.getByRole('button', { name: i18n.ts.widgets })).toBeTruthy();
+		expect(view.getByRole('button', { name: i18n.ts.menu })).toBeTruthy();
+	});
+
+	test('tracks the selected page and flags either kind of unread message without adding their counts', async () => {
+		preferReactive.communityMobileNavigation = ref(true);
+		mainRouter.currentRoute.value = { path: '/', component: {} };
 		const view = render(MobileFooterMenu, options);
-		expect(view.getByRole('button', { name: i18n.ts.notifications }).textContent?.trim()).toBe('99+');
-		expect(view.getByRole('button', { name: i18n.ts.menu }).querySelector('._indicatorCircle')).toBeNull();
-		$i!.hasUnreadNotification = false;
-		$i!.hasUnreadChatMessages = true;
+		const messages = view.getByRole('button', { name: i18n.ts._community.messages });
+		const home = view.getByRole('button', { name: i18n.ts._community.home });
+		expect(home.getAttribute('aria-current')).toBe('page');
+		mainRouter.currentRoute.value = { path: '/@:acct/:page?', component: {} };
 		await nextTick();
-		expect(view.getByRole('button', { name: i18n.ts.notifications }).textContent?.trim()).toBe('');
-		expect(view.getByRole('button', { name: i18n.ts.menu }).querySelector('._indicatorCircle')).not.toBeNull();
+		expect(view.getByRole('button', { name: i18n.ts._community.myProfile }).getAttribute('aria-current')).toBe('page');
+		for (const path of ['/my/messages', '/my/notifications', '/chat']) {
+			mainRouter.currentRoute.value = { path, component: {} };
+			await nextTick();
+			expect(messages.getAttribute('aria-current')).toBe('page');
+			expect(home.hasAttribute('aria-current')).toBe(false);
+		}
+		for (const [chat, notifications] of [[true, false], [false, true], [true, true], [false, false]]) {
+			$i!.hasUnreadChatMessages = chat;
+			$i!.hasUnreadNotification = notifications;
+			await nextTick();
+			expect(messages.querySelector('._indicatorCircle') != null).toBe(chat || notifications);
+			expect(messages.textContent?.trim()).toBe(i18n.ts._community.messages);
+		}
 	});
 });

@@ -92,6 +92,9 @@ provideMetadataReceiver((metadataGetter) => {
 provideReactiveMetadata(pageMetadata);
 
 const drawerMenuShowing = ref(false);
+provide('communityMobileMenu', computed(() => isMobile.value && prefer.r.communityMobileNavigation.value
+	? () => { drawerMenuShowing.value = true; }
+	: null));
 
 mainRouter.on('change', () => {
 	drawerMenuShowing.value = false;

@@ -6,6 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/navbar" :label="i18n.ts.navbar" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
 	<div class="_gaps_m">
+		<MkPreferenceContainer k="communityMobileNavigation">
+			<MkSwitch v-model="communityMobileNavigation">
+				<template #label>{{ i18n.ts._community.mobileNavigation }}</template>
+			</MkSwitch>
+		</MkPreferenceContainer>
 		<FormSlot>
 			<template #label>{{ i18n.ts.navbar }}</template>
 			<MkContainer :showHeader="false">
@@ -78,6 +83,7 @@ const items = ref(prefer.s.menu.map(x => ({
 })));
 const itemTypeValues = computed(() => items.value.map(x => x.type));
 
+const communityMobileNavigation = prefer.model('communityMobileNavigation');
 const menuDisplay = store.model('menuDisplay');
 const showNavbarSubButtons = prefer.model('showNavbarSubButtons');
 

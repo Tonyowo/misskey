@@ -13679,6 +13679,82 @@ export interface Locale extends ILocale {
     };
     "_community": {
         /**
+         * モバイル用コミュニティナビゲーション
+         */
+        "mobileNavigation": string;
+        /**
+         * フォロー中
+         */
+        "following": string;
+        /**
+         * ローカル
+         */
+        "local": string;
+        /**
+         * 現在のリアクションを {emoji} に変更しますか？
+         */
+        "switchEmoji": ParameterizedString<"emoji">;
+        /**
+         * リアクションを選択
+         */
+        "react": string;
+        /**
+         * いいねを取り消す
+         */
+        "unlike": string;
+        /**
+         * 投稿者
+         */
+        "author": string;
+        /**
+         * 投稿者のみ
+         */
+        "authorOnly": string;
+        /**
+         * 新しい順
+         */
+        "newest": string;
+        /**
+         * 古い順
+         */
+        "oldest": string;
+        /**
+         * 返信を表示（{count}）
+         */
+        "expandReplies": ParameterizedString<"count">;
+        /**
+         * 返信を閉じる
+         */
+        "collapseReplies": string;
+        /**
+         * コメントを書く
+         */
+        "writeComment": string;
+        /**
+         * 公開範囲
+         */
+        "audience": string;
+        /**
+         * このサーバーのみ
+         */
+        "localOnly": string;
+        /**
+         * 連合する
+         */
+        "federated": string;
+        /**
+         * 画像・動画
+         */
+        "media": string;
+        /**
+         * タグ
+         */
+        "topic": string;
+        /**
+         * 未処理 {count}
+         */
+        "pending": ParameterizedString<"count">;
+        /**
          * ホーム
          */
         "home": string;

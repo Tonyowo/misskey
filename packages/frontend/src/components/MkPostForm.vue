@@ -13,29 +13,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<header :class="$style.header">
 		<div :class="$style.headerLeft">
-			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" class="_button" @click="openAccountMenu">
+			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
 			</button>
 		</div>
 		<div :class="$style.headerRight">
-			<template v-if="!(targetChannel != null && fixed)">
-				<button v-if="targetChannel == null" ref="visibilityButton" v-tooltip="i18n.ts.visibility" :class="['_button', $style.headerRightItem, $style.visibility]" :disabled="isEditing" @click="setVisibility">
-					<span v-if="visibility === 'public'"><i class="ti ti-world"></i></span>
-					<span v-if="visibility === 'home'"><i class="ti ti-home"></i></span>
-					<span v-if="visibility === 'followers'"><i class="ti ti-lock"></i></span>
-					<span v-if="visibility === 'specified'"><i class="ti ti-mail"></i></span>
-					<span :class="$style.headerRightButtonText">{{ i18n.ts._visibility[visibility] }}</span>
-				</button>
-				<button v-else class="_button" :class="[$style.headerRightItem, $style.visibility]" disabled>
-					<span><i class="ti ti-device-tv"></i></span>
-					<span :class="$style.headerRightButtonText">{{ targetChannel.name }}</span>
-				</button>
-			</template>
-			<button v-if="visibility !== 'specified'" v-tooltip.top="disableFederationTooltip" class="_button" :class="[$style.headerRightItem, { [$style.danger]: effectiveLocalOnly }]" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || isEditing" @click="toggleLocalOnly">
-				<span v-if="!effectiveLocalOnly"><i class="ti ti-rocket"></i></span>
-				<span v-else><i class="ti ti-rocket-off"></i></span>
-			</button>
-			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<template v-if="posted"></template>
@@ -44,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i style="margin-left: 6px;" :class="submitIcon"></i>
 				</div>
 			</button>
-			<button v-if="!fixed" v-tooltip="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
+			<button v-if="!fixed" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		</div>
 	</header>
 	<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
@@ -105,21 +88,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 	<MkNotePreview v-if="showPreview" :class="$style.preview" :text="text" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
-	<div v-if="showingOptions" style="padding: 8px 16px;">
+	<div :class="$style.audience">
+		<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :disabled="isEditing" @click="setVisibility">
+			<span>{{ i18n.ts._community.audience }}</span>
+			<strong>{{ visibility === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[visibility] }}</strong>
+			<i v-if="!isEditing" class="ti ti-chevron-down" aria-hidden="true"></i>
+		</button>
+		<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
+		<button v-if="visibility !== 'specified' || effectiveLocalOnly" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || isEditing" @click="toggleLocalOnly">
+			<i class="ti" :class="effectiveLocalOnly ? 'ti-rocket-off' : 'ti-world'" aria-hidden="true"></i>
+			{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}
+		</button>
 	</div>
+	<MkInfo v-if="hasReplyVisibleContentInText">{{ i18n.ts.replyVisibleLocalOnly }}</MkInfo>
 	<MkInfo v-if="publishUnknown" warn>{{ i18n.ts._community.publishUnknown }} <MkA class="_link" :to="`/@${$i.username}`">{{ i18n.ts._community.myProfile }}</MkA><MkButton small @click="confirmPublishChecked">{{ i18n.ts.retry }}</MkButton></MkInfo>
 	<footer ref="footerEl" :class="$style.footer">
 		<div :class="$style.footerLeft">
-			<button v-tooltip="i18n.ts.attachFile + ' (' + i18n.ts.upload + ')'" class="_button" :class="$style.footerButton" @click="chooseFileFromPc"><i class="ti ti-photo-plus"></i></button>
-			<button v-tooltip="i18n.ts.attachFile + ' (' + i18n.ts.fromDrive + ')'" class="_button" :class="$style.footerButton" @click="chooseFileFromDrive"><i class="ti ti-cloud-download"></i></button>
-			<button v-tooltip="i18n.ts.poll" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows"></i></button>
-			<button v-tooltip="i18n.ts.useCw" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: useCw }]" @click="useCw = !useCw"><i class="ti ti-eye-off"></i></button>
-			<button v-tooltip="String(i18n.ts.replyVisible)" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: hasReplyVisibleContentInText }]" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock"></i></button>
-			<button v-tooltip="i18n.ts.hashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" @click="withHashtags = !withHashtags"><i class="ti ti-hash"></i></button>
-			<button v-tooltip="i18n.ts.mention" class="_button" :class="$style.footerButton" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at"></i></button>
-			<button v-if="showAddMfmFunction" v-tooltip="i18n.ts.addMfmFunction" :class="['_button', $style.footerButton]" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette"></i></button>
-			<button v-if="postFormActions.length > 0" v-tooltip="i18n.ts.plugins" class="_button" :class="$style.footerButton" @click="showActions"><i class="ti ti-plug"></i></button>
-			<button v-tooltip="i18n.ts.emoji" :class="['_button', $style.footerButton]" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy"></i></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.media }}</span></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.emoji }}</span></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
+			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-pressed="withHashtags" @click="withHashtags = !withHashtags"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
+			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
+		</div>
+		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
+			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
+			<button class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
+			<button v-if="!isEditing && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
+			<button class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
+			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
+			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
+			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
 	</footer>
 	<datalist id="hashtags">
@@ -340,7 +338,7 @@ const submitText = computed((): string => {
 				? i18n.ts.quote
 				: replyTargetNote.value
 					? i18n.ts.reply
-					: i18n.ts.note;
+					: i18n.ts._community.publish;
 });
 
 const submitIcon = computed((): string => {
@@ -1877,19 +1875,34 @@ defineExpose({
 	margin-right: 12px;
 }
 
-.headerRightButtonText {
-	padding-left: 6px;
-}
+.audience {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 16px 12px;
+	font-size: 0.88em;
 
-.visibility {
-	overflow: clip;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	max-width: 210px;
+	button {
+		display: flex;
+		gap: 5px;
+		align-items: center;
+		min-height: 36px;
+		padding: 6px 10px;
+		border-radius: 18px;
+		background: var(--MI_THEME-buttonBg);
 
-	&:enabled {
-		> .headerRightButtonText {
-			opacity: 0.8;
+		&:disabled {
+			opacity: 1;
+		}
+
+		&:enabled:hover {
+			background: var(--MI_THEME-buttonHoverBg);
+		}
+
+		&.localOnly {
+			color: var(--MI_THEME-accent);
+			background: color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
 		}
 	}
 }
@@ -2046,34 +2059,63 @@ html[data-color-scheme=light] .preview {
 }
 
 .footer {
-	display: flex;
-	padding: 0 16px 16px 16px;
-	font-size: 1em;
+	padding: 0 16px 12px;
 }
 
 .footerLeft {
-	flex: 1;
 	display: grid;
-	grid-auto-flow: row;
-	grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-	grid-auto-rows: 40px;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	padding-top: 6px;
+	border-top: 1px solid var(--MI_THEME-divider);
 }
 
 .footerButton {
-	display: inline-block;
-	padding: 0;
-	margin: 0;
-	font-size: 1em;
-	width: auto;
-	height: 100%;
-	border-radius: 6px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-height: 52px;
+	border-radius: 10px;
+
+	i {
+		font-size: 1.25em;
+	}
+
+	span {
+		max-width: 100%;
+		font-size: 12px;
+	}
 
 	&:hover {
-		background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05));
+		background: var(--MI_THEME-panelHighlight);
 	}
 
 	&.footerButtonActive {
 		color: var(--MI_THEME-accent);
+	}
+}
+
+.options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 8px 0;
+
+	button {
+		min-height: 38px;
+		font-size: 0.88em;
+		padding: 6px 10px;
+		border-radius: 10px;
+		background: var(--MI_THEME-buttonBg);
+
+		&:hover {
+			background: var(--MI_THEME-buttonHoverBg);
+		}
+
+		&[aria-pressed="true"] {
+			color: var(--MI_THEME-accent);
+		}
 	}
 }
 
@@ -2084,14 +2126,6 @@ html[data-color-scheme=light] .preview {
 @container (max-width: 500px) {
 	.headerRight {
 		font-size: .9em;
-	}
-
-	.headerRightButtonText {
-		display: none;
-	}
-
-	.visibility {
-		overflow: initial;
 	}
 
 	.submit {
@@ -2127,10 +2161,6 @@ html[data-color-scheme=light] .preview {
 @container (max-width: 350px) {
 	.footer {
 		font-size: 0.9em;
-	}
-
-	.footerLeft {
-		grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
 	}
 
 	.headerRight {

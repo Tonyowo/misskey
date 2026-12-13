@@ -88,14 +88,19 @@ const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 	params: { visibility: 'specified' },
 }));
 
-const headerActions = computed<PageHeaderItem[]>(() => pendingCount.value > 0 ? [{
+const headerActions = computed<PageHeaderItem[]>(() => [{
+	icon: 'ti ti-bell',
+	text: i18n.ts.notifications,
+	highlighted: $i?.hasUnreadNotification,
+	handler: () => router.push('/my/notifications'),
+}, ...(pendingCount.value > 0 ? [{
 	icon: 'ti ti-inbox',
-	text: `待处理 ${pendingCount.value}`,
+	text: i18n.tsx._community.pending({ count: pendingCount.value }),
 	highlighted: true,
 	handler: () => {
 		tab.value = 'groups';
 	},
-}] : []);
+}] : [])]);
 
 const headerTabs = computed(() => [...(chatAvailable.value ? [{
 	key: 'conversation',

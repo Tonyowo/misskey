@@ -4,31 +4,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="communityNavigation" ref="rootEl" :class="$style.root">
-	<button v-for="item in primaryItems" :key="item.key" v-tooltip="item.label" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="isActive(item.key) ? 'page' : undefined" :aria-expanded="item.key === 'menu' ? drawerMenuShowing : item.key === 'widgets' ? widgetsShowing : undefined" @click="item.action">
-		<div :class="$style.itemInner">
+<nav v-if="communityNavigation" ref="rootEl" :class="[$style.root, $style.community]" :aria-label="i18n.ts.navbar">
+	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="isActive(item.key) ? 'page' : undefined" @click="item.action">
+		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
-			<span v-if="item.key === 'notifications' && $i?.hasUnreadNotification" :class="$style.itemIndicator">
-				<span class="_indicateCounter" :class="$style.itemIndicateValueIcon">{{ $i.unreadNotificationsCount > 99 ? '99+' : $i.unreadNotificationsCount }}</span>
-			</span>
-			<i v-else-if="item.key === 'menu' && menuIndicated" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
-		</div>
+			<i v-if="item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
+		</span>
+		<span class="_nowrap" :class="$style.label">{{ item.label }}</span>
 	</button>
-</div>
+</nav>
 <div v-else ref="legacyRootEl" :class="$style.root">
-	<button :class="$style.item" class="_button" @click="drawerMenuShowing = true">
+	<button :class="$style.item" class="_button" :aria-label="i18n.ts.menu" @click="drawerMenuShowing = true">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-menu-2"></i><span v-if="menuIndicated" :class="$style.itemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 		</div>
 	</button>
 
-	<button :class="$style.item" class="_button" @click="mainRouter.push('/')">
+	<button :class="$style.item" class="_button" :aria-label="i18n.ts._community.home" @click="mainRouter.push('/')">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-home"></i>
 		</div>
 	</button>
 
-	<button :class="$style.item" class="_button" @click="mainRouter.push('/my/notifications')">
+	<button :class="$style.item" class="_button" :aria-label="i18n.ts.notifications" @click="mainRouter.push('/my/notifications')">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-bell"></i>
 			<span v-if="$i?.hasUnreadNotification" :class="$style.itemIndicator" class="_blinkingIndicator">
@@ -37,13 +35,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</button>
 
-	<button :class="$style.item" class="_button" @click="widgetsShowing = true">
+	<button :class="$style.item" class="_button" :aria-label="i18n.ts.widgets" @click="widgetsShowing = true">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-apps"></i>
 		</div>
 	</button>
 
-	<button :class="[$style.item, $style.post]" class="_button" @click="os.post()">
+	<button :class="[$style.item, $style.post]" class="_button" :aria-label="i18n.ts._community.publish" @click="publish">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-pencil"></i>
 		</div>
@@ -63,19 +61,27 @@ import { navbarItemDef } from '@/navbar.js';
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');
 const widgetsShowing = defineModel<boolean>('widgetsShowing');
 
-const communityNavigation = computed(() => prefer.s.menu.includes('messages'));
+const props = defineProps<{ legacy?: boolean }>();
+const communityNavigation = computed(() => !props.legacy && prefer.r.communityMobileNavigation.value);
+
+function publish() {
+	os.post();
+}
+
 const primaryItems = [
-	{ key: 'menu', label: i18n.ts.menu, icon: 'ti ti-menu-2', action: () => { drawerMenuShowing.value = true; } },
 	{ key: 'home', label: i18n.ts._community.home, icon: 'ti ti-home', action: () => mainRouter.push('/') },
-	{ key: 'notifications', label: i18n.ts.notifications, icon: 'ti ti-bell', action: () => mainRouter.push('/my/notifications') },
-	{ key: 'widgets', label: i18n.ts.widgets, icon: 'ti ti-apps', action: () => { widgetsShowing.value = true; } },
-	{ key: 'publish', label: i18n.ts.note, icon: 'ti ti-pencil', action: () => { os.post(); } },
+	{ key: 'discover', label: i18n.ts._community.discover, icon: 'ti ti-compass', action: () => mainRouter.push('/explore') },
+	{ key: 'publish', label: i18n.ts._community.publish, icon: 'ti ti-plus', action: publish },
+	{ key: 'messages', label: i18n.ts._community.messages, icon: 'ti ti-messages', action: () => mainRouter.push('/my/messages') },
+	{ key: 'profile', label: i18n.ts._community.myProfile, icon: 'ti ti-user', action: () => $i ? mainRouter.push('/@:acct/:page?', { params: { acct: $i.username } }) : mainRouter.push('/settings') },
 ];
 
 function isActive(key: string): boolean {
 	const path = mainRouter.currentRoute.value.path;
-	if (key === 'home') return path === '/' || path === '/timeline';
-	if (key === 'notifications') return path.startsWith('/my/notifications');
+	if (key === 'home') return path === '/' || path.startsWith('/timeline');
+	if (key === 'discover') return path.startsWith('/explore');
+	if (key === 'messages') return path.startsWith('/my/messages') || path.startsWith('/chat') || path.startsWith('/my/notifications');
+	if (key === 'profile') return path === '/@:acct/:page?' && mainRouter.currentRef.value.props.get('acct') === $i?.username;
 	return false;
 }
 
@@ -190,6 +196,39 @@ watch(rootEl, () => {
 		inset-inline-end: -4px;
 		animation: none;
 		font-size: 9px;
+	}
+}
+
+.community {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+
+	.item {
+		display: grid;
+		justify-items: center;
+		padding: 5px 2px;
+		gap: 2px;
+		grid-template-rows: 34px auto;
+
+		&[aria-current='page'] {
+			color: var(--MI_THEME-accent);
+			font-weight: bold;
+		}
+	}
+
+	.itemInner {
+		display: grid;
+		place-items: center;
+		width: 34px;
+	}
+
+	.itemIcon {
+		font-size: 21px;
+	}
+
+	.label {
+		max-width: 100%;
+		font-size: 12px;
+		line-height: 16px;
 	}
 }
 </style>

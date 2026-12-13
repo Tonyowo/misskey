@@ -185,6 +185,9 @@ export const PREF_DEF = definePreferences({
 	collapseRenotes: {
 		default: true,
 	},
+	communityMobileNavigation: {
+		default: true,
+	},
 	menu: {
 		default: ['explore', 'publish', 'notifications', 'messages', 'profile', '-', 'favorites', 'search', 'drive', 'followRequests'],
 	},

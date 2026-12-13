@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkA v-else v-user-preview="note.user.id" :class="$style.name" :to="userPage(note.user)">
 		<MkUserName :user="note.user"/>
 	</MkA>
+	<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
 	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 	<div :class="$style.username"><MkAcct :user="note.user"/></div>
 	<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
@@ -45,6 +46,7 @@ import { DI } from '@/di.js';
 
 const props = defineProps<{
 	note: Misskey.entities.Note;
+	isPostAuthor?: boolean;
 }>();
 
 const mock = inject(DI.mock, false);
@@ -56,6 +58,16 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	display: flex;
 	align-items: baseline;
 	white-space: nowrap;
+}
+
+.author {
+	flex-shrink: 0;
+	margin-inline: 4px;
+	padding: 1px 5px;
+	border-radius: 5px;
+	font-size: 0.78em;
+	color: var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
 }
 
 .name {

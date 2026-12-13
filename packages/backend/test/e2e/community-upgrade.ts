@@ -124,6 +124,17 @@ describe('community upgrade', () => {
 		const next = await api('notes/replies-thread', { noteId: first.id, limit: 10, untilId: firstPage.body.nextCursor! }, bob);
 		expect(next.body.items.map(item => item.id)).toEqual([second.id]);
 		expect(JSON.stringify([firstPage.body, next.body])).not.toContain(bridged.id);
+
+		const nested = await post(alice, { text: 'nested', replyId: third.id });
+		const oldest = await api('notes/replies-thread', { noteId: first.id, limit: 1, authorOnly: true, oldestFirst: true }, bob);
+		expect(oldest.body.items.map(item => item.id)).toEqual([second.id]);
+		expect(oldest.body.hasMore).toBe(true);
+		const newer = await api('notes/replies-thread', { noteId: first.id, sinceId: oldest.body.nextCursor!, authorOnly: true, oldestFirst: true }, bob);
+		expect(newer.body.items.map(item => item.id)).toEqual([nested.id]);
+		expect(newer.body.items[0].replyId).toBe(third.id);
+		expect(newer.body.hasMore).toBe(false);
+		const newest = await api('notes/replies-thread', { noteId: first.id, authorOnly: true }, bob);
+		expect(newest.body.items.map(item => item.id)).toEqual([nested.id, second.id]);
 	});
 	test('history pagination follows revision order even when record IDs are reversed', async () => {
 		const note = await post(alice, { text: 'first' });
@@ -239,6 +250,19 @@ describe('community upgrade', () => {
 			await expect.poll(() => updates[1].length).toBeGreaterThan(0);
 			expect(JSON.stringify(updates[1])).not.toContain('stream-secret-');
 		} finally { for (const socket of sockets) socket.close(); }
+	});
+
+	test('reports the depth limit even if author filtering leaves the page empty', async () => {
+		const root = await post(alice, { text: 'deep discussion' });
+		const source = await db.getRepository(MiNote).findOneByOrFail({ id: root.id });
+		const ids = Array.from({ length: 101 }, () => idService.gen());
+		await db.getRepository(MiNote).insert(ids.map((id, index) => ({
+			...source, id, userId: index === 100 ? alice.id : bob.id,
+			replyId: index === 0 ? root.id : ids[index - 1],
+			replyUserId: index === 0 ? alice.id : bob.id,
+		})));
+		const result = await api('notes/replies-thread', { noteId: root.id, authorOnly: true }, bob);
+		expect(result.body).toEqual({ items: [], nextCursor: null, hasMore: false, truncated: true });
 	});
 
 	test('large threads and histories stay paginated with a bounded response', async () => {

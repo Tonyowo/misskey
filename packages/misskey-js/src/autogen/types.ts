@@ -33608,6 +33608,12 @@ export interface operations {
                     noteId: string;
                     /** Format: misskey:id */
                     untilId?: string;
+                    /** Format: misskey:id */
+                    sinceId?: string;
+                    /** @default false */
+                    oldestFirst?: boolean;
+                    /** @default false */
+                    authorOnly?: boolean;
                     /** @default 20 */
                     limit?: number;
                 };

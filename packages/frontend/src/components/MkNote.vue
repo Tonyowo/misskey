@@ -50,7 +50,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="appearNote.channel" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
 		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock" :preview="!mock"/>
 		<div :class="$style.main">
-			<MkNoteHeader :note="appearNote" :mini="true"/>
+			<MkNoteHeader :note="appearNote" :mini="true" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId"/>
+			<MkA v-if="showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden" class="_link _nowrap" :class="$style.replyTarget" :to="`/notes/${appearNote.replyId}`">
+				{{ i18n.ts.reply }} @<MkUserName :user="appearNote.reply.user" :nowrap="true"/>
+			</MkA>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 			<div style="container-type: inline-size;">
 				<p v-if="hasCw" :class="$style.cw">
@@ -117,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkReactionsViewer
 				v-if="appearNote.reactionAcceptance !== 'likeOnly'"
 				style="margin-top: 6px;"
-				:reactions="$appearNote.reactions"
+				:reactions="extraReactions"
 				:reactionEmojis="$appearNote.reactionEmojis"
 				:myReaction="$appearNote.myReaction"
 				:noteId="appearNote.id"
@@ -130,6 +133,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkReactionsViewer>
 			<footer :class="$style.footer">
 
+				<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @click="toggleLike(onMockReaction)">
+					<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
+					<span v-if="!compact">{{ i18n.ts._community.like }}</span>
+					<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ number(likeCount) }}</span>
+				</button>
+				<button :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" @click="reply()">
+					<i class="ti" :class="compact ? 'ti-arrow-back-up' : 'ti-message-circle'"></i><span v-if="!compact">{{ i18n.ts._community.comment }}</span>
+					<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.repliesCount) }}</p>
+				</button>
 				<button
 					v-if="canRenote"
 					ref="renoteButton"
@@ -140,24 +152,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-repeat"></i><span v-if="!compact">{{ i18n.ts._community.reposts }}</span>
 					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.renoteCount) }}</p>
 				</button>
-				<button v-else :class="$style.footerButton" class="_button" disabled>
+				<button v-else :class="$style.footerButton" class="_button" :aria-label="i18n.ts._community.reposts" disabled>
 					<i class="ti ti-ban"></i>
 				</button>
-				<button :class="$style.footerButton" class="_button" :aria-label="i18n.ts.reply" @click="reply()">
-					<i class="ti" :class="compact ? 'ti-arrow-back-up' : 'ti-message-circle'"></i><span v-if="!compact">{{ i18n.ts._community.comment }}</span>
-					<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.repliesCount) }}</p>
+				<button v-if="appearNote.reactionAcceptance !== 'likeOnly'" ref="emojiButton" class="_button" :class="[$style.footerButton, { [$style.reacted]: $appearNote.myReaction && !liked }]" :aria-label="i18n.ts._community.react" :disabled="likePending" @click="react(onMockReaction)">
+					<i class="ti ti-mood-happy" aria-hidden="true"></i>
+					<span v-if="prefer.s.showReactionsCount && $appearNote.reactionCount > likeCount" :class="$style.footerButtonCount">{{ number($appearNote.reactionCount - likeCount) }}</span>
 				</button>
-				<button ref="reactButton" :class="$style.footerButton" class="_button" :aria-label="appearNote.reactionAcceptance === 'likeOnly' ? i18n.ts._community.like : i18n.ts.reactions" :aria-pressed="$appearNote.myReaction != null" @click="handleToggleReact()">
-					<i v-if="appearNote.reactionAcceptance === 'likeOnly' && $appearNote.myReaction != null" class="ti ti-heart-filled" style="color: var(--MI_THEME-love);"></i>
-					<i v-else-if="$appearNote.myReaction != null" class="ti ti-minus" style="color: var(--MI_THEME-accent);"></i>
-					<i v-else-if="appearNote.reactionAcceptance === 'likeOnly'" class="ti ti-heart"></i>
-					<i v-else class="ti ti-plus"></i>
-					<p v-if="(appearNote.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount) && $appearNote.reactionCount > 0" :class="$style.footerButtonCount">{{ number($appearNote.reactionCount) }}</p>
-				</button>
-				<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="$style.footerButton" class="_button" @mousedown.prevent="clip()">
+				<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
 					<i class="ti ti-paperclip"></i>
 				</button>
-				<button ref="menuButton" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" @mousedown.prevent="showMenu()">
+				<button ref="menuButton" :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()">
 					<i class="ti ti-dots"></i>
 				</button>
 			</footer>
@@ -232,6 +237,8 @@ const props = withDefaults(defineProps<{
 	mock?: boolean;
 	withHardMute?: boolean;
 	compact?: boolean;
+	postAuthorId?: string;
+	showReplyTarget?: boolean;
 }>(), {
 	mock: false,
 });
@@ -257,7 +264,9 @@ const rootEl = useTemplateRef('rootEl');
 const menuButton = useTemplateRef('menuButton');
 const renoteButton = useTemplateRef('renoteButton');
 const renoteTime = useTemplateRef('renoteTime');
-const reactButton = useTemplateRef('reactButton');
+const likeButton = useTemplateRef('likeButton');
+const emojiButton = useTemplateRef('emojiButton');
+const reactButton = computed(() => emojiButton.value ?? likeButton.value);
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
 
@@ -286,7 +295,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	toggleReact,
+	liked, likePending, likeCount, extraReactions, toggleLike,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -326,17 +335,18 @@ provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
 // MkNote固有
 const showSoftWordMutedWord = computed(() => prefer.s.showSoftWordMutedWord);
 
-function handleToggleReact() {
-	toggleReact((reaction) => {
-		if ($appearNote.myReaction === reaction) {
-			emit('removeReaction', reaction);
-		} else {
-			emit('reaction', reaction);
-			$appearNote.reactions[reaction] = 1;
-			$appearNote.reactionCount++;
-			$appearNote.myReaction = reaction;
-		}
-	});
+function onMockReaction(reaction: string) {
+	if ($appearNote.myReaction === reaction) {
+		emit('removeReaction', reaction);
+		$appearNote.reactions[reaction]--;
+		$appearNote.reactionCount--;
+		$appearNote.myReaction = null;
+	} else {
+		emit('reaction', reaction);
+		$appearNote.reactions[reaction] = ($appearNote.reactions[reaction] ?? 0) + 1;
+		$appearNote.reactionCount++;
+		$appearNote.myReaction = reaction;
+	}
 }
 
 function emitUpdReaction(emoji: string, delta: number) {
@@ -399,6 +409,7 @@ const keymap = {
 </script>
 
 <style lang="scss" module>
+@use './note-actions.scss' as actions;
 .root {
 	position: relative;
 	font-size: 1.05em;
@@ -432,13 +443,14 @@ const keymap = {
 		z-index: 1;
 	}
 
-	&:hover > .article > .main > .footer > .footerButton {
+	&:hover > .article > .main > .footer > .footerButton:not(.liked, .reacted) {
 		color: var(--MI_THEME-fg);
 	}
 
 	&.showActionsOnlyHover {
 		.footer {
 			visibility: hidden;
+			container-type: normal;
 			position: absolute;
 			top: 12px;
 			right: 12px;
@@ -706,24 +718,7 @@ const keymap = {
 	margin-bottom: -14px;
 }
 
-.footerButton {
-	margin: 0;
-	padding: 8px;
-	color: color-mix(in srgb, var(--MI_THEME-panel), var(--MI_THEME-fg) 70%); // opacityなど不透明度で表現するとレンダリングパフォーマンスに影響するので通常の色の混合で代用
-
-	&:not(:last-child) {
-		margin-right: 28px;
-	}
-
-	&:hover {
-		color: var(--MI_THEME-fgHighlighted);
-	}
-}
-
-.footerButtonCount {
-	display: inline;
-	margin: 0 0 0 8px;
-}
+@include actions.note-actions;
 
 @container (max-width: 580px) {
 	.root {
@@ -793,24 +788,7 @@ const keymap = {
 	}
 }
 
-@container (max-width: 400px) {
-	.root:not(.showActionsOnlyHover) {
-		.footerButton {
-			&:not(:last-child) {
-				margin-right: 18px;
-			}
-		}
-	}
-}
-
 @container (max-width: 350px) {
-	.root:not(.showActionsOnlyHover) {
-		.footerButton {
-			&:not(:last-child) {
-				margin-right: 12px;
-			}
-		}
-	}
 
 	.colorBar {
 		top: 6px;
@@ -826,19 +804,18 @@ const keymap = {
 		height: 44px;
 	}
 
-	.root:not(.showActionsOnlyHover) {
-		.footerButton {
-			&:not(:last-child) {
-				margin-right: 8px;
-			}
-		}
-	}
 }
 
 @container (max-width: 250px) {
 	.quoteNote {
 		padding: 12px;
 	}
+}
+
+.replyTarget {
+	display: block;
+	font-size: 0.9em;
+	margin-block: 4px;
 }
 
 .root.compact {
@@ -852,8 +829,9 @@ const keymap = {
 		margin-right: 8px;
 	}
 
-	.footerButton:not(:last-child) {
-		margin-right: 16px;
+	.footer {
+		margin-bottom: -8px;
+		max-width: 340px;
 	}
 }
 
