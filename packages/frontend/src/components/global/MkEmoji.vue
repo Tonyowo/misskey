@@ -19,7 +19,7 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
-import { mute as muteEmoji, unmute as unmuteEmoji } from '@/utility/emoji-mute.js';
+import { mute as muteEmoji, unmute as unmuteEmoji, checkMuted as checkMutedEmoji } from '@/utility/emoji-mute.js';
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
 
 const props = defineProps<{
@@ -43,7 +43,7 @@ const primaryUrl = computed(() => prefer.s.emojiStyle === 'twemoji' ? char2twemo
 const fallbackUrl = computed(() => prefer.s.emojiStyle === 'fluentEmoji' ? char2twemojiFilePath(props.emoji) : null);
 const url = computed(() => (errored.value && fallbackUrl.value) ? fallbackUrl.value : primaryUrl.value);
 const colorizedNativeEmoji = computed(() => colorizeEmoji(props.emoji));
-const isMuted = computed(() => prefer.r.mutingEmojis.value.includes(props.emoji));
+const isMuted = checkMutedEmoji(() => props.emoji);
 const shouldMute = computed(() => isMuted.value && !props.ignoreMuted);
 
 watch(() => [props.emoji, prefer.s.emojiStyle], () => {

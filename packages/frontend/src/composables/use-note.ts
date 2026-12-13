@@ -38,7 +38,7 @@ import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { isLikeReaction, countLikes } from '@/utility/like-reaction.js';
-import { notePage } from '@/filters/note.js';
+import { notePage } from '@@/js/note.js';
 
 export interface UseNoteProps {
 	note: Misskey.entities.Note;

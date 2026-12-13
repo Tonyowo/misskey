@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					type="button"
 					class="_button"
 					:class="$style.clearSearchButton"
+					:aria-label="i18n.ts.clear"
 					@click.stop="clearSearch"
 				>
 					<i class="ti ti-x"></i>
@@ -88,32 +89,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="searching">
 				<MkLoading/>
 			</div>
+			<MkResult v-else-if="searchFailed" type="error">
+				<MkButton rounded @click="triggerImmediateSearch">{{ i18n.ts.retry }}</MkButton>
+			</MkResult>
 			<template v-else>
-				<section class="_gaps_s">
+				<section v-if="searchResults.length > 0" class="_gaps_s">
 					<div :class="$style.searchSectionHeader">
 						<span>{{ i18n.ts._chat.messages }}</span>
 						<span :class="$style.searchSectionMeta">{{ searchResults.length }}</span>
 					</div>
-					<div v-if="searchResults.length > 0" class="_gaps_s">
+					<div class="_gaps_s">
 						<div v-for="message in searchResults" :key="message.id" :class="$style.searchResultItem">
 							<XMessage :message="message" :isSearchResult="true"/>
 						</div>
 					</div>
-					<MkResult v-else type="empty" text="没有找到相关消息"/>
 				</section>
 
-				<section class="_gaps_s">
+				<section v-if="groupSearchResults.length > 0" class="_gaps_s">
 					<div :class="$style.searchSectionHeader">
 						<span>{{ i18n.ts._chat.roomChat }}</span>
 						<span :class="$style.searchSectionMeta">{{ groupSearchResults.length }}</span>
 					</div>
-					<div v-if="groupSearchResults.length > 0" class="_gaps_s">
+					<div class="_gaps_s">
 						<XRoom v-for="room in groupSearchResults" :key="room.id" :room="room"/>
 					</div>
-					<MkResult v-else type="empty" text="没有找到相关群聊"/>
 				</section>
 
-				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty" text="没有找到相关内容">
+				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty">
 					<MkButton rounded @click="clearSearch">{{ i18n.ts.clear }}</MkButton>
 				</MkResult>
 			</template>
@@ -146,7 +148,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import * as os from '@/os.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import MkInput from '@/components/MkInput.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -185,6 +187,7 @@ const emit = defineEmits<{
 
 const searchQuery = ref(props.query);
 const searching = ref(false);
+const searchFailed = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
 const groupSearchResults = ref<Misskey.entities.ChatRoom[]>([]);
 const currentFilter = ref<ChatConversationFilter>(props.filter);
@@ -252,6 +255,7 @@ async function fetchSummary() {
 }
 
 function clearSearchState() {
+	searchFailed.value = false;
 	searching.value = false;
 	searchResults.value = [];
 	groupSearchResults.value = [];
@@ -270,6 +274,7 @@ async function runSearch(rawQuery = searchQuery.value) {
 	}
 
 	const serial = ++searchSerial;
+	searchFailed.value = false;
 	searching.value = true;
 
 	try {
@@ -307,6 +312,11 @@ async function runSearch(rawQuery = searchQuery.value) {
 			if (aPriority !== bPriority) return aPriority - bPriority;
 			return b.memberCount - a.memberCount;
 		});
+	} catch {
+		if (serial !== searchSerial) return;
+		searchResults.value = [];
+		groupSearchResults.value = [];
+		searchFailed.value = true;
 	} finally {
 		if (serial === searchSerial) {
 			searching.value = false;
@@ -324,6 +334,8 @@ function scheduleSearch() {
 		return;
 	}
 
+	searchSerial += 1;
+	searching.value = true;
 	searchTimer = window.setTimeout(() => {
 		searchTimer = null;
 		void runSearch();
@@ -341,7 +353,7 @@ function triggerImmediateSearch() {
 
 async function readAllChatMessages() {
 	await os.apiWithDialog('chat/read-all', {});
-	updateCurrentAccountPartial({ hasUnreadChatMessages: false });
+	updateCurrentAccount({ hasUnreadChatMessages: false });
 	emitChatHomeInvalidated({
 		reason: 'chat-read-all-from-home',
 	});
@@ -353,7 +365,7 @@ function onHistoryStats(stats: ChatHistoryStats) {
 }
 
 onMounted(() => {
-	updateCurrentAccountPartial({ hasUnreadChatMessages: false });
+	updateCurrentAccount({ hasUnreadChatMessages: false });
 	void fetchSummary();
 	if (searchMode.value) {
 		void runSearch(searchQuery.value);
@@ -570,10 +582,19 @@ watch(searchQuery, (value) => {
 	}
 
 	.filters {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		padding-bottom: 4px;
-		scrollbar-width: thin;
+		gap: 6px;
+	}
+
+	.filterChip {
+		flex: 1 0 auto;
+		justify-content: center;
+		gap: 4px;
+		padding: 8px 6px;
+	}
+
+	.filterBadge {
+		min-width: 1em;
+		padding: 2px 4px;
 	}
 }
 </style>

@@ -70,6 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading/>
 			</div>
 
+			<MkResult v-else-if="fetchError != null" :type="fetchError"/>
 			<div v-else-if="room && !room.isJoined">
 				<div class="_gaps" style="text-align: center;">
 					<div :class="$style.roomHeroAvatar">
@@ -241,6 +242,7 @@ export type NormalizedChatMessage = Omit<Misskey.entities.ChatMessageLite, 'from
 
 const initializing = ref(false);
 const initialized = ref(false);
+const fetchError = ref<'notFound' | 'error' | null>(null);
 const moreFetching = ref(false);
 const messages = ref<NormalizedChatMessage[]>([]);
 const canFetchMore = ref(false);
@@ -429,6 +431,11 @@ async function ensureMessageVisible(messageId: string) {
 	}
 }
 
+function toFetchError(err: unknown): 'notFound' | 'error' {
+	const code = (err as { code?: string } | null)?.code;
+	return code === 'NO_SUCH_ROOM' || code === 'NO_SUCH_USER' ? 'notFound' : 'error';
+}
+
 async function initialize() {
 	const LIMIT = 20;
 
@@ -445,12 +452,23 @@ async function initialize() {
 	connection.value?.dispose();
 	connection.value = null;
 	window.document.removeEventListener('visibilitychange', onVisibilitychange);
+	fetchError.value = null;
 
 	if (props.userId) {
-		const [u, m] = await Promise.all([
+		const result = await Promise.all([
 			misskeyApi('users/show', { userId: props.userId }),
 			misskeyApi('chat/messages/user-timeline', { userId: props.userId, limit: LIMIT }),
-		]);
+		]).catch(err => {
+			fetchError.value = toFetchError(err);
+			return null;
+		});
+
+		if (result == null) {
+			initializing.value = false;
+			return;
+		}
+
+		const [u, m] = result;
 
 		user.value = u;
 		messages.value = m.map(x => normalizeMessage(x));
@@ -467,21 +485,14 @@ async function initialize() {
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
 	} else if (props.roomId) {
-		const [rResult, mResult] = await Promise.allSettled([
-			misskeyApi('chat/rooms/show', { roomId: props.roomId }),
-			misskeyApi('chat/messages/room-timeline', { roomId: props.roomId, limit: LIMIT }),
-		]);
-
-		if (rResult.status === 'rejected') {
-			os.alert({
-				type: 'error',
-				text: '加载群聊失败。',
-			});
+		const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }).catch(err => {
+			fetchError.value = toFetchError(err);
+			return null;
+		});
+		if (r == null) {
 			initializing.value = false;
 			return;
 		}
-
-		const r = rResult.value as Misskey.entities.ChatRoomsShowResponse;
 
 		if (props.inviteCode && !r.isJoined) {
 			const inviteKey = `${r.id}:${props.inviteCode}`;
@@ -533,16 +544,19 @@ async function initialize() {
 			}
 		}
 
-		const m = mResult.status === 'fulfilled' ? mResult.value as Misskey.entities.ChatMessagesRoomTimelineResponse : [];
-
 		room.value = r;
-		messages.value = m.map(x => normalizeMessage(x));
+		if (r.isJoined) {
+			const timeline = await misskeyApi('chat/messages/room-timeline', { roomId: r.id, limit: LIMIT }).catch(err => {
+				fetchError.value = toFetchError(err);
+				return null;
+			});
+			if (timeline == null) {
+				initializing.value = false;
+				return;
+			}
 
-		if (room.value.isJoined && messages.value.length === LIMIT) {
-			canFetchMore.value = true;
-		}
-
-		if (room.value.isJoined) {
+			messages.value = timeline.map(x => normalizeMessage(x));
+			canFetchMore.value = messages.value.length === LIMIT;
 			await loadPinnedMessage();
 
 			connection.value = useStream().useChannel('chatRoom', {

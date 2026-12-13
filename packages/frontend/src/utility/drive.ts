@@ -129,6 +129,12 @@ export function uploadFile(file: File | Blob, options: {
 							title: i18n.ts.failedToUpload,
 							text: i18n.ts.cannotUploadBecauseUnallowedFileType,
 						});
+					} else if (res.error?.id === 'b9adda75-abe9-4c6d-bf12-b5575833960d') {
+						os.alert({
+							type: 'error',
+							title: i18n.ts.failedToUpload,
+							text: i18n.ts.cannotUploadBecauseNoSuchFolder,
+						});
 					} else {
 						os.alert({
 							type: 'error',
@@ -206,11 +212,13 @@ export function chooseFileFromPcAndUpload(
 
 export function chooseDriveFile(options: {
 	multiple?: boolean;
+	excludeSensitive?: boolean;
 } = {}): Promise<Misskey.entities.DriveFile[]> {
 	return new Promise((resolve, rej) => {
 		let dispose: () => void;
 		os.popupAsyncWithDialog(import('@/components/MkDriveFileSelectDialog.vue').then(x => x.default), {
 			multiple: options.multiple ?? false,
+			excludeSensitive: options.excludeSensitive ?? false,
 		}, {
 			done: files => {
 				if (files) {

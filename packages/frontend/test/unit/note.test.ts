@@ -6,6 +6,7 @@
 import { describe, test, assert, afterEach, vi } from 'vitest';
 import { render, cleanup, fireEvent, type RenderResult } from '@testing-library/vue';
 import * as Misskey from 'misskey-js';
+import { preferState } from '../setup.unit.js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import MkMediaImage from '@/components/MkMediaImage.vue';
@@ -41,6 +42,7 @@ describe('MkMediaImage', () => {
 	afterEach(() => {
 		cleanup();
 		openLightbox.mockClear();
+		delete preferState.imageNewTab;
 	});
 
 	test('Attaching JPG should show no indicator', async () => {
@@ -148,6 +150,7 @@ describe('MkMediaList', () => {
 	afterEach(() => {
 		cleanup();
 		openLightbox.mockClear();
+		delete preferState.imageNewTab;
 	});
 
 	test('single image keeps the single-image layout', () => {
@@ -180,7 +183,8 @@ describe('MkMediaList', () => {
 		assert.strictEqual(view.container.querySelectorAll('[data-id]').length, visible);
 	});
 
-	test('overflowing media opens all eighteen files at the ninth tile', async () => {
+	test.each([false, true])('overflowing media opens all eighteen files at the ninth tile (imageNewTab=%s)', async imageNewTab => {
+		preferState.imageNewTab = imageNewTab;
 		const view = renderMediaList(18);
 		const overflowTile = view.container.querySelector<HTMLElement>('[data-overflow-label]');
 		assert.strictEqual(overflowTile?.dataset.overflowLabel, '+9');

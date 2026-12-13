@@ -59,7 +59,7 @@ import { store } from '@/store.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { groupNotifications } from '@/utility/notification-groups.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
@@ -124,7 +124,7 @@ async function markVisibleRead() {
 	marking = true;
 	try {
 		const { unreadCount } = await misskeyApi('notifications/read', { notificationIds: ids });
-		updateCurrentAccountPartial({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
+		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
 		for (const id of ids) pendingRead.delete(id);
 	} catch { marking = false; return; /* A later visibility change can retry. */ } finally { marking = false; }
@@ -226,12 +226,12 @@ onMounted(() => {
 	}
 	connection.on('notificationFlushed', reload);
 	connection.on('notificationsRead', ({ notificationIds, unreadCount }) => {
-		updateCurrentAccountPartial({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
+		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (notificationIds.includes(item.id)) item.isRead = true;
 	});
 	connection.on('readAllNotifications', () => {
 		for (const item of paginator.items.value) item.isRead = true;
-		updateCurrentAccountPartial({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+		updateCurrentAccount({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 	});
 });
 

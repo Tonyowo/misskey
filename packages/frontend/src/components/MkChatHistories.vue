@@ -110,7 +110,7 @@ import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { useRouter } from '@/router.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();
 const router = useRouter();
@@ -203,7 +203,7 @@ async function fetchHistory() {
 
 async function readAllFromMenu(item: ChatHistoryItem) {
 	await os.apiWithDialog('chat/read-all', {});
-	updateCurrentAccountPartial({ hasUnreadChatMessages: false });
+	updateCurrentAccount({ hasUnreadChatMessages: false });
 	conversationItems.value = conversationItems.value.map(historyItem => ({
 		...historyItem,
 		message: {

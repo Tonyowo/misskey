@@ -179,7 +179,6 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import { userPage } from '@/filters/user.js';
 import MkTime from '@/components/global/MkTime.vue';
 import type { ChatCollectionScope } from '@/events.js';
 import {
@@ -190,6 +189,11 @@ import {
 	updateById,
 	upsertById,
 } from './state.js';
+
+import { userPage } from '@@/js/user.js';
+import { ensureSignin } from '@/i.js';
+
+const $i = ensureSignin();
 
 const props = defineProps<{
 	room: Misskey.entities.ChatRoom;

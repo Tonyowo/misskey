@@ -227,7 +227,7 @@ watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showA
 const cw = ref<string | null>(props.initialCw ?? null);
 const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
 const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
-const visibleUsers = ref<Misskey.entities.UserDetailed[]>([]);
+const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
 if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
 }
@@ -288,6 +288,8 @@ uploader.events.on('itemUploaded', ctx => {
 });
 
 const isEditing = computed(() => props.editNote != null);
+// The live note may change while the editor is open.
+const editRevision = props.editNote?.revision ?? 0;
 
 const draftKey = computed((): string => {
 	if (props.editNote) {
@@ -297,9 +299,9 @@ const draftKey = computed((): string => {
 	let key = targetChannel.value ? `channel:${targetChannel.value.id}` : '';
 
 	if (renoteTargetNote.value) {
-		key += `renote:${renoteTargetNote.value.id}`;
+		key += `renote:${renoteTargetNote.value.id}:${$i.id}`;
 	} else if (replyTargetNote.value) {
-		key += `reply:${replyTargetNote.value.id}`;
+		key += `reply:${replyTargetNote.value.id}:${$i.id}`;
 	} else {
 		key += `note:${$i.id}`;
 	}
@@ -435,9 +437,7 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 		}
 
 		if (replyTargetNote.value.userId !== $i.id) {
-			misskeyApi('users/show', { userId: replyTargetNote.value.userId }).then(user => {
-				pushVisibleUser(user);
-			});
+			pushVisibleUser(replyTargetNote.value.user);
 		}
 	}
 }
@@ -798,7 +798,7 @@ function showOtherSettings() {
 				text: i18n.ts.resetAreYouSure,
 			});
 			if (canceled) return;
-			clear();
+			clear({ resetHashtags: true });
 		},
 	});
 
@@ -806,7 +806,7 @@ function showOtherSettings() {
 }
 //#endregion
 
-function pushVisibleUser(user: Misskey.entities.UserDetailed) {
+function pushVisibleUser(user: Misskey.entities.UserLite) {
 	if (!visibleUsers.value.some(u => u.username === user.username && u.host === user.host)) {
 		visibleUsers.value.push(user);
 	}
@@ -826,13 +826,17 @@ function removeVisibleUser(id: string) {
 	visibleUsers.value = visibleUsers.value.filter(u => u.id !== id);
 }
 
-function clear() {
+function clear(options: { resetHashtags?: boolean } = {}) {
 	text.value = '';
 	cw.value = null;
 	files.value = [];
 	poll.value = null;
 	quoteId.value = null;
 	scheduledAt.value = null;
+	if (options.resetHashtags) {
+		hashtags.value = '';
+		withHashtags.value = false;
+	}
 	uploader.reset();
 }
 
@@ -990,6 +994,7 @@ type StoredDrafts = {
 			reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
 			scheduledAt: number | null;
 			publishUnknown?: boolean;
+			editRevision?: number;
 		};
 	};
 };
@@ -1014,6 +1019,7 @@ function saveDraft() {
 			reactionAcceptance: reactionAcceptance.value,
 			scheduledAt: scheduledAt.value,
 			publishUnknown: publishUnknown.value,
+			editRevision: isEditing.value ? editRevision : undefined,
 		},
 	};
 
@@ -1096,6 +1102,7 @@ async function post(ev?: PointerEvent) {
 
 			await postAsScheduled();
 			clear();
+			emit('posted');
 			return;
 		}
 
@@ -1294,8 +1301,8 @@ async function post(ev?: PointerEvent) {
 			await misskeyApi('notes/update', {
 				noteId: props.editNote!.id,
 				updateMode: 'patch',
-				expectedRevision: props.editNote!.revision ?? 0,
 				...postData,
+				expectedRevision: editRevision,
 			}, token, sendController.signal).then((res) => {
 				handleSuccess(res.updatedNote, undefined);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
@@ -1517,7 +1524,8 @@ async function openAccountMenu(ev: PointerEvent) {
 						};
 					});
 				}
-				if (draft.visibleUserIds) {
+				visibleUsers.value = [];
+				if (draft.visibleUserIds != null && draft.visibleUserIds.length > 0) {
 					misskeyApi('users/show', { userIds: draft.visibleUserIds }).then(users => {
 						users.forEach(u => pushVisibleUser(u));
 					});
@@ -1528,15 +1536,6 @@ async function openAccountMenu(ev: PointerEvent) {
 				reactionAcceptance.value = draft.reactionAcceptance;
 				scheduledAt.value = draft.scheduledAt ?? null;
 				if (draft.channel) targetChannel.value = draft.channel as unknown as Misskey.entities.Channel;
-
-				visibleUsers.value = [];
-				draft.visibleUserIds?.forEach(uid => {
-					if (!visibleUsers.value.some(u => u.id === uid)) {
-						misskeyApi('users/show', { userId: uid }).then(user => {
-							pushVisibleUser(user);
-						});
-					}
-				});
 
 				serverDraftId.value = draft.id;
 			},
@@ -1656,7 +1655,7 @@ onMounted(() => {
 	if (textEditorEl.value) textAutocomplete = new Autocomplete(textEditorEl.value.getAutocompleteTarget(), text);
 	if (hashtagsInputEl.value) hashtagAutocomplete = new Autocomplete(hashtagsInputEl.value, hashtags);
 
-	nextTick(() => {
+	nextTick(async () => {
 		// 削除して編集
 		if (props.initialNote) {
 			const init = props.initialNote;
@@ -1686,6 +1685,17 @@ onMounted(() => {
 		// 書きかけの投稿を復元
 		if (!props.instant && !props.mention && !props.specified && !props.mock) {
 			const draft = JSON.parse(miLocalStorage.getItem('drafts') ?? '{}')[draftKey.value] as StoredDrafts[string] | undefined;
+			if (draft != null && isEditing.value && draft.data.editRevision !== editRevision) {
+				const { canceled } = await os.confirm({
+					type: 'warning',
+					title: i18n.ts._drafts.restoreFromDraft,
+					text: i18n.ts._community.restoreOlderDraft,
+				});
+				if (canceled) {
+					nextTick(() => watchForDraft());
+					return;
+				}
+			}
 			if (draft != null) {
 				publishUnknown.value = draft.data.publishUnknown ?? false;
 				text.value = draft.data.text;

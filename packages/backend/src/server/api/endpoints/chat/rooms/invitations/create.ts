@@ -106,6 +106,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 							throw new ApiError(meta.errors.alreadyInvited);
 						case 'room is full':
 							throw new ApiError(meta.errors.roomIsFull);
+						case 'blocked':
+						case 'blocking':
 						case 'forbidden':
 							throw new ApiError(meta.errors.forbidden);
 						case 'banned':

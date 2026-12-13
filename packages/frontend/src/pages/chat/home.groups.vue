@@ -195,7 +195,7 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
-import { userPage } from '@/filters/user.js';
+import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:data-overflow-count="overflowCount"
 			:class="[
 				$style.medias,
-				
+
 				count === 1 ? [$style.n1, {
 					[$style.n116_9]: prefer.s.mediaListWithOneImageAppearance === '16_9',
 					[$style.n11_1]: prefer.s.mediaListWithOneImageAppearance === '1_1',
@@ -145,7 +145,8 @@ onUnmounted(() => {
 });
 
 function onMediaClick(file: Misskey.entities.DriveFile, event?: PointerEvent | KeyboardEvent) {
-	if (prefer.s.imageNewTab) {
+	const isOverflowTile = overflowCount.value > 0 && visibleMediaList.value.at(-1)?.id === file.id;
+	if (prefer.s.imageNewTab && !isOverflowTile) {
 		window.open(file.url, '_blank');
 		return;
 	}

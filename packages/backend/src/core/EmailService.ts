@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import * as nodemailer from 'nodemailer';
+import { createTransport } from 'nodemailer';
+import type { SendMailOptions } from 'nodemailer';
 import juice from 'juice';
 import sanitizeHtml from 'sanitize-html';
 import { Inject, Injectable } from '@nestjs/common';
@@ -57,17 +58,17 @@ export class EmailService {
 
 		const sanitizedHtml = sanitizeHtml(html);
 
-		const transporter = nodemailer.createTransport({
-			host: this.meta.smtpHost,
-			port: this.meta.smtpPort,
+		const transporter = createTransport({
+			host: this.meta.smtpHost ?? undefined,
+			port: this.meta.smtpPort ?? undefined,
 			secure: this.meta.smtpSecure,
 			ignoreTLS: !enableAuth,
 			proxy: this.config.proxySmtp,
 			auth: enableAuth ? {
-				user: this.meta.smtpUser,
-				pass: this.meta.smtpPass,
+				user: this.meta.smtpUser!,
+				pass: this.meta.smtpPass ?? undefined,
 			} : undefined,
-		} as any);
+		});
 
 		const htmlContent = `<!doctype html>
 <html>
@@ -179,7 +180,7 @@ export class EmailService {
 	@bindThis
 	private async resolveHeaderLogo(logoUrl: string): Promise<{
 		src: string;
-		attachments: nodemailer.SendMailOptions['attachments'];
+		attachments: SendMailOptions['attachments'];
 	}> {
 		try {
 			if (this.embeddedLogoCache?.url !== logoUrl) {

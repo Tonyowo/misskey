@@ -45,6 +45,7 @@ export const customLocaleOverrides = {
 		},
 	},
 	'zh-CN': {
+		_chat: { youAreNotAMemberOfThisRoom: '您尚未加入此群聊。' },
 		_notification: { abuseReportResolved: '举报已处理', _types: { abuseReportResolved: '举报处理结果' } },
 		_community: {
 			home: '首页',
@@ -66,6 +67,7 @@ export const customLocaleOverrides = {
 			history: '编辑历史',
 			historyNotice: '仅显示升级后保存的版本。之前的编辑无法恢复。',
 			missingMedia: '附件已删除或无法访问',
+			restoreOlderDraft: '这份草稿可能早于帖子当前版本。要恢复草稿吗？选择取消可继续编辑最新内容。',
 			versionConflict: '帖子已在其他地方更新。草稿已保留，请重新加载帖子后编辑。',
 			publishUnknown: '发布状态待确认。草稿已保留，请先检查自己的帖子，确认是否发布成功，再决定是否重发。',
 			switchReaction: '是否将当前表情切换为点赞？',

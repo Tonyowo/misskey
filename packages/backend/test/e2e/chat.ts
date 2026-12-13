@@ -57,6 +57,17 @@ describe('chat', () => {
 		}));
 	});
 
+	test('room invitations respect blocks in both directions', async () => {
+		const owner = await signup();
+		const target = await signup();
+		const room = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: 'private room' }, user: owner });
+		const otherRoom = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: 'other room' }, user: target });
+		await successfulApiCall({ endpoint: 'blocking/create', parameters: { userId: target.id }, user: owner });
+		const forbidden = { status: 400, code: 'FORBIDDEN', id: '6fc03a47-3db1-4ea5-8338-c9bd60f85042' } as const;
+		await failedApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId: room.id, userId: target.id }, user: owner }, forbidden);
+		await failedApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId: otherRoom.id, userId: owner.id }, user: target }, forbidden);
+	});
+
 	test('summary, history, and read-all stay in sync for direct and group chats', async () => {
 		await successfulApiCall({
 			endpoint: 'chat/messages/create-to-user',
@@ -332,6 +343,9 @@ describe('chat', () => {
 			user: alice,
 		});
 
+		const privateRoom = await api('chat/rooms/show', { roomId: room.id }, bob);
+		assert.strictEqual(privateRoom.status, 400);
+
 		const updatedRoom = await successfulApiCall({
 			endpoint: 'chat/rooms/update-settings',
 			parameters: {
@@ -344,6 +358,12 @@ describe('chat', () => {
 		});
 		assert.strictEqual(updatedRoom.joinPolicy, 'request_required');
 		assert.strictEqual(updatedRoom.discoverability, 'public');
+		const preview = await successfulApiCall({ endpoint: 'chat/rooms/show', parameters: { roomId: room.id }, user: bob });
+		assert.strictEqual(preview.isJoined, false);
+		assert.strictEqual(preview.announcement, '');
+		assert.strictEqual(preview.pinnedMessageId, null);
+		const timeline = await api('chat/messages/room-timeline', { roomId: room.id }, bob);
+		assert.strictEqual(timeline.status, 400);
 
 		const discoveredRooms = await successfulApiCall({
 			endpoint: 'chat/rooms/discover' as never,

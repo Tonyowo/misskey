@@ -87,6 +87,10 @@ describe('community upgrade', () => {
 		const reply = await post(bob, { text: 'comment', replyId: note.id });
 		const visible = await api('notes/show', { noteId: note.id }, bob);
 		expect(visible.body.text).toContain('secret-after');
+		const thread = await api('notes/replies-thread', { noteId: note.id }, bob);
+		expect(thread.body.items.find(item => item.id === reply.id)?.reply?.text).toContain('secret-after');
+		const anonymousThread = await api('notes/replies-thread', { noteId: note.id });
+		expect(JSON.stringify(anonymousThread.body)).not.toContain('secret-after');
 		const history = await api('notes/history', { noteId: note.id }, bob);
 		expect(JSON.stringify(history.body)).not.toContain('secret-');
 		const authorHistory = await api('notes/history', { noteId: note.id }, alice);

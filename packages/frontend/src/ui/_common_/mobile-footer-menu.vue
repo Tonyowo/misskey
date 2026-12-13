@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div v-else ref="legacyRootEl" :class="$style.root">
 	<button :class="$style.item" class="_button" @click="drawerMenuShowing = true">
 		<div :class="$style.itemInner">
-			<i :class="$style.itemIcon" class="ti ti-menu-2"></i><span v-if="menuIndicated" :class="$style.itemIndicator" class="_blink"><i class="_indicatorCircle"></i></span>
+			<i :class="$style.itemIcon" class="ti ti-menu-2"></i><span v-if="menuIndicated" :class="$style.itemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 		</div>
 	</button>
 
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button :class="$style.item" class="_button" @click="mainRouter.push('/my/notifications')">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-bell"></i>
-			<span v-if="$i?.hasUnreadNotification" :class="$style.itemIndicator" class="_blink">
+			<span v-if="$i?.hasUnreadNotification" :class="$style.itemIndicator" class="_blinkingIndicator">
 				<span class="_indicateCounter" :class="$style.itemIndicateValueIcon">{{ $i.unreadNotificationsCount > 99 ? '99+' : $i.unreadNotificationsCount }}</span>
 			</span>
 		</div>
@@ -74,7 +74,7 @@ const primaryItems = [
 
 function isActive(key: string): boolean {
 	const path = mainRouter.currentRoute.value.path;
-	if (key === 'home') return path === '/';
+	if (key === 'home') return path === '/' || path === '/timeline';
 	if (key === 'notifications') return path.startsWith('/my/notifications');
 	return false;
 }
@@ -131,6 +131,11 @@ watch(rootEl, () => {
 		padding-right: 12px;
 	}
 
+	&[aria-current='page'] .itemInner {
+		color: var(--MI_THEME-accent);
+		background: color-mix(in srgb, var(--MI_THEME-accent) 14%, transparent);
+	}
+
 	&.post {
 		.itemInner {
 			background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
@@ -167,21 +172,24 @@ watch(rootEl, () => {
 }
 
 .itemIcon {
-	font-size: 15px;
+	font-size: 19px;
 }
 
 .itemIndicator {
 	position: absolute;
-	bottom: -4px;
-	left: 0;
-	right: 0;
+	top: 3px;
+	inset-inline-end: 2px;
+	box-shadow: 0 0 0 2px var(--MI_THEME-navBg);
+	border-radius: 999px;
 	color: var(--MI_THEME-indicator);
 	font-size: 10px;
 	pointer-events: none;
 
 	&:has(.itemIndicateValueIcon) {
+		top: -2px;
+		inset-inline-end: -4px;
 		animation: none;
-		font-size: 8px;
+		font-size: 9px;
 	}
 }
 </style>

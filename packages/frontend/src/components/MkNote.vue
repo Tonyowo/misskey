@@ -205,8 +205,7 @@ import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
-import { userPage } from '@/filters/user.js';
-import { notePage } from '@/filters/note.js';
+import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
@@ -313,7 +312,7 @@ const hasCw = computed(() => appearNote.cw != null);
 
 function openNote() {
 	if (props.mock) return;
-	router.push(notePage(appearNote));
+	router.push('/notes/:noteId/:initialTab?', { params: { noteId: appearNote.id } });
 }
 
 function onNoteClick(ev: MouseEvent) {
@@ -600,7 +599,6 @@ const keymap = {
 	&.useSticky {
 		position: sticky !important;
 		top: calc(22px + var(--MI-stickyTop, 0px));
-		left: 0;
 	}
 }
 

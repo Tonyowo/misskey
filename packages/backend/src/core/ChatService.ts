@@ -828,7 +828,7 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async hasPermissionToViewRoomInfo(meId: MiUser['id'], room: MiChatRoom) {
-		if (room.ownerId === meId) {
+		if (room.discoverability === 'public' || room.ownerId === meId) {
 			return true;
 		}
 
@@ -836,7 +836,7 @@ export class ChatService implements OnApplicationShutdown {
 			return true;
 		}
 
-		if (await this.chatRoomInvitationsRepository.findOneBy({ roomId: room.id, userId: meId })) {
+		if (await this.findActiveRoomInvitation(room.id, meId)) {
 			return true;
 		}
 
@@ -1143,7 +1143,16 @@ export class ChatService implements OnApplicationShutdown {
 
 		await this.ensureRoomHasSpace(room);
 
-		// TODO: cehck block
+		const [blocked, blocking] = await Promise.all([
+			this.userBlockingService.checkBlocked(inviteeId, inviterId),
+			this.userBlockingService.checkBlocked(inviterId, inviteeId),
+		]);
+		if (blocked) {
+			throw new Error('blocked');
+		}
+		if (blocking) {
+			throw new Error('blocking');
+		}
 
 		const invitation = {
 			id: this.idService.gen(),

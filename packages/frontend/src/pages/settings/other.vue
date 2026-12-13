@@ -168,7 +168,7 @@ import { signout } from '@/signout.js';
 import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/tips.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { cloudBackup } from '@/preferences/utility.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { emitChatHomeInvalidated } from '@/pages/chat/state.js';
 
 const $i = ensureSignin();
@@ -223,7 +223,7 @@ function hideAllTips() {
 
 async function readAllChatMessages() {
 	await os.apiWithDialog('chat/read-all', {});
-	updateCurrentAccountPartial({ hasUnreadChatMessages: false });
+	updateCurrentAccount({ hasUnreadChatMessages: false });
 	emitChatHomeInvalidated({
 		reason: 'chat-read-all',
 	});

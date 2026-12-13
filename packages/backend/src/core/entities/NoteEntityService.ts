@@ -17,6 +17,7 @@ import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { renderReplyVisibleContents } from '@/misc/reply-visible-content.js';
+import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -202,16 +203,15 @@ export class NoteEntityService implements OnModuleInit {
 		note: Pick<MiNote, 'id' | 'userId' | 'replyVisibleContents'>,
 		meId: MiUser['id'] | null,
 		_hint_?: {
-			replyVisibleRevealedNoteIds: Set<MiNote['id']>;
+			replyVisibleByNoteId: Map<MiNote['id'], boolean>;
 		},
 	): Promise<boolean> {
 		if (note.replyVisibleContents.length === 0) return true;
 		if (meId == null) return false;
 		if (meId === note.userId) return true;
 
-		if (_hint_?.replyVisibleRevealedNoteIds) {
-			return _hint_.replyVisibleRevealedNoteIds.has(note.id);
-		}
+		const revealed = _hint_?.replyVisibleByNoteId.get(note.id);
+		if (revealed != null) return revealed;
 
 		return await this.notesRepository.exists({
 			where: {
@@ -222,7 +222,7 @@ export class NoteEntityService implements OnModuleInit {
 	}
 
 	@bindThis
-	private async populatePoll(note: MiNote, meId: MiUser['id'] | null) {
+	private async populatePoll(note: Pick<MiNote, 'id'>, meId: MiUser['id'] | null) {
 		const poll = await this.pollsRepository.findOneByOrFail({ noteId: note.id });
 		const choices = poll.choices.map(c => ({
 			text: c,
@@ -258,6 +258,19 @@ export class NoteEntityService implements OnModuleInit {
 			expiresAt: poll.expiresAt?.toISOString() ?? null,
 			choices,
 		};
+	}
+
+	@bindThis
+	public async withMyPollVotes(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'>> {
+		const [poll, renote, reply] = await Promise.all([
+			note.poll ? this.populatePoll(note, meId) : note.poll,
+			note.renote ? this.withMyPollVotes(note.renote, meId) : note.renote,
+			note.reply ? this.withMyPollVotes(note.reply, meId) : note.reply,
+		]);
+
+		if (poll === note.poll && renote === note.renote && reply === note.reply) return note;
+
+		return { ...note, poll, renote, reply };
 	}
 
 	@bindThis
@@ -299,6 +312,23 @@ export class NoteEntityService implements OnModuleInit {
 		}
 
 		return undefined;
+	}
+
+	@bindThis
+	public async withMyRenoteReaction(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'>> {
+		if (meId == null) return note;
+		if (!isRenotePacked(note) || isQuotePacked(note)) return note;
+		if (note.renote == null || Object.keys(note.renote.reactions).length === 0) return note;
+
+		const myReaction = await this.populateMyReaction(note.renote, meId);
+
+		return {
+			...note,
+			renote: {
+				...note.renote,
+				myReaction,
+			},
+		};
 	}
 
 	@bindThis
@@ -383,7 +413,7 @@ export class NoteEntityService implements OnModuleInit {
 				myReactions: Map<MiNote['id'], string | null>;
 				packedFiles: Map<MiNote['fileIds'][number], Packed<'DriveFile'> | null>;
 				packedUsers: Map<MiUser['id'], Packed<'UserLite'>>;
-				replyVisibleRevealedNoteIds: Set<MiNote['id']>;
+				replyVisibleByNoteId: Map<MiNote['id'], boolean>;
 			};
 		},
 	): Promise<Packed<'Note'>> {
@@ -522,22 +552,20 @@ export class NoteEntityService implements OnModuleInit {
 		const bufferedReactions = this.meta.enableReactionsBuffering ? await this.reactionsBufferingService.getMany([...getAppearNoteIds(notes)]) : null;
 
 		const meId = me ? me.id : null;
-		const replyVisibleRevealedNoteIds = new Set<MiNote['id']>();
+		const replyVisibleByNoteId = new Map<MiNote['id'], boolean>();
 
 		if (meId) {
-			const idsToCheck = new Set<MiNote['id']>();
-
 			for (const note of notes) {
-				if (note.replyVisibleContents.length > 0) idsToCheck.add(note.id);
-				if (note.reply && note.reply.replyVisibleContents.length > 0) idsToCheck.add(note.reply.id);
-				if (note.renote && note.renote.replyVisibleContents.length > 0) idsToCheck.add(note.renote.id);
+				if (note.replyVisibleContents.length > 0) replyVisibleByNoteId.set(note.id, false);
+				if (note.reply && note.reply.replyVisibleContents.length > 0) replyVisibleByNoteId.set(note.reply.id, false);
+				if (note.renote && note.renote.replyVisibleContents.length > 0) replyVisibleByNoteId.set(note.renote.id, false);
 			}
 
-			if (idsToCheck.size > 0) {
+			if (replyVisibleByNoteId.size > 0) {
 				const repliedNotes = await this.notesRepository.find({
 					where: {
 						userId: meId,
-						replyId: In([...idsToCheck]),
+						replyId: In([...replyVisibleByNoteId.keys()]),
 					},
 					select: {
 						replyId: true,
@@ -546,7 +574,7 @@ export class NoteEntityService implements OnModuleInit {
 
 				for (const repliedNote of repliedNotes) {
 					if (repliedNote.replyId != null) {
-						replyVisibleRevealedNoteIds.add(repliedNote.replyId);
+						replyVisibleByNoteId.set(repliedNote.replyId, true);
 					}
 				}
 			}
@@ -611,12 +639,18 @@ export class NoteEntityService implements OnModuleInit {
 		// TODO: 本当は renote とか reply がないのに renoteId とか replyId があったらここで解決しておく
 		const fileIds = notes.map(n => [n.fileIds, n.renote?.fileIds, n.reply?.fileIds]).flat(2).filter(x => x != null);
 		const packedFiles = fileIds.length > 0 ? await this.driveFileEntityService.packManyByIdsMap(fileIds) : new Map();
-		const users = [
+		const users = new Map<MiUser['id'], MiUser['id'] | MiUser>();
+		for (const user of [
 			...notes.map(({ user, userId }) => user ?? userId),
 			...notes.map(({ replyUserId }) => replyUserId).filter(x => x != null),
 			...notes.map(({ renoteUserId }) => renoteUserId).filter(x => x != null),
-		];
-		const packedUsers = await this.userEntityService.packMany(users, me)
+		]) {
+			const userId = typeof user === 'string' ? user : user.id;
+			if (typeof user !== 'string' || !users.has(userId)) {
+				users.set(userId, user);
+			}
+		}
+		const packedUsers = await this.userEntityService.packMany([...users.values()], me)
 			.then(users => new Map(users.map(u => [u.id, u])));
 
 		return await Promise.all(notes.map(n => this.pack(n, me, {
@@ -626,30 +660,41 @@ export class NoteEntityService implements OnModuleInit {
 				myReactions: myReactionsMap,
 				packedFiles,
 				packedUsers,
-				replyVisibleRevealedNoteIds,
+				replyVisibleByNoteId,
 			},
 		})));
 	}
 
 	@bindThis
 	public aggregateNoteEmojis(notes: MiNote[]) {
-		let emojis: { name: string | null; host: string | null; }[] = [];
+		const emojis: { name: string | null; host: string | null; }[] = [];
+		const pushEmojis = (names: string[], host: string | null) => {
+			for (const name of names) {
+				emojis.push(this.customEmojiService.parseEmojiStr(name, host));
+			}
+		};
+
+		const processedUserIds = new Set<MiUser['id']>();
+		const pushUserEmojis = (user: MiUser, host: string | null) => {
+			if (processedUserIds.has(user.id)) return;
+			processedUserIds.add(user.id);
+			pushEmojis(user.emojis, host);
+		};
+
 		for (const note of notes) {
-			emojis = emojis.concat(note.emojis
-				.map(e => this.customEmojiService.parseEmojiStr(e, note.userHost)));
+			pushEmojis(note.emojis, note.userHost);
 			if (note.renote) {
-				emojis = emojis.concat(note.renote.emojis
-					.map(e => this.customEmojiService.parseEmojiStr(e, note.renote!.userHost)));
+				pushEmojis(note.renote.emojis, note.renote.userHost);
 				if (note.renote.user) {
-					emojis = emojis.concat(note.renote.user.emojis
-						.map(e => this.customEmojiService.parseEmojiStr(e, note.renote!.userHost)));
+					pushUserEmojis(note.renote.user, note.renote.userHost);
 				}
 			}
-			const customReactions = Object.keys(note.reactions).map(x => this.reactionService.decodeReaction(x)).filter(x => x.name != null) as typeof emojis;
-			emojis = emojis.concat(customReactions);
+			for (const reaction of Object.keys(note.reactions)) {
+				const decoded = this.reactionService.decodeReaction(reaction);
+				if (decoded.name != null) emojis.push({ name: decoded.name, host: decoded.host ?? null });
+			}
 			if (note.user) {
-				emojis = emojis.concat(note.user.emojis
-					.map(e => this.customEmojiService.parseEmojiStr(e, note.userHost)));
+				pushUserEmojis(note.user, note.userHost);
 			}
 		}
 		return emojis.filter(x => x.name != null && x.host != null) as { name: string; host: string; }[];

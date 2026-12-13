@@ -20,8 +20,9 @@ import type { IPoll } from '@/models/Poll.js';
 import { MiPoll } from '@/models/Poll.js';
 import type { DriveFilesRepository, MiMeta, NotesRepository, PollsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
-import { normalizeForSearch } from '@/misc/normalize-for-search.js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
 import { RelayService } from '@/core/RelayService.js';
+import { NoteCreateService } from '@/core/NoteCreateService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
@@ -71,6 +72,7 @@ export class NoteUpdateService {
 		private roleService: RoleService,
 		private searchService: SearchService,
 		private utilityService: UtilityService,
+		private noteCreateService: NoteCreateService,
 	) {}
 
 	@bindThis
@@ -112,7 +114,7 @@ export class NoteUpdateService {
 		}
 
 		const normalized = this.normalizeContent(note, data, data.fileIds.length > 0, currentPoll != null);
-		const hasProhibitedWords = this.checkProhibitedWordsContain({
+		const hasProhibitedWords = this.noteCreateService.checkProhibitedWordsContain({
 			cw: normalized.cw,
 			text: data.text,
 			pollChoices: currentPoll?.choices,
@@ -136,7 +138,7 @@ export class NoteUpdateService {
 			: nextFileIds.map(id => files.find(file => file.id === id)?.type ?? note.attachedFileTypes[note.fileIds.indexOf(id)]).filter((type): type is string => type != null);
 		const nextMentionIds = mentionedUsers.map(u => u.id);
 		const nextMentionedRemoteUsers = JSON.stringify(mentionedRemoteUsers);
-		const nextTags = tags.map(tag => normalizeForSearch(tag));
+		const nextTags = tags.map(tag => normalizeTag(tag));
 		const didChange =
 			note.text !== normalized.text ||
 			JSON.stringify(note.replyVisibleContents ?? []) !== JSON.stringify(normalized.replyVisibleContents) ||
@@ -436,16 +438,6 @@ export class NoteUpdateService {
 	private sameIds(a: string[], b: string[]) {
 		if (a.length !== b.length) return false;
 		return a.every((id, index) => id === b[index]);
-	}
-
-	@bindThis
-	private checkProhibitedWordsContain(content: Parameters<UtilityService['concatNoteContentsForKeyWordCheck']>[0], prohibitedWords?: string[]) {
-		const effectiveProhibitedWords = prohibitedWords ?? this.meta.prohibitedWords;
-
-		return this.utilityService.isKeyWordIncluded(
-			this.utilityService.concatNoteContentsForKeyWordCheck(content),
-			effectiveProhibitedWords,
-		);
 	}
 
 	@bindThis
