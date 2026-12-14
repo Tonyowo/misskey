@@ -5,21 +5,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<div class="_buttons">
-		<MkButton primary rounded @click="createRoom"><i class="ti ti-plus"></i> 创建群聊</MkButton>
-		<MkButton rounded @click="toggleDiscover"><i class="ti ti-compass"></i> 发现群聊</MkButton>
-		<MkButton rounded @click="joinByLink"><i class="ti ti-link"></i> 通过链接加入</MkButton>
+	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
+	<div v-else class="_buttons">
+		<MkButton primary rounded @click="createRoom"><i class="ti ti-plus"></i> {{ i18n.ts._community.newGroup }}</MkButton>
+		<MkButton rounded @click="toggleDiscover"><i class="ti ti-compass"></i> {{ i18n.ts._community.discoverGroups }}</MkButton>
+		<MkButton rounded @click="joinByLink"><i class="ti ti-link"></i> {{ i18n.ts._community.joinLink }}</MkButton>
 	</div>
 
 	<div v-if="fetchError" class="_gaps_s">
-		<MkInfo warn>群聊信息加载失败，请稍后重试。</MkInfo>
+		<MkInfo warn>{{ i18n.ts._community.groupError }}</MkInfo>
 		<div class="_buttons">
-			<MkButton rounded @click="fetchAll"><i class="ti ti-refresh"></i> 重试</MkButton>
+			<MkButton rounded @click="fetchAll"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 		</div>
 	</div>
 
 	<section v-if="showDiscover" class="_gaps_s">
-		<h2 :class="$style.sectionTitle">发现群聊</h2>
+		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.discoverGroups }}</h2>
 		<MkInfo>这里会展示公开可发现的群聊，你可以进入群页后直接加入或提交申请。</MkInfo>
 		<div :class="$style.discoverControls">
 			<MkInput
@@ -42,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="discoverError" class="_gaps_s">
 			<MkInfo warn>公开群列表加载失败，请稍后重试。</MkInfo>
 			<div class="_buttons">
-				<MkButton rounded @click="refreshDiscover"><i class="ti ti-refresh"></i> 重试</MkButton>
+				<MkButton rounded @click="refreshDiscover"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 			</div>
 		</div>
 		<MkLoading v-if="discoverFetching"/>
@@ -51,17 +52,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</section>
 
-	<div :class="$style.summaryGrid">
+	<div v-if="summary.invitations + summary.myRequests + summary.pendingRequests > 0" :class="$style.summaryGrid">
 		<button class="_button" :class="$style.summaryCard" :disabled="summary.invitations === 0" @click="focusSection('invitations')">
-			<div :class="$style.summaryLabel">邀请</div>
+			<div :class="$style.summaryLabel">{{ i18n.ts._community.invitations }}</div>
 			<div :class="$style.summaryValue">{{ summary.invitations }}</div>
 		</button>
 		<button class="_button" :class="$style.summaryCard" :disabled="summary.myRequests === 0" @click="focusSection('requests')">
-			<div :class="$style.summaryLabel">我的申请</div>
+			<div :class="$style.summaryLabel">{{ i18n.ts._community.requests }}</div>
 			<div :class="$style.summaryValue">{{ summary.myRequests }}</div>
 		</button>
 		<button class="_button" :class="$style.summaryCard" :disabled="summary.pendingRequests === 0" @click="focusSection('approvals')">
-			<div :class="$style.summaryLabel">待审批</div>
+			<div :class="$style.summaryLabel">{{ i18n.ts._community.approvals }}</div>
 			<div :class="$style.summaryValue">{{ summary.pendingRequests }}</div>
 		</button>
 	</div>
@@ -90,7 +91,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 
 	<section v-if="requests.length > 0" ref="requestSection" class="_gaps_s">
-		<h2 :class="$style.sectionTitle">我的申请</h2>
+		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.requests }}</h2>
 		<MkFolder v-for="request in requests" :key="request.id" :defaultOpen="false">
 			<template #icon><i class="ti ti-send"></i></template>
 			<template #label>{{ request.room.name }}</template>
@@ -104,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 
 	<section v-if="approvalRooms.length > 0" ref="approvalSection" class="_gaps_s">
-		<h2 :class="$style.sectionTitle">待审批申请</h2>
+		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.groupReview }}</h2>
 		<MkFolder
 			v-for="approvalRoom in approvalRooms"
 			:key="approvalRoom.id"
@@ -125,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-else-if="approvalErrors[approvalRoom.id]" class="_gaps_s">
 					<MkInfo warn>申请列表加载失败，请稍后重试。</MkInfo>
 					<div class="_buttons">
-						<MkButton rounded @click="fetchApprovalRequests(approvalRoom, true)"><i class="ti ti-refresh"></i> 重试</MkButton>
+						<MkButton rounded @click="fetchApprovalRequests(approvalRoom, true)"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 					</div>
 				</div>
 
@@ -156,6 +157,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:key="item.value"
 				class="_button"
 				:class="[$style.filterChip, roomFilter === item.value ? $style.filterChipActive : null]"
+				:aria-pressed="roomFilter === item.value"
 				@click="roomFilter = item.value"
 			>
 				{{ item.label }}
@@ -193,23 +195,16 @@ import MkTime from '@/components/global/MkTime.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { useGlobalEvent } from '@/events.js';
+import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-type ChatSummary = {
-	invitations: number;
-	myRequests: number;
-	joiningRooms: number;
-	ownedRooms: number;
-	pendingRequests: number;
-	unreadConversations: number;
-	unreadDirectConversations: number;
-	unreadGroupConversations: number;
-	unreadMentionConversations: number;
-};
+const $i = ensureSignin();
+const canManageGroups = computed(() => $i.policies.chatAvailability === 'available');
+type ChatSummary = Misskey.entities.ChatSummaryResponse;
 
 type GroupFilter = 'all' | 'owned' | 'managed' | 'joined';
 type FocusTarget = 'invitations' | 'requests' | 'approvals' | null;
@@ -312,7 +307,7 @@ const filteredRooms = computed(() => {
 const approvalRooms = computed(() => allRooms.value.filter(room => (room.pendingRequestCount ?? 0) > 0));
 
 async function fetchSummary() {
-	summary.value = await misskeyApi<ChatSummary>('chat/summary' as never, {} as never);
+	summary.value = await misskeyApi('chat/summary', {});
 }
 
 async function fetchDiscoverRooms(options?: {
@@ -344,7 +339,7 @@ async function fetchAll() {
 
 	try {
 		const [summaryResult, ownedResult, joiningResult, invitationResult, requestResult] = await Promise.all([
-			misskeyApi<ChatSummary>('chat/summary' as never, {} as never),
+			misskeyApi('chat/summary', {}),
 			misskeyApi('chat/rooms/owned', { limit: 100 }),
 			misskeyApi('chat/rooms/joining', { limit: 100 }),
 			misskeyApi('chat/rooms/invitations/inbox', { limit: 20 }),
@@ -671,8 +666,8 @@ onActivated(() => {
 	void fetchAll();
 });
 
-useGlobalEvent('chatHomeInvalidated', () => {
-	void fetchAll();
+useGlobalEvent('chatHomeInvalidated', ({ reason }) => {
+	if (reason !== 'new-chat-message') void fetchAll();
 });
 
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {

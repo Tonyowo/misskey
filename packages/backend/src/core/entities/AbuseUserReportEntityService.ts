@@ -55,6 +55,13 @@ export class AbuseUserReportEntityService {
 			forwarded: report.forwarded,
 			resolvedAs: report.resolvedAs,
 			moderationNote: report.moderationNote,
+			resolvedAt: report.resolvedAt?.toISOString() ?? null,
+			resolutionSeconds: report.resolutionSeconds ?? null,
+			resolutionReason: report.resolutionReason ?? null,
+			initialResolvedAs: report.initialResolvedAs ?? null,
+			reviewedAt: report.reviewedAt?.toISOString() ?? null,
+			reviewerId: report.reviewerId ?? null,
+			reviewReason: report.reviewReason ?? null,
 		});
 	}
 

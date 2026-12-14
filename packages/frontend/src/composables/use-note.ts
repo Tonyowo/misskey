@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onScopeDispose } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
@@ -325,6 +325,32 @@ export function useNote(
 		reactionPicker.show(els.reactButton?.value ?? null, appearNote, reaction => applyReaction(reaction, mockCallback), () => { focus(); });
 	}
 
+	// Preserve a normal click for keyboards and cancel the hold on scroll.
+	let holdTimer: number | undefined;
+	let held = false;
+
+	function cancelHold() {
+		window.clearTimeout(holdTimer);
+	}
+
+	onScopeDispose(cancelHold);
+
+	function startHold(ev: PointerEvent) {
+		cancelHold();
+		held = false;
+		if (!ev.isPrimary || ev.button !== 0 || props.mock || appearNote.reactionAcceptance === 'likeOnly') return;
+		holdTimer = window.setTimeout(() => {
+			held = true;
+			void react();
+		}, 500);
+	}
+
+	function clickLike(ev: MouseEvent, mockCallback?: (reaction: string) => void) {
+		cancelHold();
+		if (!held || ev.detail === 0) void toggleLike(mockCallback);
+		held = false;
+	}
+
 	async function reactViaMfmEmoji(reaction: string) {
 		if (props.mock || !await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
@@ -438,7 +464,7 @@ export function useNote(
 		collapsed,
 		renoteCollapsed,
 
-		liked, likePending, likeCount, extraReactions, toggleLike,
+		liked, likePending, likeCount, extraReactions, toggleLike, startHold, cancelHold, clickLike,
 		// 導出値
 		isMyRenote,
 		parsed,

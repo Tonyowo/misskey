@@ -7,9 +7,9 @@ import { describe, expect, test } from 'vitest';
 import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
 
 describe('desktop community navigation', () => {
-	test('separates notification and message shortcuts without changing saved preferences', () => {
+	test('combines inbox shortcuts without changing saved preferences', () => {
 		const items = Object.freeze(['explore', 'publish', 'messages', 'profile', '-', 'favorites', 'search', 'chat', 'drive', 'followRequests']);
-		expect(getDesktopNavigationItems(items)).toEqual(['explore', 'notifications', 'messages', '-', 'favorites', 'search', 'drive', 'followRequests']);
+		expect(getDesktopNavigationItems(items)).toEqual(['explore', 'messages', 'profile', '-', 'favorites', 'search', 'drive', 'followRequests']);
 		expect(items).toContain('publish');
 		expect(items).toContain('profile');
 		expect(items).toContain('chat');
@@ -21,6 +21,6 @@ describe('desktop community navigation', () => {
 	});
 
 	test('keeps custom items in order and removes empty sections left by duplicate entries', () => {
-		expect(getDesktopNavigationItems(['publish', '-', 'messages', '-', 'profile', '-', 'announcements', '-', 'chat'])).toEqual(['notifications', 'messages', '-', 'announcements']);
+		expect(getDesktopNavigationItems(['publish', '-', 'messages', '-', 'profile', '-', 'announcements', '-', 'chat'])).toEqual(['messages', '-', 'profile', '-', 'announcements']);
 	});
 });

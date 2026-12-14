@@ -10,26 +10,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragover.stop="onDragover"
 	@drop.stop="onDrop"
 >
-	<MkPostFormTextEditor
-		ref="textEditorEl"
-		v-model="text"
-		:class="$style.editor"
-		class="_acrylic"
-		:placeholder="textareaPlaceholder"
-		:readonly="textareaReadOnly || isSpeakMuted"
-		@keydown="onKeydown"
-		@paste="onPaste"
-	/>
-	<footer :class="$style.footer">
-		<div v-if="file" :class="$style.file" @click="file = null">{{ file.name }}</div>
-		<div :class="$style.buttons">
-			<button class="_button" :class="$style.button" @click="chooseFile"><i class="ti ti-photo-plus"></i></button>
-			<button class="_button" :class="$style.button" @pointerdown="onEmojiButtonPointerDown"><i class="ti ti-mood-happy"></i></button>
-			<button class="_button" :class="[$style.button, $style.send]" :disabled="!canSend || sending" :title="sendButtonTitle" @click="send">
-				<template v-if="!sending"><i class="ti ti-send"></i></template><template v-if="sending"><MkLoading :em="true"/></template>
-			</button>
-		</div>
-	</footer>
+	<button v-if="file" class="_button _nowrap" :class="$style.file" :aria-label="i18n.ts.remove + ' ' + file.name" @click="file = null">
+		<i class="ti ti-paperclip" aria-hidden="true"></i> {{ file.name }} <i class="ti ti-x" aria-hidden="true"></i>
+	</button>
+	<div :class="$style.bar" @compositionstart="composing = true" @compositionend="finishComposition">
+		<button class="_button" :aria-label="i18n.ts.selectFile" :class="$style.button" @click="chooseFile"><i class="ti ti-photo-plus" aria-hidden="true"></i></button>
+		<MkPostFormTextEditor
+			ref="textEditorEl"
+			v-model="text"
+			:class="$style.editor"
+			:aria-label="textareaPlaceholder"
+			:placeholder="textareaPlaceholder"
+			:readonly="textareaReadOnly || isSpeakMuted"
+			@keydown="onKeydown"
+			@paste="onPaste"
+		/>
+		<button class="_button" :class="$style.button" :aria-label="i18n.ts.emoji" :disabled="isSpeakMuted" @pointerdown.prevent="preserveTextSelection" @click="openEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i></button>
+		<button class="_button" :class="[$style.button, $style.send]" :disabled="!canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @pointerdown.prevent @click="send">
+			<i v-if="!sending" class="ti ti-send" aria-hidden="true"></i><MkLoading v-else :em="true"/>
+		</button>
+	</div>
 	<input ref="fileEl" style="display: none;" type="file" @change="onChangeFile"/>
 </div>
 </template>
@@ -37,6 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onMounted, watch, ref, shallowRef, computed, nextTick, onBeforeUnmount, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import { caretScrollDelta } from './mobile-layout.js';
+import { i18n } from '@/i18n.js';
 import { toASCII } from 'punycode.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { selectFile } from '@/utility/drive.js';
@@ -61,6 +63,35 @@ const fileEl = shallowRef<HTMLInputElement>();
 const text = ref<string>('');
 const file = ref<Misskey.entities.DriveFile | null>(null);
 const sending = ref(false);
+const composing = ref(false);
+let justComposed = false;
+let compositionTimer = 0;
+let caretFrame = 0;
+
+function finishComposition() {
+	composing.value = false;
+	justComposed = true;
+	window.clearTimeout(compositionTimer);
+	compositionTimer = window.setTimeout(() => { justComposed = false; }, 0);
+	revealCaret();
+}
+
+function revealCaret() {
+	window.cancelAnimationFrame(caretFrame);
+	caretFrame = window.requestAnimationFrame(() => {
+		const editor = textEditorEl.value?.getRootEl();
+		const selection = window.getSelection();
+		if (!editor || editor !== window.document.activeElement || !selection?.rangeCount || !selection.isCollapsed || !editor.contains(selection.anchorNode)) return;
+		const caret = selection.getRangeAt(0).getBoundingClientRect();
+		if (editor.scrollHeight > editor.clientHeight && getTextSelectionRange().end === text.value.length) {
+			editor.scrollTop = editor.scrollHeight;
+			return;
+		}
+		editor.scrollTop += caretScrollDelta(editor.getBoundingClientRect(), caret);
+	});
+}
+
+watch(text, revealCaret, { flush: 'post' });
 const textareaReadOnly = ref(false);
 let autocompleteInstance: Autocomplete | null = null;
 
@@ -164,7 +195,11 @@ function onDrop(ev: DragEvent): void {
 }
 
 function onKeydown(ev: KeyboardEvent) {
-	if (ev.isComposing || ev.key === 'Process' || ev.keyCode === 229) return;
+	if (ev.isComposing) return;
+	if (composing.value || justComposed || ev.key === 'Process' || ev.keyCode === 229) {
+		if (ev.key === 'Enter') ev.preventDefault();
+		return;
+	}
 	if (ev.key === 'Enter') {
 		if (prefer.s['chat.sendOnEnter']) {
 			if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
@@ -201,7 +236,9 @@ function onChangeFile() {
 }
 
 async function send() {
-	if (!canSend.value) return;
+	if (!canSend.value || sending.value || composing.value) return;
+	const sentText = text.value;
+	const sentFile = file.value;
 
 	sending.value = true;
 
@@ -209,34 +246,29 @@ async function send() {
 		if (props.user) {
 			await misskeyApi('chat/messages/create-to-user', {
 				toUserId: props.user.id,
-				text: text.value ? text.value : undefined,
-				fileId: file.value ? file.value.id : undefined,
+				text: sentText || undefined,
+				fileId: sentFile?.id,
 			});
-			clear();
 		} else if (props.room) {
 			await os.apiWithDialog('chat/messages/create-to-room', {
 				toRoomId: props.room.id,
-				text: text.value ? text.value : undefined,
-				fileId: file.value ? file.value.id : undefined,
+				text: sentText || undefined,
+				fileId: sentFile?.id,
 			}, undefined, {
 				'67512792-fd66-4f82-a4ac-44ec9c75005e': {
 					title: '群聊发言',
 					text: '你已被禁言，暂时无法发送消息。',
 				},
 			});
-			clear();
 		}
+		// Preserve the next message typed while waiting for the server.
+		if (text.value.startsWith(sentText)) text.value = text.value.slice(sentText.length);
+		if (file.value === sentFile) file.value = null;
 	} catch (err) {
 		console.error(err);
 	} finally {
 		sending.value = false;
 	}
-}
-
-function clear() {
-	text.value = '';
-	file.value = null;
-	deleteDraft();
 }
 
 function insertTextAtSelection(insertedText: string) {
@@ -260,6 +292,7 @@ function mentionUser(user: Misskey.entities.UserLite) {
 }
 
 function saveDraft() {
+	if (!text.value && !file.value) return deleteDraft();
 	const drafts = JSON.parse(miLocalStorage.getItem('chatMessageDrafts') || '{}');
 
 	drafts[getDraftKey()] = {
@@ -288,7 +321,7 @@ function getTextSelectionRange() {
 	};
 }
 
-function onEmojiButtonPointerDown(ev: PointerEvent) {
+function openEmoji(ev: MouseEvent) {
 	ev.preventDefault();
 	ev.stopPropagation();
 	preserveTextSelection();
@@ -301,6 +334,7 @@ function onEmojiButtonPointerDown(ev: PointerEvent) {
 	const selection = getTextSelectionRange();
 	let pos = selection.start;
 	let posEnd = selection.end;
+	textEditorEl.value?.getRootEl()?.blur();
 
 	emojiPicker.show(
 		anchorElement,
@@ -309,13 +343,14 @@ function onEmojiButtonPointerDown(ev: PointerEvent) {
 			const textAfter = text.value.substring(posEnd);
 			text.value = textBefore + emoji + textAfter;
 			pos += emoji.length;
-			posEnd += emoji.length;
+			posEnd = pos;
 		},
 		() => {
 			textareaReadOnly.value = false;
 			nextTick(() => {
 				textEditorEl.value?.focus();
 				textEditorEl.value?.setSelectionRange(pos, posEnd);
+				revealCaret();
 			});
 		},
 		{ preferType: 'popup' },
@@ -343,6 +378,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	window.clearTimeout(compositionTimer);
+	window.cancelAnimationFrame(caretFrame);
 	if (autocompleteInstance) {
 		autocompleteInstance.detach();
 		autocompleteInstance = null;
@@ -356,60 +393,79 @@ defineExpose({
 
 <style lang="scss" module>
 .root {
-	position: relative;
-	border-bottom: none;
-	border-radius: 14px 14px 0 0;
-	overflow: clip;
+	box-sizing: border-box;
+	padding: 8px max(6px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
 	background: var(--MI_THEME-panel);
+	border-top: 1px solid var(--MI_THEME-divider);
+}
+
+.bar {
+	display: flex;
+	align-items: flex-end;
 }
 
 .editor {
-	cursor: auto;
-	display: block;
-	width: 100%;
-	min-height: 72px;
-	max-height: min(32dvh, 180px);
-	margin: 0;
-	padding: 14px 16px 8px 16px;
-	font-size: 1em;
-	font-family: inherit;
-	outline: none;
-	border: none;
-	border-radius: 0;
-	box-shadow: none;
-	box-sizing: border-box;
+	flex: 1;
+	min-width: 0;
+	min-height: 44px;
+	max-height: min(140px, 32dvh);
+	padding: 10px 12px;
+	font-size: 16px;
+	line-height: 24px;
+	border-radius: 18px;
+	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fg);
+	box-sizing: border-box;
 	overflow-y: auto;
-}
+	overscroll-behavior: contain;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 
-.footer {
-	position: sticky;
-	bottom: 0;
-	background: var(--MI_THEME-panel);
-	padding-bottom: max(env(safe-area-inset-bottom, 0px), 0px);
+	&:focus-visible {
+		box-shadow: inset 0 0 0 1px var(--MI_THEME-accent);
+	}
+
+	:deep([contenteditable=false]) {
+		vertical-align: middle;
+		max-width: 100%;
+		line-height: 1;
+	}
+
+	:deep(img) {
+		height: 20px;
+		max-width: 100%;
+		object-fit: contain;
+	}
 }
 
 .file {
-	padding: 8px;
-	cursor: pointer;
-}
-
-.buttons {
-	display: flex;
+	max-width: 100%;
+	padding: 10px;
 }
 
 .button {
-	height: 50px;
-	aspect-ratio: 1;
-	border-radius: 10px;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	font-size: 21px;
+	border-radius: 50%;
 
 	&:hover {
-		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-buttonBg);
 	}
 }
 
 .send {
-	margin-left: auto;
-	color: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	background: var(--MI_THEME-accent);
+
+	&:hover {
+		background: var(--MI_THEME-accent);
+	}
+
+	&:disabled {
+		color: var(--MI_THEME-fg);
+		background: var(--MI_THEME-buttonBg);
+	}
 }
 </style>

@@ -46,3 +46,12 @@ export function getChatHistoryStats(items: ChatHistoryItem[]): ChatHistoryStats 
 		group: items.filter(item => item.message.toRoomId != null).length,
 	};
 }
+
+export function conversationKey(item: ChatHistoryItem) {
+	return item.message.toRoomId ? 'room:' + item.message.toRoomId : 'user:' + item.other?.id;
+}
+
+export function pinnedFirst(items: ChatHistoryItem[], pins: readonly string[]) {
+	const keys = new Set(pins);
+	return items.toSorted((a, b) => Number(keys.has(conversationKey(b))) - Number(keys.has(conversationKey(a))));
+}

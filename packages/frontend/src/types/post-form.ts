@@ -25,6 +25,9 @@ export interface PostFormProps {
 	initialLocalOnly?: boolean;
 	initialVisibleUsers?: Misskey.entities.UserLite[];
 	initialNote?: Misskey.entities.Note;
+	initialDraft?: Misskey.entities.NoteDraft;
+	localDraftKey?: string;
+	cloudDraftId?: string;
 	editNote?: Misskey.entities.Note;
 	instant?: boolean;
 };

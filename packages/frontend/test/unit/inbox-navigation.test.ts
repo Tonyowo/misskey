@@ -4,21 +4,21 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { getOverflowExcludedItems, getSeparatedInboxItems } from '@/utility/inbox-navigation.js';
+import { getOverflowExcludedItems, getInboxItems } from '@/utility/inbox-navigation.js';
 
-describe('separate notification and conversation navigation', () => {
+describe('unified conversation and notification navigation', () => {
 	test('adapts the previously saved combined inbox menu without mutating it', () => {
 		const stored = Object.freeze(['explore', 'messages', '-', 'chat', 'drive']);
-		expect(getSeparatedInboxItems(stored)).toEqual(['explore', 'notifications', 'messages', '-', 'drive']);
+		expect(getInboxItems(stored)).toEqual(['explore', 'messages', '-', 'drive']);
 		expect(stored).toContain('chat');
 		expect(stored).not.toContain('notifications');
 	});
 	test('keeps an explicitly positioned notification shortcut and removes duplicate aliases', () => {
-		expect(getSeparatedInboxItems(['messages', 'chat', '-', 'notifications', 'notifications', 'messages'])).toEqual(['messages', '-', 'notifications']);
+		expect(getInboxItems(['messages', 'chat', '-', 'notifications', 'notifications', 'messages'])).toEqual(['messages', '-', 'notifications']);
 	});
 	test('preserves a legacy custom menu which already has separate shortcuts', () => {
 		const stored = ['notifications', 'chat', 'drive'];
-		expect(getSeparatedInboxItems(stored)).toEqual(stored);
+		expect(getInboxItems(stored)).toEqual(stored);
 	});
 	test('the overflow cannot reintroduce notifications or a second conversation shortcut', () => {
 		const excluded = getOverflowExcludedItems(['messages']);

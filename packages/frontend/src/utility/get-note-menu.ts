@@ -5,6 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
+import { changeFavorite, rememberFavorite } from '@/composables/use-note-favorite.js';
 import { claimAchievement } from './achievements.js';
 import type { Ref, ShallowRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -220,13 +221,6 @@ export function getNoteMenu(props: {
 		});
 	}
 
-	function toggleFavorite(favorite: boolean): void {
-		claimAchievement('noteFavorited1');
-		os.apiWithDialog(favorite ? 'notes/favorites/create' : 'notes/favorites/delete', {
-			noteId: appearNote.id,
-		});
-	}
-
 	function toggleThreadMute(mute: boolean): void {
 		os.apiWithDialog(mute ? 'notes/thread-muting/create' : 'notes/thread-muting/delete', {
 			noteId: appearNote.id,
@@ -347,6 +341,9 @@ export function getNoteMenu(props: {
 	if ($i) {
 		const statePromise = misskeyApi('notes/state', {
 			noteId: appearNote.id,
+		}).then(state => {
+			rememberFavorite(appearNote.id, state.isFavorited);
+			return state;
 		});
 
 		if (props.currentClip?.userId === $i.id) {
@@ -410,11 +407,11 @@ export function getNoteMenu(props: {
 		menuItems.push(statePromise.then(state => state.isFavorited ? {
 			icon: 'ti ti-star-off',
 			text: i18n.ts.unfavorite,
-			action: () => toggleFavorite(false),
+			action: () => changeFavorite(appearNote.id, false),
 		} : {
 			icon: 'ti ti-star',
 			text: i18n.ts.favorite,
-			action: () => toggleFavorite(true),
+			action: () => changeFavorite(appearNote.id, true),
 		}));
 
 		menuItems.push({

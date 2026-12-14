@@ -4,10 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<div v-if="tab === 'note'" class="_spacer" style="--MI_SPACER-w: 800px;">
+<PageWithHeader v-if="!advanced">
+	<XCommunity @advanced="openAdvanced"/>
+</PageWithHeader>
+<PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
+	<XTopics v-if="tab === 'topic'" :subscriptions="false"/>
+	<div v-else-if="tab === 'note'" class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="notesSearchAvailable || ignoreNotesSearchAvailable">
-			<XNote v-bind="props"/>
+			<XNote v-bind="props" :query="term"/>
 		</div>
 		<div v-else>
 			<MkInfo warn>{{ i18n.ts.notesSearchNotAvailable }}</MkInfo>
@@ -16,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-else-if="tab === 'user'" class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="usersSearchAvailable">
-			<XUser v-bind="props"/>
+			<XUser v-bind="props" :query="term"/>
 		</div>
 		<div v-else>
 			<MkInfo warn>{{ i18n.ts.usersSearchNotAvailable }}</MkInfo>
@@ -26,8 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref, toRef } from 'vue';
-import { $i } from '@/i.js';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
@@ -52,12 +55,30 @@ const props = withDefaults(defineProps<{
 	ignoreNotesSearchAvailable: false,
 });
 
+const XCommunity = defineAsyncComponent(() => import('./search.community.vue'));
+const term = ref(props.query);
+const advanced = ref(!!(props.query || props.username || props.userId || props.host || props.type === 'user' || props.origin !== 'combined' || props.ignoreNotesSearchAvailable));
+
+function openAdvanced(query: string) {
+	term.value = query;
+	advanced.value = true;
+}
+
 const XNote = defineAsyncComponent(() => import('./search.note.vue'));
 const XUser = defineAsyncComponent(() => import('./search.user.vue'));
 
-const tab = ref(toRef(props, 'type').value);
+const XTopics = defineAsyncComponent(() => import('./explore.topics.vue'));
 
-const headerActions = computed(() => []);
+// Keep explicit post queries on their own tab, even when a policy prevents search.
+const tab = ref<'note' | 'user' | 'topic'>(props.type === 'user' ? 'user'
+	: notesSearchAvailable || props.ignoreNotesSearchAvailable || props.query || props.userId || props.username ? 'note'
+		: usersSearchAvailable ? 'user' : 'topic');
+
+const headerActions = computed(() => [{
+	icon: 'ti ti-search',
+	text: i18n.ts._communitySearch.all,
+	handler: () => { advanced.value = false; },
+}]);
 
 const headerTabs = computed(() => [{
 	key: 'note',
@@ -67,6 +88,10 @@ const headerTabs = computed(() => [{
 	key: 'user',
 	title: i18n.ts.users,
 	icon: 'ti ti-users',
+}, {
+	key: 'topic',
+	title: i18n.ts._community.topic,
+	icon: 'ti ti-hash',
 }]);
 
 definePage(() => ({

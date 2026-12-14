@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFukidashi>
 		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
 		<div :class="$style.footer">
-			<button class="_textButton" style="color: currentColor;" @click="showMenu"><i class="ti ti-dots-circle-horizontal"></i></button>
+			<button class="_textButton" :aria-label="i18n.ts.more" style="color: currentColor;" @click="showMenu"><i class="ti ti-dots-circle-horizontal"></i></button>
 			<MkTime :class="$style.time" :time="message.createdAt"/>
 			<MkA v-if="isSearchResult && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
 		</div>
@@ -393,17 +393,20 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 
 @container (max-width: 450px) {
 	.avatar {
-		width: 42px;
-		height: 42px;
+		width: 36px;
+		height: 36px;
+		flex: none;
 	}
 
 	.fukidashi {
-		font-size: 90%;
+		font-size: 15px;
+		line-height: 1.55;
 	}
 }
 
 .body {
-	margin: 0 12px;
+	margin: 0 9px;
+	min-width: 0;
 
 	&.fullWidth {
 		width: 100%;
@@ -451,8 +454,9 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	display: flex;
 	flex-direction: row;
 	gap: 0.5em;
-	margin-top: 4px;
-	font-size: 75%;
+	margin-top: 5px;
+	align-items: center;
+	font-size: 12px;
 }
 
 .mentionAll {

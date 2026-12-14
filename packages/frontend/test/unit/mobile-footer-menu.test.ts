@@ -51,7 +51,7 @@ describe('mobile community navigation', () => {
 		expect(mainRouter.push).toHaveBeenCalledWith('/');
 		expect(mainRouter.push).toHaveBeenCalledWith('/explore');
 		expect(mainRouter.push).toHaveBeenCalledWith('/my/messages');
-		expect(mainRouter.push).toHaveBeenCalledWith('/@:acct/:page?', { params: { acct: 'alice' } });
+		expect(mainRouter.push).toHaveBeenCalledWith('/my');
 		expect(os.post).toHaveBeenCalledOnce();
 	});
 
@@ -87,6 +87,12 @@ describe('mobile community navigation', () => {
 		mainRouter.currentRoute.value = { path: '/@:acct/:page?', component: {} };
 		await nextTick();
 		expect(view.getByRole('button', { name: i18n.ts._community.myProfile }).getAttribute('aria-current')).toBe('page');
+		for (const path of ['/tags/:tag', '/search', '/channels/:channelId', '/explore']) {
+			mainRouter.currentRoute.value = { path, component: {} };
+			await nextTick();
+			expect(view.getByRole('button', { name: i18n.ts._community.discover }).getAttribute('aria-current')).toBe('page');
+			expect(view.container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+		}
 		for (const path of ['/my/messages', '/my/notifications', '/chat']) {
 			mainRouter.currentRoute.value = { path, component: {} };
 			await nextTick();

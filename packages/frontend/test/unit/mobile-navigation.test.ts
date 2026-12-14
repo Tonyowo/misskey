@@ -10,9 +10,10 @@ describe('mobile full menu', () => {
 	test('makes original feature destinations reachable without changing stored preferences', () => {
 		const items = Object.freeze(['explore', 'publish', 'messages', 'profile', '-', 'favorites', 'search', 'chat', 'drive', 'followRequests']);
 		const menu = getMobileNavigationItems(items);
-		for (const item of ['notifications', 'messages', 'profile', 'favorites', 'search', 'drive', 'followRequests', 'announcements', 'channels', 'clips', 'lists', 'antennas', 'ui']) expect(menu).toContain(item);
+		for (const item of ['messages', 'profile', 'favorites', 'search', 'drive', 'followRequests', 'announcements', 'channels', 'clips', 'lists', 'antennas', 'ui']) expect(menu).toContain(item);
 		expect(menu).not.toContain('publish');
 		expect(menu).not.toContain('chat');
+		expect(menu).not.toContain('notifications');
 		expect(items).toContain('publish');
 	});
 

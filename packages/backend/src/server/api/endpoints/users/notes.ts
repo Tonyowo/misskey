@@ -20,6 +20,7 @@ import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 
 export const meta = {
 	tags: ['users', 'notes'],
+	requireCredential: false,
 
 	res: {
 		type: 'array',
@@ -57,6 +58,7 @@ export const paramDef = {
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
 		withReplies: { type: 'boolean', default: false },
+		repliesOnly: { type: 'boolean', default: false },
 		withRenotes: { type: 'boolean', default: true },
 		withChannelNotes: { type: 'boolean', default: false },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
@@ -100,11 +102,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			if (!this.serverSettings.enableFanoutTimeline) {
+			// The fanout timeline is mixed. Filter before applying the page limit.
+			if (ps.repliesOnly && !isSelf) return [];
+			if (ps.repliesOnly || !this.serverSettings.enableFanoutTimeline) {
 				const timeline = await this.getFromDb({
 					untilId,
 					sinceId,
 					limit: ps.limit,
+					repliesOnly: ps.repliesOnly,
 					userId: ps.userId,
 					withChannelNotes: ps.withChannelNotes,
 					withFiles: ps.withFiles,
@@ -165,6 +170,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		withChannelNotes: boolean,
 		withFiles: boolean,
 		withRenotes: boolean,
+		repliesOnly?: boolean,
 	}, me: MiLocalUser | null) {
 		const mutingChannelIds = me
 			? await this.channelMutingService
@@ -181,6 +187,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.leftJoinAndSelect('note.channel', 'channel')
 			.leftJoinAndSelect('reply.user', 'replyUser')
 			.leftJoinAndSelect('renote.user', 'renoteUser');
+
+		if (ps.repliesOnly) query.andWhere('note.replyId IS NOT NULL');
 
 		if (ps.withChannelNotes) {
 			query.andWhere(new Brackets(qb => {

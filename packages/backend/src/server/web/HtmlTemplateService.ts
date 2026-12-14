@@ -99,11 +99,13 @@ export class HtmlTemplateService {
 		const [
 			bootJs,
 			bootCss,
+			errorCss,
 			embedBootJs,
 			embedBootCss,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.css'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
 		]);
@@ -130,7 +132,7 @@ export class HtmlTemplateService {
 		}
 
 		if (bootCss != null) {
-			this.frontendBootloaderCss = bootCss;
+			this.frontendBootloaderCss = bootCss + '\n' + errorCss;
 		}
 
 		if (embedFeViteManifest != null) {

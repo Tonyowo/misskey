@@ -32,6 +32,90 @@ describe('community upgrade', () => {
 
 	afterAll(async () => { await redis.quit(); await db.destroy(); });
 
+	test('filters my likes and replies before pagination without exposing personal views', async () => {
+		const owner = await signup();
+		const parent = await post(bob, { text: 'first' });
+		const newer = await post(bob, { text: 'second' });
+		const other = await post(bob, { text: 'not liked' });
+		for (const [noteId, reaction] of [[parent.id, '❤'], [newer.id, '👍'], [other.id, '🎉']] as const) {
+			expect((await api('notes/reactions/create', { noteId, reaction }, owner)).status).toBe(204);
+		}
+		const muted = await signup();
+		const mutedPost = await post(muted, { text: 'muted' });
+		expect((await api('notes/reactions/create', { noteId: mutedPost.id, reaction: '❤' }, owner)).status).toBe(204);
+		expect((await api('mute/create', { userId: muted.id }, owner)).status).toBe(204);
+		const likes = { userId: owner.id, likesOnly: true, limit: 1 };
+		const first = await api('users/reactions', likes, owner);
+		expect(first.body.map(item => item.note.id)).toEqual([newer.id]);
+		const next = await api('users/reactions', { ...likes, untilId: first.body[0].id }, owner);
+		expect(next.body.map(item => item.note.id)).toEqual([parent.id]);
+		expect((await api('users/reactions', likes, alice)).body).toEqual([]);
+
+		const one = await post(owner, { text: 'first reply', replyId: parent.id });
+		const two = await post(owner, { text: 'second reply', replyId: newer.id });
+		await post(owner, { text: 'more recent original' });
+		const replies = { userId: owner.id, repliesOnly: true, limit: 1 };
+		expect((await api('users/notes', replies, owner)).body.map(item => item.id)).toEqual([two.id]);
+		expect((await api('users/notes', { ...replies, untilId: two.id }, owner)).body.map(item => item.id)).toEqual([one.id]);
+		expect((await api('users/notes', replies, alice)).body).toEqual([]);
+	});
+
+	test('topic feed combines tags without duplicates, respects visibility and paginates by note', async () => {
+		const first = await post(alice, { text: '#读书' });
+		const second = await post(alice, { text: '#摄影' });
+		const both = await post(alice, { text: '#读书 #摄影' });
+		await post(alice, { text: '#摄影', visibility: 'specified', visibleUserIds: [rootUser.id] });
+		const query = [['读书'], ['摄影']];
+		const recent = await api('notes/search-by-tag', { query, limit: 2 }, bob);
+		expect(recent.status).toBe(200);
+		expect(recent.body.map(n => n.id)).toEqual([both.id, second.id]);
+		const older = await api('notes/search-by-tag', { query, untilId: second.id }, bob);
+		expect(older.body.map(n => n.id)).toEqual([first.id]);
+		const intersection = await api('notes/search-by-tag', { query: [['读书', '摄影']] }, bob);
+		expect(intersection.body.map(n => n.id)).toEqual([both.id]);
+		const mixed = await api('notes/search-by-tag', { query: [['读书', '摄影'], ['另一话题']] }, bob);
+		expect(mixed.body.map(n => n.id)).toEqual([both.id]);
+	});
+
+	test('topic discovery hides non-public and channel posts even when readable by the viewer', async () => {
+		const visible = await post(alice, { text: '#小站发现' });
+		await post(alice, { text: '#小站发现', visibility: 'home' });
+		const directed = await post(alice, { text: '#小站发现', visibility: 'specified', visibleUserIds: [bob.id] });
+		const channel = await api('channels/create', { name: 'discovery' }, alice);
+		expect(channel.status).toBe(200);
+		await post(alice, { text: '#小站发现', localOnly: true, channelId: channel.body.id });
+		const query = [['小站发现'], ['空话题']];
+		const normal = await api('notes/search-by-tag', { query }, bob);
+		expect(normal.body.map(n => n.id)).toContain(directed.id);
+		const discover = await api('notes/search-by-tag', { query, publicOnly: true }, bob);
+		expect(discover.body.map(n => n.id)).toEqual([visible.id]);
+	});
+
+	test('valid percent signs in topic names do not suppress other subscriptions', async () => {
+		const normal = await post(alice, { text: '#周末计划' });
+		const percent = await post(alice, { text: '#100％开心' });
+		const single = await api('notes/search-by-tag', { tag: '100%开心' }, bob);
+		expect(single.body.map(n => n.id)).toEqual([percent.id]);
+		const combined = await api('notes/search-by-tag', { query: [['周末计划'], ['100％开心']] }, bob);
+		expect(combined.body.map(n => n.id)).toEqual([percent.id, normal.id]);
+	});
+
+	test('public group discovery excludes owned and private rooms before pagination', async () => {
+		const makeRoom = async (user: Misskey.entities.SignupResponse) => {
+			const room = (await api('chat/rooms/create', { name: 'discovery test' }, user)).body;
+			const result = await api('chat/rooms/update-settings', {
+				roomId: room.id, discoverability: 'public', joinPolicy: 'request_required', allowJoinRequest: true,
+			}, user);
+			expect(result.status).toBe(200);
+			return room;
+		};
+		const other = await makeRoom(bob);
+		await makeRoom(alice);
+		await api('chat/rooms/create', { name: 'discovery test' }, bob);
+		const found = await api('chat/rooms/discover', { query: 'discovery test', limit: 1 }, alice);
+		expect(found.body.map(room => room.id)).toEqual([other.id]);
+	});
+
 	test('repeated HTTP deletion changes the author count only once', async () => {
 		const author = await signup();
 		await post(author, { text: 'keep' });

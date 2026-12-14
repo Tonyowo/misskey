@@ -175,7 +175,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<Transition name="fade">
 					<div v-show="showIndicator" :class="$style.new">
 						<button class="_buttonPrimary" :class="$style.newButton" @click="onIndicatorClick">
-							<i class="fas ti-fw fa-arrow-circle-down" :class="$style.newIcon"></i>{{ i18n.ts._chat.newMessage }}
+							<i class="ti ti-arrow-down" aria-hidden="true" :class="$style.newIcon"></i>{{ i18n.ts._chat.newMessage }}
 						</button>
 					</div>
 				</Transition>
@@ -217,7 +217,7 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkAcct from '@/components/global/MkAcct.vue';
 import { useRouter } from '@/router.js';
-import { useMutationObserver } from '@/composables/use-mutation-observer.js';
+import { nearLatest } from './mobile-layout.js';
 import { useGlobalEvent } from '@/events.js';
 import { makeDateSeparatedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
 import { canWriteInDirectChat } from './direct-chat-availability.js';
@@ -328,24 +328,23 @@ const roomJoinCta = computed(() => room.value == null ? getRoomJoinCta({
 	joinPolicy: 'invite_only',
 }, $i.policies.chatAvailability) : getRoomJoinCta(room.value, $i.policies.chatAvailability));
 
-const SCROLL_HEAD_THRESHOLD = 200;
+let pendingRead: string | null = null;
 
-// column-reverseなので本来はスクロール位置の最下部への追従は不要なはずだが、おそらくブラウザのバグにより、最下部にスクロールした状態でも追従されない場合がある(スクロール位置が少数になることがあるのが関わっていそう)
-// そのため補助としてMutationObserverを使って追従を行う
-useMutationObserver(timelineEl, {
-	subtree: true,
-	childList: true,
-	attributes: false,
-}, () => {
-	const scrollContainer = getScrollContainer(timelineEl.value)!;
-	// column-reverseなのでscrollTopは負になる
-	if (-scrollContainer.scrollTop < SCROLL_HEAD_THRESHOLD) {
-		scrollContainer.scrollTo({
-			top: 0,
-			behavior: 'instant',
-		});
-	}
-});
+function catchUp() {
+	const scroller = getScrollContainer(timelineEl.value);
+	if (!scroller || !nearLatest(scroller.scrollTop) || !isActivated || window.document.hidden || tab.value !== 'chat') return;
+	if (pendingRead) connection.value?.send('read', { id: pendingRead });
+	pendingRead = null;
+	showIndicator.value = false;
+}
+
+watch(timelineEl, (element, _, onCleanup) => {
+	const scroller = getScrollContainer(element);
+	if (!scroller) return;
+	scroller.addEventListener('scroll', catchUp, { passive: true });
+	onCleanup(() => scroller.removeEventListener('scroll', catchUp));
+	void nextTick(catchUp);
+}, { flush: 'post' });
 
 function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.entities.ChatMessage): NormalizedChatMessage {
 	return {
@@ -449,6 +448,7 @@ async function initialize() {
 	pinnedMessage.value = null;
 	messages.value = [];
 	showIndicator.value = false;
+	pendingRead = null;
 	connection.value?.dispose();
 	connection.value = null;
 	window.document.removeEventListener('visibilitychange', onVisibilitychange);
@@ -583,6 +583,7 @@ let isActivated = true;
 
 onActivated(() => {
 	isActivated = true;
+	void nextTick(catchUp);
 });
 
 onDeactivated(() => {
@@ -652,15 +653,13 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 		void refreshRoomState();
 	}
 
-	// TODO: DOM的にバックグラウンドになっていないかどうかも考慮する
-	if (message.fromUserId !== $i.id && !window.document.hidden && isActivated) {
-		connection.value?.send('read', {
-			id: message.id,
-		});
-	}
-
+	const scroller = getScrollContainer(timelineEl.value);
 	if (message.fromUserId !== $i.id) {
-		//notifyNewMessage();
+		pendingRead = message.id;
+		showIndicator.value = true;
+	}
+	if (scroller && isActivated && tab.value === 'chat' && (message.fromUserId === $i.id || nearLatest(scroller.scrollTop))) {
+		void nextTick(onIndicatorClick);
 	}
 }
 
@@ -703,7 +702,10 @@ function onUnreact(ctx: Parameters<Misskey.Channels['chatUser']['events']['unrea
 }
 
 function onIndicatorClick() {
-	showIndicator.value = false;
+	const scroller = getScrollContainer(timelineEl.value);
+	if (!scroller) return;
+	scroller.scrollTop = 0;
+	catchUp();
 }
 
 async function mentionUser(user: Misskey.entities.UserLite) {
@@ -713,8 +715,7 @@ async function mentionUser(user: Misskey.entities.UserLite) {
 }
 
 function onVisibilitychange() {
-	if (window.document.hidden) return;
-	// TODO
+	catchUp();
 }
 
 onMounted(() => {
@@ -999,10 +1000,14 @@ watch(headerTabs, () => {
 	immediate: true,
 });
 
-const headerActions = computed<PageHeaderItem[]>(() => room.value && room.value.isJoined ? [{
+const headerActions = computed<PageHeaderItem[]>(() => [{
+	icon: 'ti ti-messages',
+	text: i18n.ts._community.messages,
+	handler: () => router.push('/my/messages'),
+}, ...(room.value?.isJoined ? [{
 	icon: 'ti ti-dots',
 	handler: showMenu,
-}] : []);
+}] : [])]);
 
 watch(() => [initialized.value, props.messageId] as const, ([ready, messageId]) => {
 	if (!ready || messageId == null) return;
@@ -1067,16 +1072,21 @@ definePage(computed(() => {
 
 .footer {
 	width: 100%;
-	padding-top: 8px;
+	position: relative;
 }
 
 .new {
+	position: absolute;
+	bottom: 100%;
+	z-index: 1;
+	pointer-events: none;
 	width: 100%;
 	padding-bottom: 8px;
 	text-align: center;
 }
 
 .newButton {
+	pointer-events: auto;
 	display: inline-block;
 	margin: 0;
 	padding: 0 12px;
@@ -1088,10 +1098,6 @@ definePage(computed(() => {
 .newIcon {
 	display: inline-block;
 	margin-right: 8px;
-}
-
-.footer {
-
 }
 
 .roomDescription {

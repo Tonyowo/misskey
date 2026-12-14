@@ -21,6 +21,10 @@ vi.mock('@/router.js', () => {
 	return { useRouter: () => router };
 });
 vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn() }));
+vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
+vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
+	default: { props: ['excludeTypes'], template: '<div data-testid="activity" :data-excluded="excludeTypes?.join()"/>' },
+}));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
@@ -37,24 +41,37 @@ const PageHeader = defineComponent({
 		]);
 	},
 });
-const options = { global: { stubs: { PageWithHeader: PageHeader } } };
+const options = { global: { stubs: { PageWithHeader: PageHeader, MkInfo: true, MkA: true } } };
 afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
-	test('contains conversation, group and legacy private-note functions without social notification categories', async () => {
+	test('separates notifications and interactions and retains group and direct post shortcuts', async () => {
 		const view = render(ChatHome, options);
 		expect(view.getByTestId('conversations')).toBeTruthy();
-		await fireEvent.click(view.getByRole('button', { name: '群聊' }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.groups }));
 		expect(view.getByTestId('groups')).toBeTruthy();
 		expect(useRouter().replace).toHaveBeenCalledWith('/my/messages', { query: { tab: 'groups' } });
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts.directNotes }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).toContain('reaction');
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes').getAttribute('data-visibility')).toBe('specified');
-		expect(view.queryByRole('button', { name: i18n.ts._community.likes })).toBeNull();
+		expect(view.queryByTestId('activity')).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
+		expect(useRouter().replace).toHaveBeenCalledWith('/my/messages', { query: { tab: 'interactions' } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.likes }));
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('reaction');
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).toContain('mention');
+		expect(view.queryByTestId('private-notes')).toBeNull();
 	});
-	test('chat-disabled accounts retain private notes without requesting unavailable chat APIs', () => {
+	test('chat-disabled accounts retain private notes without requesting unavailable chat APIs', async () => {
 		$i!.policies.chatAvailability = 'unavailable';
 		const view = render(ChatHome, options);
-		expect(view.getAllByRole('button').map(button => button.textContent)).toEqual([i18n.ts.directNotes]);
+		expect(view.getByTestId('activity')).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).toContain('reaction');
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes')).toBeTruthy();
 		expect(view.queryByTestId('conversations')).toBeNull();
 		expect(view.queryByTestId('groups')).toBeNull();

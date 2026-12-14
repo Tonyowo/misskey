@@ -76,7 +76,12 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 						</>
 					)}
 
-					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : <link rel="stylesheet" href="/vite/loader/style.css" />}
+					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : (
+						<>
+							<link rel="stylesheet" href="/vite/loader/style.css" />
+							<link rel="stylesheet" href="/static-assets/misc/error.css" />
+						</>
+					)}
 
 					<script>
 						const VERSION = '{props.version}';

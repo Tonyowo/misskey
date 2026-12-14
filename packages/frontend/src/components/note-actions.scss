@@ -18,8 +18,9 @@
 		justify-content: center;
 		align-items: center;
 		gap: 4px;
-		min-width: 36px;
-		min-height: 40px;
+		min-width: min(40px, 14%);
+		box-sizing: border-box;
+		min-height: 44px;
 		padding: 0 4px;
 		color: color-mix(in srgb, var(--MI_THEME-panel), var(--MI_THEME-fg) 78%);
 		border-radius: 10px;
@@ -31,6 +32,10 @@
 
 		&.liked {
 			color: var(--MI_THEME-love);
+		}
+
+		&.saved {
+			color: var(--MI_THEME-warn);
 		}
 
 		&.reacted {
@@ -47,7 +52,18 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	@container (max-width: 268px) {
+	@container (min-width: 268px) and (max-width: 344px) {
+		.footer:lang(zh):not(:has(.footerButtonCount, > :nth-child(7))) > .footerButton {
+			min-width: 34px;
+			font-size: .92em;
+
+			> span:not(.footerButtonCount) {
+				display: inline;
+			}
+		}
+	}
+
+	@container (max-width: 344px) {
 		.footerButton {
 			padding: 0 2px;
 			gap: 2px;

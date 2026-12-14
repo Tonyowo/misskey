@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref, markRaw } from 'vue';
+import { computed, watch, ref, markRaw, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
 import MkNoteDetailed from '@/components/MkNoteDetailed.vue';
@@ -59,6 +59,7 @@ import { dateString } from '@/filters/date.js';
 import MkClipPreview from '@/components/MkClipPreview.vue';
 import { prefer } from '@/preferences.js';
 import { pleaseLogin } from '@/utility/please-login.js';
+import { canRemember, localHistory } from '@/utility/community-history.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 import { $i } from '@/i.js';
@@ -118,6 +119,11 @@ const nextChannelPaginator = markRaw(new Paginator('channels/timeline', {
 	}) : undefined),
 }));
 
+let active = true;
+onActivated(() => { active = true; });
+onDeactivated(() => { active = false; });
+onBeforeUnmount(() => { active = false; });
+
 function fetchNote() {
 	showPrev.value = false;
 	showNext.value = false;
@@ -128,9 +134,16 @@ function fetchNote() {
 		return;
 	}
 
-	misskeyApi('notes/show', {
-		noteId: props.noteId,
-	}).then(res => {
+	const noteId = props.noteId;
+	misskeyApi('notes/show', { noteId }).then(res => {
+		if (noteId !== props.noteId) return;
+		if (active && $i && canRemember(res)) {
+			try {
+				localHistory($i.id, 'views').add(res.id);
+			} catch {
+				// Storage may be blocked. Reading the post must still work.
+			}
+		}
 		note.value = res;
 		const appearNote = getAppearNote(res) ?? res;
 		// 古いノートは被クリップ数をカウントしていないので、2023-10-01以前のものは強制的にnotes/clipsを叩く
@@ -142,6 +155,7 @@ function fetchNote() {
 			});
 		}
 	}).catch(err => {
+		if (noteId !== props.noteId) return;
 		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err.id)) {
 			pleaseLogin({
 				path: '/',

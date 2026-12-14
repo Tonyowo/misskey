@@ -1,0 +1,76 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import type { entities } from 'misskey-js';
+import { miLocalStorage } from '@/local-storage.js';
+
+export type HistoryKind = 'views' | 'searches';
+export type HistoryEntry = { value: string; time: number };
+type HistoryState = { enabled: boolean; items: HistoryEntry[] };
+const limits = { views: 100, searches: 20 };
+
+export function canRemember(note: entities.Note): boolean {
+	return note.visibility === 'public' && !note.isHidden && !note.deletedAt && !note.hasReplyVisibleContent
+		&& note.cw == null && !note.files?.some(file => file.isSensitive) && !note.channel?.isSensitive
+		&& (!note.renoteId || (!!note.renote && canRemember(note.renote)));
+}
+
+export function normalizeQuery(input: string) {
+	return input.trim().normalize('NFKC').trim();
+}
+
+function valid(kind: HistoryKind, value: string) {
+	if (kind === 'views') return /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+	return value.length > 0 && value.length <= 100 && !/https?:\/\//i.test(value);
+}
+
+export function localHistory(userId: string, kind: HistoryKind) {
+	const key = `communityHistory:${userId}:${kind}` as const;
+
+	function read(): HistoryState {
+		const raw = miLocalStorage.getItemAsJson(key);
+		const items = Array.isArray(raw?.items) ? raw.items.filter((item: HistoryEntry) =>
+			typeof item?.value === 'string' && valid(kind, item.value) && Number.isSafeInteger(item.time),
+		).slice(0, limits[kind]) : [];
+		return { enabled: raw?.enabled !== false, items };
+	}
+
+	function update(change: (state: HistoryState) => void): HistoryState {
+		const state = read();
+		change(state);
+		miLocalStorage.setItemAsJson(key, state);
+		return state;
+	}
+
+	return {
+		key, read,
+		add(value: string) {
+			const state = read();
+			if (!state.enabled || !valid(kind, value)) return state;
+			return update(next => {
+				if (!next.enabled) return;
+				next.items = [{ value, time: Date.now() }, ...next.items.filter(item => item.value !== value)].slice(0, limits[kind]);
+			});
+		},
+		remove: (value: string) => update(state => {
+			state.items = state.items.filter(item => item.value !== value);
+		}),
+		toggle: () => update(state => {
+			state.enabled = !state.enabled;
+		}),
+		clear() {
+			// Allow recovery even if a previous storage entry is corrupt.
+			let enabled = false;
+			try {
+				enabled = read().enabled;
+			} catch {
+				// Do not silently resume recording.
+			}
+			const state = { enabled, items: [] };
+			miLocalStorage.setItemAsJson(key, state);
+			return state;
+		},
+	};
+}

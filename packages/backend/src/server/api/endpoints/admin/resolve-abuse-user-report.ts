@@ -15,9 +15,17 @@ export const meta = {
 
 	requireCredential: true,
 	requireModerator: true,
+	prohibitMoved: true,
+	limit: { duration: 60000, max: 60 },
 	kind: 'write:admin:resolve-abuse-user-report',
 
 	errors: {
+		alreadyResolved: {
+			message: 'This report was already resolved.',
+			code: 'ALREADY_RESOLVED',
+			id: 'cd45d1fe-03cc-4a8c-a4cc-b41420c15e63',
+			httpStatusCode: 409,
+		},
 		noSuchAbuseReport: {
 			message: 'No such abuse report.',
 			code: 'NO_SUCH_ABUSE_REPORT',
@@ -31,6 +39,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		reason: { type: 'string', maxLength: 1024 },
 		reportId: { type: 'string', format: 'misskey:id' },
 		resolvedAs: { type: 'string', enum: ['accept', 'reject', null], nullable: true },
 	},
@@ -50,7 +59,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchAbuseReport);
 			}
 
-			await this.abuseReportService.resolve([{ reportId: report.id, resolvedAs: ps.resolvedAs ?? null }], me);
+			const count = await this.abuseReportService.resolve([{
+				reportId: report.id, resolvedAs: ps.resolvedAs ?? null, reason: ps.reason,
+			}], me);
+			if (!count) throw new ApiError(meta.errors.alreadyResolved);
 		});
 	}
 }

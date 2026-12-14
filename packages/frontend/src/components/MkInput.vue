@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:list="id"
 			:min="min"
 			:max="max"
+			:maxlength="maxLength"
 			:aria-label="ariaLabel"
 			@focus="focused = true"
 			@blur="focused = false"
@@ -81,6 +82,7 @@ const props = defineProps<{
 	datalist?: string[];
 	min?: number;
 	max?: number;
+	maxLength?: number;
 	inline?: boolean;
 	debounce?: boolean | number;
 	throttle?: boolean | number;

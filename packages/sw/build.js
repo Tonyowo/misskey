@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import locales from 'i18n';
@@ -21,6 +22,7 @@ const buildOptions = {
 	absWorkingDir: __dirname,
 	bundle: true,
 	define: {
+		_ERROR_PAGE_CSS_: JSON.stringify(readFileSync(new URL('../backend/assets/misc/error.css', import.meta.url), 'utf8')),
 		_DEV_: JSON.stringify(process.env.NODE_ENV !== 'production'),
 		_ENV_: JSON.stringify(process.env.NODE_ENV ?? ''), // `NODE_ENV`が`undefined`なとき`JSON.stringify`が`undefined`を返してエラーになってしまうので`??`を使っている
 		_LANGS_: JSON.stringify(Object.entries(locales).map(([k, v]) => [k, v._lang_])),

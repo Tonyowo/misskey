@@ -38,9 +38,11 @@ export type ChatHomeInvalidationPayload = {
 };
 
 type Events = {
+	abuseReportCount: (count: number) => void;
 	clientNotification: (notification: Misskey.entities.Notification) => void;
 	notePosted: (note: Misskey.entities.Note) => void;
 	noteUpdated: (note: Misskey.entities.Note) => void;
+	favoriteChanged: (noteId: string, saved: boolean) => void;
 	noteDeleted: (noteId: Misskey.entities.Note['id']) => void;
 	noteRemovedFromAntenna: (antennaId: Misskey.entities.Antenna['id'], noteId: Misskey.entities.Note['id']) => void;
 	driveFileCreated: (file: Misskey.entities.DriveFile) => void;

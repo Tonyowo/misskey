@@ -21,7 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-else-if="type === 'waiting'" :class="$style.iconInner" :em="true"/>
 		</div>
 		<header v-if="title" :class="$style.title" class="_selectable"><Mfm :text="title"/></header>
-		<div v-if="text" :class="$style.text" class="_selectable"><Mfm :text="text"/></div>
+		<div v-if="text" :class="$style.text" class="_selectable">
+			<div v-if="plainText" :class="$style.plainText">{{ text }}</div>
+			<Mfm v-else :text="text"/>
+		</div>
 		<MkInput v-if="input" v-model="inputValue" autofocus :type="input.type || 'text'" :placeholder="input.placeholder || undefined" :autocomplete="input.autocomplete" @keydown="onInputKeydown">
 			<template v-if="input.type === 'password'" #prefix><i class="ti ti-lock"></i></template>
 			<template #caption>
@@ -75,6 +78,7 @@ const props = withDefaults(defineProps<{
 	type?: 'success' | 'error' | 'warning' | 'info' | 'question' | 'waiting';
 	title?: string;
 	text?: string;
+	plainText?: boolean;
 	input?: Input;
 	select?: Select;
 	icon?: string;
@@ -205,6 +209,14 @@ function onInputKeydown(evt: KeyboardEvent) {
 
 .text {
 	margin: 16px 0 0 0;
+}
+
+.plainText {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 40dvh;
+	overflow-y: auto;
+	text-align: start;
 }
 
 .buttons {

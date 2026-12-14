@@ -26,6 +26,7 @@ import { mainRouter } from '@/router.js';
 import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
+import { globalEvents } from '@/events.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
@@ -356,6 +357,7 @@ export async function mainBoot() {
 
 			main.on('newChatMessage', () => {
 				updateCurrentAccount({ hasUnreadChatMessages: true });
+				globalEvents.emit('chatHomeInvalidated', { reason: 'new-chat-message' });
 				sound.playMisskeySfx('chatMessage');
 			});
 

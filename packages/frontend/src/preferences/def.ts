@@ -75,13 +75,13 @@ export const PREF_DEF = definePreferences({
 	widgets: {
 		accountDependent: true,
 		default: () => [{
-			name: 'calendar',
-			id: genId(), place: 'right', data: {},
-		}, {
-			name: 'notifications',
+			name: 'communitySearch',
 			id: genId(), place: 'right', data: {},
 		}, {
 			name: 'trends',
+			id: genId(), place: 'right', data: {},
+		}, {
+			name: 'notifications',
 			id: genId(), place: 'right', data: {},
 		}] as {
 			name: string;
@@ -189,7 +189,7 @@ export const PREF_DEF = definePreferences({
 		default: true,
 	},
 	menu: {
-		default: ['explore', 'publish', 'notifications', 'messages', 'profile', '-', 'favorites', 'search', 'drive', 'followRequests'],
+		default: ['explore', 'publish', 'messages', 'profile', '-', 'favorites', 'search'],
 	},
 	statusbars: {
 		default: [] as StatusbarStore[],

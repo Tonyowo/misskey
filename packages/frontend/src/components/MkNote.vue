@@ -133,7 +133,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkReactionsViewer>
 			<footer :class="$style.footer">
 
-				<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @click="toggleLike(onMockReaction)">
+				<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @pointerdown="startHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold" @contextmenu.stop.prevent @click="clickLike($event, onMockReaction)">
 					<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
 					<span v-if="!compact">{{ i18n.ts._community.like }}</span>
 					<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ number(likeCount) }}</span>
@@ -154,6 +154,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button v-else :class="$style.footerButton" class="_button" :aria-label="i18n.ts._community.reposts" disabled>
 					<i class="ti ti-ban"></i>
+				</button>
+				<button
+					v-if="$i && !mock && !compact"
+					:class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
+					:aria-label="saved == null ? i18n.ts._community.manageFavorite : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
+					:disabled="saving" @click.stop="saveNote"
+				>
+					<svg aria-hidden="true" width="1.2em" height="1.2em" viewBox="0 0 24 24" :fill="saved ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l3 6 6.5 1-4.8 4.7 1.1 6.3-5.8-3-5.8 3 1.1-6.3L2.5 10 9 9Z"/></svg>
 				</button>
 				<button v-if="appearNote.reactionAcceptance !== 'likeOnly'" ref="emojiButton" class="_button" :class="[$style.footerButton, { [$style.reacted]: $appearNote.myReaction && !liked }]" :aria-label="i18n.ts._community.react" :disabled="likePending" @click="react(onMockReaction)">
 					<i class="ti ti-mood-happy" aria-hidden="true"></i>
@@ -217,6 +225,8 @@ import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
 import number from '@/filters/number.js';
+import { $i } from '@/i.js';
+import { useNoteFavorite } from '@/composables/use-note-favorite.js';
 import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
@@ -234,6 +244,7 @@ import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
 	pinned?: boolean;
+	initiallySaved?: boolean;
 	mock?: boolean;
 	withHardMute?: boolean;
 	compact?: boolean;
@@ -295,7 +306,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, toggleLike,
+	liked, likePending, likeCount, extraReactions, startHold, cancelHold, clickLike,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -317,6 +328,7 @@ const {
 	forceCapture: props.compact,
 });
 
+const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, props.initiallySaved);
 const hasCw = computed(() => appearNote.cw != null);
 
 function openNote() {
@@ -443,7 +455,7 @@ const keymap = {
 		z-index: 1;
 	}
 
-	&:hover > .article > .main > .footer > .footerButton:not(.liked, .reacted) {
+	&:hover > .article > .main > .footer > .footerButton:not(.liked, .reacted, .saved) {
 		color: var(--MI_THEME-fg);
 	}
 
@@ -587,7 +599,7 @@ const keymap = {
 .article {
 	position: relative;
 	display: flex;
-	padding: 28px 32px;
+	padding: 20px 24px 12px;
 	cursor: pointer;
 }
 
@@ -605,8 +617,8 @@ const keymap = {
 	flex-shrink: 0;
 	display: block !important;
 	margin: 0 14px 0 0;
-	width: 58px;
-	height: 58px;
+	width: 48px;
+	height: 48px;
 
 	&.useSticky {
 		position: sticky !important;
@@ -674,7 +686,8 @@ const keymap = {
 }
 
 .text {
-	overflow-wrap: break-word;
+	line-height: 1.65;
+	overflow-wrap: anywhere;
 	cursor: text;
 }
 
@@ -730,18 +743,18 @@ const keymap = {
 	}
 
 	.article {
-		padding: 24px 26px;
+		padding: 18px 20px 12px;
 	}
 
 	.avatar {
-		width: 50px;
-		height: 50px;
+		width: 48px;
+		height: 48px;
 	}
 }
 
 @container (max-width: 500px) {
 	.root {
-		font-size: 0.9em;
+		font-size: 1em;
 	}
 
 	.renote {
@@ -749,7 +762,7 @@ const keymap = {
 	}
 
 	.article {
-		padding: 20px 22px;
+		padding: 16px 18px;
 	}
 
 	.footer {

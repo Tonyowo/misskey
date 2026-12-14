@@ -73,15 +73,16 @@ const primaryItems = [
 	{ key: 'discover', label: i18n.ts._community.discover, icon: 'ti ti-compass', action: () => mainRouter.push('/explore') },
 	{ key: 'publish', label: i18n.ts._community.publish, icon: 'ti ti-plus', action: publish },
 	{ key: 'messages', label: i18n.ts._community.messages, icon: 'ti ti-messages', action: () => mainRouter.push('/my/messages') },
-	{ key: 'profile', label: i18n.ts._community.myProfile, icon: 'ti ti-user', action: () => $i ? mainRouter.push('/@:acct/:page?', { params: { acct: $i.username } }) : mainRouter.push('/settings') },
+	{ key: 'profile', label: i18n.ts._community.myProfile, icon: 'ti ti-user', action: () => mainRouter.push('/my') },
 ];
 
 function isActive(key: string): boolean {
 	const path = mainRouter.currentRoute.value.path;
 	if (key === 'home') return path === '/' || path.startsWith('/timeline');
-	if (key === 'discover') return path.startsWith('/explore');
+	if (key === 'discover') return ['/explore', '/search', '/tags', '/channels'].some(base => path === base || path.startsWith(base + '/'));
 	if (key === 'messages') return path.startsWith('/my/messages') || path.startsWith('/chat') || path.startsWith('/my/notifications');
-	if (key === 'profile') return path === '/@:acct/:page?' && mainRouter.currentRef.value.props.get('acct') === $i?.username;
+	if (key === 'profile') return path === '/my' || path.startsWith('/my/') && !path.startsWith('/my/messages') && !path.startsWith('/my/notifications')
+		|| path === '/settings' || path.startsWith('/settings/') || (path === '/@:acct/:page?' && mainRouter.currentRef.value.props.get('acct') === $i?.username);
 	return false;
 }
 

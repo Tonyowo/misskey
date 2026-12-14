@@ -121,218 +121,78 @@
 		}
 	}
 
-	async function addStyle(styleText) {
-		let css = document.createElement('style');
-		css.appendChild(document.createTextNode(styleText));
-		document.head.appendChild(css);
-	}
-
 	async function renderError(code, details) {
-		// Cannot set property 'innerHTML' of null を回避
 		if (document.readyState === 'loading') {
-			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
+			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve, { once: true }));
 		}
 
-		let messages = null;
-		const bootloaderLocales = localStorage.getItem('bootloaderLocales');
-		if (bootloaderLocales) {
-			messages = JSON.parse(bootloaderLocales);
-		}
-		if (!messages) {
-			// older version of misskey does not store bootloaderLocales, stores locale as a whole
-			const legacyLocale = localStorage.getItem('locale');
-			if (legacyLocale) {
-				const parsed = JSON.parse(legacyLocale);
-				messages = {
-					...(parsed._bootErrors ?? {}),
-					reload: parsed.reload,
+		let errors = document.getElementById('wc-error-log');
+		if (!errors) {
+			let language = navigator.language;
+			let messages = {};
+			try {
+				language = localStorage.getItem('lang') || language;
+				const legacy = JSON.parse(localStorage.getItem('locale') || '{}');
+				messages = JSON.parse(localStorage.getItem('bootloaderLocales') || 'null') || {
+					...legacy?._bootErrors, reload: legacy?.reload,
 				};
+			} catch {
+				// A damaged locale cache must not break recovery.
 			}
-		}
-		if (!messages) messages = {};
+			const zh = language.startsWith('zh');
+			const offline = !navigator.onLine;
+			const title = zh ? (offline ? '网络连接已断开' : '页面没能加载') : messages.title || 'Could not load this page';
+			const hint = zh ? (offline ? '请检查网络连接，联网后再试。' : '请重新加载页面。如果问题持续，可以尝试安全模式。') :
+				(offline ? 'Check your connection and try again.' : 'Try reloading the page or starting in safe mode.');
 
-		messages = Object.assign({
-			title: 'Failed to initialize Misskey',
-			solution: 'The following actions may solve the problem.',
-			solution1: 'Update your os and browser',
-			solution2: 'Disable an adblocker',
-			solution3: 'Clear the browser cache',
-			solution4: '(Tor Browser) Set dom.webaudio.enabled to true',
-			otherOption: 'Other options',
-			otherOption1: 'Clear preferences and cache',
-			otherOption2: 'Start the simple client',
-			otherOption3: 'Start the repair tool',
-			otherOption4: 'Start Misskey in safe mode',
-			reload: 'Reload',
-		}, messages);
-
-		const safeModeUrl = new URL(window.location.href);
-		safeModeUrl.searchParams.set('safemode', 'true');
-
-		let errorsElement = document.getElementById('errors');
-
-		if (!errorsElement) {
+			document.title = title;
+			document.body.classList.add('wc-failure');
 			document.body.innerHTML = `
-			<svg class="icon-warning" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-				<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
-				<path d="M12 9v2m0 4v.01"></path>
-				<path d="M5 19h14a2 2 0 0 0 1.84 -2.75l-7.1 -12.25a2 2 0 0 0 -3.5 0l-7.1 12.25a2 2 0 0 0 1.75 2.75"></path>
-			</svg>
-			<h1>${messages.title}</h1>
-			<button class="button-big" onclick="location.reload(true);">
-				<span class="button-label-big">${messages?.reload}</span>
-			</button>
-			<p><b>${messages.solution}</b></p>
-			<p>${messages.solution1}</p>
-			<p>${messages.solution2}</p>
-			<p>${messages.solution3}</p>
-			<p>${messages.solution4}</p>
-			<details style="color: #86b300;">
-				<summary>${messages.otherOption}</summary>
-				<a href="${safeModeUrl}">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption4}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/flush">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption1}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/cli">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption2}</span>
-					</button>
-				</a>
-				<br>
-				<a href="/bios">
-					<button class="button-small">
-						<span class="button-label-small">${messages.otherOption3}</span>
-					</button>
-				</a>
-			</details>
-			<br>
-			<div id="errors"></div>
-			`;
-			errorsElement = document.getElementById('errors');
-		}
-		const detailsElement = document.createElement('details');
-		detailsElement.id = 'errorInfo';
-		detailsElement.innerHTML = `
-		<br>
-		<summary>
-			<code>ERROR CODE: ${code}</code>
-		</summary>
-		<code>${details.toString()} ${JSON.stringify(details)}</code>`;
-		errorsElement.appendChild(detailsElement);
-		addStyle(`
-		* {
-			font-family: BIZ UDGothic, Roboto, HelveticaNeue, Arial, sans-serif;
-		}
-
-		#misskey_app,
-		#splash {
-			display: none !important;
-		}
-
-		body,
-		html {
-			background-color: #222;
-			color: #dfddcc;
-			justify-content: center;
-			margin: auto;
-			padding: 10px;
-			text-align: center;
-		}
-
-		button {
-			border-radius: 999px;
-			padding: 0px 12px 0px 12px;
-			border: none;
-			cursor: pointer;
-			margin-bottom: 12px;
-		}
-
-		.button-big {
-			background: linear-gradient(90deg, rgb(134, 179, 0), rgb(74, 179, 0));
-			line-height: 50px;
-		}
-
-		.button-big:hover {
-			background: rgb(153, 204, 0);
-		}
-
-		.button-small {
-			background: #444;
-			line-height: 40px;
-		}
-
-		.button-small:hover {
-			background: #555;
-		}
-
-		.button-label-big {
-			color: #222;
-			font-weight: bold;
-			font-size: 1.2em;
-			padding: 12px;
-		}
-
-		.button-label-small {
-			color: rgb(153, 204, 0);
-			font-size: 16px;
-			padding: 12px;
-		}
-
-		a {
-			color: rgb(134, 179, 0);
-			text-decoration: none;
-		}
-
-		p,
-		li {
-			font-size: 16px;
-		}
-
-		.icon-warning {
-			color: #dec340;
-			height: 4rem;
-			padding-top: 2rem;
-		}
-
-		h1 {
-			font-size: 1.5em;
-			margin: 1em;
-		}
-
-		code {
-			font-family: Fira, FiraCode, monospace;
-		}
-
-		#errorInfo {
-			background: #333;
-			margin-bottom: 2rem;
-			padding: 0.5rem 1rem;
-			width: 40rem;
-			border-radius: 10px;
-			justify-content: center;
-			margin: auto;
-		}
-
-		#errorInfo summary {
-			cursor: pointer;
-		}
-
-		#errorInfo summary > * {
-			display: inline;
-		}
-
-		@media screen and (max-width: 500px) {
-			#errorInfo {
-				width: 50%;
+				<main>
+					<div class="symbol">
+						<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+							<path d="M20 11a8 8 0 1 0 -2 6.4M20 5v6h-6"/>
+							<path d="M12 9v3m0 3h.01"/>
+						</svg>
+					</div>
+					<h1></h1>
+					<p></p>
+					<button type="button"></button>
+					<details>
+						<summary></summary>
+						<div id="wc-error-log"></div>
+					</details>
+				</main>`;
+			const main = document.querySelector('main');
+			main.querySelector('h1').textContent = title;
+			main.querySelector('p').textContent = hint;
+			const retry = main.querySelector('button');
+			retry.textContent = zh ? '重新加载' : messages.reload || 'Reload';
+			retry.onclick = () => location.reload();
+			main.querySelector('summary').textContent = zh ? '查看详情与修复选项' : messages.otherOption || 'Details and recovery';
+			errors = document.getElementById('wc-error-log');
+			const safeMode = new URL(location.href);
+			safeMode.searchParams.set('safemode', 'true');
+			for (const [url, label] of [
+				[safeMode.href, zh ? '使用安全模式打开' : messages.otherOption4 || 'Safe mode'],
+				['/cli', zh ? '打开简易版' : messages.otherOption2 || 'Simple client'],
+				['/bios', zh ? '打开修复工具' : messages.otherOption3 || 'Repair tool'],
+				['/flush', zh ? '清除偏好设置和缓存' : messages.otherOption1 || 'Clear preferences and cache'],
+			]) {
+				const link = document.createElement('a');
+				link.href = url;
+				link.textContent = label;
+				main.querySelector('details').appendChild(link);
 			}
-		}`);
+		}
+
+		const entry = document.createElement('code');
+		entry.textContent = code;
+		try {
+			entry.textContent += '\n' + (typeof details === 'object' && !(details instanceof Error) ? JSON.stringify(details) : String(details));
+		} catch {
+			// Circular error objects still have a useful error code.
+		}
+		errors.appendChild(entry);
 	}
 })();

@@ -80,6 +80,28 @@ export class MiAbuseUserReport {
 	})
 	public resolvedAs: AbuseReportResolveType | null;
 
+	// Only the moderation queue selects decision details. Keep them out of notifications and webhooks.
+	@Column('timestamp with time zone', { nullable: true, select: false })
+	public resolvedAt?: Date | null;
+
+	@Column('integer', { nullable: true, select: false })
+	public resolutionSeconds?: number | null;
+
+	@Column('varchar', { length: 1024, nullable: true, select: false })
+	public resolutionReason?: string | null;
+
+	@Column('varchar', { length: 128, nullable: true, select: false })
+	public initialResolvedAs?: AbuseReportResolveType | null;
+
+	@Column('timestamp with time zone', { nullable: true, select: false })
+	public reviewedAt?: Date | null;
+
+	@Column('varchar', { length: 32, nullable: true, select: false })
+	public reviewerId?: string | null;
+
+	@Column('varchar', { length: 1024, nullable: true, select: false })
+	public reviewReason?: string | null;
+
 	//#region Denormalized fields
 	@Index()
 	@Column('varchar', {

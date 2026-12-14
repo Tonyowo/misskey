@@ -14,7 +14,7 @@ import { i18n } from '@/i18n.js';
 import type { UseNoteProps, UseNoteElements, UseNoteOptions } from '@/composables/use-note.js';
 
 const { actions, states, handlers, api, push } = vi.hoisted(() => ({
-	actions: { reply: vi.fn(), renote: vi.fn(), react: vi.fn(), toggleLike: vi.fn(), showMenu: vi.fn() },
+	actions: { reply: vi.fn(), renote: vi.fn(), react: vi.fn(), clickLike: vi.fn(), showMenu: vi.fn() },
 	states: new Map<string, any>(),
 	handlers: new Map<string, (payload: any) => void>(),
 	api: vi.fn(),

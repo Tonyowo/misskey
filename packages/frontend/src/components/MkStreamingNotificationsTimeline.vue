@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="$style.transition_x_move"
 			tag="div"
 		>
-			<div v-for="(group, i) in displayedNotifications" :key="group.notification.id" :ref="el => observeNotification(el, group.sourceIds)" :data-scroll-anchor="group.notification.id" :class="[$style.item, { [$style.unread]: !group.notification.isRead }]">
+			<div v-for="(group, i) in displayedNotifications" :key="group.notification.id" v-observe-notification="group.sourceIds" :data-scroll-anchor="group.notification.id" :class="[$style.item, { [$style.unread]: !group.notification.isRead }]">
 				<div v-if="i > 0 && isSeparatorNeeded(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)" :class="$style.date">
 					<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.prevText }}</span>
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -48,7 +48,7 @@ import { notificationTypes } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer, scrollToTop } from '@@/js/scroll.js';
-import type { ComponentPublicInstance } from 'vue';
+import type { ObjectDirective } from 'vue';
 import XNotification from '@/components/MkNotification.vue';
 import MkNote from '@/components/MkNote.vue';
 import { useStream } from '@/stream.js';
@@ -77,40 +77,36 @@ const paginator = markRaw(new Paginator('i/notifications', {
 }));
 const displayedNotifications = computed(() => groupNotifications(paginator.items.value, prefer.s.useGroupedNotifications));
 const visibleIds = new Map<Element, string[]>();
-const pendingRead = new Set<string>();
 const intersecting = new Set<Element>();
 let readTimer: number | null = null;
 let marking = false;
 const observer = new IntersectionObserver(entries => {
 	for (const entry of entries) {
-		if (entry.isIntersecting) {
+		if (entry.isIntersecting && visibleIds.has(entry.target)) {
 			intersecting.add(entry.target);
-			for (const id of visibleIds.get(entry.target) ?? []) pendingRead.add(id);
 		} else {
 			intersecting.delete(entry.target);
-			for (const id of visibleIds.get(entry.target) ?? []) pendingRead.delete(id);
 		}
 	}
 	scheduleRead();
 }, { threshold: 0.1 });
 
-function observeNotification(el: Element | ComponentPublicInstance | null, sourceIds: string[]) {
-	for (const target of visibleIds.keys()) {
-		if (!target.isConnected) {
-			observer.unobserve(target);
-			for (const id of visibleIds.get(target) ?? []) pendingRead.delete(id);
-			visibleIds.delete(target);
-			intersecting.delete(target);
-		}
-	}
-	if (!(el instanceof Element)) return;
-	visibleIds.set(el, sourceIds);
-	if (intersecting.has(el)) {
-		for (const id of sourceIds) pendingRead.add(id);
-		scheduleRead();
-	}
-	observer.observe(el);
-}
+// Rows are assembled before their parent is connected. Observe each row for its own lifetime.
+const vObserveNotification: ObjectDirective<Element, string[]> = {
+	mounted(el, { value }) {
+		visibleIds.set(el, value);
+		observer.observe(el);
+	},
+	updated(el, { value }) {
+		visibleIds.set(el, value);
+		if (intersecting.has(el)) scheduleRead();
+	},
+	beforeUnmount(el) {
+		observer.unobserve(el);
+		visibleIds.delete(el);
+		intersecting.delete(el);
+	},
+};
 
 function scheduleRead() {
 	if (readTimer != null || marking || window.document.hidden) return;
@@ -119,16 +115,21 @@ function scheduleRead() {
 
 async function markVisibleRead() {
 	if (window.document.hidden || marking) return;
-	const ids = [...pendingRead].filter(id => paginator.items.value.some(item => item.id === id && !item.isRead)).slice(0, 100);
+	const visible = new Set([...intersecting].flatMap(el => visibleIds.get(el) ?? []));
+	const unread = paginator.items.value.filter(item => visible.has(item.id) && !item.isRead);
+	const ids = unread.slice(0, 100).map(item => item.id);
 	if (!ids.length) return;
 	marking = true;
 	try {
 		const { unreadCount } = await misskeyApi('notifications/read', { notificationIds: ids });
 		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
-		for (const id of ids) pendingRead.delete(id);
-	} catch { marking = false; return; /* A later visibility change can retry. */ } finally { marking = false; }
-	if (pendingRead.size > 0) scheduleRead();
+	} catch {
+		return; // A later visibility change can retry.
+	} finally {
+		marking = false;
+	}
+	if (intersecting.size > 0) scheduleRead();
 }
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -238,6 +239,7 @@ onMounted(() => {
 onUnmounted(() => {
 	observer.disconnect();
 	visibleIds.clear();
+	intersecting.clear();
 	if (readTimer != null) window.clearTimeout(readTimer);
 	if (connection) connection.dispose();
 	if (scrollContainer != null) {

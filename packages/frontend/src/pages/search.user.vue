@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps">
 	<div class="_gaps">
-		<MkInput v-model="searchQuery" :large="true" :autofocus="true" type="search" @enter.prevent="search">
+		<MkInput v-model="searchQuery" :ariaLabel="i18n.ts.search" :large="true" :autofocus="true" type="search" @enter.prevent="search">
 			<template #prefix><i class="ti ti-search"></i></template>
 		</MkInput>
 		<MkRadios
@@ -37,6 +37,10 @@ import MkUserList from '@/components/MkUserList.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkButton from '@/components/MkButton.vue';
+import { $i } from '@/i.js';
+import { topicName } from '@/utility/community-topics.js';
+import { normalizeQuery } from '@/utility/community-history.js';
+import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
@@ -58,14 +62,16 @@ const router = useRouter();
 const key = ref(0);
 const paginator = shallowRef<Paginator<'users/search'> | null>(null);
 
+const history = useCommunityHistory($i?.id, 'searches');
 const searchQuery = ref(toRef(props, 'query').value);
 const searchOrigin = ref(toRef(props, 'origin').value);
 
 async function search() {
-	const query = searchQuery.value.toString().trim();
+	const query = normalizeQuery(searchQuery.value);
 
 	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 	if (query == null || query === '') return;
+	history.add(query);
 
 	//#region AP lookup
 	if (query.startsWith('https://') && !query.includes(' ')) {
@@ -114,7 +120,8 @@ async function search() {
 			}
 		}
 
-		if (query.startsWith('#')) {
+		const tag = query.startsWith('#') ? topicName(query) : null;
+		if (tag) {
 			const confirm = await os.confirm({
 				type: 'info',
 				text: i18n.ts.openTagPageConfirm,
@@ -122,7 +129,7 @@ async function search() {
 			if (!confirm.canceled) {
 				router.push('/user-tags/:tag', {
 					params: {
-						tag: query.substring(1),
+						tag,
 					},
 				});
 				return;

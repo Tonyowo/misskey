@@ -524,6 +524,23 @@ export const ROUTE_DEF = [{
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
 }, {
+	path: '/my',
+	component: page(() => import('@/pages/my.vue')),
+	loginRequired: true,
+}, {
+	path: '/my/reports',
+	component: page(() => import('@/pages/my-reports.vue')),
+	loginRequired: true,
+}, {
+	path: '/my/activity',
+	component: page(() => import('@/pages/my-activity.vue')),
+	loginRequired: true,
+	query: { tab: 'initialTab' },
+}, {
+	path: '/my/drafts',
+	component: page(() => import('@/pages/my-drafts.vue')),
+	loginRequired: true,
+}, {
 	path: '/my/messages',
 	component: page(() => import('@/pages/messages.vue')),
 	loginRequired: true,
@@ -531,7 +548,7 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/my/notifications',
 	component: page(() => import('@/pages/notifications.vue')),
-	query: { initialTab: 'tab' },
+	query: { tab: 'initialTab' },
 	loginRequired: true,
 }, {
 	path: '/my/favorites',

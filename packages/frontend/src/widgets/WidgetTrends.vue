@@ -10,8 +10,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div class="wbrkwala">
 		<MkLoading v-if="fetching"/>
+		<MkA v-else-if="!stats.length" class="empty" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 		<TransitionGroup v-else tag="div" :name="prefer.s.animation ? 'chart' : ''" class="tags">
-			<div v-for="stat in stats" :key="stat.tag">
+			<div v-for="stat in stats.slice(0, 5)" :key="stat.tag">
 				<div class="tag">
 					<MkA class="a" :to="`/tags/${ encodeURIComponent(stat.tag) }`" :title="stat.tag">#{{ stat.tag }}</MkA>
 					<p>{{ i18n.tsx.nUsersMentioned({ n: stat.usersCount }) }}</p>
@@ -63,6 +64,9 @@ const fetching = ref(true);
 const fetch = () => {
 	misskeyApiGet('hashtags/trend').then(res => {
 		stats.value = res;
+	}).catch(() => {
+		// Keep the most recent trends if a background refresh fails.
+	}).finally(() => {
 		fetching.value = false;
 	});
 };
@@ -81,7 +85,12 @@ defineExpose<WidgetComponentExpose>({
 
 <style lang="scss" scoped>
 .wbrkwala {
-	height: (62px + 1px) + (62px + 1px) + (62px + 1px) + (62px + 1px) + 62px;
+	> .empty {
+		display: block;
+		padding: 16px;
+		text-align: center;
+	}
+
 	overflow: hidden;
 
 	> .tags {

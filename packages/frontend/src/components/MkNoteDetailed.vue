@@ -147,7 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				/>
 
 				<div :class="$style.footer">
-					<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @click="toggleLike()">
+					<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @pointerdown="startHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold" @contextmenu.stop.prevent @click="clickLike($event)">
 						<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
 						<span>{{ i18n.ts._community.like }}</span>
 						<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ number(likeCount) }}</span>
@@ -168,6 +168,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</button>
 					<button v-else class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.reposts" disabled>
 						<i class="ti ti-ban"></i>
+					</button>
+					<button
+						v-if="$i"
+						:class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
+						:aria-label="saved == null ? i18n.ts._community.manageFavorite : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
+						:disabled="saving" @click.stop="saveNote"
+					>
+						<svg aria-hidden="true" width="1.2em" height="1.2em" viewBox="0 0 24 24" :fill="saved ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l3 6 6.5 1-4.8 4.7 1.1 6.3-5.8-3-5.8 3 1.1-6.3L2.5 10 9 9Z"/></svg>
 					</button>
 					<button v-if="appearNote.reactionAcceptance !== 'likeOnly'" ref="emojiButton" class="_button" :class="[$style.footerButton, { [$style.reacted]: $appearNote.myReaction && !liked }]" :aria-label="i18n.ts._community.react" :disabled="likePending" @click="react()">
 						<i class="ti ti-mood-happy" aria-hidden="true"></i>
@@ -190,13 +198,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div>
 			<div v-if="tab === 'replies'">
 				<div :class="$style.commentFilters">
-					<button v-for="order in commentOrders" :key="order" class="_button" :aria-pressed="commentOrder === order" @click="commentOrder = order">{{ i18n.ts._community[order] }}</button>
+					<button v-for="order in commentOrders" :key="order" class="_button" :aria-pressed="commentOrder === order" @click="commentOrder = order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</button>
 					<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
 				</div>
-				<MkCommentThread v-if="authorOnly" :key="commentOrder" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
+				<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
+				<MkCommentThread v-if="authorOnly" :key="commentOrder" :popular="commentOrder === 'hot'" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
 				<MkPagination v-else :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
 					<template #default="{ items }">
-						<MkCommentThread v-for="comment in items" :key="comment.id" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
+						<MkCommentThread v-for="comment in orderComments(items, commentOrder === 'hot')" :key="comment.id" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
 					</template>
 				</MkPagination>
 				<div :class="$style.quickComment">
@@ -258,10 +267,13 @@ import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
+import { $i } from '@/i.js';
+import { useNoteFavorite } from '@/composables/use-note-favorite.js';
 import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
+import { orderComments } from '@/utility/community-content.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
@@ -320,7 +332,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, toggleLike,
+	liked, likePending, likeCount, extraReactions, startHold, cancelHold, clickLike,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -339,6 +351,7 @@ const {
 });
 
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
+const { saved, saving, saveNote } = useNoteFavorite(appearNote.id);
 const hasCw = computed(() => appearNote.cw != null);
 
 // provide
@@ -363,13 +376,13 @@ const reactionsPaginator = markRaw(new Paginator('notes/reactions', {
 	})),
 }));
 
-const commentOrders = ['newest', 'oldest'] as const;
+const commentOrders = ['newest', 'hot', 'oldest'] as const;
 const commentOrder = ref<typeof commentOrders[number]>('newest');
 const authorOnly = ref(false);
 const repliesPaginator = computed(() => markRaw(new Paginator('notes/replies', {
 	limit: 20,
 	params: { noteId: appearNote.id },
-	order: commentOrder.value,
+	order: commentOrder.value === 'hot' ? 'newest' : commentOrder.value,
 	canFetchDetection: 'limit',
 	initialDirection: commentOrder.value === 'oldest' ? 'newer' : 'older',
 })));
@@ -640,7 +653,14 @@ const keymap = {
 	border-top: solid 0.5px var(--MI_THEME-divider);
 }
 
+.hotHint {
+	display: block;
+	padding: 0 16px 10px;
+	opacity: .8;
+}
+
 .commentFilters {
+	flex-wrap: wrap;
 	display: flex;
 	padding: 10px 12px 0;
 	gap: 4px;

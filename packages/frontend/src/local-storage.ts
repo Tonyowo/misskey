@@ -17,7 +17,7 @@ export type Keys = (
 	'lastUsed' |
 	'lang' |
 	'drafts' |
-	'hashtags' |
+	`recentTopics:${string}` |
 	'colorScheme' |
 	'useSystemFont' |
 	'fontSize' |
@@ -35,6 +35,8 @@ export type Keys = (
 	'latestPreferencesUpdate' |
 	'hidePreferencesRestoreSuggestion' |
 	'isSafeMode' |
+	`chatPins:${string}` |
+	`communityHistory:${string}` |
 	`miux:${string}` |
 	`ui:folder:${string}` |
 	`themes:${string}` | // DEPRECATED

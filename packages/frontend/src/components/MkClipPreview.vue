@@ -6,7 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkA :to="`/clips/${clip.id}`" :class="$style.link">
 	<div :class="$style.root" class="_panel _gaps_s">
-		<b>{{ clip.name }}</b>
+		<div :class="$style.heading">
+			<b class="_nowrap">{{ clip.name }}</b>
+			<span v-if="clip.userId === $i?.id" :class="$style.visibility">
+				<i :class="clip.isPublic ? 'ti ti-world' : 'ti ti-lock'" aria-hidden="true"></i>
+				{{ clip.isPublic ? i18n.ts.public : i18n.ts.private }}
+			</span>
+		</div>
 		<div :class="$style.description">
 			<div v-if="clip.description"><Mfm :text="clip.description" :plain="true" :nowrap="true"/></div>
 			<div v-if="clip.lastClippedAt">{{ i18n.ts.updatedAt }}: <MkTime :time="clip.lastClippedAt" mode="detail"/></div>
@@ -61,6 +67,22 @@ const remaining = computed(() => {
 
 .root {
 	padding: 16px;
+}
+
+.heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.visibility {
+	flex-shrink: 0;
+	background: var(--MI_THEME-buttonBg);
+	color: var(--MI_THEME-fg);
+	border-radius: 999px;
+	padding: 4px 9px;
+	font-size: .85em;
 }
 
 .divider {

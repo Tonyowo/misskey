@@ -167,6 +167,7 @@ export const moderationLogTypes = [
 	'markSensitiveDriveFile',
 	'unmarkSensitiveDriveFile',
 	'resolveAbuseReport',
+	'reviewAbuseReport',
 	'forwardAbuseReport',
 	'updateAbuseReportNote',
 	'createInvitation',
@@ -419,6 +420,11 @@ export type ModerationLogPayloads = {
 		fileUserId: string | null;
 		fileUserUsername: string | null;
 		fileUserHost: string | null;
+	};
+	reviewAbuseReport: {
+		reportId: string;
+		before: string | null;
+		after: string | null;
 	};
 	resolveAbuseReport: {
 		reportId: string;

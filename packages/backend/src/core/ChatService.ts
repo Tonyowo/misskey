@@ -1206,6 +1206,7 @@ export class ChatService implements OnApplicationShutdown {
 	public async getDiscoverableRoomsWithPagination(meId: MiUser['id'], limit: number, searchQuery?: string | null, sinceId?: MiChatRoom['id'] | null, untilId?: MiChatRoom['id'] | null) {
 		const query = this.queryService.makePaginationQuery(this.chatRoomsRepository.createQueryBuilder('room'), sinceId, untilId)
 			.leftJoinAndSelect('room.owner', 'owner')
+			.andWhere('room.ownerId != :meId', { meId })
 			.andWhere('room.discoverability = :discoverability', { discoverability: 'public' });
 
 		const normalizedQuery = searchQuery?.trim();
@@ -1218,8 +1219,7 @@ export class ChatService implements OnApplicationShutdown {
 			});
 		}
 
-		const rooms = await query.take(limit).getMany();
-		return rooms.filter(room => room.ownerId !== meId);
+		return await query.take(limit).getMany();
 	}
 
 	@bindThis

@@ -24,10 +24,19 @@ beforeEach(() => {
 	$i!.policies.chatAvailability = 'available';
 });
 
-describe('independent inbox navigation indicators', () => {
-	test('notifications do not light the conversation shortcut', () => {
+describe('inbox navigation indicators', () => {
+	test('notifications light the unified inbox and the optional notification shortcut', () => {
 		$i!.hasUnreadNotification = true;
 		expect(unref(navbarItemDef.notifications.indicated)).toBe(true);
+		expect(unref(navbarItemDef.messages.indicated)).toBe(true);
+		expect($i!.hasUnreadChatMessages).toBe(false);
+	});
+	test('reading activity leaves the inbox marked until chats are also read', () => {
+		$i!.hasUnreadChatMessages = true;
+		$i!.hasUnreadNotification = true;
+		$i!.hasUnreadNotification = false;
+		expect(unref(navbarItemDef.messages.indicated)).toBe(true);
+		$i!.hasUnreadChatMessages = false;
 		expect(unref(navbarItemDef.messages.indicated)).toBe(false);
 	});
 	test('chat messages do not light the notification shortcut', () => {

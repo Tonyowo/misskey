@@ -5,7 +5,7 @@
 
 import type { ChatConversationFilter } from './history-items.js';
 
-export const chatHomeTabs = ['conversation', 'groups', 'directNotes'] as const;
+export const chatHomeTabs = ['conversation', 'interactions', 'notifications', 'groups', 'directNotes'] as const;
 export type ChatHomeTab = typeof chatHomeTabs[number];
 
 export const chatHomeFocusTargets = ['invitations', 'requests', 'approvals'] as const;
@@ -17,6 +17,11 @@ function includes<const T extends readonly string[]>(values: T, value: string): 
 
 export function parseChatHomeTab(value: string | null | undefined): ChatHomeTab {
 	return value != null && includes(chatHomeTabs, value) ? value : 'conversation';
+}
+
+export function availableChatHomeTab(value: string | null | undefined, chatAvailable: boolean): ChatHomeTab {
+	const tab = parseChatHomeTab(value);
+	return !chatAvailable && (tab === 'conversation' || tab === 'groups') ? 'interactions' : tab;
 }
 
 export function parseChatHomeFilter(value: string | null | undefined): ChatConversationFilter {

@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps">
 		<MkInput
 			v-model="searchQuery"
+			:ariaLabel="i18n.ts.search"
 			large
 			autofocus
 			type="search"
@@ -122,6 +123,9 @@ import { computed, markRaw, ref, shallowRef, toRef } from 'vue';
 import { host as localHost } from '@@/js/config.js';
 import type * as Misskey from 'misskey-js';
 import { $i } from '@/i.js';
+import { topicName } from '@/utility/community-topics.js';
+import { normalizeQuery } from '@/utility/community-history.js';
+import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
@@ -154,6 +158,7 @@ const router = useRouter();
 const key = ref(0);
 const paginator = shallowRef<Paginator<'notes/search'> | null>(null);
 
+const history = useCommunityHistory($i?.id, 'searches');
 const searchQuery = ref(toRef(props, 'query').value);
 const hostInput = ref(toRef(props, 'host').value);
 const rangeStartAt = ref<string | null>(null);
@@ -233,7 +238,7 @@ const searchRange = () => {
 };
 
 const searchParams = computed<SearchParams | null>(() => {
-	const trimmedQuery = searchQuery.value.trim();
+	const trimmedQuery = normalizeQuery(searchQuery.value);
 	if (!trimmedQuery) return null;
 
 	if (searchScope.value === 'user') {
@@ -294,6 +299,7 @@ function removeUser() {
 
 async function search() {
 	if (searchParams.value == null) return;
+	history.add(searchParams.value.query);
 
 	//#region AP lookup
 	if (searchParams.value.query.startsWith('https://') && !searchParams.value.query.includes(' ')) {
@@ -336,7 +342,8 @@ async function search() {
 			}
 		}
 
-		if (searchParams.value.query.startsWith('#')) {
+		const tag = /^[#＃]/u.test(searchParams.value.query) ? topicName(searchParams.value.query) : null;
+		if (tag) {
 			const confirm = await os.confirm({
 				type: 'info',
 				text: i18n.ts.openTagPageConfirm,
@@ -344,7 +351,7 @@ async function search() {
 			if (!confirm.canceled) {
 				router.push('/tags/:tag', {
 					params: {
-						tag: searchParams.value.query.substring(1),
+						tag,
 					},
 				});
 				return;

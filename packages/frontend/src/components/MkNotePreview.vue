@@ -15,8 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<Mfm v-if="cw != null && cw != ''" :text="cw" :author="user" :nyaize="'respect'" :i="user" style="margin-right: 8px;"/>
 				<MkCwButton v-model="showContent" :text="text.trim()" :files="files" :poll="poll" style="margin: 4px 0;"/>
 			</p>
-			<div v-show="!hasCw || showContent">
+			<div v-if="!hasCw || showContent" class="_gaps_s">
 				<Mfm :text="text.trim()" :author="user" :nyaize="'respect'" :i="user"/>
+				<MkMediaList v-if="files.length" :mediaList="files" :user="user"/>
+				<div v-if="poll" class="_gaps_s">
+					<div v-for="(choice, index) in poll.choices" :key="index" :class="$style.choice">{{ choice }}</div>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -27,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
+import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 
 const showContent = ref(false);
@@ -44,6 +49,13 @@ const hasCw = computed(() => props.useCw);
 </script>
 
 <style lang="scss" module>
+.choice {
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: var(--MI_THEME-buttonBg);
+	overflow-wrap: anywhere;
+}
+
 .root {
 	display: flex;
 	margin: 0;

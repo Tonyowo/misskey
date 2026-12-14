@@ -964,7 +964,8 @@ export class ClientServerService {
 				id: errId,
 			});
 			reply.code(500);
-			reply.header('Cache-Control', 'max-age=10, must-revalidate');
+			reply.header('X-Misskey-Error-Page', '1');
+			reply.header('Cache-Control', 'no-store');
 			return await HtmlTemplateService.replyHtml(reply, ErrorPage({
 				code: error.code,
 				id: errId,

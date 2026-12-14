@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: Math.max(note.repliesCount, replies.length) }) }}
 	</button>
 	<div v-if="loaded" v-show="expanded" :class="{ [$style.replies]: !authorOnly }">
-		<MkNote v-for="reply in replies" :key="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
+		<MkNote v-for="reply in orderComments(replies, !!popular)" :key="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
 		<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 		<MkError v-if="error" @retry="loadReplies"/>
 		<MkLoading v-else-if="loading"/>
@@ -24,6 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import type { entities } from 'misskey-js';
+import { orderComments } from '@/utility/community-content.js';
 import MkNote from '@/components/MkNote.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -36,6 +37,7 @@ const props = defineProps<{
 	postAuthorId?: string;
 	authorOnly?: boolean;
 	oldestFirst?: boolean;
+	popular?: boolean;
 }>();
 const expanded = ref(false);
 const replies = ref<entities.Note[]>([]);

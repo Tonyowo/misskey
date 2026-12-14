@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<div :style="chatBounds" :class="[$style.root, { [$style.chat]: mobileChat, '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;"/>
 
 	<div :class="$style.nonTitlebarArea">
@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
 			<RouterView v-else :class="$style.content"/>
-			<XMobileFooterMenu v-if="isMobile" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
+			<XMobileFooterMenu v-if="isMobile && !mobileChat" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
 		</div>
 
 		<div v-if="showWidgetsSide && !pageMetadata?.needWideArea" :class="$style.widgets">
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, provide, onMounted, computed, ref } from 'vue';
+import { defineAsyncComponent, provide, onMounted, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
@@ -51,6 +51,7 @@ import { $i } from '@/i.js';
 import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { miLocalStorage } from '@/local-storage.js';
+import { isChatDetail, viewportBounds } from '@/pages/chat/mobile-layout.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
@@ -74,8 +75,25 @@ window.addEventListener('resize', () => {
 	isMobile.value = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
 });
 
+const mobileChat = computed(() => isMobile.value && isChatDetail(mainRouter.currentRoute.value.path));
+const chatBounds = ref<ReturnType<typeof viewportBounds>>();
+watch(mobileChat, (active, _, onCleanup) => {
+	const view = window.visualViewport;
+	if (!active || !view) return;
+	const update = () => { chatBounds.value = viewportBounds(view); };
+	update();
+	view.addEventListener('resize', update);
+	view.addEventListener('scroll', update);
+	onCleanup(() => {
+		view.removeEventListener('resize', update);
+		view.removeEventListener('scroll', update);
+		chatBounds.value = undefined;
+	});
+}, { immediate: true });
+
 const pageMetadata = ref<null | PageMetadata>(null);
 const widgetsShowing = ref(false);
+provide('openCommunityWidgets', () => { widgetsShowing.value = true; });
 
 provide(DI.router, mainRouter);
 provideMetadataReceiver((metadataGetter) => {
@@ -92,7 +110,7 @@ provideMetadataReceiver((metadataGetter) => {
 provideReactiveMetadata(pageMetadata);
 
 const drawerMenuShowing = ref(false);
-provide('communityMobileMenu', computed(() => isMobile.value && prefer.r.communityMobileNavigation.value
+provide('communityMobileMenu', computed(() => isMobile.value && !mobileChat.value && prefer.r.communityMobileNavigation.value
 	? () => { drawerMenuShowing.value = true; }
 	: null));
 
@@ -139,6 +157,11 @@ $widgets-hide-threshold: 1090px;
 	background: var(--MI_THEME-navBg);
 }
 
+.chat {
+	position: fixed;
+	inset: 0 0 auto;
+}
+
 .nonTitlebarArea {
 	display: flex;
 	flex: 1;
@@ -175,7 +198,7 @@ $widgets-hide-threshold: 1090px;
 }
 
 .widgets {
-	width: 350px;
+	width: 312px;
 	height: 100%;
 	box-sizing: border-box;
 	overflow: auto;

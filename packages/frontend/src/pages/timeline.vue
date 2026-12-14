@@ -4,13 +4,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="src" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="true" :canOmitTitle="true">
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<MkTip v-if="isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
+<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="true" :canOmitTitle="true">
+	<div class="_spacer" style="--MI_SPACER-w: 760px;">
+		<MkTip v-if="!featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
 		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
+		<MkNotesTimeline v-if="featured" :key="String(withSensitive)" :paginator="recommendations" :withControl="false">
+			<template #empty>
+				<div v-if="isAvailableBasicTimeline('local')" class="_gaps_s">
+					<small>{{ i18n.ts._community.fallbackLocal }}</small>
+					<MkStreamingNotesTimeline src="local" :withSensitive="withSensitive" :sound="false"/>
+				</div>
+				<div v-else :class="$style.welcome">
+					<p>{{ i18n.ts.noNotes }}</p>
+					<MkA to="/explore">{{ i18n.ts._community.discover }}</MkA>
+				</div>
+			</template>
+		</MkNotesTimeline>
 		<MkStreamingNotesTimeline
+			v-else
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
 			:class="$style.tl"
@@ -21,13 +34,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:withSensitive="withSensitive"
 			:onlyFiles="onlyFiles"
 			:sound="true"
-		/>
+		>
+			<template v-if="src === 'home' && $i?.followingCount === 0" #empty>
+				<div class="_panel" :class="$style.welcome">
+					<p>{{ i18n.ts._community.emptyFollowing }}</p>
+					<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA>
+					<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">{{ i18n.ts._community.local }}</button>
+					<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+				</div>
+			</template>
+		</MkStreamingNotesTimeline>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
+import { computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -40,12 +62,15 @@ import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache, favoritedChannelsCache } from '@/cache.js';
-import { deviceKind } from '@/utility/device-kind.js';
+import { useRouter } from '@/router.js';
+import { Paginator } from '@/utility/paginator.js';
+import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 
+const router = useRouter();
 const tlComponent = useTemplateRef('tlComponent');
 
 type TimelinePageSrc = BasicTimelineType | `list:${string}`;
@@ -55,6 +80,22 @@ const src = computed<TimelinePageSrc>({
 	get: () => ($i ? store.r.tl.value.src : srcWhenNotSignin.value),
 	set: (x) => saveSrc(x),
 });
+// The recommendation tab never replaces the account's stored timeline.
+const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const featured = ref(false);
+const selectable = computed(() => !!mobileMenu.value || (prefer.r.communityMobileNavigation.value && prefer.r.menu.value.includes('messages')));
+const recommendations = markRaw(new Paginator('notes/featured', { limit: 10 }));
+const selected = computed<TimelinePageSrc | 'featured'>({
+	get: () => featured.value ? 'featured' : src.value,
+	set: value => {
+		featured.value = value === 'featured';
+		if (value !== 'featured') src.value = value;
+	},
+});
+watch(selectable, enabled => {
+	if (!enabled) featured.value = false;
+});
+
 const withRenotes = computed<boolean>({
 	get: () => store.r.tl.value.filter.withRenotes,
 	set: (x) => saveTlFilter('withRenotes', x),
@@ -103,6 +144,8 @@ const withSensitive = computed<boolean>({
 	get: () => store.r.tl.value.filter.withSensitive,
 	set: (x) => saveTlFilter('withSensitive', x),
 });
+provide('inTimeline', true);
+provide('tl_withSensitive', withSensitive);
 
 const showFixedPostForm = prefer.model('showFixedPostForm');
 
@@ -205,11 +248,25 @@ onActivated(() => {
 });
 
 const headerActions = computed<PageHeaderItem[]>(() => {
-	const items: PageHeaderItem[] = [{
+	const search = {
+		icon: 'ti ti-search',
+		text: i18n.ts.search,
+		handler: () => router.push('/search'),
+	};
+	if (featured.value) return [search, {
+		icon: 'ti ti-refresh',
+		text: i18n.ts.reload,
+		handler: () => { void recommendations.reload(); },
+	}];
+	const items: PageHeaderItem[] = [search, {
 		icon: 'ti ti-dots',
 		text: i18n.ts.options,
 		handler: (ev) => {
-			const menuItems: MenuItem[] = [];
+			const menuItems: MenuItem[] = [{
+				icon: 'ti ti-refresh',
+				text: i18n.ts.reload,
+				action: () => { tlComponent.value?.reloadTimeline(); },
+			}];
 
 			menuItems.push({
 				type: 'switch',
@@ -251,21 +308,10 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		},
 	}];
 
-	if (deviceKind === 'desktop') {
-		items.unshift({
-			icon: 'ti ti-refresh',
-			text: i18n.ts.reload,
-			handler: () => {
-				tlComponent.value?.reloadTimeline();
-			},
-		});
-	}
-
 	return items;
 });
 
-const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
-const headerTabs = computed(() => mobileMenu.value ? mobileTabs.value : headerTabsForMenu.value);
+const headerTabs = computed(() => selectable.value ? communityTabs.value : headerTabsForMenu.value);
 const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => ({
 	key: 'list:' + l.id,
 	title: l.name,
@@ -293,20 +339,22 @@ const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map
 	onClick: chooseChannel,
 }] as Tab[]);
 
-const mobileTabs = computed(() => {
-	const primary = headerTabsForMenu.value.filter(t => t.key === 'home' || t.key === 'local' || t.key === src.value);
-	return [...primary.map(t => ({
-		key: t.key,
-		title: t.key === 'home' ? i18n.ts._community.following : t.key === 'local' ? i18n.ts._community.local : t.title,
-	})), { title: i18n.ts.more, onClick: openTimelineMenu }] as Tab[];
+const communityTabs = computed(() => {
+	const tabs: Tab[] = [];
+	if (isAvailableBasicTimeline('home')) tabs.push({ key: 'home', title: i18n.ts._community.following });
+	tabs.push({ key: 'featured', title: i18n.ts._community.recommended });
+	if (isAvailableBasicTimeline('local')) tabs.push({ key: 'local', title: i18n.ts._community.local });
+	const extra = headerTabsForMenu.value.find(t => t.key === src.value);
+	if (extra && !tabs.some(t => t.key === extra.key)) tabs.push({ key: extra.key, title: extra.title });
+	return [...tabs, { title: i18n.ts.more, onClick: openTimelineMenu }] as Tab[];
 });
 
 function openTimelineMenu(ev: PointerEvent) {
 	const items = headerTabsForMenu.value.filter(t => !['home', 'local'].includes(t.key)).map((t): MenuItem => ({
 		text: t.title,
 		icon: t.icon,
-		active: t.key === src.value,
-		action: t.onClick ?? (() => { src.value = t.key as TimelinePageSrc; }),
+		active: t.key === selected.value,
+		action: t.onClick ?? (() => { selected.value = t.key as TimelinePageSrc; }),
 	}));
 	os.popupMenu(items, ev.currentTarget ?? ev.target);
 }
@@ -325,6 +373,20 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.welcome {
+	padding: 24px;
+	text-align: center;
+	line-height: 1.6;
+
+	a {
+		display: inline-block;
+		padding: 10px 16px;
+		margin: 4px;
+		background: var(--MI_THEME-accentedBg);
+		border-radius: 999px;
+	}
+}
+
 .new {
 	position: sticky;
 	top: calc(var(--MI-stickyTop, 0px) + 16px);

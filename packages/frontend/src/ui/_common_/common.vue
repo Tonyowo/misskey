@@ -130,15 +130,9 @@ const dev = _DEV_;
 
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
-function onNotification(notification: Misskey.entities.Notification, isClient = false) {
+function onNotification(notification: Misskey.entities.Notification) {
 	if (window.document.visibilityState === 'visible') {
-		if (!isClient && notification.type !== 'test') {
-			// サーバーサイドのテスト通知の際は自動で既読をつけない（テストできないので）
-			if (store.s.realtimeMode) {
-				useStream().send('readNotification');
-			}
-		}
-
+		// A transient toast must not mark the entire notification history as read.
 		notifications.value.unshift(notification);
 		window.setTimeout(() => {
 			if (notifications.value.length > 3) notifications.value.pop();
@@ -164,7 +158,7 @@ if ($i) {
 		const connection = useStream().useChannel('main');
 		connection.on('notification', onNotification);
 	}
-	globalEvents.on('clientNotification', notification => onNotification(notification, true));
+	globalEvents.on('clientNotification', onNotification);
 
 	if ('serviceWorker' in navigator) {
 		swInject();

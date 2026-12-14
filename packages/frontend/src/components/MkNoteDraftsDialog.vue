@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:tabs="[
 					{
 						key: 'drafts',
-						title: i18n.ts.drafts,
+						title: i18n.ts._community.cloudDrafts,
 						icon: 'ti ti-pencil-question',
 					},
 					{
@@ -141,6 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkButton>
 								<MkButton
 									v-tooltip="i18n.ts._drafts.delete"
+									:aria-label="i18n.ts._drafts.delete"
 									danger
 									small
 									:iconOnly="true"
@@ -226,7 +227,8 @@ async function deleteDraft(draft: Misskey.entities.NoteDraft) {
 	if (canceled) return;
 
 	os.apiWithDialog('notes/drafts/delete', { draftId: draft.id }).then(() => {
-		draftsPaginator.reload();
+		currentDraftsCount.value = Math.max(0, currentDraftsCount.value - 1);
+		(tab.value === 'scheduled' ? scheduledPaginator : draftsPaginator).reload();
 	});
 }
 

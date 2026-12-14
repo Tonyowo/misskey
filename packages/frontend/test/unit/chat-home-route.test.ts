@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import {
+	availableChatHomeTab,
 	buildChatHomeQuery,
 	parseChatHomeFilter,
 	parseChatHomeFocus,
@@ -17,6 +18,16 @@ describe('chat home route helpers', () => {
 		expect(parseChatHomeTab('directNotes')).toBe('directNotes');
 		expect(parseChatHomeTab('invalid')).toBe('conversation');
 		expect(parseChatHomeTab(undefined)).toBe('conversation');
+	});
+
+	test('allows interactions and direct posts when chat is disabled', () => {
+		expect(availableChatHomeTab('groups', false)).toBe('interactions');
+		expect(availableChatHomeTab(undefined, false)).toBe('interactions');
+		expect(availableChatHomeTab('directNotes', false)).toBe('directNotes');
+		expect(availableChatHomeTab('interactions', true)).toBe('interactions');
+		expect(buildChatHomeQuery({ tab: 'interactions', filter: 'unread', q: 'test', focus: 'approvals' })).toEqual({
+			tab: 'interactions', filter: 'unread', q: 'test',
+		});
 	});
 
 	test('parses only known filter values', () => {

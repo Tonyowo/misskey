@@ -1,0 +1,66 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { reactive } from 'vue';
+import { preferState } from '../setup.unit.js';
+import My from '@/pages/my.vue';
+import { ensureSignin } from '@/i.js';
+import { i18n } from '@/i18n.js';
+
+vi.mock('@/i.js', () => ({ ensureSignin: vi.fn(), iAmModerator: false }));
+vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/utility/media-proxy.js', () => ({ getStaticImageUrl: (url: string) => url + '?static=1' }));
+
+function renderProfile() {
+	const account = reactive({
+		username: 'linxi', host: null, description: 'My signature',
+		bannerUrl: '/cover.png' as string | null, avatarDecorations: [{ id: 'frame' }],
+		badgeRoles: [{ name: 'Artist', iconUrl: '/badge.png' }, { name: 'Other', iconUrl: null }],
+	});
+	vi.mocked(ensureSignin).mockReturnValue(account as unknown as ReturnType<typeof ensureSignin>);
+	const view = render(My, { global: { stubs: {
+		PageWithHeader: { template: '<main><slot/></main>' },
+		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
+		MkAvatar: { props: ['user'], template: '<span>{{ user.avatarDecorations[0].id }}</span>' },
+		MkUserName: true, MkAcct: true,
+		Mfm: { props: ['text'], template: '<span>{{ text }}</span>' },
+	} } });
+	return { account, view };
+}
+
+afterEach(() => {
+	cleanup();
+	delete preferState.disableShowingAnimatedImages;
+});
+
+describe('my profile header', () => {
+	test('uses the signed-in account and keeps profile, edit and navigation links separate', () => {
+		const { view } = renderProfile();
+		expect(view.getByText('frame').closest('a')?.getAttribute('href')).toBe('/@linxi');
+		expect(view.getByText(i18n.ts._community.myPage).getAttribute('href')).toBe('/@linxi');
+		expect(view.getByText(i18n.ts._community.editProfile).getAttribute('href')).toBe('/settings/profile');
+		expect(view.getByText('My signature')).toBeTruthy();
+		expect(view.getByAltText('Artist').getAttribute('src')).toBe('/badge.png');
+		expect(view.queryByAltText('Other')).toBeNull();
+		expect(view.container.querySelector('a[href="/@linxi/followers"]')).toBeTruthy();
+		expect(view.container.querySelector('a[href="/admin/abuses"]')).toBeNull();
+	});
+
+	test('uses the static image preference and falls back when a banner fails or is removed', async () => {
+		preferState.disableShowingAnimatedImages = true;
+		const { account, view } = renderProfile();
+		const banner = view.getByAltText('');
+		expect(banner.getAttribute('src')).toBe('/cover.png?static=1');
+		await fireEvent.error(banner);
+		expect(view.queryByAltText('')).toBeNull();
+		account.bannerUrl = '/new.png';
+		expect((await view.findByAltText('')).getAttribute('src')).toBe('/new.png?static=1');
+		account.bannerUrl = null;
+		await Promise.resolve();
+		expect(view.queryByAltText('')).toBeNull();
+	});
+});

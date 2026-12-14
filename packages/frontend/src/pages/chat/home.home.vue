@@ -6,15 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps">
 	<section :class="$style.hero">
-		<div v-if="$i.policies.chatAvailability !== 'unavailable' && hasUnreadHistories" :class="$style.heroActions">
-			<MkButton
-				rounded
-				@click="readAllChatMessages"
-			>
-				<i class="ti ti-checks"></i> {{ i18n.ts.readAllChatMessages }}
-			</MkButton>
-		</div>
-
 		<MkInfo v-if="$i.policies.chatAvailability !== 'available'">
 			{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}
 		</MkInfo>
@@ -41,30 +32,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 			</template>
 		</MkInput>
-	</section>
-
-	<section v-if="groupInboxCount > 0" :class="$style.groupInboxCard">
-		<div :class="$style.groupInboxHeader">
-			<div>
-				<div :class="$style.groupInboxTitle">群聊待处理</div>
-				<div :class="$style.groupInboxMeta">有 {{ groupInboxCount }} 项群聊动态需要查看</div>
-			</div>
-			<MkButton rounded small @click="emit('openGroups', primaryGroupInboxTarget)">前往群聊</MkButton>
-		</div>
-
-		<div :class="$style.groupInboxChips">
-			<button
-				v-for="item in groupInboxItems"
-				:key="item.target"
-				type="button"
-				class="_button"
-				:class="$style.groupInboxChip"
-				@click="emit('openGroups', item.target)"
-			>
-				<span>{{ item.label }}</span>
-				<span :class="$style.groupInboxBadge">{{ item.count }}</span>
-			</button>
-		</div>
 	</section>
 
 	<div v-if="!searchMode" :class="$style.filters" role="toolbar" :aria-label="i18n.ts.filter">
@@ -124,6 +91,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<MkFoldableSection v-else persistKey="chat-home-history">
 		<template #header>{{ i18n.ts._chat.history }}</template>
+		<div v-if="hasUnreadHistories" :class="$style.heroActions">
+			<button class="_button" @click="readAllChatMessages"><i class="ti ti-checks" aria-hidden="true"></i> {{ i18n.ts._community.readChats }}</button>
+		</div>
 
 		<MkChatHistories
 			:filter="currentFilter"
@@ -131,6 +101,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@stats="onHistoryStats"
 		/>
 	</MkFoldableSection>
+
+	<div v-if="groupInboxItems.length && !searchMode" :class="$style.groupInboxChips">
+		<span>{{ i18n.ts._community.groupActivity }}</span>
+		<button v-for="item in groupInboxItems" :key="item.target" class="_button" :class="$style.groupInboxChip" @click="emit('openGroups', item.target)">
+			{{ item.label }} <span :class="$style.groupInboxBadge">{{ item.count }}</span>
+		</button>
+	</div>
 
 	<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 </div>
@@ -159,19 +136,8 @@ import { useGlobalEvent } from '@/events.js';
 
 const $i = ensureSignin();
 
-type ChatSummary = {
-	invitations: number;
-	myRequests: number;
-	joiningRooms: number;
-	ownedRooms: number;
-	pendingRequests: number;
-	unreadConversations: number;
-	unreadDirectConversations: number;
-	unreadGroupConversations: number;
-	unreadMentionConversations: number;
-};
-
 const props = withDefaults(defineProps<{
+	summary: Misskey.entities.ChatSummaryResponse;
 	filter?: ChatConversationFilter;
 	query?: string;
 }>(), {
@@ -191,17 +157,6 @@ const searchFailed = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
 const groupSearchResults = ref<Misskey.entities.ChatRoom[]>([]);
 const currentFilter = ref<ChatConversationFilter>(props.filter);
-const summary = ref<ChatSummary>({
-	invitations: 0,
-	myRequests: 0,
-	joiningRooms: 0,
-	ownedRooms: 0,
-	pendingRequests: 0,
-	unreadConversations: 0,
-	unreadDirectConversations: 0,
-	unreadGroupConversations: 0,
-	unreadMentionConversations: 0,
-});
 const historyStats = ref<ChatHistoryStats>({
 	all: 0,
 	unread: 0,
@@ -209,23 +164,20 @@ const historyStats = ref<ChatHistoryStats>({
 	group: 0,
 });
 const searchMode = computed(() => searchQuery.value.trim().length > 0);
-const hasUnreadHistories = computed(() => historyStats.value.unread > 0 || summary.value.unreadConversations > 0);
+const hasUnreadHistories = computed(() => historyStats.value.unread > 0 || props.summary.unreadConversations > 0);
 const groupInboxItems = computed(() => [{
 	label: i18n.ts._chat.invitations,
-	count: summary.value.invitations,
+	count: props.summary.invitations,
 	target: 'invitations' as const,
 }, {
-	label: '我的申请',
-	count: summary.value.myRequests,
+	label: i18n.ts._community.requests,
+	count: props.summary.myRequests,
 	target: 'requests' as const,
 }, {
-	label: '待审批',
-	count: summary.value.pendingRequests,
+	label: i18n.ts._community.approvals,
+	count: props.summary.pendingRequests,
 	target: 'approvals' as const,
 }].filter(item => item.count > 0));
-const groupInboxCount = computed(() => groupInboxItems.value.reduce((total, item) => total + item.count, 0));
-const primaryGroupInboxTarget = computed(() => groupInboxItems.value[0]?.target ?? 'invitations');
-
 const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 	value: 'all',
 	label: i18n.ts.all,
@@ -234,10 +186,10 @@ const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 	label: i18n.ts.unread,
 }, {
 	value: 'direct',
-	label: i18n.ts._chat.individualChat,
+	label: i18n.ts._community.directChat,
 }, {
 	value: 'group',
-	label: i18n.ts._chat.roomChat,
+	label: i18n.ts._community.groupChat,
 }];
 
 let searchTimer: number | null = null;
@@ -248,10 +200,6 @@ function roomMatchesQuery(room: Misskey.entities.ChatRoom, query: string) {
 	if (normalized === '') return true;
 
 	return room.name.toLowerCase().includes(normalized) || room.description.toLowerCase().includes(normalized);
-}
-
-async function fetchSummary() {
-	summary.value = await misskeyApi<ChatSummary>('chat/summary' as never, {} as never);
 }
 
 function clearSearchState() {
@@ -357,7 +305,6 @@ async function readAllChatMessages() {
 	emitChatHomeInvalidated({
 		reason: 'chat-read-all-from-home',
 	});
-	await fetchSummary();
 }
 
 function onHistoryStats(stats: ChatHistoryStats) {
@@ -365,15 +312,12 @@ function onHistoryStats(stats: ChatHistoryStats) {
 }
 
 onMounted(() => {
-	updateCurrentAccount({ hasUnreadChatMessages: false });
-	void fetchSummary();
 	if (searchMode.value) {
 		void runSearch(searchQuery.value);
 	}
 });
 
 onActivated(() => {
-	void fetchSummary();
 	if (searchMode.value) {
 		void runSearch(searchQuery.value);
 	}
@@ -386,10 +330,7 @@ onBeforeUnmount(() => {
 });
 
 useGlobalEvent('chatHomeInvalidated', () => {
-	void fetchSummary();
-	if (searchMode.value) {
-		void runSearch(searchQuery.value);
-	}
+	if (searchMode.value) scheduleSearch();
 });
 
 watch(() => props.filter, (value) => {
@@ -427,8 +368,10 @@ watch(searchQuery, (value) => {
 .heroActions {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: center;
-	gap: 10px;
+	justify-content: flex-end;
+	padding-bottom: 8px;
+	font-size: .88em;
+	color: var(--MI_THEME-accent);
 }
 
 .clearSearchButton {
@@ -446,36 +389,11 @@ watch(searchQuery, (value) => {
 	}
 }
 
-.groupInboxCard {
-	padding: 16px;
-	border-radius: 18px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 96%, var(--MI_THEME-bg) 4%);
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 78%, transparent);
-}
-
-.groupInboxHeader {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.groupInboxTitle {
-	font-size: 0.98rem;
-	font-weight: 700;
-}
-
-.groupInboxMeta {
-	margin-top: 4px;
-	font-size: 0.86rem;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 68%, transparent);
-}
-
 .groupInboxChips {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	margin-top: 14px;
+	align-items: center;
 }
 
 .groupInboxChip {
@@ -568,19 +486,7 @@ watch(searchQuery, (value) => {
 	border-radius: 12px;
 }
 
-@container (max-width: 720px) {
-	.heroActions {
-		flex-direction: column;
-		align-items: stretch;
-	}
-}
-
 @container (max-width: 600px) {
-	.groupInboxHeader {
-		flex-direction: column;
-		align-items: stretch;
-	}
-
 	.filters {
 		gap: 6px;
 	}

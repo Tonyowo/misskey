@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkTab>
 	<div v-if="origin === 'local'">
 		<template v-if="tag == null">
+			<XInterests v-if="$i"/>
 			<MkFoldableSection class="_margin" persistKey="explore-pinned-users">
 				<template #header><i class="ti ti-bookmark ti-fw" style="margin-right: 0.5em;"></i>{{ i18n.ts.pinnedUsers }}</template>
 				<MkUserList :paginator="pinnedUsersPaginator"/>
@@ -71,6 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { watch, ref, useTemplateRef, computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
+import XInterests from './explore.interests.vue';
+import { $i } from '@/i.js';
 import MkUserList from '@/components/MkUserList.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkTab from '@/components/MkTab.vue';

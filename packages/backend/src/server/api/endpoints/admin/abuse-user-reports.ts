@@ -83,6 +83,13 @@ export const meta = {
 					nullable: true, optional: false,
 					enum: ['accept', 'reject', null],
 				},
+				resolvedAt: { type: 'string', nullable: true, optional: false, format: 'date-time' },
+				resolutionSeconds: { type: 'number', nullable: true, optional: false },
+				resolutionReason: { type: 'string', nullable: true, optional: false },
+				initialResolvedAs: { type: 'string', nullable: true, optional: false, enum: ['accept', 'reject', null] },
+				reviewedAt: { type: 'string', nullable: true, optional: false, format: 'date-time' },
+				reviewerId: { type: 'string', nullable: true, optional: false, format: 'id' },
+				reviewReason: { type: 'string', nullable: true, optional: false },
 				moderationNote: {
 					type: 'string',
 					nullable: false, optional: false,
@@ -95,6 +102,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		reportId: { type: 'string', format: 'misskey:id' },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
@@ -119,7 +127,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const query = this.queryService.makePaginationQuery(this.abuseUserReportsRepository.createQueryBuilder('report'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
 
+			query.addSelect([
+				'report.resolvedAt', 'report.resolutionSeconds', 'report.resolutionReason', 'report.initialResolvedAs',
+				'report.reviewedAt', 'report.reviewerId', 'report.reviewReason',
+			]);
+
+			if (ps.reportId) query.andWhere('report.id = :reportId', { reportId: ps.reportId });
+
 			switch (ps.state) {
+				case 'reviewable':
+					query.andWhere('report.resolved = TRUE AND report.resolvedAt IS NOT NULL AND report.reviewedAt IS NULL')
+						.andWhere('report.assigneeId IS DISTINCT FROM :reviewerId', { reviewerId: me.id });
+					break;
+				case 'reviewed': query.andWhere('report.reviewedAt IS NOT NULL'); break;
+				case 'changed': query.andWhere('report.reviewedAt IS NOT NULL AND report.initialResolvedAs IS DISTINCT FROM report.resolvedAs'); break;
 				case 'resolved': query.andWhere('report.resolved = TRUE'); break;
 				case 'unresolved': query.andWhere('report.resolved = FALSE'); break;
 			}

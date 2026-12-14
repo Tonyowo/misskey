@@ -6,7 +6,6 @@
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
-import { safeForSql } from '@/misc/safe-for-sql.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
@@ -15,6 +14,7 @@ import { DI } from '@/di-symbols.js';
 
 export const meta = {
 	tags: ['notes', 'hashtags'],
+	requireCredential: false,
 
 	res: {
 		type: 'array',
@@ -70,6 +70,11 @@ export const paramDef = {
 					default: false,
 					description: 'Only show notes that have attached files.',
 				},
+				publicOnly: {
+					type: 'boolean',
+					default: false,
+					description: 'Only include public notes outside channels.',
+				},
 				poll: { type: 'boolean', nullable: true, default: null },
 				sinceId: { type: 'string', format: 'misskey:id' },
 				untilId: { type: 'string', format: 'misskey:id' },
@@ -102,25 +107,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
 
-			try {
-				if ('tag' in ps) {
-					if (!safeForSql(normalizeTag(ps.tag))) throw new Error('Injection');
-					query.andWhere(':tag <@ note.tags', { tag: [normalizeTag(ps.tag)] });
-				} else {
-					query.andWhere(new Brackets(qb => {
-						for (const tags of ps.query) {
-							qb.orWhere(new Brackets(qb => {
-								for (const tag of tags) {
-									if (!safeForSql(normalizeTag(tag))) throw new Error('Injection');
-									qb.andWhere(':tag <@ note.tags', { tag: [normalizeTag(tag)] });
-								}
-							}));
-						}
-					}));
-				}
-			} catch (e) {
-				if (e === 'Injection') return [];
-				throw e;
+			const groups = ('tag' in ps ? [[ps.tag]] : ps.query).map(tags => tags.map(normalizeTag));
+			// Tags are bound as array parameters. PostgreSQL text cannot represent NUL.
+			if (groups.some(tags => tags.some(tag => tag.includes('\0')))) return [];
+
+			// A subscription feed is an OR of single tags. Array overlap avoids a long chain of predicates.
+			if (groups.length > 1 && groups.every(tags => tags.length === 1)) {
+				query.andWhere('note.tags && :topics', { topics: groups.flat() });
+			} else {
+				query.andWhere(new Brackets(qb => {
+					for (const [index, tags] of groups.entries()) {
+						// Each group must contain all its tags. TypeORM shares parameter names across brackets.
+						const name = `topicGroup${index}`;
+						qb.orWhere(`note.tags @> :${name}`, { [name]: tags });
+					}
+				}));
+			}
+
+			if (ps.publicOnly) {
+				query.andWhere('note.visibility = :topicVisibility', { topicVisibility: 'public' });
+				query.andWhere('note.channelId IS NULL');
 			}
 
 			if (ps.reply != null) {

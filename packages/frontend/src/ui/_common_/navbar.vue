@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-else-if="navbarItemDef[item] && (navbarItemDef[item].show == null || unref(navbarItemDef[item].show))"
 					v-tooltip.noDelay.right="navbarItemDef[item].title"
 					class="_button"
-					:class="[$style.item]"
+					:class="[$style.item, { [$style.active]: isSectionActive(item) }]"
 					:activeClass="$style.active"
 					:to="navbarItemDef[item].to"
 					v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}"
@@ -178,6 +178,15 @@ async function openAccountMenu(ev: PointerEvent) {
 	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 }
 
+function isSectionActive(item: string) {
+	const path = router.currentRoute.value.path;
+	if (item === 'explore') return path.startsWith('/tags/') || (path.startsWith('/channels') && !menu.value.includes('channels'));
+	if (item === 'messages') return path.startsWith('/chat') || path === '/my/notifications';
+	if (item === 'profile') return path.startsWith('/my/') && !menu.value.some(key => navbarItemDef[key]?.to === path)
+		&& !['/my/messages', '/my/notifications'].includes(path);
+	return false;
+}
+
 function menuEdit() {
 	router.push('/settings/navbar');
 }
@@ -193,7 +202,7 @@ async function more(ev: MouseEvent) {
 
 <style lang="scss" module>
 .root {
-	--nav-width: 250px;
+	--nav-width: 220px;
 	--nav-icon-only-width: 80px;
 	--nav-bg-transparent: color(from var(--MI_THEME-navBg) srgb r g b / 0.5);
 

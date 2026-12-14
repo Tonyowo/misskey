@@ -4,10 +4,11 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
+import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import type { AbuseUserReportsRepository, MiAbuseUserReport, MiUser, UsersRepository } from '@/models/_.js';
+import type { AbuseUserReportsRepository, MiUser, UsersRepository } from '@/models/_.js';
 import { AbuseReportNotificationService } from '@/core/AbuseReportNotificationService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
@@ -89,6 +90,7 @@ export class AbuseReportService {
 		params: {
 			reportId: string;
 			resolvedAs: MiAbuseUserReport['resolvedAs'];
+			reason?: string;
 		}[],
 		moderator: MiUser,
 	) {
@@ -97,30 +99,71 @@ export class AbuseReportService {
 			id: In(params.map(it => it.reportId)),
 		});
 
+		const completed: MiAbuseUserReport[] = [];
 		for (const report of reports) {
-			// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-			const ps = paramsMap.get(report.id)!;
+			const ps = paramsMap.get(report.id);
+			if (!ps || report.resolved) continue;
 
-			const transition = await this.abuseUserReportsRepository.update({ id: report.id, resolved: false }, {
-				resolved: true,
-				assigneeId: moderator.id,
-				resolvedAs: ps.resolvedAs,
+			const resolvedAt = new Date();
+			const createdAt = this.idService.parse(report.id).date;
+			const snapshot = await this.abuseUserReportsRepository.manager.transaction(async manager => {
+				const transition = await manager.update(MiAbuseUserReport, { id: report.id, resolved: false }, {
+					resolved: true,
+					assigneeId: moderator.id,
+					resolvedAs: ps.resolvedAs,
+					initialResolvedAs: ps.resolvedAs,
+					resolvedAt,
+					resolutionSeconds: Math.max(0, Math.floor((resolvedAt.getTime() - createdAt.getTime()) / 1000)),
+					resolutionReason: ps.reason?.trim() || null,
+				});
+				if (transition.affected !== 1) return null;
+
+				await this.moderationLogService.log(moderator, 'resolveAbuseReport', {
+					reportId: report.id,
+					report,
+					resolvedAs: ps.resolvedAs,
+				}, manager);
+				// Capture the initial decision before a concurrent review can change it.
+				return manager.findOneByOrFail(MiAbuseUserReport, { id: report.id });
 			});
 
-			if (transition.affected === 1 && report.reporterHost == null && report.reporterId) {
+			if (!snapshot) continue;
+			completed.push(snapshot);
+			if (report.reporterHost == null && report.reporterId) {
 				this.notificationService.createNotification(report.reporterId, 'abuseReportResolved', {});
 			}
-
-			this.moderationLogService
-				.log(moderator, 'resolveAbuseReport', {
-					reportId: report.id,
-					report: report,
-					resolvedAs: ps.resolvedAs,
-				});
 		}
 
-		return this.abuseUserReportsRepository.findBy({ id: In(reports.map(it => it.id)) })
-			.then(reports => this.abuseReportNotificationService.notifySystemWebhook(reports, 'abuseReportResolved'));
+		if (completed.length) {
+			await this.abuseReportNotificationService.notifySystemWebhook(completed, 'abuseReportResolved');
+		}
+		return completed.length;
+	}
+
+	@bindThis
+	public async review(reportId: string, decision: MiAbuseUserReport['resolvedAs'], reason: string, moderator: MiUser) {
+		return this.abuseUserReportsRepository.manager.transaction(async manager => {
+			const report = await manager.findOne(MiAbuseUserReport, {
+				where: { id: reportId },
+				lock: { mode: 'pessimistic_write' },
+			});
+			if (!report?.resolved || report.assigneeId === moderator.id) return false;
+
+			const result = await manager.update(MiAbuseUserReport, {
+				id: report.id, resolved: true, resolvedAt: Not(IsNull()), reviewedAt: IsNull(),
+			}, {
+				resolvedAs: decision,
+				reviewedAt: new Date(),
+				reviewerId: moderator.id,
+				reviewReason: reason.trim(),
+			});
+			if (result.affected !== 1) return false;
+
+			await this.moderationLogService.log(moderator, 'reviewAbuseReport', {
+				reportId: report.id, before: report.resolvedAs, after: decision,
+			}, manager);
+			return true;
+		});
 	}
 
 	@bindThis

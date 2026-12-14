@@ -55,14 +55,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</template>
-	<template v-else-if="showControls">
+	<template v-else>
 		<div :class="$style.indicators">
 			<div v-if="['image/gif', 'image/apng'].includes(image.type)" :class="$style.indicator">GIF</div>
-			<div v-if="image.comment" :class="$style.indicator">ALT</div>
+			<div v-if="isTallImage(image.properties)" :class="$style.indicator">{{ i18n.ts._communityContent.tall }}</div>
+			<div v-if="showControls && image.comment" :class="$style.indicator">ALT</div>
 			<div v-if="image.isSensitive" :class="$style.indicator" style="color: var(--MI_THEME-warn);" :title="i18n.ts.sensitive"><i class="ti ti-eye-exclamation"></i></div>
 		</div>
-		<button :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
-		<button :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<span v-if="positionLabel" :class="[$style.indicator, $style.position]">{{ positionLabel }}</span>
+		<button v-if="showControls" :aria-label="i18n.ts.more" :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<button v-if="showControls" :aria-label="i18n.ts.hide" :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</template>
 </div>
 </template>
@@ -74,6 +76,7 @@ import type { MediaComponentExposes } from '@/types/media-component.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import bytes from '@/filters/bytes.js';
 import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
+import { isTallImage } from '@/utility/community-content.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
@@ -87,6 +90,7 @@ const props = withDefaults(defineProps<{
 	disableImageLink?: boolean;
 	controls?: boolean;
 	showControls?: boolean;
+	positionLabel?: string;
 	marker?: string;
 }>(), {
 	cover: false,
@@ -246,15 +250,20 @@ html[data-color-scheme=light] .visible {
 	top: 10px;
 	left: 10px;
 	pointer-events: none;
-	opacity: .5;
-	gap: 6px;
+	flex-wrap: wrap;
+	gap: 3px;
+}
+
+.position {
+	position: absolute;
+	inset: auto 6px 6px auto;
+	pointer-events: none;
 }
 
 .indicator {
-	/* Hardcode to black because either --MI_THEME-bg or --MI_THEME-fg makes it hard to read in dark/light mode */
-	background-color: black;
+	background-color: color-mix(in srgb, var(--MI_THEME-fg) 80%, transparent);
 	border-radius: 6px;
-	color: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
+	color: var(--MI_THEME-panel);
 	display: inline-block;
 	font-weight: bold;
 	font-size: 0.8em;

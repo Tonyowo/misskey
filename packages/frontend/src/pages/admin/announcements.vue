@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps">
 						<MkInput v-model="announcement.title">
 							<template #label>{{ i18n.ts.title }}</template>
+							<template #caption>{{ i18n.ts._communityGrowth.eventHint }}</template>
 						</MkInput>
 						<MkTextarea v-model="announcement.text" mfmAutocomplete :mfmPreview="true">
 							<template #label>{{ i18n.ts.text }}</template>

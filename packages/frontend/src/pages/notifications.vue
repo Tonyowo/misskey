@@ -24,22 +24,15 @@ import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificati
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { excludedNotificationTypes } from '@/utility/notification-categories.js';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{ initialTab?: string }>();
-const tab = ref(['all', 'comments', 'mentions', 'likes', 'reposts', 'system', 'directNotes'].includes(props.initialTab ?? '') ? props.initialTab! : 'all');
+const tab = ref(['all', 'comments', 'mentions', 'likes', 'reposts', 'followers', 'system', 'directNotes'].includes(props.initialTab ?? '') ? props.initialTab! : 'all');
 const isNotificationTab = computed(() => tab.value !== 'directNotes');
 const includeTypes = ref<string[] | null>(null);
-const categories = {
-	comments: ['reply'], mentions: ['mention'], likes: ['reaction'], reposts: ['renote', 'quote'],
-} as const;
-const excludeTypes = computed(() => {
-	if (tab.value === 'all') return includeTypes.value ? notificationTypes.filter(t => !includeTypes.value!.includes(t)) : null;
-	if (tab.value === 'system') return notificationTypes.filter(type => Object.values(categories).some(types => (types as readonly string[]).includes(type)));
-	const included = categories[tab.value as keyof typeof categories] as readonly string[] | undefined;
-	return included ? notificationTypes.filter(type => !included.includes(type)) : null;
-});
+const excludeTypes = computed(() => excludedNotificationTypes(tab.value, includeTypes.value));
 
 const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 	limit: 10,
@@ -100,13 +93,17 @@ const headerTabs = computed(() => [{
 	title: i18n.ts._community.reposts,
 	icon: 'ti ti-repeat',
 }, {
+	key: 'followers',
+	title: i18n.ts._communityContent.followers,
+	icon: 'ti ti-user-plus',
+}, {
 	key: 'system',
 	title: i18n.ts._community.system,
 	icon: 'ti ti-bell',
 }, ...(tab.value === 'directNotes' ? [{
 	// Keep old bookmarked notification URLs readable; new private-note navigation lives in messages.
 	key: 'directNotes',
-	title: i18n.ts.directNotes,
+	title: i18n.ts._community.directedPosts,
 	icon: 'ti ti-mail',
 }] : [])]);
 

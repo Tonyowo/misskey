@@ -49,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:disableImageLink="true"
 					:cover="count > 1"
 					:showControls="count === 1"
+					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:image="media"
 					:raw="raw"
@@ -258,7 +259,7 @@ defineExpose({
 	}
 
 	&.n4 {
-		aspect-ratio: 16/9;
+		aspect-ratio: 1;
 		grid-template-columns: 1fr 1fr;
 		grid-template-rows: 1fr 1fr;
 	}

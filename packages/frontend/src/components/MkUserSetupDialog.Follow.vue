@@ -5,9 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<div style="text-align: center;">{{ i18n.ts._initialAccountSetting.followUsers }}</div>
+	<XInterests/>
 
-	<MkFolder :defaultOpen="true">
+	<MkFolder :defaultOpen="false">
 		<template #label>{{ i18n.ts.recommended }}</template>
 
 		<MkPagination :paginator="pinnedUsersPaginator">
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkPagination>
 	</MkFolder>
 
-	<MkFolder :defaultOpen="true">
+	<MkFolder :defaultOpen="false">
 		<template #label>{{ i18n.ts.popularUsers }}</template>
 
 		<MkPagination :paginator="popularUsersPaginator">
@@ -37,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { markRaw } from 'vue';
 import { i18n } from '@/i18n.js';
 import MkFolder from '@/components/MkFolder.vue';
+import XInterests from '@/pages/explore.interests.vue';
 import XUser from '@/components/MkUserSetupDialog.User.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';

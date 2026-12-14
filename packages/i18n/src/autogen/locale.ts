@@ -10158,6 +10158,10 @@ export interface Locale extends ILocale {
     };
     "_widgets": {
         /**
+         * コミュニティ検索
+         */
+        "communitySearch": string;
+        /**
          * プロフィール
          */
         "profile": string;
@@ -11851,6 +11855,10 @@ export interface Locale extends ILocale {
          * 通報を解決
          */
         "resolveAbuseReport": string;
+        /**
+         * 通報を再確認
+         */
+        "reviewAbuseReport": string;
         /**
          * 通報を転送
          */
@@ -13677,7 +13685,743 @@ export interface Locale extends ILocale {
          */
         "mfm": string;
     };
+    "_communityModeration": {
+        /**
+         * コミュニティ管理
+         */
+        "panel": string;
+        /**
+         * 通報対応
+         */
+        "queue": string;
+        /**
+         * 未対応
+         */
+        "pending": string;
+        /**
+         * 対応済み
+         */
+        "resolved": string;
+        /**
+         * 再確認可能
+         */
+        "reviewable": string;
+        /**
+         * 再確認済み
+         */
+        "reviewed": string;
+        /**
+         * 判定変更
+         */
+        "changed": string;
+        /**
+         * 過去30日間
+         */
+        "statistics": string;
+        /**
+         * 平均対応時間
+         */
+        "processingTime": string;
+        /**
+         * 判定変更率
+         */
+        "changeRate": string;
+        /**
+         * 再確認 {total} 件、判定変更 {changed} 件
+         */
+        "reviewCount": ParameterizedString<"total" | "changed">;
+        /**
+         * 初回対応と再確認をそれぞれの日時で集計します。日時のない過去の記録は除きます。
+         */
+        "statsHint": string;
+        /**
+         * 別のモデレーターが一度だけ再確認できます。判定の変更でアカウントの制限は変更されません。
+         */
+        "rules": string;
+        /**
+         * 参加申請の承認
+         */
+        "approveJoin": string;
+        /**
+         * 該当する通報はありません
+         */
+        "empty": string;
+        /**
+         * 初回対応
+         */
+        "original": string;
+        /**
+         * 再確認
+         */
+        "review": string;
+        /**
+         * 判定
+         */
+        "decision": string;
+        /**
+         * 判定を維持
+         */
+        "upheld": string;
+        /**
+         * 通報を是認
+         */
+        "accept": string;
+        /**
+         * 通報を否認
+         */
+        "reject": string;
+        /**
+         * その他
+         */
+        "other": string;
+        /**
+         * 対応を確定
+         */
+        "saveResolution": string;
+        /**
+         * 再確認を確定
+         */
+        "saveReview": string;
+        /**
+         * 対応理由（内部用）
+         */
+        "reason": string;
+        /**
+         * 再確認の理由（内部用）
+         */
+        "reviewReason": string;
+        /**
+         * テンプレートを選択して編集できます。管理者とモデレーターのみ閲覧できます。
+         */
+        "reasonHint": string;
+        /**
+         * スパム
+         */
+        "spam": string;
+        /**
+         * 嫌がらせ
+         */
+        "harassment": string;
+        /**
+         * 証拠不十分
+         */
+        "evidence": string;
+        /**
+         * 重複
+         */
+        "duplicate": string;
+        /**
+         * 繰り返し投稿された広告または誘導を確認しました。
+         */
+        "spamText": string;
+        /**
+         * 特定の相手への嫌がらせや個人攻撃を確認しました。
+         */
+        "harassmentText": string;
+        /**
+         * 現時点の資料では違反を確認できませんでした。
+         */
+        "evidenceText": string;
+        /**
+         * 同じ事案の対応記録があるため、まとめて対応します。
+         */
+        "duplicateText": string;
+        /**
+         * 入力済みの理由を上書きしますか？
+         */
+        "replaceReason": string;
+        /**
+         * 通報の状態が変わりました。更新して最新の記録を確認してください。
+         */
+        "conflict": string;
+        /**
+         * 件数を読み込めませんでした
+         */
+        "summaryError": string;
+        /**
+         * 再確認者
+         */
+        "reviewer": string;
+        /**
+         * 通報IDをコピー
+         */
+        "copyId": string;
+        /**
+         * 通報データをコピー
+         */
+        "copyJson": string;
+        /**
+         * 通報者の所属
+         */
+        "reporterSource": string;
+        /**
+         * 通報対象の所属
+         */
+        "targetSource": string;
+        /**
+         * 所要時間 {duration}
+         */
+        "elapsed": ParameterizedString<"duration">;
+    };
+    "_communityGrowth": {
+        /**
+         * 興味のあるトピック
+         */
+        "choose": string;
+        /**
+         * タップして購読・解除できます。スキップして後で変更することもできます。
+         */
+        "intro": string;
+        /**
+         * 写真 日常 読書 技術 ゲーム 音楽 旅行 グルメ ペット アニメ
+         */
+        "seeds": string;
+        /**
+         * おすすめユーザー
+         */
+        "people": string;
+        /**
+         * 選択したトピックをプロフィールに含むアクティブなローカルユーザーを優先します。
+         */
+        "why": string;
+        /**
+         * 最近アクティブなローカルユーザー
+         */
+        "popular": string;
+        /**
+         * おすすめはまだありません。トピックを見てみましょう。
+         */
+        "noPeople": string;
+        /**
+         * 次の候補
+         */
+        "next": string;
+        /**
+         * 興味のある仲間を探す
+         */
+        "start": string;
+        /**
+         * イベント
+         */
+        "events": string;
+        /**
+         * コミュニティイベント
+         */
+        "eventsTitle": string;
+        /**
+         * 全体向けのお知らせのタイトルを【活动】で始めると、アーカイブまでイベントに掲載されます。
+         */
+        "eventHint": string;
+        /**
+         * 開催中のイベントはありません
+         */
+        "noEvents": string;
+        /**
+         * イベントを見る
+         */
+        "details": string;
+        /**
+         * 話題に参加する
+         */
+        "join": string;
+        /**
+         * 今日の話題
+         */
+        "today": string;
+        /**
+         * 過去7日間
+         */
+        "week": string;
+        /**
+         * 話題のトピックの直近50件の公開投稿を返信・リアクション・リノートの合計順で表示します。
+         */
+        "rank": string;
+        /**
+         * この期間の話題の投稿はまだありません
+         */
+        "empty": string;
+        /**
+         * 自分の通報
+         */
+        "reports": string;
+        /**
+         * 自分の通報と最新の結果のみ表示します。再審査後はその結果が優先されます。
+         */
+        "reportHint": string;
+        /**
+         * 送信済み
+         */
+        "submitted": string;
+        /**
+         * 対応待ち
+         */
+        "pending": string;
+        /**
+         * 是認
+         */
+        "accepted": string;
+        /**
+         * 否認
+         */
+        "rejected": string;
+        /**
+         * 対応済み
+         */
+        "resolved": string;
+        /**
+         * 再審査済み
+         */
+        "reviewed": string;
+        /**
+         * 通報内容を見る
+         */
+        "reportText": string;
+        /**
+         * 通報はありません
+         */
+        "noReports": string;
+    };
+    "_communityContent": {
+        /**
+         * チャット
+         */
+        "chat": string;
+        /**
+         * この端末でチャットを固定
+         */
+        "pin": string;
+        /**
+         * 固定を解除
+         */
+        "unpin": string;
+        /**
+         * 固定中
+         */
+        "pinned": string;
+        /**
+         * 新しいフォロワー
+         */
+        "followers": string;
+        /**
+         * リアクションと通知をすべて既読にする
+         */
+        "readAll": string;
+        /**
+         * 未読のリアクションと通知
+         */
+        "unread": string;
+        /**
+         * 人気
+         */
+        "hot": string;
+        /**
+         * 読み込み済みのコメントをリアクションと返信の合計順に表示します
+         */
+        "hotHint": string;
+        /**
+         * 縦長
+         */
+        "tall": string;
+        /**
+         * 端末に下書きを保存しました
+         */
+        "saved": string;
+        /**
+         * 保存できませんでした。移動する前に本文をコピーしてください
+         */
+        "failed": string;
+        /**
+         * 未送信ファイルは下書きに保存されません
+         */
+        "pending": string;
+        /**
+         * 話題のトピック
+         */
+        "trending": string;
+        /**
+         * ダイレクト投稿
+         */
+        "direct": string;
+    };
+    "_communitySearch": {
+        /**
+         * すべて
+         */
+        "all": string;
+        /**
+         * いいねした投稿
+         */
+        "likes": string;
+        /**
+         * 自分の返信
+         */
+        "comments": string;
+        /**
+         * 閲覧履歴
+         */
+        "history": string;
+        /**
+         * 自分のアクティビティ
+         */
+        "activity": string;
+        /**
+         * 検索履歴
+         */
+        "recent": string;
+        /**
+         * このブラウザーにのみ最大20件保存します。
+         */
+        "recentHint": string;
+        /**
+         * このブラウザーに直近100件の公開投稿のIDと閲覧日時だけを保存します。
+         */
+        "historyHint": string;
+        /**
+         * 検索履歴を保存
+         */
+        "saveSearches": string;
+        /**
+         * 閲覧履歴を保存
+         */
+        "saveViews": string;
+        /**
+         * このアカウントの検索履歴を消去しますか？
+         */
+        "clearSearches": string;
+        /**
+         * このアカウントの閲覧履歴を消去しますか？
+         */
+        "clearHistory": string;
+        /**
+         * 閲覧履歴はありません
+         */
+        "noViews": string;
+        /**
+         * いいねした投稿はありません
+         */
+        "noLikes": string;
+        /**
+         * 返信はありません
+         */
+        "noComments": string;
+        /**
+         * 投稿を表示できません
+         */
+        "unavailable": string;
+        /**
+         * 履歴を更新できませんでした。
+         */
+        "storageError": string;
+        /**
+         * 投稿、ユーザー、トピック、チャンネル、グループを検索
+         */
+        "placeholder": string;
+        /**
+         * 詳細検索
+         */
+        "advanced": string;
+        /**
+         * 話題のトピック
+         */
+        "trending": string;
+        /**
+         * 検索結果
+         */
+        "results": string;
+        /**
+         * 見つかりませんでした。別のキーワードをお試しください。
+         */
+        "empty": string;
+        /**
+         * すべて見る
+         */
+        "seeAll": string;
+        /**
+         * グループ
+         */
+        "groups": string;
+        /**
+         * 一部の結果を取得できませんでした。
+         */
+        "searchFailed": string;
+        /**
+         * メディア
+         */
+        "media": string;
+        /**
+         * 人気
+         */
+        "popular": string;
+        /**
+         * 最新
+         */
+        "latest": string;
+        /**
+         * 読み込み済みの投稿のみ対象
+         */
+        "filterHint": string;
+        /**
+         * さらに投稿を読み込む
+         */
+        "morePosts": string;
+        /**
+         * トピックの候補
+         */
+        "suggest": string;
+        /**
+         * 入力を消去
+         */
+        "clearInput": string;
+        /**
+         * トピック、ユーザー、チャンネルを検索
+         */
+        "shortHint": string;
+    };
     "_community": {
+        /**
+         * ショートカットを表示
+         */
+        "showShortcuts": string;
+        /**
+         * おすすめがないため、ローカルの新着投稿を表示しています。
+         */
+        "fallbackLocal": string;
+        /**
+         * お気に入りを確認・変更
+         */
+        "manageFavorite": string;
+        /**
+         * お気に入りから削除しました
+         */
+        "removedPrivate": string;
+        /**
+         * おすすめ
+         */
+        "recommended": string;
+        /**
+         * ユーザーを探す
+         */
+        "explorePeople": string;
+        /**
+         * ユーザーをフォローすると、ここに投稿が表示されます。
+         */
+        "emptyFollowing": string;
+        /**
+         * 非公開のお気に入りに追加
+         */
+        "savePrivate": string;
+        /**
+         * 非公開のお気に入りに追加しました
+         */
+        "savedPrivate": string;
+        /**
+         * ピックアップ
+         */
+        "picks": string;
+        /**
+         * 最近のトピックの公開投稿
+         */
+        "recentPublicPosts": string;
+        /**
+         * 購読
+         */
+        "subscriptions": string;
+        /**
+         * 購読中のトピック
+         */
+        "myTopics": string;
+        /**
+         * トピックを購読
+         */
+        "followTopic": string;
+        /**
+         * 購読中
+         */
+        "followingTopic": string;
+        /**
+         * 購読を解除
+         */
+        "stopFollowingTopic": string;
+        /**
+         * トピックを購読すると、新しい投稿が時系列で表示されます。
+         */
+        "topicsHint": string;
+        /**
+         * トピック名または #タグで検索
+         */
+        "topicsSearch": string;
+        /**
+         * 有効なトピック名を128文字以内で入力してください。
+         */
+        "invalidTopic": string;
+        /**
+         * 購読できるトピックは{count}件までです。
+         */
+        "topicLimit": ParameterizedString<"count">;
+        /**
+         * 最近のトピック
+         */
+        "recentTopics": string;
+        /**
+         * トピックを探す
+         */
+        "findTopics": string;
+        /**
+         * 最近のトピックはありません。検索してみましょう。
+         */
+        "topicsEmpty": string;
+        /**
+         * このトピックに投稿
+         */
+        "topicPost": string;
+        /**
+         * 購読したトピックの投稿を時系列で表示
+         */
+        "topicLinks": string;
+        /**
+         * 公開グループ
+         */
+        "publicRooms": string;
+        /**
+         * グループ名または説明を検索
+         */
+        "searchRooms": string;
+        /**
+         * 該当する公開グループはありません
+         */
+        "roomsEmpty": string;
+        /**
+         * すべてのチャンネル
+         */
+        "allChannels": string;
+        /**
+         * メディア
+         */
+        "topicMedia": string;
+        /**
+         * 最新の投稿
+         */
+        "latestPosts": string;
+        /**
+         * 購読フィード
+         */
+        "topicFeed": string;
+        /**
+         * 購読情報を同期できません。もう一度お試しください。
+         */
+        "topicSyncError": string;
+        /**
+         * 反応
+         */
+        "interactions": string;
+        /**
+         * ダイレクト投稿
+         */
+        "directedPosts": string;
+        /**
+         * あなた宛てのダイレクト投稿です。チャットとは別に管理されます。
+         */
+        "directedInfo": string;
+        /**
+         * チャットを開始
+         */
+        "startChat": string;
+        /**
+         * 通知をすべて既読にする
+         */
+        "readActivity": string;
+        /**
+         * チャットをすべて既読にする
+         */
+        "readChats": string;
+        /**
+         * グループのお知らせ
+         */
+        "groupActivity": string;
+        /**
+         * 個人
+         */
+        "directChat": string;
+        /**
+         * グループ
+         */
+        "groupChat": string;
+        /**
+         * メンション
+         */
+        "mentions": string;
+        /**
+         * 自分だけが見られるお気に入り
+         */
+        "privateSaves": string;
+        /**
+         * クリップ
+         */
+        "collections": string;
+        /**
+         * クリップごとに公開範囲を設定できます
+         */
+        "collectionsInfo": string;
+        /**
+         * この端末の下書き
+         */
+        "localDrafts": string;
+        /**
+         * このブラウザのこのアカウントにのみ保存されます。
+         */
+        "localInfo": string;
+        /**
+         * サーバーの下書き
+         */
+        "cloudDrafts": string;
+        /**
+         * 元の投稿、チャンネルまたは宛先を取得できません。もう一度お試しください。
+         */
+        "draftUnavailable": string;
+        /**
+         * 続きを書く
+         */
+        "resume": string;
+        /**
+         * 内容を非表示にしています
+         */
+        "privateDraft": string;
+        /**
+         * コンテンツ
+         */
+        "manageContent": string;
+        /**
+         * ツール
+         */
+        "myTools": string;
+        /**
+         * 投稿を作成
+         */
+        "newPost": string;
+        /**
+         * 参加申請
+         */
+        "groupReview": string;
+        /**
+         * グループを探す
+         */
+        "discoverGroups": string;
+        /**
+         * リンクで参加
+         */
+        "joinLink": string;
+        /**
+         * グループ作成
+         */
+        "newGroup": string;
+        /**
+         * グループの取得に失敗しました
+         */
+        "groupError": string;
+        /**
+         * この下書きには端末に保存された変更があります。端末の内容を復元しますか？
+         */
+        "draftConflict": string;
         /**
          * モバイル用コミュニティナビゲーション
          */
@@ -13774,6 +14518,14 @@ export interface Locale extends ILocale {
          * 自分
          */
         "myProfile": string;
+        /**
+         * マイページ
+         */
+        "myPage": string;
+        /**
+         * プロフィール編集
+         */
+        "editProfile": string;
         /**
          * 会話
          */

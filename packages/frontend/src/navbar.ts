@@ -29,12 +29,13 @@ export const navbarItemDef = reactive<{
 	messages: {
 		title: i18n.ts._community.messages, icon: 'ti ti-messages', to: '/my/messages',
 		show: computed(() => $i != null),
-		indicated: computed(() => Boolean($i?.hasUnreadChatMessages)),
+		indicated: computed(() => Boolean($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)),
 	},
 	publish: { title: i18n.ts._community.publish, icon: 'ti ti-pencil', action: () => { os.post(); } },
 	profile: {
 		title: i18n.ts._community.myProfile, icon: 'ti ti-user',
-		to: $i ? `/@${$i.username}` : '/settings',
+		to: '/my',
+		show: computed(() => $i != null),
 	},
 	notifications: {
 		title: i18n.ts.notifications,
@@ -66,7 +67,7 @@ export const navbarItemDef = reactive<{
 	},
 	explore: {
 		title: i18n.ts._community.discover,
-		icon: 'ti ti-hash',
+		icon: 'ti ti-compass',
 		to: '/explore',
 	},
 	announcements: {

@@ -30,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!fixed" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		</div>
 	</header>
+	<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
 	<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
 	<MkNoteSimple v-if="renoteTargetNote" :class="$style.targetNote" :note="renoteTargetNote"/>
 	<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
@@ -60,10 +61,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 		<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-		<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly" :placeholder="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+		<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 		<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 	</div>
-	<input v-show="withHashtags" ref="hashtagsInputEl" v-model="hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags">
+	<input v-show="withHashtags" ref="hashtagsInputEl" v-model="hashtags" :aria-label="i18n.ts.hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags">
+	<div v-if="withHashtags && trends.length" :class="$style.trends">
+		<span>{{ labels.trending }}</span>
+		<button v-for="tag in trends" :key="tag" class="_button" @click="addTopic(tag)">#{{ tag }}</button>
+	</div>
 	<XPostFormAttaches
 		v-model="files"
 		:maxFiles="MAX_NOTE_FILES"
@@ -87,7 +92,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		/>
 	</div>
 	<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
-	<MkNotePreview v-if="showPreview" :class="$style.preview" :text="text" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
+	<div :class="$style.feedback">
+		<span role="status">
+			<template v-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
+			<template v-else-if="draftStatus === 'failed'">{{ labels.failed }}</template>
+			<template v-else-if="uploader.items.value.length">{{ labels.pending }}</template>
+			<template v-else-if="draftStatus === 'saved' && (text.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
+		</span>
+		<button class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
+	</div>
+	<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
 	<div :class="$style.audience">
 		<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :disabled="isEditing" @click="setVisibility">
 			<span>{{ i18n.ts._community.audience }}</span>
@@ -146,12 +160,14 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
-import { erase, unique } from '@/utility/array.js';
+import { erase } from '@/utility/array.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { appendTopics, recentTopics } from '@/utility/community-content.js';
+import { topicNames } from '@/utility/community-topics.js';
+import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { chooseDriveFile } from '@/utility/drive.js';
 import { store } from '@/store.js';
 import MkPostFormTextEditor from '@/components/MkPostFormTextEditor.vue';
@@ -162,6 +178,8 @@ import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
+import type { StoredDrafts } from '@/utility/community-drafts.js';
+import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
@@ -234,7 +252,7 @@ const scheduledAt = ref<number | null>(null);
 const draghover = ref(false);
 const quoteId = ref<string | null>(null);
 const hasNotSpecifiedMentions = ref(false);
-const recentHashtags = ref(JSON.parse(miLocalStorage.getItem('hashtags') ?? '[]'));
+const recentHashtags = ref(recentTopics($i.id));
 const imeText = ref('');
 const showingOptions = ref(false);
 const textAreaReadOnly = ref(false);
@@ -254,7 +272,9 @@ const disableFederationTooltip = computed(() => isLocalOnlyForcedByReplyVisible.
 	? String(i18n.ts.replyVisibleLocalOnly)
 	: String(i18n.ts._visibility.disableFederation));
 
-const serverDraftId = ref<string | null>(null);
+const serverDraftId = ref<string | null>(props.cloudDraftId ?? null);
+const restoringDraft = ref(true);
+const restoreFailed = ref(false);
 const postFormActions = getPluginHandlers('post_form_action');
 
 let textAutocomplete: Autocomplete | null = null;
@@ -290,6 +310,8 @@ const isEditing = computed(() => props.editNote != null);
 const editRevision = props.editNote?.revision ?? 0;
 
 const draftKey = computed((): string => {
+	if (serverDraftId.value) return `cloud:${serverDraftId.value}:${$i.id}`;
+	if (props.localDraftKey) return props.localDraftKey;
 	if (props.editNote) {
 		return `edit:${props.editNote.id}`;
 	}
@@ -345,8 +367,18 @@ const submitIcon = computed((): string => {
 	return posted.value ? 'ti ti-check' : scheduledAt.value != null ? 'ti ti-calendar-time' : isEditing.value ? 'ti ti-edit' : replyTargetNote.value ? 'ti ti-arrow-back-up' : renoteTargetNote.value ? 'ti ti-quote' : 'ti ti-send';
 });
 
+const labels = i18n.ts._communityContent;
+const draftStatus = ref<'saved' | 'failed' | null>(null);
+const composedText = computed(() => appendTopics(text.value, withHashtags.value ? hashtags.value : ''));
+const uploadCount = ref(0);
+const uploadProgress = computed(() => {
+	const pending = uploader.items.value;
+	const fraction = pending.reduce((n, item) => n + (item.progress?.max ? item.progress.value / item.progress.max : 0), 0);
+	return Math.max(0, Math.min(100, Math.floor(100 * (uploadCount.value - pending.length + fraction) / Math.max(1, uploadCount.value))));
+});
+
 const textLength = computed((): number => {
-	return (text.value + imeText.value).length;
+	return (composedText.value + imeText.value).length;
 });
 
 const maxTextLength = computed((): number => {
@@ -360,9 +392,9 @@ const cwTextLength = computed((): number => {
 const maxCwTextLength = 100;
 
 const canPost = computed((): boolean => {
-	return !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
+	return !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
-			1 <= textLength.value ||
+			1 <= text.value.length ||
 			1 <= files.value.length ||
 			1 <= uploader.items.value.length ||
 			poll.value != null ||
@@ -384,8 +416,23 @@ const canSaveAsServerDraft = computed((): boolean => {
 	return !isEditing.value && canPost.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
 });
 
-const withHashtags = store.model('postFormWithHashtags');
-const hashtags = store.model('postFormHashtags');
+// Topic fields belong to this draft. A background composer must not overwrite another form.
+const topicComposer = props.localDraftKey?.startsWith('topic:');
+const withHashtags = ref(false);
+const hashtags = ref('');
+const trends = ref<string[]>([]);
+watch(withHashtags, async visible => {
+	if (!visible || trends.value.length || props.mock) return;
+	try {
+		trends.value = topicNames((await misskeyApiGet('hashtags/trend')).map(item => item.tag)).slice(0, 8);
+	} catch {
+		// Suggestions are optional; manual topic entry still works.
+	}
+}, { immediate: true });
+
+function addTopic(tag: string) {
+	if (!topicNames(hashtags.value.split(/\s+/u)).includes(tag)) hashtags.value = appendTopics(hashtags.value, tag);
+}
 
 watch(text, () => {
 	checkMissingMention();
@@ -424,20 +471,6 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 	} else {
 		visibility.value = replyTargetNote.value.visibility;
 	}
-
-	if (visibility.value === 'specified') {
-		if (replyTargetNote.value.visibleUserIds) {
-			misskeyApi('users/show', {
-				userIds: replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
-			}).then(users => {
-				users.forEach(u => pushVisibleUser(u));
-			});
-		}
-
-		if (replyTargetNote.value.userId !== $i.id) {
-			pushVisibleUser(replyTargetNote.value.user);
-		}
-	}
 }
 
 if (props.specified) {
@@ -452,10 +485,12 @@ if (prefer.s.keepCw && replyTargetNote.value && replyTargetNote.value.cw) {
 }
 
 function watchForDraft() {
+	watch([hashtags, withHashtags], () => saveDraft());
 	watch(text, () => saveDraft());
 	watch(useCw, () => saveDraft());
 	watch(cw, () => saveDraft());
-	watch(poll, () => saveDraft());
+	watch(poll, () => saveDraft(), { deep: true });
+	watch(visibleUsers, () => saveDraft(), { deep: true });
 	watch(files, () => saveDraft(), { deep: true });
 	watch(visibility, () => saveDraft());
 	watch(localOnly, () => saveDraft());
@@ -765,7 +800,17 @@ function showOtherSettings() {
 						text: i18n.ts._drafts.cannotCreateDraft,
 					});
 				}
-				saveServerDraft();
+				const key = draftKey.value;
+				const result = await saveServerDraft();
+				if ('createdDraft' in result && key === draftKey.value) {
+					const drafts = readDrafts();
+					serverDraftId.value = result.createdDraft.id;
+					if (drafts[key]?.ownerId === $i.id) {
+						drafts[draftKey.value] = drafts[key];
+						delete drafts[key];
+						miLocalStorage.setItemAsJson('drafts', drafts);
+					}
+				}
 			},
 		});
 
@@ -781,11 +826,6 @@ function showOtherSettings() {
 	}
 
 	menuItems.push({ type: 'divider' }, {
-		type: 'switch',
-		icon: 'ti ti-eye',
-		text: i18n.ts.preview,
-		ref: showPreview,
-	}, {
 		icon: 'ti ti-trash',
 		text: i18n.ts.reset,
 		danger: true,
@@ -976,35 +1016,33 @@ function onDrop(ev: DragEvent): void {
 	//#endregion
 }
 
-type StoredDrafts = {
-	[key: string]: {
-		updatedAt: string;
-		data: {
-			text: string;
-			useCw: boolean;
-			cw: string | null;
-			visibility: 'public' | 'home' | 'followers' | 'specified';
-			localOnly: boolean;
-			files: Misskey.entities.DriveFile[];
-			poll: PollEditorModelValue | null;
-			visibleUserIds?: string[];
-			quoteId: string | null;
-			reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
-			scheduledAt: number | null;
-			publishUnknown?: boolean;
-			editRevision?: number;
-		};
-	};
-};
-
 function saveDraft() {
-	if (props.instant || props.mock) return;
+	if (props.instant || props.mock || restoringDraft.value || restoreFailed.value) return;
 
-	const draftsData = JSON.parse(miLocalStorage.getItem('drafts') ?? '{}') as StoredDrafts;
+	try {
+		writeDraft();
+		draftStatus.value = 'saved';
+	} catch {
+		draftStatus.value = 'failed';
+	}
+}
+
+function writeDraft() {
+	const draftsData = readDrafts();
+
+	if (topicComposer && !text.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
+		deleteDraft();
+		return;
+	}
 
 	draftsData[draftKey.value] = {
 		updatedAt: new Date().toISOString(),
+		ownerId: $i.id,
+		channelId: targetChannel.value?.id,
+		replyId: replyTargetNote.value?.id,
+		renoteId: renoteTargetNote.value?.id,
 		data: {
+			hashtags: withHashtags.value ? hashtags.value : '',
 			text: text.value,
 			useCw: useCw.value,
 			cw: cw.value,
@@ -1025,11 +1063,15 @@ function saveDraft() {
 }
 
 function deleteDraft() {
-	const draftsData = JSON.parse(miLocalStorage.getItem('drafts') ?? '{}') as StoredDrafts;
-
-	delete draftsData[draftKey.value];
-
-	miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
+	draftStatus.value = null;
+	try {
+		const draftsData = readDrafts();
+		delete draftsData[draftKey.value];
+		miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
+	} catch {
+		// A local storage error must not interrupt delivery of a successful post.
+		void os.alert({ type: 'warning', text: i18n.ts._communitySearch.storageError });
+	}
 }
 
 async function saveServerDraft(options: {
@@ -1037,11 +1079,11 @@ async function saveServerDraft(options: {
 } = {}) {
 	return await os.apiWithDialog(serverDraftId.value == null ? 'notes/drafts/create' : 'notes/drafts/update', {
 		...(serverDraftId.value == null ? {} : { draftId: serverDraftId.value }),
-		text: text.value,
+		text: options.isActuallyScheduled ? composedText.value : text.value,
 		cw: useCw.value ? cw.value || null : null,
 		visibility: visibility.value,
 		localOnly: effectiveLocalOnly.value,
-		hashtag: hashtags.value,
+		hashtag: !options.isActuallyScheduled && withHashtags.value ? hashtags.value : '',
 		fileIds: files.value.map(f => f.id),
 		poll: poll.value,
 		visibleUserIds: visibleUsers.value.map(x => x.id),
@@ -1063,6 +1105,7 @@ function isAnnoying(text: string): boolean {
 }
 
 async function uploadFiles() {
+	uploadCount.value = uploader.items.value.length;
 	await uploader.upload();
 
 	for (const uploadedItem of uploader.items.value.filter(x => x.uploaded != null)) {
@@ -1100,6 +1143,9 @@ async function post(ev?: PointerEvent) {
 
 			await postAsScheduled();
 			clear();
+			await nextTick();
+			deleteDraft();
+			serverDraftId.value = null;
 			emit('posted');
 			return;
 		}
@@ -1151,7 +1197,7 @@ async function post(ev?: PointerEvent) {
 		}
 
 		let postData = {
-			text: text.value === '' ? null : text.value,
+			text: composedText.value || null,
 			fileIds: files.value.length > 0 || isEditing.value ? files.value.map(f => f.id) : undefined,
 			replyId: replyTargetNote.value ? replyTargetNote.value.id : undefined,
 			renoteId: renoteTargetNote.value ? renoteTargetNote.value.id : quoteId.value ? quoteId.value : undefined,
@@ -1163,21 +1209,6 @@ async function post(ev?: PointerEvent) {
 			visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
 			reactionAcceptance: reactionAcceptance.value,
 		};
-
-		if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
-			const hashtags_ = hashtags.value.trim().split(' ').map(x => x.startsWith('#') ? x : '#' + x).join(' ');
-			if (!postData.text) {
-				postData.text = hashtags_;
-			} else {
-				const postTextLines = postData.text.split('\n');
-				if (postTextLines[postTextLines.length - 1].trim() === '') {
-					postTextLines[postTextLines.length - 1] += hashtags_;
-				} else {
-					postTextLines[postTextLines.length - 1] += ' ' + hashtags_;
-				}
-				postData.text = postTextLines.join('\n');
-			}
-		}
 
 		// plugin
 		const notePostInterruptors = getPluginHandlers('note_post_interruptor');
@@ -1229,10 +1260,9 @@ async function post(ev?: PointerEvent) {
 				globalEvents.emit('notePosted', createdNote!);
 				emit('posted');
 
-				if (postData.text && postData.text !== '') {
+				if (postData.text && postData.visibility === 'public' && !postData.cw && !postData.text.includes('$[replyVisible') && createdNote?.userId === $i.id) {
 					const hashtags_ = mfm.parse(postData.text).map(x => x.type === 'hashtag' && x.props.hashtag).filter(x => x) as string[];
-					const history = JSON.parse(miLocalStorage.getItem('hashtags') ?? '[]') as string[];
-					miLocalStorage.setItem('hashtags', JSON.stringify(unique(hashtags_.concat(history))));
+					recentHashtags.value = recentTopics($i.id, hashtags_);
 				}
 
 				incNotesCount();
@@ -1279,6 +1309,7 @@ async function post(ev?: PointerEvent) {
 
 				if (serverDraftId.value != null) {
 					misskeyApi('notes/drafts/delete', { draftId: serverDraftId.value });
+					serverDraftId.value = null;
 				}
 			});
 		};
@@ -1494,6 +1525,69 @@ function showActions(ev: PointerEvent) {
 
 const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
 
+async function resolveRecipients(ids: string[] = []) {
+	const users = ids.length ? await misskeyApi('users/show', { userIds: ids }) : [];
+	if (ids.some(id => !users.some(user => user.id === id))) throw new Error('Missing draft recipient');
+	return users;
+}
+
+async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
+	const users = await resolveRecipients(data.visibleUserIds);
+	visibleUsers.value = users;
+	publishUnknown.value = data.publishUnknown ?? false;
+	text.value = data.text;
+	if (data.hashtags != null) {
+		hashtags.value = data.hashtags;
+		withHashtags.value = !!data.hashtags;
+	}
+	useCw.value = data.useCw;
+	cw.value = data.cw;
+	visibility.value = data.visibility;
+	localOnly.value = data.localOnly;
+	files.value = (data.files ?? []).filter(Boolean);
+	poll.value = data.poll ?? null;
+	quoteId.value = data.quoteId;
+	reactionAcceptance.value = data.reactionAcceptance;
+	scheduledAt.value = data.scheduledAt ?? null;
+}
+
+async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
+	if (!isRestorableDraft(draft, $i.id) || isEditing.value) throw new Error('Unavailable draft');
+	const copy = readDrafts()[`cloud:${draft.id}:${$i.id}`];
+	const useCopy = copy != null && copy.ownerId === $i.id && !(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled;
+	if (useCopy) {
+		await restoreDeviceDraft(copy);
+	} else {
+		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
+		publishUnknown.value = false;
+		text.value = draft.text ?? '';
+		useCw.value = draft.cw != null;
+		cw.value = draft.cw ?? null;
+		visibility.value = draft.visibility;
+		localOnly.value = draft.localOnly;
+		files.value = draft.files ?? [];
+		hashtags.value = draft.hashtag ?? '';
+		withHashtags.value = !!draft.hashtag;
+		quoteId.value = draft.renoteId;
+		reactionAcceptance.value = draft.reactionAcceptance;
+		scheduledAt.value = draft.scheduledAt;
+		poll.value = null;
+		if (draft.poll) {
+			await nextTick();
+			poll.value = {
+				choices: draft.poll.choices,
+				multiple: draft.poll.multiple,
+				expiresAt: draft.poll.expiresAt ? new Date(draft.poll.expiresAt).getTime() : null,
+				expiredAfter: draft.poll.expiredAfter ?? null,
+			};
+		}
+	}
+	serverDraftId.value = draft.id;
+	renoteTargetNote.value = draft.renote ?? null;
+	replyTargetNote.value = draft.reply ?? null;
+	targetChannel.value = draft.channel ?? null;
+}
+
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
 
@@ -1501,41 +1595,17 @@ async function openAccountMenu(ev: PointerEvent) {
 		const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkNoteDraftsDialog.vue')), {
 			scheduled,
 		}, {
-			restore: async (draft: Misskey.entities.NoteDraft) => {
-				text.value = draft.text ?? '';
-				useCw.value = draft.cw != null;
-				cw.value = draft.cw ?? null;
-				visibility.value = draft.visibility;
-				localOnly.value = draft.localOnly ?? false;
-				files.value = draft.files ?? [];
-				hashtags.value = draft.hashtag ?? '';
-				if (draft.hashtag) withHashtags.value = true;
-				if (draft.poll) {
-					// 投票を一時的に空にしないと反映されないため
-					poll.value = null;
-					nextTick(() => {
-						poll.value = {
-							choices: draft.poll!.choices,
-							multiple: draft.poll!.multiple,
-							expiresAt: draft.poll!.expiresAt ? (new Date(draft.poll!.expiresAt)).getTime() : null,
-							expiredAfter: null,
-						};
-					});
+			restore: async draft => {
+				restoringDraft.value = true;
+				try {
+					await restoreCloudDraft(draft);
+					restoreFailed.value = false;
+				} catch {
+					await os.alert({ type: 'warning', text: i18n.ts._community.draftUnavailable });
+				} finally {
+					await nextTick();
+					restoringDraft.value = false;
 				}
-				visibleUsers.value = [];
-				if (draft.visibleUserIds != null && draft.visibleUserIds.length > 0) {
-					misskeyApi('users/show', { userIds: draft.visibleUserIds }).then(users => {
-						users.forEach(u => pushVisibleUser(u));
-					});
-				}
-				quoteId.value = draft.renoteId ?? null;
-				renoteTargetNote.value = draft.renote;
-				replyTargetNote.value = draft.reply;
-				reactionAcceptance.value = draft.reactionAcceptance;
-				scheduledAt.value = draft.scheduledAt ?? null;
-				if (draft.channel) targetChannel.value = draft.channel as unknown as Misskey.entities.Channel;
-
-				serverDraftId.value = draft.id;
 			},
 			cancel: () => {
 
@@ -1642,22 +1712,45 @@ function showTour() {
 }
 
 onMounted(() => {
-	if (props.autofocus) {
-		focus();
-
-		nextTick(() => {
-			focus();
-		});
-	}
-
 	if (textEditorEl.value) textAutocomplete = new Autocomplete(textEditorEl.value.getAutocompleteTarget(), text);
 	if (hashtagsInputEl.value) hashtagAutocomplete = new Autocomplete(hashtagsInputEl.value, hashtags);
 
-	nextTick(async () => {
-		// 削除して編集
-		if (props.initialNote) {
-			const init = props.initialNote;
-			text.value = init.text ? init.text : '';
+	void initializeDraft().then(async () => {
+		await nextTick();
+		if (props.autofocus && !restoreFailed.value) focus();
+	});
+});
+
+watchForDraft();
+
+async function initializeDraft() {
+	restoringDraft.value = true;
+	restoreFailed.value = false;
+	try {
+		if (props.initialDraft) {
+			await restoreCloudDraft(props.initialDraft);
+			return;
+		}
+
+		if (!props.instant && !props.mention && !props.specified && !props.mock) {
+			const saved = readDrafts()[draftKey.value];
+			if (saved && (!saved.ownerId || saved.ownerId === $i.id)) {
+				const stale = isEditing.value && saved.data.editRevision !== editRevision;
+				if (!stale || !(await os.confirm({
+					type: 'warning',
+					title: i18n.ts._drafts.restoreFromDraft,
+					text: i18n.ts._community.restoreOlderDraft,
+				})).canceled) {
+					await restoreDeviceDraft(saved);
+					return;
+				}
+			}
+		}
+
+		const init = props.initialNote;
+		if (init) {
+			visibleUsers.value = await resolveRecipients(init.visibleUserIds);
+			text.value = init.text ?? '';
 			useCw.value = init.cw != null;
 			cw.value = init.cw ?? null;
 			visibility.value = init.visibility;
@@ -1667,58 +1760,25 @@ onMounted(() => {
 				poll.value = {
 					choices: init.poll.choices.map(x => x.text),
 					multiple: init.poll.multiple,
-					expiresAt: init.poll.expiresAt ? (new Date(init.poll.expiresAt)).getTime() : null,
+					expiresAt: init.poll.expiresAt ? new Date(init.poll.expiresAt).getTime() : null,
 					expiredAfter: null,
 				};
 			}
-			if (init.visibleUserIds) {
-				misskeyApi('users/show', { userIds: init.visibleUserIds }).then(users => {
-					users.forEach(u => pushVisibleUser(u));
-				});
-			}
-			quoteId.value = renoteTargetNote.value ? renoteTargetNote.value.id : null;
+			quoteId.value = renoteTargetNote.value?.id ?? null;
 			reactionAcceptance.value = init.reactionAcceptance;
+		} else if (replyTargetNote.value && visibility.value === 'specified') {
+			const target = replyTargetNote.value;
+			const recipients = await resolveRecipients(target.visibleUserIds?.filter(id => id !== $i.id && id !== target.userId));
+			for (const user of recipients) pushVisibleUser(user);
+			if (target.userId !== $i.id) pushVisibleUser(target.user);
 		}
-
-		// 書きかけの投稿を復元
-		if (!props.instant && !props.mention && !props.specified && !props.mock) {
-			const draft = JSON.parse(miLocalStorage.getItem('drafts') ?? '{}')[draftKey.value] as StoredDrafts[string] | undefined;
-			if (draft != null && isEditing.value && draft.data.editRevision !== editRevision) {
-				const { canceled } = await os.confirm({
-					type: 'warning',
-					title: i18n.ts._drafts.restoreFromDraft,
-					text: i18n.ts._community.restoreOlderDraft,
-				});
-				if (canceled) {
-					nextTick(() => watchForDraft());
-					return;
-				}
-			}
-			if (draft != null) {
-				publishUnknown.value = draft.data.publishUnknown ?? false;
-				text.value = draft.data.text;
-				useCw.value = draft.data.useCw;
-				cw.value = draft.data.cw;
-				visibility.value = draft.data.visibility;
-				localOnly.value = draft.data.localOnly;
-				files.value = (draft.data.files || []).filter(draftFile => draftFile);
-				if (draft.data.poll) {
-					poll.value = draft.data.poll;
-				}
-				if (draft.data.visibleUserIds) {
-					misskeyApi('users/show', { userIds: draft.data.visibleUserIds }).then(users => {
-						users.forEach(u => pushVisibleUser(u));
-					});
-				}
-				quoteId.value = draft.data.quoteId;
-				reactionAcceptance.value = draft.data.reactionAcceptance;
-				scheduledAt.value = draft.data.scheduledAt ?? null;
-			}
-		}
-
-		nextTick(() => watchForDraft());
-	});
-});
+	} catch {
+		restoreFailed.value = true;
+	} finally {
+		await nextTick();
+		restoringDraft.value = false;
+	}
+}
 
 onBeforeUnmount(() => {
 	uploader.abortAll();
@@ -1873,6 +1933,36 @@ defineExpose({
 
 .closeButton {
 	margin-right: 12px;
+}
+
+.feedback, .trends {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 14px;
+	font-size: .86em;
+
+	button {
+		flex: none;
+		min-height: 40px;
+		color: var(--MI_THEME-accent);
+	}
+}
+
+.feedback {
+	justify-content: space-between;
+
+	button[aria-pressed=true] {
+		font-weight: bold;
+		background: var(--MI_THEME-accentedBg);
+		border-radius: 16px;
+		padding-inline: 10px;
+	}
+}
+
+.trends {
+	overflow-x: auto;
+	white-space: nowrap;
 }
 
 .audience {

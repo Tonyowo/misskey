@@ -6,14 +6,14 @@
 import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
-import type { PushNotificationDataMap } from '@/types.js';
-import type { I18n } from '@@/js/i18n.js';
 import type { Locale } from 'i18n';
+import type { PushNotificationDataMap } from '@/types.js';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
 
 async function respondToNavigation(request: Request): Promise<Response> {
+	let serverError = false;
 	const controller = new AbortController();
 	const timeout = globalThis.setTimeout(() => {
 		controller.abort('navigation-timeout');
@@ -23,7 +23,8 @@ async function respondToNavigation(request: Request): Promise<Response> {
 		const response = await fetch(request, { signal: controller.signal });
 
 		if (response?.status && response.status < 500) return response;
-		if (response?.type === 'opaqueredirect') return response;
+		if (response?.type === 'opaqueredirect' || response.headers.has('X-Misskey-Error-Page')) return response;
+		serverError = response.status >= 500;
 	} catch (error) {
 		if (_DEV_) {
 			console.warn('navigation fetch failed; showing offline page', error);
@@ -32,31 +33,50 @@ async function respondToNavigation(request: Request): Promise<Response> {
 		globalThis.clearTimeout(timeout);
 	}
 
-	// Only show offline page when network request actually fails
-	const html = await offlineContentHTML();
+	const html = await offlineContentHTML(serverError);
 	return new Response(html, {
-		status: 200,
+		status: serverError ? 503 : 200,
 		headers: {
-			'content-type': 'text/html',
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-store',
 		},
 	});
 }
 
-async function offlineContentHTML() {
-	let i18n: Partial<I18n<Locale>>;
-	try {
-		i18n = await (swLang.i18n ?? await swLang.fetchLocale()) as Partial<I18n<Locale>>;
-	} catch {
-		i18n = {};
-	}
-
-	const messages = {
-		title: i18n.ts?._offlineScreen.title ?? 'Offline - Could not connect to server',
-		header: i18n.ts?._offlineScreen.header ?? 'Could not connect to server',
-		reload: i18n.ts?.reload ?? 'Reload',
-	};
-
-	return `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta content="width=device-width,initial-scale=1"name="viewport"><title>${messages.title}</title><style>body{background-color:#0c1210;color:#dee7e4;font-family:Hiragino Maru Gothic Pro,BIZ UDGothic,Roboto,HelveticaNeue,Arial,sans-serif;line-height:1.35;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box}.icon{max-width:120px;width:100%;height:auto;margin-bottom:20px;}.message{text-align:center;font-size:20px;font-weight:700;margin-bottom:20px}.version{text-align:center;font-size:90%;margin-bottom:20px}button{padding:7px 14px;min-width:100px;font-weight:700;font-family:Hiragino Maru Gothic Pro,BIZ UDGothic,Roboto,HelveticaNeue,Arial,sans-serif;line-height:1.35;border-radius:99rem;background-color:#b4e900;color:#192320;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent}button:hover{background-color:#c6ff03}</style></head><body><svg class="icon"fill="none"height="24"stroke="currentColor"stroke-linecap="round"stroke-linejoin="round"stroke-width="2"viewBox="0 0 24 24"width="24"xmlns="http://www.w3.org/2000/svg"><path d="M0 0h24v24H0z"fill="none"stroke="none"/><path d="M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62"/><path d="M3 3l18 18"/></svg><div class="message">${messages.header}</div><div class="version">v${_VERSION_}</div><button onclick="reloadPage()">${messages.reload}</button><script>function reloadPage(){location.reload(!0)}</script></body></html>`;
+async function offlineContentHTML(serverError: boolean) {
+	// Do not start a second network request while offline.
+	const lang = await get<string>('lang').catch(() => undefined) || globalThis.navigator.language;
+	const zh = lang.startsWith('zh');
+	const cached = await caches.match(`/assets/locales/${lang}.${_VERSION_}.json`)
+		.then(response => response?.json() as Promise<Locale> | undefined)
+		.catch(() => undefined);
+	const title = serverError ? (zh ? '服务暂时不可用' : 'Service temporarily unavailable') :
+		(zh ? '暂时无法连接' : cached?._offlineScreen?.header ?? 'Could not connect to the server');
+	const hint = serverError ? (zh ? '服务暂时没有响应，请稍后再试。' : 'Please try again in a moment.') :
+		(zh ? '请检查无线网络或移动数据，然后重新加载。' : 'Check your connection and try again.');
+	const retry = zh ? '重新加载' : cached?.reload ?? 'Reload';
+	const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+	return `<!DOCTYPE html>
+<html lang="${/^[a-zA-Z-]+$/.test(lang) ? lang : 'en'}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeText(title)}</title>
+<style>${_ERROR_PAGE_CSS_}</style>
+</head>
+<body class="wc-failure">
+<main>
+	<div class="symbol">
+		<svg width="36" height="36" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" aria-hidden="true">
+			<path d="M8 18H6a4.5 4.5 0 0 1-.2-9 6.5 6.5 0 0 1 12.8 1A4 4 0 0 1 18 18h-2M12 10v4m0 4h.01"/>
+		</svg>
+	</div>
+	<h1>${escapeText(title)}</h1>
+	<p>${hint}</p>
+	<button onclick="location.reload()">${escapeText(retry)}</button>
+</main>
+</body>
+</html>`;
 }
 
 globalThis.addEventListener('install', (ev) => {

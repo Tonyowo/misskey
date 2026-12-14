@@ -40,9 +40,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<div :class="$style.messageHeaderAside">
+					<i v-if="pins.includes(conversationKey(item))" class="ti ti-pin" role="img" :aria-label="i18n.ts._communityContent.pinned" style="color: var(--MI_THEME-accent);"></i>
 					<MkTime :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
 					<MkButton
 						v-if="showActions"
+						:aria-label="i18n.ts.more"
 						iconOnly
 						small
 						rounded
@@ -59,9 +61,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="item.isUnread" :class="[$style.badge, $style.badgeUnread]">{{ i18n.ts.unread }}</span>
 				</div>
 				<div :class="$style.messageHeaderAside">
+					<i v-if="pins.includes(conversationKey(item))" class="ti ti-pin" role="img" :aria-label="i18n.ts._communityContent.pinned" style="color: var(--MI_THEME-accent);"></i>
 					<MkTime :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
 					<MkButton
 						v-if="showActions"
+						:aria-label="i18n.ts.more"
 						iconOnly
 						small
 						rounded
@@ -99,11 +103,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
-import { filterChatHistoryItems, getChatHistoryStats } from '@/pages/chat/history-items.js';
+import { conversationKey, filterChatHistoryItems, getChatHistoryStats, pinnedFirst } from '@/pages/chat/history-items.js';
 import { emitChatHomeInvalidated, emitChatRoomUpdated } from '@/pages/chat/state.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { formatChatMessagePreviewText, isSystemChatMessage, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 import { i18n } from '@/i18n.js';
+import { miLocalStorage } from '@/local-storage.js';
 import { ensureSignin } from '@/i.js';
 import { useGlobalEvent } from '@/events.js';
 import * as os from '@/os.js';
@@ -142,6 +147,26 @@ const emit = defineEmits<{
 	}): void;
 }>();
 
+const pinKey = `chatPins:${$i.id}` as const;
+const pins = ref<string[]>([]);
+
+function readPins(): string[] {
+	const data: unknown = miLocalStorage.getItemAsJson(pinKey);
+	return Array.isArray(data) ? data.filter(key => typeof key === 'string') : [];
+}
+
+function togglePin(key: string) {
+	try {
+		const current = readPins();
+		const next = current.includes(key) ? current.filter(k => k !== key) : [...current, key];
+		miLocalStorage.setItemAsJson(pinKey, next);
+		pins.value = next;
+		applyFilter();
+	} catch {
+		void os.alert({ type: 'error', text: i18n.ts._communitySearch.storageError });
+	}
+}
+
 const conversationItems = ref<ChatHistoryItem[]>([]);
 const filteredHistory = ref<ChatHistoryViewItem[]>([]);
 
@@ -168,7 +193,7 @@ function getItemPath(item: ChatHistoryViewItem) {
 }
 
 function applyFilter() {
-	filteredHistory.value = filterChatHistoryItems(conversationItems.value, props.filter).map(decorateItem);
+	filteredHistory.value = pinnedFirst(filterChatHistoryItems(conversationItems.value, props.filter), pins.value).map(decorateItem);
 	emit('stats', getChatHistoryStats(conversationItems.value));
 }
 
@@ -180,8 +205,8 @@ async function fetchHistory() {
 
 	try {
 		const [userMessages, roomMessages] = await Promise.all([
-			misskeyApi('chat/history', { room: false }),
-			misskeyApi('chat/history', { room: true }),
+			misskeyApi('chat/history', { room: false, limit: 100 }),
+			misskeyApi('chat/history', { room: true, limit: 100 }),
 		]);
 
 		conversationItems.value = [...userMessages, ...roomMessages]
@@ -255,7 +280,13 @@ async function toggleRoomMute(item: ChatHistoryItem) {
 }
 
 function showItemMenu(ev: MouseEvent, item: ChatHistoryItem) {
+	const key = conversationKey(item);
+	const pinned = pins.value.includes(key);
 	const menu = [{
+		text: pinned ? i18n.ts._communityContent.unpin : i18n.ts._communityContent.pin,
+		icon: pinned ? 'ti ti-pinned-off' : 'ti ti-pin',
+		action: () => togglePin(key),
+	}, {
 			text: i18n.ts.details,
 			icon: 'ti ti-arrow-right',
 			action: () => {
@@ -298,11 +329,20 @@ function showItemMenu(ev: MouseEvent, item: ChatHistoryItem) {
 	os.popupMenu(menu, ev.currentTarget ?? ev.target);
 }
 
-let isActivated = true;
+let isActivated = false;
 
-onActivated(() => {
+function activate() {
+	try {
+		pins.value = readPins();
+	} catch {
+		pins.value = [];
+	}
+	if (!isActivated) void fetchHistory();
 	isActivated = true;
-});
+}
+
+onMounted(activate);
+onActivated(activate);
 
 onDeactivated(() => {
 	isActivated = false;
@@ -319,7 +359,7 @@ useInterval(() => {
 });
 
 useGlobalEvent('chatHomeInvalidated', () => {
-	void fetchHistory();
+	if (isActivated) void fetchHistory();
 });
 
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
@@ -334,14 +374,6 @@ useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 		},
 	} : item);
 	applyFilter();
-});
-
-onActivated(() => {
-	void fetchHistory();
-});
-
-onMounted(() => {
-	void fetchHistory();
 });
 
 watch(() => props.filter, () => {

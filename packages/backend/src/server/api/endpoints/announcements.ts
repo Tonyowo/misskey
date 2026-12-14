@@ -36,6 +36,7 @@ export const paramDef = {
 		sinceDate: { type: 'integer' },
 		untilDate: { type: 'integer' },
 		isActive: { type: 'boolean', default: true },
+		communityEvents: { type: 'boolean', default: false },
 	},
 	required: [],
 } as const;
@@ -56,6 +57,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (me) qb.orWhere('announcement.userId = :meId', { meId: me.id });
 					qb.orWhere('announcement.userId IS NULL');
 				}));
+
+			if (ps.communityEvents) {
+				query.andWhere('announcement.userId IS NULL')
+					.andWhere(new Brackets(qb => {
+						qb.where('announcement.forExistingUsers = false');
+						if (me) qb.orWhere('announcement.id > :viewerId', { viewerId: me.id });
+					}))
+					.andWhere('announcement.title LIKE :prefix', { prefix: '【活动】%' });
+			}
 
 			if (ps.isActive) {
 				query.andWhere('announcement.isActive = true');
