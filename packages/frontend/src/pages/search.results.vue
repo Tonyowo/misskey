@@ -5,6 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps" :aria-label="labels.results">
+	<MkA v-if="mixed && tag && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="$style.item">
+		<span class="_nowrap"><i class="ti ti-hash" aria-hidden="true"></i> {{ tag }}</span>
+		<span>{{ i18n.ts._community.topic }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
+	</MkA>
 	<div v-if="tab === 'notes'" class="_gaps_s">
 		<div :class="$style.filters">
 			<button v-for="item in filters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="filter = item.key">{{ item.title }}</button>
@@ -126,7 +130,7 @@ const notes = section('notes', (_, untilId) => props.query.startsWith('#') && ta
 	}));
 const channels = section('channels', (_, untilId) => misskeyApi('channels/search', { query, limit, untilId, type: 'nameAndDescription' }));
 const groups = section('groups', (_, untilId) => misskeyApi('chat/rooms/discover', { query, limit, untilId }));
-const results = [users, tags, notes, channels, groups];
+const results = [tags, users, notes, channels, groups];
 const sections = computed(() => results.filter(s => s.items.length || s.error));
 const pending = computed(() => results.some(s => s.busy));
 
@@ -153,7 +157,7 @@ const posts = computed(() => {
 
 	button {
 		flex: none;
-		min-height: 36px;
+		min-height: 44px;
 	}
 }
 

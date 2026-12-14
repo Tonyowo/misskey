@@ -4,7 +4,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div>
+<div v-if="community" class="_gaps">
+	<XSearch/>
+	<XTrends/>
+	<section v-if="authors.length" class="_panel" :class="$style.authors">
+		<MkA to="/explore#users"><strong>{{ i18n.ts._communityGrowth.people }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-for="author in authors" :key="author.id" :to="userPage(author)">
+			<MkAvatar :user="author" :class="$style.avatar" :link="false"/>
+			<span class="_nowrap"><MkUserName :user="author"/></span>
+		</MkA>
+	</section>
+	<MkA class="_textButton" :class="$style.edit" to="/settings/navbar"><i class="ti ti-settings" aria-hidden="true"></i> {{ i18n.ts.navbar }}</MkA>
+</div>
+<div v-else>
 	<XWidgets
 		:edit="editMode"
 		:widgets="widgets"
@@ -21,12 +33,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 const editMode = ref(false);
 </script>
 
 <script lang="ts" setup>
+import { userPage } from '@@/js/user.js';
+import type { entities } from 'misskey-js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import type { DefaultStoredWidget, Widget } from '@/components/MkWidgets.vue';
+import XSearch from '@/widgets/WidgetCommunitySearch.vue';
+import XTrends from '@/widgets/WidgetTrends.vue';
 import XWidgets from '@/components/MkWidgets.vue';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
@@ -35,10 +52,24 @@ const props = withDefaults(defineProps<{
 	// null = 全てのウィジェットを表示
 	// left = place: leftだけを表示
 	// right = rightとnullを表示
+	community?: boolean;
 	place?: 'left' | null | 'right';
 }>(), {
 	place: null,
 });
+
+const authors = shallowRef<entities.UserDetailed[]>([]);
+watch(() => props.community, async (enabled, _, onCleanup) => {
+	if (!enabled) return;
+	let stale = false;
+	onCleanup(() => { stale = true; });
+	try {
+		const users = await misskeyApi('users/recommendation', { limit: 3 });
+		if (!stale) authors.value = users;
+	} catch {
+		if (!stale) authors.value = [];
+	}
+}, { immediate: true });
 
 const widgets = computed(() => {
 	if (props.place === null) return prefer.r.widgets.value;
@@ -87,6 +118,27 @@ function updateWidgets(thisWidgets: Widget[]) {
 </script>
 
 <style lang="scss" module>
+.authors {
+	padding: 8px 16px;
+
+	a {
+		display: flex;
+		align-items: center;
+		min-height: 48px;
+		gap: 10px;
+	}
+
+	strong {
+		flex: 1;
+	}
+}
+
+.avatar {
+	width: 34px;
+	height: 34px;
+	flex-shrink: 0;
+}
+
 .edit {
 	width: 100%;
 }

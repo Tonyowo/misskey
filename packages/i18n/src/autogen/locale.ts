@@ -3949,6 +3949,10 @@ export interface Locale extends ILocale {
      */
     "reflectMayTakeTime": string;
     /**
+     * アカウントをこの端末に保存できませんでした。ブラウザのストレージ設定と空き容量を確認し、もう一度お試しください。
+     */
+    "accountSaveFailed": string;
+    /**
      * アカウント情報の取得に失敗しました
      */
     "failedToFetchAccountInformation": string;
@@ -13862,6 +13866,88 @@ export interface Locale extends ILocale {
          * 所要時間 {duration}
          */
         "elapsed": ParameterizedString<"duration">;
+    };
+    "_communitySeason": {
+        /**
+         * 今期のアニメと趣味の話題
+         */
+        "title": string;
+        /**
+         * アニメ談義
+         */
+        "anime": string;
+        /**
+         * ファンアート
+         */
+        "art": string;
+        /**
+         * おすすめゲーム
+         */
+        "game": string;
+        /**
+         * タイトルの接頭辞を残して作品名を入力してください。本文の最初の #タグ にリンクします。チャンネルは先頭行に /channels/ID を指定してください。どちらもない場合はイベント詳細を開きます。
+         */
+        "hint": string;
+        /**
+         * ネタバレは投稿の内容を隠す機能をご利用ください。
+         */
+        "spoiler": string;
+        /**
+         * 特集カードを作成
+         */
+        "create": string;
+    };
+    "_communityLayout": {
+        /**
+         * コミュニティナビゲーション
+         */
+        "compact": string;
+        /**
+         * オフにすると保存したメニューが表示されます。
+         */
+        "compactHint": string;
+        /**
+         * 登録せずに見る
+         */
+        "browse": string;
+        /**
+         * 誰でも閲覧できます。公開タイムラインには掲載されません。
+         */
+        "homeHint": string;
+        /**
+         * Misskey の不具合を報告
+         */
+        "upstream": string;
+        /**
+         * このサーバーへのご意見
+         */
+        "siteFeedback": string;
+        /**
+         * コミュニティ用サイドバー
+         */
+        "sidebar": string;
+        /**
+         * オフにすると保存したウィジェットが表示されます。
+         */
+        "sidebarHint": string;
+    };
+    "_communityViewing": {
+        /**
+         * この投稿は削除されたか、閲覧できない可能性があります。
+         */
+        "unavailable": string;
+        /**
+         * タイムラインを見る
+         */
+        "browse": string;
+        /**
+         * 前の画像
+         */
+        "previous": string;
+        /**
+         * 次の画像
+         */
+        "next": string;
     };
     "_communityGrowth": {
         /**

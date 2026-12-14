@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { eventTopic, rankPosts, reportStatus, startOfPeriod } from '@/utility/community-growth.js';
+import { eventTopic, rankPosts, reportStatus, seasonHighlights, startOfPeriod } from '@/utility/community-growth.js';
 
 test('activity discussion uses the first real hashtag, not a URL fragment', () => {
 	expect(eventTopic('https://example.org/#test ＃城市漫步＃ #出游')).toBe('城市漫步');
@@ -32,4 +32,27 @@ test('report results distinguish unresolved reports and closed reports without a
 	expect(reportStatus({ resolved: true, resolvedAs: null })).toBe('resolved');
 	expect(reportStatus({ resolved: true, resolvedAs: 'reject' })).toBe('rejected');
 	expect(reportStatus({ resolved: true, resolvedAs: 'accept' })).toBe('accepted');
+});
+
+test('season cards collapse without named public picks', () => {
+	const item = { id: '1', title: '【活动】【番剧】 ', text: '#剧透' };
+	expect(seasonHighlights([]).cards).toEqual([]);
+	expect(seasonHighlights([item, { ...item, title: '【活动】【游戏】秘密', forYou: true }])).toEqual({ cards: [], eventTitle: undefined });
+});
+
+test('season picks keep category order, one newest title, internal links and no bodies', () => {
+	const result = seasonHighlights([
+		{ id: '6', title: '【活动】 周末', text: '' },
+		{ id: '5', title: '【活动】【游戏】游戏', text: 'https://example.org/channels/abc' },
+		{ id: '4', title: '【活动】【同人】画室', text: '/channels/abc123\r\n#别的' },
+		{ id: '3', title: '【活动】【番剧】 新番', text: '剧情 ＃星河＃' },
+		{ id: '2', title: '【活动】【番剧】旧番', text: '#旧番' },
+	]);
+	expect(result.eventTitle).toBe('周末');
+	expect(result.cards.map(({ title, to }) => [title, to])).toEqual([
+		['新番', '/tags/' + encodeURIComponent('星河')],
+		['画室', '/channels/abc123'],
+		['游戏', '/announcements/5'],
+	]);
+	expect(JSON.stringify(result)).not.toContain('剧情');
 });

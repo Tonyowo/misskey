@@ -10,7 +10,7 @@ import type { MenuItem } from '@/types/menu.js';
 import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { waiting, popup, popupMenu, success, alert } from '@/os.js';
+import { popup, popupMenu, success, alert } from '@/os.js';
 import { unisonReload, reloadChannel } from '@/utility/unison-reload.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
@@ -19,42 +19,62 @@ import { signout } from '@/signout.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
-export async function getAccounts(): Promise<{
-	host: string;
-	id: Misskey.entities.User['id'];
-	username: Misskey.entities.User['username'];
-	user?: Misskey.entities.MeDetailed | null;
-	token: string | null;
-}[]> {
-	const tokens = store.s.accountTokens;
-	const accountInfos = store.s.accountInfos;
-	const accounts = prefer.s.accounts;
-	return accounts.map(([host, user]) => ({
+const sessionKeys = ['accountTokens', 'accountInfos'] as const;
+
+// A restored profile can contain names without sessions. Conversely an older
+// profile snapshot can omit locally authenticated accounts. Retain both.
+function accountIndex() {
+	const entries = new Map<string, typeof prefer.s.accounts[number]>();
+	for (const entry of prefer.r.accounts.value) entries.set(entry[0] + '/' + entry[1].id, entry);
+	for (const key of Object.keys(store.r.accountTokens.value)) {
+		const user = store.r.accountInfos.value[key];
+		if (!user || !key.endsWith('/' + user.id)) continue;
+		entries.set(key, [key.slice(0, key.lastIndexOf('/')), { id: user.id, username: user.username }]);
+	}
+	return Array.from(entries.values());
+}
+
+export function accountList() {
+	return accountIndex().map(([host, user]) => ({
 		host,
 		id: user.id,
 		username: user.username,
-		user: accountInfos[host + '/' + user.id],
-		token: tokens[host + '/' + user.id] ?? null,
+		user: store.r.accountInfos.value[host + '/' + user.id],
+		token: store.r.accountTokens.value[host + '/' + user.id] ?? null,
 	}));
 }
 
-async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
-	if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
-		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
-		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
-		prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
-	}
+export async function getAccounts() {
+	await store.refreshDevice([...sessionKeys]);
+	return accountList();
 }
 
-export async function removeAccount(host: string, id: AccountWithToken['id']) {
-	const tokens = JSON.parse(JSON.stringify(store.s.accountTokens));
-	delete tokens[host + '/' + id];
-	store.set('accountTokens', tokens);
-	const accountInfos = JSON.parse(JSON.stringify(store.s.accountInfos));
-	delete accountInfos[host + '/' + id];
-	store.set('accountInfos', accountInfos);
+async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: string) {
+	const key = host + '/' + user.id;
+	await store.updateDevice(state => ({
+		accountTokens: { ...state.accountTokens, [key]: token },
+		accountInfos: { ...state.accountInfos, [key]: user },
+	}));
+	prefer.commit('accounts', accountIndex());
+}
 
-	prefer.commit('accounts', prefer.s.accounts.filter(x => x[0] !== host || x[1].id !== id));
+export async function removeAccount(host: string, id: AccountWithToken['id'], expectedToken?: string) {
+	let removed = false;
+	const key = host + '/' + id;
+	await store.updateDevice(({ accountTokens = {}, accountInfos = {} }) => {
+		if (expectedToken && accountTokens[key] && accountTokens[key] !== expectedToken) return {};
+		removed = true;
+		delete accountTokens[key];
+		delete accountInfos[key];
+		return { accountTokens, accountInfos };
+	});
+	if (!removed) return false;
+	prefer.commit('accounts', accountIndex().filter(x => x[0] !== host || x[1].id !== id));
+	return true;
+}
+
+function saveFailed() {
+	return alert({ type: 'error', text: i18n.ts.accountSaveFailed });
 }
 
 const isAccountDeleted = Symbol('isAccountDeleted');
@@ -109,8 +129,9 @@ function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Pr
 						await alert({
 							type: 'error',
 							title: i18n.ts.failedToFetchAccountInformation,
-							text: JSON.stringify(res.error),
 						});
+						fail(new Error('Account lookup failed'));
+						return;
 					}
 
 					fail(isAccountDeleted);
@@ -122,6 +143,19 @@ function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Pr
 	});
 }
 
+function persistCurrentAccount(me: AccountWithToken) {
+	// A late /i response from another tab must not switch the active identity back.
+	const current = miLocalStorage.getItemAsJson('account');
+	if (current?.id !== me.id || current.token !== me.token) return;
+	miLocalStorage.setItemAsJson('account', me);
+	const { token, ...info } = JSON.parse(JSON.stringify(me)) as AccountWithToken;
+	const key = host + '/' + me.id;
+	void store.updateDevice(({ accountTokens, accountInfos }) => {
+		if (accountTokens?.[key] !== token) return {};
+		return { accountInfos: { ...accountInfos, [key]: info } };
+	}).catch(saveFailed);
+}
+
 export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetailed) {
 	if (!$i) return;
 	const token = $i.token;
@@ -131,9 +165,8 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	for (const [key, value] of Object.entries(accountData)) {
 		($i[key as keyof typeof accountData] as any) = value;
 	}
-	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
 	$i.token = token;
-	miLocalStorage.setItem('account', JSON.stringify($i));
+	persistCurrentAccount($i);
 }
 
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
@@ -142,19 +175,21 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 		($i[key as keyof typeof accountData] as any) = value;
 	}
 
-	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
-
-	miLocalStorage.setItem('account', JSON.stringify($i));
+	persistCurrentAccount($i);
 }
 
 export async function refreshCurrentAccount() {
 	if (!$i) return;
 	const me = $i;
-	return fetchAccount($i.token, $i.id).then(replaceCurrentAccountData).catch(reason => {
+	return fetchAccount($i.token, $i.id).then(replaceCurrentAccountData).catch(async reason => {
 		if (reason === isAccountDeleted) {
-			removeAccount(host, me.id);
+			const removed = await removeAccount(host, me.id, me.token);
+			const current = miLocalStorage.getItemAsJson('account');
+			if (current?.id !== me.id || current.token !== me.token) return;
+			if (!removed) return switchAccount(host, me.id);
 			if (Object.keys(store.s.accountTokens).length > 0) {
-				login(Object.values(store.s.accountTokens)[0]);
+				const next = Object.keys(store.s.accountTokens)[0];
+				await switchAccount(host, next.slice(next.lastIndexOf('/') + 1));
 			} else {
 				signout();
 			}
@@ -162,7 +197,7 @@ export async function refreshCurrentAccount() {
 	});
 }
 
-export async function login(token: AccountWithToken['token'], redirect?: string) {
+export async function login(token: AccountWithToken['token'], redirect?: string, storedId?: string) {
 	const showing = ref(true);
 	const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkWaitingDialog.vue')), {
 		success: false,
@@ -176,12 +211,24 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 		throw reason;
 	});
 
-	miLocalStorage.setItem('account', JSON.stringify({
-		...me,
-		token,
-	}));
-
-	await addAccount(host, me, token);
+	try {
+		if (storedId != null) {
+			// Switching must never replace a newer session with a cached token.
+			await store.refreshDevice([...sessionKeys]);
+			if (me.id !== storedId || store.s.accountTokens[host + '/' + storedId] !== token) {
+				showing.value = false;
+				await alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation });
+				return;
+			}
+		} else {
+			await addAccount(host, me, token);
+		}
+		miLocalStorage.setItemAsJson('account', { ...me, token });
+	} catch {
+		showing.value = false;
+		await saveFailed();
+		return;
+	}
 
 	if (redirect) {
 		// 他のタブは再読み込みするだけ
@@ -195,14 +242,15 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 }
 
 export async function switchAccount(host: string, id: string) {
+	await store.refreshDevice([...sessionKeys]);
 	const token = store.s.accountTokens[host + '/' + id];
 	if (token) {
-		login(token);
+		await login(token, undefined, id);
 	} else {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {}, {
 			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-				store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + res.id]: res.i });
-				login(res.i);
+				if (res.id === id) await login(res.i);
+				else await alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation });
 			},
 			closed: () => {
 				dispose();
@@ -261,14 +309,15 @@ export async function getAccountMenu(opts: {
 						initialUsername: username,
 					}, {
 						done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-							store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + res.id]: res.i });
-
+							if (res.id !== id) {
+								await alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation });
+								return;
+							}
 							if (callback) {
-								fetchAccount(res.i, id).then(account => {
-									callback(account);
-								});
+								const account = await saveSignin(res);
+								if (account) callback(account);
 							} else {
-								switchAccount(host, id);
+								await login(res.i);
 							}
 						},
 						closed: () => {
@@ -341,13 +390,29 @@ export async function getAccountMenu(opts: {
 	return menuItems;
 }
 
+async function saveSignin(res: { id: string; i: string }) {
+	try {
+		const user = await fetchAccount(res.i, res.id, true);
+		if (user.id !== res.id) throw new Error('Unexpected account');
+		try {
+			await addAccount(host, user, res.i);
+			return user;
+		} catch {
+			await saveFailed();
+			return null;
+		}
+	} catch (error) {
+		if (error !== isAccountDeleted) await alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation });
+		return null;
+	}
+}
+
 export function getAccountWithSigninDialog(): Promise<{ id: string, token: string } | null> {
 	return new Promise((resolve) => {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {}, {
 			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-				const user = await fetchAccount(res.i, res.id, true);
-				await addAccount(host, user, res.i);
-				resolve({ id: res.id, token: res.i });
+				const user = await saveSignin(res);
+				resolve(user ? { id: user.id, token: res.i } : null);
 			},
 			cancelled: () => {
 				resolve(null);
@@ -365,8 +430,13 @@ export function getAccountWithSignupDialog(): Promise<{ id: string, token: strin
 			done: async (res: Misskey.entities.SignupResponse) => {
 				const user = JSON.parse(JSON.stringify(res));
 				delete user.token;
-				await addAccount(host, user, res.token);
-				resolve({ id: res.id, token: res.token });
+				try {
+					await addAccount(host, user, res.token);
+					resolve({ id: res.id, token: res.token });
+				} catch {
+					await saveFailed();
+					resolve(null);
+				}
 			},
 			cancelled: () => {
 				resolve(null);

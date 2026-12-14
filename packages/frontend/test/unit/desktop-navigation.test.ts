@@ -7,6 +7,12 @@ import { describe, expect, test } from 'vitest';
 import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
 
 describe('desktop community navigation', () => {
+	test('compact mode shows the same destinations for legacy and community accounts', () => {
+		const menu = Object.freeze(['notifications', 'drive', 'channels']);
+		expect(getDesktopNavigationItems(menu, true)).toEqual(['explore', 'search', 'messages', 'profile']);
+		expect(getDesktopNavigationItems(menu, false)).toEqual(menu);
+	});
+
 	test('combines inbox shortcuts without changing saved preferences', () => {
 		const items = Object.freeze(['explore', 'publish', 'messages', 'profile', '-', 'favorites', 'search', 'chat', 'drive', 'followRequests']);
 		expect(getDesktopNavigationItems(items)).toEqual(['explore', 'messages', 'profile', '-', 'favorites', 'search', 'drive', 'followRequests']);

@@ -26,6 +26,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s" :class="$style.mainActions">
 				<MkButton :class="$style.mainAction" full rounded gradate data-testid="signup" style="margin-right: 12px;" @click="signup()">{{ i18n.ts.signup }}</MkButton>
 				<MkButton :class="$style.mainAction" full rounded data-testid="signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
+				<MkButton :class="$style.mainAction" type="routerLink" full rounded :to="instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false ? '/timeline' : '/explore'">
+					<i class="ti ti-compass" aria-hidden="true"></i> {{ i18n.ts._communityLayout.browse }}
+				</MkButton>
+				<div :class="$style.languages" role="group" :aria-label="i18n.ts.language">
+					<button v-for="item in languages" :key="item.code" class="_button" :lang="item.code" :aria-pressed="lang === item.code" @click="changeLanguage(item.code)">{{ item.title }}</button>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -54,7 +60,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import { instanceName } from '@@/js/config.js';
+import { lang, langs, instanceName } from '@@/js/config.js';
+import { miLocalStorage } from '@/local-storage.js';
 import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -64,6 +71,16 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkNumber from '@/components/MkNumber.vue';
 import { openInstanceMenu } from '@/ui/_common_/common.js';
+
+const languages = ['zh-CN', 'zh-TW', 'en-US'].map(code => ({
+	code, title: langs.find(item => item[0] === code)?.[1] ?? code,
+}));
+
+function changeLanguage(code: string) {
+	if (lang === code) return;
+	miLocalStorage.setItem('lang', code);
+	window.location.reload();
+}
 
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
 
@@ -158,6 +175,24 @@ function showMenu(ev: PointerEvent) {
 
 .mainWarn {
 	padding: 32px 32px 0 32px;
+}
+
+.languages {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
+
+	button {
+		min-height: 44px;
+		padding: 0 8px;
+		font-size: .88em;
+	}
+
+	button[aria-pressed="true"] {
+		color: var(--MI_THEME-accent);
+		font-weight: bold;
+	}
 }
 
 .mainActions {

@@ -148,11 +148,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="[$style.header, { [$style.infoShowing]: infoShowing && !isZooming }]">
 		<div :class="$style.title" class="_acrylic">
-			<button class="_button" :class="$style.titleButton" @click="openMenu"><i class="ti ti-dots"></i></button>
+			<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots"></i></button>
 			<div :class="$style.titleText">
-				<MkCondensedLine :minScale="0.5">{{ content.filename }}</MkCondensedLine>
+				<b>{{ position }} / {{ total }}</b>
 			</div>
-			<button class="_button" :class="$style.titleButton" @click="closeThis"><i class="ti ti-x"></i></button>
+			<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x"></i></button>
 		</div>
 	</div>
 
@@ -234,6 +234,8 @@ import { getFileMenu } from '@/utility/get-file-menu.js';
 
 const props = withDefaults(defineProps<{
 	content: Content;
+	position: number;
+	total: number;
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	activated: boolean;
 	initiallyRevealed?: boolean;
@@ -349,7 +351,7 @@ function onVideoLoadedMetadata() {
 	videoAspectRatio.value = videoEl.value.videoWidth / videoEl.value.videoHeight;
 }
 
-const headerSize = 30;
+const headerSize = 44;
 const footerSize = isMediaControlledByMisskey.value ? 80 : 0;
 
 const padding = deviceKind === 'smartphone' ? {
@@ -1360,8 +1362,9 @@ defineExpose({
 	opacity: 0;
 	transition: opacity 200ms ease, top 200ms ease;
 }
+.header:focus-within,
 .header.infoShowing {
-	top: 0px;
+	top: env(safe-area-inset-top, 0px);
 	opacity: 1;
 }
 
@@ -1383,11 +1386,13 @@ defineExpose({
 
 .titleButton {
 	flex-shrink: 0;
-	width: 32px;
-	height: 32px;
+	width: 44px;
+	height: 44px;
 }
 
 .titleText {
+	font-variant-numeric: tabular-nums;
+	font-size: 16px;
 	flex-grow: 1;
 	height: 100%;
 	min-width: 0;

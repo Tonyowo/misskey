@@ -60,6 +60,18 @@ describe('community upgrade', () => {
 		expect((await api('users/notes', replies, alice)).body).toEqual([]);
 	});
 
+	test('Chinese punctuation delimits indexed topics on create, reply and edit', async () => {
+		const note = await post(alice, { text: '#动画，来聊聊。 #番剧。' });
+		const reply = await post(bob, { text: '#动画！', replyId: note.id });
+		const ids = async (tag: string) => (await api('notes/search-by-tag', { query: [[tag]] }, bob)).body.map(n => n.id);
+		expect(await ids('动画')).toEqual([reply.id, note.id]);
+		expect(await ids('番剧')).toContain(note.id);
+		const edited = await api('notes/update', { noteId: note.id, updateMode: 'patch', expectedRevision: 0, text: '#新番（春季）' }, alice);
+		expect(edited.status).toBe(200);
+		expect(await ids('新番')).toContain(note.id);
+		expect(await ids('动画')).toEqual([reply.id]);
+	});
+
 	test('topic feed combines tags without duplicates, respects visibility and paginates by note', async () => {
 		const first = await post(alice, { text: '#读书' });
 		const second = await post(alice, { text: '#摄影' });

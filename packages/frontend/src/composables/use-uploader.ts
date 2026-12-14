@@ -100,8 +100,8 @@ export type UploaderItem = {
 	abortPreprocess?: (() => void) | null;
 };
 
-export function getUploadName(item: UploaderItem): string {
-	return item.name + (item.name.endsWith(item.suffix) ? '' : item.suffix);
+export function getUploadName({ name, suffix }: { name: string; suffix?: string }): string {
+	return !suffix || name.endsWith(suffix) ? name : name + suffix;
 }
 
 function getCompressionSettings(level: 0 | 1 | 2 | 3) {

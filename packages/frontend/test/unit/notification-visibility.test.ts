@@ -40,7 +40,8 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-test('observes the first notification as well as the last and reads only visible rows', async () => {
+test.each([true, false])('only marks visible rows in the inbox, previewOnly=%s', async previewOnly => {
+	vi.clearAllMocks();
 	vi.useFakeTimers();
 	const observed = new Set<Element>();
 	let intersect: (entries: { target: Element; isIntersecting: boolean }[]) => void;
@@ -50,11 +51,15 @@ test('observes the first notification as well as the last and reads only visible
 		unobserve(el: Element) { observed.delete(el); }
 		disconnect() { observed.clear(); }
 	});
-	render(Timeline, { global: { directives: { appear: {} }, stubs: { MkResult: true, MkLoading: true, MkError: true } } });
+	render(Timeline, { props: { previewOnly }, global: { directives: { appear: {} }, stubs: { MkResult: true, MkLoading: true, MkError: true } } });
 	await nextTick();
 	expect(observed.size).toBe(3);
 	intersect!([...observed].map(target => ({ target, isIntersecting: target.getAttribute('data-scroll-anchor') !== 'below' })));
 	await vi.advanceTimersByTimeAsync(250);
+	if (previewOnly) {
+		expect(misskeyApi).not.toHaveBeenCalled();
+		return;
+	}
 	expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('notifications/read', { notificationIds: ['first', 'second'] });
 	expect(updateCurrentAccount).toHaveBeenCalledWith({ hasUnreadNotification: true, unreadNotificationsCount: 1 });
 });

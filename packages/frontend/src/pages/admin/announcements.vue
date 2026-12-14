@@ -10,6 +10,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo>{{ i18n.ts._announcement.shouldNotBeUsedToPresentPermanentInfo }}</MkInfo>
 			<MkInfo v-if="announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
+			<details v-if="announcementsStatus === 'active'">
+				<summary style="cursor: pointer;">{{ i18n.ts._communitySeason.create }}</summary>
+				<p>{{ i18n.ts._communitySeason.hint }}</p>
+				<div class="_buttons">
+					<MkButton v-for="kind in seasonCategories" :key="kind.key" :disabled="loading" rounded @click="add(kind.prefix)">
+						<i :class="kind.icon" aria-hidden="true"></i> {{ i18n.ts._communitySeason[kind.key] }}
+					</MkButton>
+				</div>
+			</details>
+
 			<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef">
 				<template #label>{{ i18n.ts.filter }}</template>
 			</MkSelect>
@@ -111,6 +121,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import { seasonCategories } from '@/utility/community-growth.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -179,17 +190,17 @@ watch(announcementsStatus, (to) => {
 	});
 }, { immediate: true });
 
-function add() {
+function add(prefix = '') {
 	announcements.value.unshift({
 		_id: genId(),
 		id: null,
-		title: 'New announcement',
+		title: prefix || 'New announcement',
 		text: '',
 		imageUrl: null,
 		icon: 'info',
 		display: 'normal',
 		forExistingUsers: false,
-		silence: false,
+		silence: !!prefix,
 		needConfirmationToRead: false,
 		autoArchiveAt: '',
 		originalAutoArchiveAt: null,
@@ -236,6 +247,10 @@ async function unarchive(announcement: (typeof announcements)['value'][number]) 
 }
 
 async function save(announcement: (typeof announcements)['value'][number]) {
+	if (seasonCategories.some(kind => announcement.title.trim() === kind.prefix)) {
+		await os.alert({ type: 'warning', text: i18n.ts._communitySeason.hint });
+		return;
+	}
 	const { _id, id, isActive, reads, autoArchiveAt, originalAutoArchiveAt, ...data } = announcement; // APIに不要な項目を消す
 	const autoArchiveAtMs = toAutoArchiveAt(autoArchiveAt, originalAutoArchiveAt);
 	if (id == null) {
@@ -288,8 +303,8 @@ const headerActions = computed(() => [{
 	asFullButton: true,
 	icon: 'ti ti-plus',
 	text: i18n.ts.add,
-	handler: add,
-	disabled: announcementsStatus.value === 'archived',
+	handler: () => add(),
+	disabled: loading.value || announcementsStatus.value === 'archived',
 }]);
 
 const headerTabs = computed(() => []);

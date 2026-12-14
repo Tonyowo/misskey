@@ -4,7 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<ChatHome v-if="unified" tab="notifications"/>
+<PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="isNotificationTab">
 			<MkStreamingNotificationsTimeline :key="tab" :class="$style.notifications" :excludeTypes="excludeTypes"/>
@@ -25,10 +26,12 @@ import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
+import ChatHome from './chat/home.vue';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{ initialTab?: string }>();
+const unified = computed(() => !props.initialTab || props.initialTab === 'notifications');
 const tab = ref(['all', 'comments', 'mentions', 'likes', 'reposts', 'followers', 'system', 'directNotes'].includes(props.initialTab ?? '') ? props.initialTab! : 'all');
 const isNotificationTab = computed(() => tab.value !== 'directNotes');
 const includeTypes = ref<string[] | null>(null);

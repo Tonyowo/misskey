@@ -984,6 +984,7 @@ threeMonths: "3ヶ月"
 oneYear: "1年"
 threeDays: "3日"
 reflectMayTakeTime: "反映されるまで時間がかかる場合があります。"
+accountSaveFailed: "アカウントをこの端末に保存できませんでした。ブラウザのストレージ設定と空き容量を確認し、もう一度お試しください。"
 failedToFetchAccountInformation: "アカウント情報の取得に失敗しました"
 rateLimitExceeded: "レート制限を超えました"
 cropImage: "画像のクロップ"
@@ -3708,6 +3709,31 @@ _communityModeration:
   reporterSource: "通報者の所属"
   targetSource: "通報対象の所属"
   elapsed: "所要時間 {duration}"
+
+_communitySeason:
+  title: "今期のアニメと趣味の話題"
+  anime: "アニメ談義"
+  art: "ファンアート"
+  game: "おすすめゲーム"
+  hint: "タイトルの接頭辞を残して作品名を入力してください。本文の最初の #タグ にリンクします。チャンネルは先頭行に /channels/ID を指定してください。どちらもない場合はイベント詳細を開きます。"
+  spoiler: "ネタバレは投稿の内容を隠す機能をご利用ください。"
+  create: "特集カードを作成"
+
+_communityLayout:
+  compact: "コミュニティナビゲーション"
+  compactHint: "オフにすると保存したメニューが表示されます。"
+  browse: "登録せずに見る"
+  homeHint: "誰でも閲覧できます。公開タイムラインには掲載されません。"
+  upstream: "Misskey の不具合を報告"
+  siteFeedback: "このサーバーへのご意見"
+  sidebar: "コミュニティ用サイドバー"
+  sidebarHint: "オフにすると保存したウィジェットが表示されます。"
+
+_communityViewing:
+  unavailable: "この投稿は削除されたか、閲覧できない可能性があります。"
+  browse: "タイムラインを見る"
+  previous: "前の画像"
+  next: "次の画像"
 
 _communityGrowth:
   choose: "興味のあるトピック"

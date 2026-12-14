@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { markRaw, ref, shallowRef, toRef } from 'vue';
+import { markRaw, ref, shallowRef, toRef, watch } from 'vue';
 import type { Endpoints } from 'misskey-js';
 import MkUserList from '@/components/MkUserList.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -63,7 +63,9 @@ const key = ref(0);
 const paginator = shallowRef<Paginator<'users/search'> | null>(null);
 
 const history = useCommunityHistory($i?.id, 'searches');
-const searchQuery = ref(toRef(props, 'query').value);
+const emit = defineEmits<{ 'update:query': [value: string] }>();
+const searchQuery = ref(props.query);
+watch(searchQuery, value => emit('update:query', value));
 const searchOrigin = ref(toRef(props, 'origin').value);
 
 async function search() {

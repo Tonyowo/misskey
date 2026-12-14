@@ -142,6 +142,7 @@ void trends();
 	button {
 		flex: none;
 		padding: 10px;
+		min-height: 44px;
 		border-radius: 18px;
 
 		&[aria-pressed=true] {

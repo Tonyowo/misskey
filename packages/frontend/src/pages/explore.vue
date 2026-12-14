@@ -19,6 +19,7 @@ import XFeatured from './explore.featured.vue';
 import XTopics from './explore.topics.vue';
 import XUsers from './explore.users.vue';
 import XRoles from './explore.roles.vue';
+import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
@@ -33,7 +34,7 @@ const headerActions = computed(() => [{
 	handler: () => router.push('/search'),
 }]);
 
-const headerTabs = computed(() => [
+const allTabs = computed(() => [
 	{ key: 'featured', title: i18n.ts._community.picks },
 	{ key: 'events', title: i18n.ts._communityGrowth.events },
 	{ key: 'topics', title: i18n.ts._community.topic },
@@ -43,12 +44,31 @@ const headerTabs = computed(() => [
 ]);
 
 const tab = computed({
-	get: () => headerTabs.value.find(t => t.key === props.initialTab)?.key ?? 'featured',
+	get: () => allTabs.value.find(t => t.key === props.initialTab)?.key ?? 'featured',
 	set: (value: string) => {
-		if (router.currentRoute.value.path === '/explore') {
+		if (value && router.currentRoute.value.path === '/explore') {
 			router.replace('/explore', { hash: value === 'featured' ? undefined : value });
 		}
 	},
+});
+
+const headerTabs = computed(() => {
+	const primary = allTabs.value.filter(item => ['featured', 'topics', 'users'].includes(item.key));
+	const extra = allTabs.value.filter(item => !primary.includes(item));
+	const selected = extra.find(item => item.key === tab.value);
+	return [...primary, {
+		key: selected?.key ?? '',
+		title: selected?.title ?? i18n.ts.more,
+		onClick: (ev: PointerEvent) => {
+			os.popupMenu([
+				...extra.map(item => ({
+					text: item.title,
+					action: () => { tab.value = item.key; },
+				})),
+				{ type: 'link', text: i18n.ts.channel, to: '/channels' },
+			], ev.currentTarget ?? ev.target);
+		},
+	}];
 });
 
 definePage(() => ({

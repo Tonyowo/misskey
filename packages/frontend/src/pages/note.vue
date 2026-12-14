@@ -37,6 +37,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkNotesTimeline :withControl="false" :pullToRefresh="false" class="" :paginator="showPrev === 'channel' ? prevChannelPaginator : prevUserPaginator" :noGap="true"/>
 				</div>
 			</div>
+			<MkResult v-else-if="error?.code === 'NO_SUCH_NOTE'" type="notFound" :text="i18n.ts._communityViewing.unavailable">
+				<div class="_buttonsCenter">
+					<MkButton v-if="!$i && isAvailableBasicTimeline('local')" type="routerLink" primary rounded to="/timeline">{{ i18n.ts._communityViewing.browse }}</MkButton>
+					<MkButton v-else type="routerLink" primary rounded to="/explore">{{ i18n.ts.explore }}</MkButton>
+					<MkButton v-if="canGoBack" rounded @click="goBack">{{ i18n.ts.goBack }}</MkButton>
+				</div>
+			</MkResult>
 			<MkError v-else-if="error" @retry="fetchNote()"/>
 			<MkLoading v-else/>
 		</Transition>
@@ -51,6 +58,7 @@ import { host } from '@@/js/config.js';
 import MkNoteDetailed from '@/components/MkNoteDetailed.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkRemoteCaution from '@/components/MkRemoteCaution.vue';
+import { isAvailableBasicTimeline } from '@/timelines.js';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
@@ -84,6 +92,11 @@ const initialTab = computed<'reactions' | 'replies' | 'renotes' | undefined>(() 
 	return undefined;
 });
 const error = ref();
+const canGoBack = ref(false);
+
+function goBack() {
+	window.history.back();
+}
 
 const prevUserPaginator = markRaw(new Paginator('users/notes', {
 	limit: 10,
@@ -125,6 +138,8 @@ onDeactivated(() => { active = false; });
 onBeforeUnmount(() => { active = false; });
 
 function fetchNote() {
+	error.value = null;
+	canGoBack.value = window.history.length > 1;
 	showPrev.value = false;
 	showNext.value = false;
 	note.value = null;
@@ -156,7 +171,7 @@ function fetchNote() {
 		}
 	}).catch(err => {
 		if (noteId !== props.noteId) return;
-		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err.id)) {
+		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err?.id)) {
 			pleaseLogin({
 				path: '/',
 				message: err.id === 'fbcc002d-37d9-4944-a6b0-d9e29f2d33ab' ? i18n.ts.thisContentsAreMarkedAsSigninRequiredByAuthor : i18n.ts.signinOrContinueOnRemote,
@@ -166,7 +181,7 @@ function fetchNote() {
 				},
 			});
 		}
-		error.value = err;
+		error.value = err ?? new Error();
 	});
 }
 

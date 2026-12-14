@@ -8,6 +8,7 @@
 import {
 	get as iget,
 	set as iset,
+	update as iupdate,
 	del as idel,
 	clear as iclear,
 } from 'idb-keyval';
@@ -36,6 +37,13 @@ export async function get(key: string) {
 export async function set(key: string, val: any) {
 	if (idbAvailable) return iset(key, val);
 	return miLocalStorage.setItemAsJson(`${PREFIX}${key}`, val);
+}
+
+export async function update<T>(key: string, updater: (previous: T | undefined) => T): Promise<void> {
+	if (idbAvailable) return iupdate<T>(key, updater);
+	const write = () => miLocalStorage.setItemAsJson(`${PREFIX}${key}`, updater(miLocalStorage.getItemAsJson(`${PREFIX}${key}`)));
+	if (navigator.locks) return navigator.locks.request(PREFIX + key, write);
+	write();
 }
 
 export async function del(key: string) {

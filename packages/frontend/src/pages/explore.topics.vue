@@ -81,11 +81,12 @@ import { topicName, topicNames, topicPath, topicQuery } from '@/utility/communit
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 
-const props = defineProps<{ subscriptions: boolean }>();
+const props = defineProps<{ subscriptions: boolean; initialQuery?: string }>();
 const emit = defineEmits<{ browse: [] }>();
 const router = useRouter();
 const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
-const input = ref('');
+const input = ref(props.initialQuery ?? '');
+watch(() => props.initialQuery, value => { input.value = value ?? ''; });
 const term = computed(() => topicName(input.value));
 const searching = ref(false);
 const searchFailed = ref(false);
@@ -143,8 +144,8 @@ onUnmounted(() => {
 <style lang="scss" module>
 .open {
 	pointer-events: auto;
-	width: 40px;
-	height: 40px;
+	width: 44px;
+	height: 44px;
 }
 
 .panel, .error {

@@ -11,7 +11,7 @@ import { customRef, ref, watch, onScopeDispose } from 'vue';
 import type { Ref } from 'vue';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { get, set } from '@/utility/idb-proxy.js';
+import { get, set, update } from '@/utility/idb-proxy.js';
 import { store } from '@/store.js';
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { deepClone } from '@/utility/clone.js';
@@ -32,7 +32,7 @@ type PizzaxChannelMessage<T extends StateDef> = {
 	key: keyof T;
 	value: T[keyof T]['default'];
 	userId?: string;
-};
+} | { where: 'invalidate'; keys: (keyof T)[] };
 
 export class Pizzax<T extends StateDef> {
 	public readonly ready: Promise<void>;
@@ -62,7 +62,7 @@ export class Pizzax<T extends StateDef> {
 	private currentIdbJob: Promise<unknown> = Promise.resolve();
 	private addIdbSetJob<T>(job: () => Promise<T>) {
 		const promise = this.currentIdbJob.then(job, err => {
-			console.error('Pizzax failed to save data to idb!', err);
+			console.error('Pizzax failed to save data to idb!', err instanceof Error ? err.name : 'Unknown error');
 			return job();
 		});
 		this.currentIdbJob = promise;
@@ -128,6 +128,10 @@ export class Pizzax<T extends StateDef> {
 		}
 
 		this.pizzaxChannel.addEventListener('message', (ev) => {
+			if (ev.data.where === 'invalidate') {
+				void this.refreshDevice(ev.data.keys);
+				return;
+			}
 			const { where, key, value, userId } = ev.data;
 			// アカウント変更すればunisonReloadが効くため、このreturnが発火することは
 			// まずないと思うけど一応弾いておく
@@ -168,6 +172,38 @@ export class Pizzax<T extends StateDef> {
 		});
 	}
 
+	// Always read the latest committed data, even if a tab missed a broadcast.
+	public async refreshDevice(keys: (keyof T)[]) {
+		await this.ready;
+		await this.addIdbSetJob(async () => {
+			const state = await get(this.deviceStateKeyName) ?? {};
+			for (const key of keys) {
+				if (this.def[key]?.where !== 'device') continue;
+				this.r[key].value = this.s[key] = state[key] ?? deepClone(this.def[key].default);
+			}
+		});
+	}
+
+	// Apply related changes in a single read/write transaction. Publish only after commit.
+	public async updateDevice(change: (state: Partial<State<T>>) => Partial<State<T>>) {
+		await this.ready;
+		await this.addIdbSetJob(async () => {
+			let patch: Partial<State<T>> = {};
+			await update<Partial<State<T>>>(this.deviceStateKeyName, (state = {}) => {
+				patch = change(state);
+				for (const key in patch) {
+					if (this.def[key].where !== 'device') throw new Error('Expected a device setting');
+				}
+				return { ...state, ...patch };
+			});
+			const keys = Object.keys(patch) as (keyof T)[];
+			for (const key of keys) {
+				this.r[key].value = this.s[key] = patch[key]!;
+			}
+			if (keys.length) this.pizzaxChannel.postMessage({ where: 'invalidate', keys });
+		});
+	}
+
 	public set<K extends keyof T>(key: K, value: T[K]['default']): Promise<void> {
 		// IndexedDBやBroadcastChannelで扱うために単純なオブジェクトにする
 		// (JSON.parse(JSON.stringify(value))の代わり)
@@ -183,9 +219,10 @@ export class Pizzax<T extends StateDef> {
 						key,
 						value: rawValue,
 					});
-					const deviceState = await get(this.deviceStateKeyName) || {};
-					deviceState[key] = rawValue;
-					await set(this.deviceStateKeyName, deviceState);
+					await update<Partial<State<T>>>(this.deviceStateKeyName, (state = {}) => {
+						state[key] = rawValue;
+						return state;
+					});
 					break;
 				}
 				case 'deviceAccount': {

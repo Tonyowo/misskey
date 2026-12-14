@@ -1596,6 +1596,9 @@ async function openAccountMenu(ev: PointerEvent) {
 			scheduled,
 		}, {
 			restore: async draft => {
+				if (text.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
+					if ((await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
+				}
 				restoringDraft.value = true;
 				try {
 					await restoreCloudDraft(draft);

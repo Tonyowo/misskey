@@ -8,10 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<XCommunity @advanced="openAdvanced"/>
 </PageWithHeader>
 <PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<XTopics v-if="tab === 'topic'" :subscriptions="false"/>
+	<XTopics v-if="tab === 'topic'" :initialQuery="term" :subscriptions="false"/>
 	<div v-else-if="tab === 'note'" class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="notesSearchAvailable || ignoreNotesSearchAvailable">
-			<XNote v-bind="props" :query="term"/>
+			<XNote v-bind="props" v-model:query="term"/>
 		</div>
 		<div v-else>
 			<MkInfo warn>{{ i18n.ts.notesSearchNotAvailable }}</MkInfo>
@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-else-if="tab === 'user'" class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="usersSearchAvailable">
-			<XUser v-bind="props" :query="term"/>
+			<XUser v-bind="props" v-model:query="term"/>
 		</div>
 		<div v-else>
 			<MkInfo warn>{{ i18n.ts.usersSearchNotAvailable }}</MkInfo>

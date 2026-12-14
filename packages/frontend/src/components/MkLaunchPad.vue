@@ -32,6 +32,7 @@ import MkModal from '@/components/MkModal.vue';
 import { navbarItemDef } from '@/navbar.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
+import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
 import { getOverflowExcludedItems } from '@/utility/inbox-navigation.js';
 
 const props = withDefaults(defineProps<{
@@ -52,7 +53,7 @@ const preferedModalType = (deviceKind === 'desktop' && props.anchorElement != nu
 
 const modal = useTemplateRef('modal');
 
-const excludedItems = computed(() => getOverflowExcludedItems(prefer.r.menu.value));
+const excludedItems = computed(() => getOverflowExcludedItems(prefer.r.communityDesktopNavigation.value ? [...getDesktopNavigationItems(prefer.r.menu.value, true), 'publish'] : prefer.r.menu.value));
 const items = computed(() => Object.keys(navbarItemDef).filter(k => !excludedItems.value.has(k)).map(k => navbarItemDef[k]).filter(def => def.show == null || unref(def.show)).map(def => ({
 	type: def.to ? 'link' : 'button',
 	text: def.title,

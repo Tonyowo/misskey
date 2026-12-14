@@ -1,0 +1,20 @@
+diff --git a/built/index.cjs b/built/index.cjs
+index 204516146d2f43feccd38df6f3ca64d08a3475d1..f6635069a4ddce4a304bd91b315acc1dc4138299 100644
+--- a/built/index.cjs
++++ b/built/index.cjs
+@@ -814 +814 @@
+-			regexp(/[ \u3000\t.,!?'"#:/[\]【】()「」（）<>]/),
++			regexp(/[ \u3000\t.,!?'"#:/[\]【】()「」（）<>，。！？：；、“”‘’《》〈〉『』…]/),
+@@ -821,2 +820,0 @@
+-			seq(str("「"), nest(innerItem, hashTagChar).many(0), str("」")),
+-			seq(str("（"), nest(innerItem, hashTagChar).many(0), str("）")),
+diff --git a/built/index.mjs b/built/index.mjs
+index e8206771e02fc2e7992c7a4ec7a922b5b0e3acb8..ef092479542fd34903185f120e11905207d07134 100644
+--- a/built/index.mjs
++++ b/built/index.mjs
+@@ -813 +813 @@
+-			regexp(/[ \u3000\t.,!?'"#:/[\]【】()「」（）<>]/),
++			regexp(/[ \u3000\t.,!?'"#:/[\]【】()「」（）<>，。！？：；、“”‘’《》〈〉『』…]/),
+@@ -820,2 +819,0 @@
+-			seq(str("「"), nest(innerItem, hashTagChar).many(0), str("」")),
+-			seq(str("（"), nest(innerItem, hashTagChar).many(0), str("）")),

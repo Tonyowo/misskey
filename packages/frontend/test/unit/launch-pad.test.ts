@@ -35,10 +35,11 @@ const options = { global: {
 	directives: { 'click-anime': {} },
 	stubs: { MkA: defineComponent({ props: ['to'], template: '<a :href="to"><slot/></a>' }) },
 } };
-afterEach(() => { cleanup(); delete preferReactive.menu; });
+afterEach(() => { cleanup(); delete preferReactive.menu; delete preferReactive.communityDesktopNavigation; });
 
 describe('navigation overflow launcher', () => {
 	test('provides omitted community features without repeating pinned destinations', () => {
+		preferReactive.communityDesktopNavigation = ref(false);
 		preferReactive.menu = ref(['messages']);
 		const view = render(LaunchPad, options);
 		expect(view.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/announcements', '/channels', '/pages', '/gallery']);
@@ -47,6 +48,7 @@ describe('navigation overflow launcher', () => {
 		expect(view.queryByText('Chat alias')).toBeNull();
 	});
 	test('also provides the fallback for legacy custom menus', () => {
+		preferReactive.communityDesktopNavigation = ref(false);
 		preferReactive.menu = ref(['announcements']);
 		const view = render(LaunchPad, options);
 		expect(view.getByRole('link', { name: 'Channels' }).getAttribute('href')).toBe('/channels');
@@ -54,6 +56,7 @@ describe('navigation overflow launcher', () => {
 		expect(view.queryByText('Announcements')).toBeNull();
 	});
 	test('honors visibility conditions and responds to menu changes while open', async () => {
+		preferReactive.communityDesktopNavigation = ref(false);
 		preferReactive.menu = ref(['messages']);
 		const view = render(LaunchPad, options);
 		expect(view.queryByText('Unavailable')).toBeNull();

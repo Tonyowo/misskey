@@ -5,7 +5,9 @@
 
 import { getInboxItems } from '@/utility/inbox-navigation.js';
 
-export function getDesktopNavigationItems(items: readonly string[]): string[] {
+export function getDesktopNavigationItems(items: readonly string[], compact = false): string[] {
+	if (compact) return ['explore', 'search', 'messages', 'profile'];
+
 	// Keep the stored menu intact so mobile navigation and legacy custom menus are preserved.
 	if (!items.includes('messages')) return [...items];
 

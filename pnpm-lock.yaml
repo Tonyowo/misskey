@@ -216,6 +216,9 @@ overrides:
   undici@^6: 6.29.1
   '@tabler/icons-webfont>sharp': '-'
 
+patchedDependencies:
+  mfm-js@0.28.0: 1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09
+
 importers:
 
   .:
@@ -522,7 +525,7 @@ importers:
         version: 0.63.0
       mfm-js:
         specifier: 0.28.0
-        version: 0.28.0
+        version: 0.28.0(patch_hash=1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09)
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -911,7 +914,7 @@ importers:
         version: 1.66.5
       mfm-js:
         specifier: 0.28.0
-        version: 0.28.0
+        version: 0.28.0(patch_hash=1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09)
       misskey-bubble-game:
         specifier: workspace:*
         version: link:../misskey-bubble-game
@@ -1225,7 +1228,7 @@ importers:
         version: 2.2.3
       mfm-js:
         specifier: 0.28.0
-        version: 0.28.0
+        version: 0.28.0(patch_hash=1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09)
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -1337,7 +1340,7 @@ importers:
         version: 2.2.3
       mfm-js:
         specifier: 0.28.0
-        version: 0.28.0
+        version: 0.28.0(patch_hash=1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09)
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
@@ -14236,7 +14239,7 @@ snapshots:
 
   merge2@1.4.1: {}
 
-  mfm-js@0.28.0:
+  mfm-js@0.28.0(patch_hash=1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09):
     dependencies:
       '@misskey-dev/emoji-data': 17.0.3
 

@@ -171,7 +171,7 @@ function syncRoute() {
 	}
 
 	syncingRoute = true;
-	router.replace(router.currentRoute.value.path === '/my/messages' ? '/my/messages' : '/chat', {
+	router.replace(router.currentRoute.value.path === '/chat' ? '/chat' : '/my/messages', {
 		query: nextQuery,
 	});
 	queueMicrotask(() => {

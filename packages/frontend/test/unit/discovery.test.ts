@@ -9,6 +9,7 @@ import { defineComponent, h } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 
+vi.mock('@/os.js', () => ({ popupMenu: vi.fn(items => items.find((item: { text: string }) => item.text === i18n.ts._community.subscriptions)?.action()) }));
 const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false }));
 vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice' }; } }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ replace: env.replace, currentRoute: { value: { path: '/explore' } } }) }));
@@ -23,7 +24,7 @@ const PageHeader = defineComponent({
 	emits: ['update:tab'],
 	setup(props, { slots, emit }) {
 		return () => h('section', [
-			...props.tabs.map((tab: { key: string; title: string }) => h('button', { onClick: () => emit('update:tab', tab.key) }, tab.title)),
+			...props.tabs.map((tab: { key: string; title: string; onClick?: (event: MouseEvent) => void }) => h('button', { onClick: tab.onClick ?? (() => emit('update:tab', tab.key)) }, tab.title)),
 			slots.default?.(),
 		]);
 	},
@@ -41,7 +42,8 @@ afterEach(() => {
 
 test('tab changes update the hash without overwriting the cached page', async () => {
 	const view = open('topics');
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.subscriptions }));
+	expect(view.queryByRole('button', { name: i18n.ts._community.subscriptions })).toBeNull();
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
 	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'subscriptions' });
 	expect(view.getByTestId('topics').getAttribute('data-subscribed')).toBe('false');
 	await view.rerender({ initialTab: 'subscriptions' });

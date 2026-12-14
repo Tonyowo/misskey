@@ -100,7 +100,6 @@ const tools = [
 	{ title: i18n.ts.drive, icon: 'ti ti-cloud', to: '/my/drive' },
 	{ title: i18n.ts.lists, icon: 'ti ti-list', to: '/my/lists' },
 	{ title: i18n.ts.antennas, icon: 'ti ti-antenna', to: '/my/antennas' },
-	{ title: i18n.ts.channel, icon: 'ti ti-device-tv', to: '/channels' },
 	{ title: i18n.ts.followRequests, icon: 'ti ti-user-plus', to: '/my/follow-requests' },
 	{ title: i18n.ts.settings, icon: 'ti ti-settings', to: '/settings' },
 ];

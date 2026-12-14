@@ -11,7 +11,7 @@ import MkMenu from '@/components/MkMenu.vue';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
 import { popups } from '@/os.js';
 import { preferState } from '../setup.unit.js';
-import { IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
+import { getUploadName, IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import { getDragData, setDragData } from '@/drag-and-drop.js';
 import { i18n } from '@/i18n.js';
@@ -30,6 +30,13 @@ describe('menu and uploader regressions', () => {
 		popups.value = [];
 		preferState.menuStyle = originalMenuStyle;
 		window.document.body.removeAttribute('inert');
+	});
+
+	test('missing upload suffixes never become part of the filename', () => {
+		assert.equal(getUploadName({ name: '1.png' }), '1.png');
+		assert.equal(getUploadName({ name: '1.png', suffix: '.png' }), '1.png');
+		assert.equal(getUploadName({ name: '1', suffix: '.webp' }), '1.webp');
+		assert.equal(getUploadName({ name: 'undefined.png', suffix: '' }), 'undefined.png');
 	});
 
 	test('drawer parent menu items open their child menu on tap', async () => {

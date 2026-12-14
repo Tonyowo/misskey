@@ -63,6 +63,7 @@ import { updateCurrentAccount } from '@/accounts.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
+	previewOnly?: boolean;
 	excludeTypes?: typeof notificationTypes[number][] | null;
 }>();
 
@@ -109,12 +110,12 @@ const vObserveNotification: ObjectDirective<Element, string[]> = {
 };
 
 function scheduleRead() {
-	if (readTimer != null || marking || window.document.hidden) return;
+	if (props.previewOnly || readTimer != null || marking || window.document.hidden) return;
 	readTimer = window.setTimeout(() => { readTimer = null; void markVisibleRead(); }, 200);
 }
 
 async function markVisibleRead() {
-	if (window.document.hidden || marking) return;
+	if (props.previewOnly || window.document.hidden || marking) return;
 	const visible = new Set([...intersecting].flatMap(el => visibleIds.get(el) ?? []));
 	const unread = paginator.items.value.filter(item => visible.has(item.id) && !item.isRead);
 	const ids = unread.slice(0, 100).map(item => item.id);

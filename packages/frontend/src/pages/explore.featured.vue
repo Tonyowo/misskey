@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 	</div>
 	<template v-if="section === 'notes'">
+		<XSeason showEvent/>
 		<section v-if="trends.length" class="_panel" :class="$style.topics">
 			<MkA to="/explore#topics" :class="$style.heading">
 				<strong>{{ i18n.ts._community.recentTopics }}</strong>
@@ -66,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, markRaw, ref, watch } from 'vue';
+import XSeason from './explore.season.vue';
 import XRoom from './chat/XRoom.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkChannelPreview from '@/components/MkChannelPreview.vue';

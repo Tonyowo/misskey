@@ -27,6 +27,8 @@ function setup(content: Partial<Content> = {}) {
 	const result = render(MkLightboxItem, {
 		props: {
 			content: { id: 'image', type: 'image', url: '/image.png', width: 200, height: 400, ...content },
+			position: 10,
+			total: 18,
 			activated: true,
 			pixelatedZoom: false,
 		},
@@ -82,6 +84,12 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+test('shows the current position instead of the raw upload name', () => {
+	const view = setup({ filename: '1.pngundefined.webp' });
+	expect(view.container.textContent).toContain('10 / 18');
+	expect(view.container.textContent).not.toContain('undefined');
 });
 
 describe('Lightbox pinch zoom', () => {

@@ -8,35 +8,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps">
 		<div class="_buttons">
 			<MkButton primary @click="addAccount"><i class="ti ti-plus"></i> {{ i18n.ts.addAccount }}</MkButton>
-			<!--<MkButton @click="refreshAllAccounts"><i class="ti ti-refresh"></i></MkButton>-->
 		</div>
 
 		<template v-for="x in accounts" :key="x.host + x.id">
 			<MkUserCardMini v-if="x.user" :user="x.user" :class="$style.user" @click.prevent="showMenu(x.host, x.id, $event)"/>
+			<button v-else type="button" class="_button" :class="$style.unknownUser" @click="showMenu(x.host, x.id, $event)">
+				<span :class="$style.unknownUserAvatarMock"><i class="ti ti-user" aria-hidden="true"></i></span>
+				<span :class="$style.unknownUserTitle">@{{ x.username }}@{{ x.host }}</span>
+			</button>
 		</template>
 	</div>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
-import * as Misskey from 'misskey-js';
+import { computed } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
-import { $i } from '@/i.js';
-import { switchAccount, removeAccount, login, getAccountWithSigninDialog, getAccountWithSignupDialog, getAccounts } from '@/accounts.js';
+import { switchAccount, removeAccount, login, getAccountWithSigninDialog, getAccountWithSignupDialog, accountList } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import { prefer } from '@/preferences.js';
 
-const accounts = await getAccounts();
-
-function refreshAllAccounts() {
-	// TODO
-}
+const accounts = computed(accountList);
 
 function showMenu(host: string, id: string, ev: PointerEvent) {
 	let menu: MenuItem[];

@@ -19,8 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button key="home" :disabled="isReplyVisibilitySpecified" class="_button" :class="[$style.item, { [$style.active]: v === 'home' }]" data-index="2" @click="choose('home')">
 			<div :class="$style.icon"><i class="ti ti-home"></i></div>
 			<div :class="$style.body">
-				<span :class="$style.itemTitle">{{ i18n.ts._visibility.home }}</span>
-				<span :class="$style.itemDescription">{{ i18n.ts._community.publicHomeVisibility }}</span>
+				<span :class="$style.itemTitle">{{ i18n.ts._community.publicHomeVisibility }}</span>
+				<span :class="$style.itemDescription">{{ i18n.ts._communityLayout.homeHint }}</span>
 			</div>
 		</button>
 		<button key="followers" :disabled="isReplyVisibilitySpecified" class="_button" :class="[$style.item, { [$style.active]: v === 'followers' }]" data-index="3" @click="choose('followers')">
@@ -107,6 +107,7 @@ function choose(visibility: typeof Misskey.noteVisibilities[number]): void {
 }
 
 .item {
+	min-height: 44px;
 	display: flex;
 	padding: 8px 14px;
 	font-size: 12px;

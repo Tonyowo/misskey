@@ -119,7 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, shallowRef, toRef } from 'vue';
+import { computed, markRaw, ref, shallowRef, toRef, watch } from 'vue';
 import { host as localHost } from '@@/js/config.js';
 import type * as Misskey from 'misskey-js';
 import { $i } from '@/i.js';
@@ -159,7 +159,9 @@ const key = ref(0);
 const paginator = shallowRef<Paginator<'notes/search'> | null>(null);
 
 const history = useCommunityHistory($i?.id, 'searches');
-const searchQuery = ref(toRef(props, 'query').value);
+const emit = defineEmits<{ 'update:query': [value: string] }>();
+const searchQuery = ref(props.query);
+watch(searchQuery, value => emit('update:query', value));
 const hostInput = ref(toRef(props, 'host').value);
 const rangeStartAt = ref<string | null>(null);
 const rangeEndAt = ref<string | null>(null);

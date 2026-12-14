@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="true" :canOmitTitle="true">
 	<div class="_spacer" style="--MI_SPACER-w: 760px;">
+		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
 		<MkTip v-if="!featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
@@ -54,6 +55,7 @@ import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
+import XSeason from './explore.season.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
@@ -83,7 +85,7 @@ const src = computed<TimelinePageSrc>({
 // The recommendation tab never replaces the account's stored timeline.
 const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
 const featured = ref(false);
-const selectable = computed(() => !!mobileMenu.value || (prefer.r.communityMobileNavigation.value && prefer.r.menu.value.includes('messages')));
+const selectable = computed(() => !!mobileMenu.value || prefer.r.communityDesktopNavigation.value);
 const recommendations = markRaw(new Paginator('notes/featured', { limit: 10 }));
 const selected = computed<TimelinePageSrc | 'featured'>({
 	get: () => featured.value ? 'featured' : src.value,

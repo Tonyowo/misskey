@@ -17,7 +17,7 @@ vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class {} }));
 vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({ default: { props: ['excludeTypes'], template: '<div data-testid="notification-stream" :data-excluded="JSON.stringify(excludeTypes)"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { template: '<div data-testid="notes-timeline"/>' } }));
-vi.mock('@/pages/chat/home.vue', () => ({ default: { props: ['tab', 'filter', 'q', 'focus'], template: '<div data-testid="chat-home" :data-focus="focus"/>' } }));
+vi.mock('@/pages/chat/home.vue', () => ({ default: { props: ['tab', 'filter', 'q', 'focus'], template: '<div data-testid="chat-home" :data-tab="tab" :data-focus="focus"/>' } }));
 
 const PageHeader = defineComponent({
 	props: ['tab', 'tabs', 'actions'],
@@ -34,12 +34,18 @@ const options = { global: { stubs: { PageWithHeader: PageHeader } } };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('notification and message page boundaries', () => {
+	test('opens the unified notifications tab from an unfiltered legacy URL', () => {
+		const view = render(Notifications, options);
+		expect(view.getByTestId('chat-home').getAttribute('data-tab')).toBe('notifications');
+		expect(view.queryByTestId('notification-stream')).toBeNull();
+	});
+
 	test.each([
 		['comments', ['reply']],
 		['likes', ['reaction']],
 		['reposts', ['renote', 'quote']],
 	] as const)('keeps the %s category in notifications', async (category, expected) => {
-		const view = render(Notifications, options);
+		const view = render(Notifications, { ...options, props: { initialTab: 'all' } });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community[category] }));
 		const excluded = JSON.parse(view.getByTestId('notification-stream').getAttribute('data-excluded')!);
 		expect(notificationTypes.filter(type => !excluded.includes(type))).toEqual(expected);
@@ -57,7 +63,7 @@ describe('notification and message page boundaries', () => {
 		expect(excluded).not.toContain('app');
 	});
 	test('marking notifications read calls only the notification API', async () => {
-		const view = render(Notifications, options);
+		const view = render(Notifications, { ...options, props: { initialTab: 'all' } });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.markAllAsRead }));
 		expect(os.apiWithDialog).toHaveBeenCalledExactlyOnceWith('notifications/mark-all-as-read', {});
 		expect(view.queryByTestId('chat-home')).toBeNull();

@@ -5,7 +5,12 @@
 
 import { getInboxItems } from '@/utility/inbox-navigation.js';
 
-export function getMobileNavigationItems(items: readonly string[]): string[] {
+export function getMobileNavigationItems(items: readonly string[], withFooter = false): string[] {
+	if (withFooter) {
+		const covered = new Set(['explore', 'publish', 'messages', 'profile', 'notifications', 'chat', '-']);
+		return [...new Set(['search', ...getMobileNavigationItems([...items, 'messages']).filter(item => !covered.has(item))])];
+	}
+
 	if (!items.includes('messages')) return [...items];
 
 	const menu = getInboxItems(items).filter(item => item !== 'publish');

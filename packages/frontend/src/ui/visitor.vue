@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, provide, ref, computed, defineAsyncComponent } from 'vue';
+import { onBeforeUnmount, provide, ref, computed, defineAsyncComponent } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
@@ -41,8 +41,6 @@ import MkButton from '@/components/MkButton.vue';
 const MkVisitorDashboard = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.vue'));
 
 const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
-
-const DESKTOP_THRESHOLD = 1100;
 
 const pageMetadata = ref<null | PageMetadata>(null);
 
@@ -60,20 +58,19 @@ provideMetadataReceiver((metadataGetter) => {
 });
 provideReactiveMetadata(pageMetadata);
 
-const isDesktop = ref(window.innerWidth >= DESKTOP_THRESHOLD);
-const narrow = ref(window.innerWidth < 1280);
+const desktop = window.matchMedia('(min-width: 1280px)');
+const narrow = ref(!desktop.matches);
+
+function updateLayout() {
+	narrow.value = !desktop.matches;
+}
+
+desktop.addEventListener('change', updateLayout);
+onBeforeUnmount(() => desktop.removeEventListener('change', updateLayout));
 
 function goHome() {
 	mainRouter.push('/');
 }
-
-onMounted(() => {
-	if (!isDesktop.value) {
-		window.addEventListener('resize', () => {
-			if (window.innerWidth >= DESKTOP_THRESHOLD) isDesktop.value = true;
-		}, { passive: true });
-	}
-});
 </script>
 
 <style lang="scss" module>
@@ -117,6 +114,13 @@ onMounted(() => {
 	width: 500px;
 	overflow-y: scroll;
 	background: var(--MI_THEME-accent);
+}
+
+// Keep the post in view while the media query event is queued.
+@media (width < 1280px) {
+	.side {
+		display: none;
+	}
 }
 
 .sideBanner {
