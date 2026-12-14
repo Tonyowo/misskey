@@ -13933,6 +13933,10 @@ export interface Locale extends ILocale {
     };
     "_communityViewing": {
         /**
+         * 投稿本文へ移動
+         */
+        "skipToNote": string;
+        /**
          * この投稿は削除されたか、閲覧できない可能性があります。
          */
         "unavailable": string;

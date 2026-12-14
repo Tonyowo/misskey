@@ -5,6 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
+	<button v-if="!narrow && isNote" type="button" class="_button" :class="$style.skip" @click="skipToNote">
+		{{ i18n.ts._communityViewing.skipToNote }}
+	</button>
 	<div v-if="!narrow && !isRoot" :class="$style.side">
 		<div :class="$style.sideBanner" :style="{ backgroundImage: instance.backgroundImageUrl ? `url(${ instance.backgroundImageUrl })` : 'none' }"></div>
 		<div :class="$style.sideDashboard">
@@ -18,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA to="/" :class="$style.headerTitle">{{ instanceName }}</MkA>
 			<MkButton primary rounded :class="$style.headerButton" @click="goHome">{{ i18n.ts.signup }}</MkButton>
 		</div>
-		<div :class="$style.content">
+		<div ref="content" :class="$style.content" :tabindex="!narrow && isNote ? -1 : undefined">
 			<RouterView/>
 		</div>
 	</div>
@@ -27,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, provide, ref, computed, defineAsyncComponent } from 'vue';
+import { onBeforeUnmount, provide, ref, computed, defineAsyncComponent, useTemplateRef } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
@@ -41,6 +44,34 @@ import MkButton from '@/components/MkButton.vue';
 const MkVisitorDashboard = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.vue'));
 
 const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
+
+const isNote = computed(() => mainRouter.currentRoute.value.name === 'note');
+const content = useTemplateRef('content');
+
+function skipToNote() {
+	const panel = content.value;
+	if (!panel) return;
+	const route = mainRouter.current;
+	const selector = `[data-visitor-note-body="${CSS.escape(String(route.props.get('noteId')))}"]`;
+
+	function focusBody() {
+		const body = panel?.querySelector<HTMLElement>(selector);
+		if (!body) return false;
+		body.focus({ preventScroll: true });
+		body.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+		return true;
+	}
+
+	if (focusBody()) return;
+
+	// Allow skipping while the route loads, without stealing focus if the user moves on.
+	panel.focus();
+	const pending = new MutationObserver(() => {
+		if (mainRouter.current !== route || window.document.activeElement !== panel || focusBody()) pending.disconnect();
+	});
+	panel.addEventListener('blur', () => pending.disconnect(), { once: true });
+	pending.observe(panel, { childList: true, subtree: true });
+}
 
 const pageMetadata = ref<null | PageMetadata>(null);
 
@@ -78,6 +109,24 @@ function goHome() {
 	display: flex;
 	height: 100dvh;
 	overflow: clip;
+}
+
+.skip {
+	position: fixed;
+	z-index: 1000;
+	inset-block-start: 12px;
+	inset-inline-start: 12px;
+	padding: 12px 20px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	font-weight: bold;
+	outline: 3px solid var(--MI_THEME-fg);
+
+	&:not(:focus) {
+		clip-path: inset(50%);
+		pointer-events: none;
+	}
 }
 
 .main {

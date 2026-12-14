@@ -37,6 +37,7 @@ export const customLocaleOverrides = {
 			sidebarHint: 'Turn off to restore your saved widgets.',
 		},
 		_communityViewing: {
+			skipToNote: 'Skip to post content',
 			unavailable: 'This post may have been deleted or may not be visible to you.',
 			browse: 'Browse timeline',
 			previous: 'Previous image',
@@ -308,6 +309,7 @@ export const customLocaleOverrides = {
 			sidebarHint: '关闭后恢复原有小工具，可自行添加日期进度和通知。',
 		},
 		_communityViewing: {
+			skipToNote: '跳到正文',
 			unavailable: '这条帖子可能已删除，或未对你公开。',
 			browse: '逛逛广场',
 			previous: '上一张',
@@ -627,6 +629,7 @@ export const customLocaleOverrides = {
 			sidebarHint: '關閉後恢復原有小工具。',
 		},
 		_communityViewing: {
+			skipToNote: '跳到正文',
 			unavailable: '這則貼文可能已刪除，或未對你公開。',
 			browse: '逛逛廣場',
 			previous: '上一張',

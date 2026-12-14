@@ -409,11 +409,12 @@ const keymap = {
 		allowRepeat: true,
 		callback: () => blur(),
 	},
-	'up|k|shift+tab': {
+	// Guest timelines and comment threads wrap each note. Let Tab reach its links and leave the wrapper.
+	[$i ? 'up|k|shift+tab' : 'up|k']: {
 		allowRepeat: true,
 		callback: () => focusPrev(rootEl.value),
 	},
-	'down|j|tab': {
+	[$i ? 'down|j|tab' : 'down|j']: {
 		allowRepeat: true,
 		callback: () => focusNext(rootEl.value),
 	},

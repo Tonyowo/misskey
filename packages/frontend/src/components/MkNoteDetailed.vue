@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 				</div>
 			</header>
-			<div :class="$style.noteContent">
+			<div :class="$style.noteContent" :data-visitor-note-body="visitorPage ? note.id : undefined" :tabindex="visitorPage ? -1 : undefined">
 				<div v-if="hasCw" :class="$style.cw">
 					<Mfm
 						v-if="appearNote.cw != ''"
@@ -290,6 +290,7 @@ import MkButton from '@/components/MkButton.vue';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
+	visitorPage?: boolean;
 	initialTab?: 'replies' | 'renotes' | 'reactions';
 }>(), {
 	initialTab: 'replies',
@@ -589,6 +590,15 @@ const keymap = {
 .noteContent {
 	container-type: inline-size;
 	overflow-wrap: break-word;
+
+	&[data-visitor-note-body] {
+		scroll-margin-block-start: calc(var(--MI-stickyTop, 0px) + 12px);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-fg);
+		outline-offset: 4px;
+	}
 }
 
 .cw {

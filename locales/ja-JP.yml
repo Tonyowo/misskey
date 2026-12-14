@@ -3730,6 +3730,7 @@ _communityLayout:
   sidebarHint: "オフにすると保存したウィジェットが表示されます。"
 
 _communityViewing:
+  skipToNote: "投稿本文へ移動"
   unavailable: "この投稿は削除されたか、閲覧できない可能性があります。"
   browse: "タイムラインを見る"
   previous: "前の画像"
