@@ -103,3 +103,74 @@ export async function repairUserNoteCountsOnStartup(config: Config, logger: Logg
 		await client.end();
 	}
 }
+
+// Explicit maintenance only. Keep the existing notes-only startup marker independent.
+export async function reconcileProfileCounts(client: pg.Client, apply = false) {
+	await client.query(`BEGIN ISOLATION LEVEL REPEATABLE READ${apply ? '' : ' READ ONLY'}`);
+	try {
+		await client.query("SET LOCAL lock_timeout = '5s'");
+		await client.query("SET LOCAL statement_timeout = '5min'");
+		if (apply) {
+			await client.query('LOCK TABLE note, following IN SHARE MODE');
+			await client.query('LOCK TABLE "user" IN SHARE ROW EXCLUSIVE MODE');
+		}
+		const { rows: triggers } = await client.query(`
+			SELECT tgname FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+			WHERE NOT t.tgisinternal AND t.tgrelid = 'note'::regclass
+			AND (tgname = 'notes_insert_delete' OR proname = 'sync_user_notes_count')
+		`);
+		if (apply && triggers.length) throw new Error('Remove legacy note counter trigger before applying.');
+		if (apply) {
+			const installed = await client.query(`
+				SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled IN ('O', 'A')
+				AND ((tgrelid = 'following'::regclass AND tgname = 'mk_local_follow_delta')
+					OR (tgrelid = '"user"'::regclass AND tgname = 'mk_local_follow_boundary'))
+			`);
+			if (installed.rowCount !== 2) throw new Error('Run the local following counts migration before applying.');
+		}
+		const fields = ['notesCount', 'followingCount', 'followersCount'] as const;
+		const differences = { notesCount: 0, followingCount: 0, followersCount: 0 };
+		const samples = [];
+		let checked = 0;
+		let mismatched = 0;
+		let cursor = '';
+		for (;;) {
+			const { rows } = await client.query(`
+				SELECT u.id, u.username, u."notesCount", u."followingCount", u."followersCount",
+					(SELECT count(*)::int FROM note WHERE "userId" = u.id) AS "actualNotes",
+					CASE WHEN u."movedToUri" IS NULL THEN (SELECT count(*)::int FROM following f
+						JOIN "user" v ON v.id = f."followeeId" AND v."movedToUri" IS NULL
+						WHERE f."followerId" = u.id) ELSE 0 END AS "actualFollowing",
+					CASE WHEN u."movedToUri" IS NULL THEN (SELECT count(*)::int FROM following f
+						JOIN "user" v ON v.id = f."followerId" AND v."movedToUri" IS NULL
+						WHERE f."followeeId" = u.id) ELSE 0 END AS "actualFollowers"
+				FROM "user" u WHERE u.host IS NULL AND u.id > $1 ORDER BY u.id LIMIT 500
+			`, [cursor]);
+			checked += rows.length;
+			for (const row of rows) {
+				const actual = { notesCount: row.actualNotes, followingCount: row.actualFollowing, followersCount: row.actualFollowers };
+				const changed = fields.filter(key => row[key] !== actual[key]);
+				if (!changed.length) continue;
+				mismatched++;
+				for (const key of changed) differences[key]++;
+				if (samples.length < 5) samples.push({
+					username: row.username,
+					changes: Object.fromEntries(changed.map(key => [key, { stored: row[key], actual: actual[key] }])),
+				});
+				if (apply) {
+					const assignments = changed.map((key, i) => `"${key}" = $${i + 2}`).join(', ');
+					const result = await client.query(`UPDATE "user" SET ${assignments} WHERE id = $1 AND host IS NULL`,
+						[row.id, ...changed.map(key => actual[key])]);
+					if (result.rowCount !== 1) throw new Error('Unexpected update count');
+				}
+			}
+			if (rows.length < 500) break;
+			cursor = rows[rows.length - 1].id;
+		}
+		await client.query('COMMIT');
+		return { checked, mismatched, differences, samples, legacyTriggers: triggers.map(t => t.tgname), repaired: apply ? mismatched : 0 };
+	} catch (error) {
+		await client.query('ROLLBACK');
+		throw error;
+	}
+}

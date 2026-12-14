@@ -616,6 +616,11 @@ export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 	});
 
 	await db.initialize();
+	if (!justBorrow && !initEntities) {
+		// synchronize creates entity tables but not the production counter triggers.
+		const { LocalFollowingCounts1797276047872 } = await import('../migration/1797276047872-LocalFollowingCounts.js');
+		await new LocalFollowingCounts1797276047872().up(db);
+	}
 
 	return db;
 }

@@ -175,11 +175,10 @@ export class CacheService implements OnApplicationShutdown {
 					this.localUserByNativeTokenCache.set(body.newToken, user);
 					break;
 				}
-				case 'follow': {
-					const follower = this.userByIdCache.get(body.followerId);
-					if (follower) follower.followingCount++;
-					const followee = this.userByIdCache.get(body.followeeId);
-					if (followee) followee.followersCount++;
+				case 'follow':
+				case 'unfollow': {
+					this.userByIdCache.delete(body.followerId);
+					this.userByIdCache.delete(body.followeeId);
 					this.userFollowingsCache.delete(body.followerId);
 					break;
 				}

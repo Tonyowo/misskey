@@ -161,6 +161,14 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		userEntity.pack.mockResolvedValue({} as never);
 		utility.isUriLocal.mockImplementation(uri => uri.startsWith(`${LOCAL_URL}/`));
 		users.findOneByOrFail.mockResolvedValue({ movedToUri: null } as MiUser);
+		followings.manager.transaction.mockImplementation(async (...args: unknown[]) => {
+			const run = args.at(-1);
+			if (typeof run !== 'function') throw new Error('Missing transaction callback');
+			return run(followings.manager);
+		});
+		followings.manager.getRepository.mockReturnValue(followings as never);
+		followings.manager.delete.mockResolvedValue({ affected: 1, raw: [] });
+		followings.delete.mockResolvedValue({ affected: 1, raw: [] });
 		followings.insert.mockResolvedValue({} as never);
 		cache.userProfileCache.fetch.mockResolvedValue({ followedMessage: null } as never);
 	});

@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Default: read-only audit of all local accounts. No credentials or note text are printed.
+// Default: read-only audit of all local profile counters. No credentials or note text are printed.
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
-	console.log('Usage: node scripts/recount_user_notes.mjs [--apply --maintenance]\nDefault: read-only audit of all local user note counts. Applying requires all Misskey server and worker processes to be stopped.');
+	console.log('Usage: node scripts/recount_user_notes.mjs [--apply --maintenance]\nDefault: read-only audit of all local profile counts. Applying requires all Misskey server and worker processes to be stopped.');
 } else {
 	if (args.some(arg => !['--apply', '--maintenance'].includes(arg))) throw new Error('Unknown option. Use --help.');
 	const apply = args.includes('--apply');
 	if (apply && !args.includes('--maintenance')) throw new Error('Applying requires --maintenance and all Misskey server/worker processes to be stopped.');
-	const [{ default: pg }, { loadConfig }, { reconcileUserNoteCounts }] = await Promise.all([
+	const [{ default: pg }, { loadConfig }, { reconcileProfileCounts }] = await Promise.all([
 		import('pg'), import('../built/config.js'), import('../built/user-note-count-repair.js'),
 	]);
 	const config = loadConfig();
@@ -26,7 +26,7 @@ if (args.includes('--help')) {
 	});
 	try {
 		await client.connect();
-		console.log(JSON.stringify({ applied: apply, ...await reconcileUserNoteCounts(client, { apply }) }, null, 2));
+		console.log(JSON.stringify({ applied: apply, ...await reconcileProfileCounts(client, apply) }, null, 2));
 	} catch (error) {
 		console.error(error.message);
 		process.exitCode = 1;

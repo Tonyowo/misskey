@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { IsNull, In, MoreThan, Not } from 'typeorm';
+import { IsNull, MoreThan, Not } from 'typeorm';
 
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
@@ -142,9 +142,9 @@ export class AccountMoveService {
 			to: { id: dst.id },
 		})) as RelationshipJobData[];
 
-		// Decrease following count instead of unfollowing.
+		// Only adjust charts here. The movedToUri trigger updates profile counts.
 		try {
-			await this.adjustFollowingCounts(followJobs.map(job => job.from.id), src);
+			await this.adjustFollowingCharts(followJobs.map(job => job.from.id), src);
 		} catch {
 			/* skip if any error happens */
 		}
@@ -247,21 +247,10 @@ export class AccountMoveService {
 	}
 
 	@bindThis
-	private async adjustFollowingCounts(localFollowerIds: string[], oldAccount: MiUser): Promise<void> {
+	private async adjustFollowingCharts(localFollowerIds: string[], oldAccount: MiUser): Promise<void> {
 		if (localFollowerIds.length === 0) return;
 
-		// Set the old account's following and followers counts to 0.
-		await this.usersRepository.update({ id: oldAccount.id }, { followersCount: 0, followingCount: 0 });
-
-		// Decrease following counts of local followers by 1.
-		await this.usersRepository.decrement({ id: In(localFollowerIds) }, 'followingCount', 1);
-
-		// Decrease follower counts of local followees by 1.
-		const oldFollowings = await this.followingsRepository.findBy({ followerId: oldAccount.id });
-		if (oldFollowings.length > 0) {
-			await this.usersRepository.decrement({ id: In(oldFollowings.map(following => following.followeeId)) }, 'followersCount', 1);
-		}
-
+		// Local profile counts change atomically when movedToUri changes.
 		// Update instance stats by decreasing remote followers count by the number of local followers who were following the old account.
 		if (this.meta.enableStatsForFederatedInstances) {
 			if (this.userEntityService.isRemoteUser(oldAccount)) {

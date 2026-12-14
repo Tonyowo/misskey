@@ -79,7 +79,15 @@ export class DeleteAccountProcessorService {
 
 				cursor = notes.at(-1)?.id ?? null;
 
-				await this.notesRepository.delete(notes.map(note => note.id));
+				await this.notesRepository.manager.transaction(async manager => {
+					const removed = await manager.delete(this.notesRepository.target, notes.map(note => note.id));
+					if (user.host === null && removed.affected) {
+						await manager.createQueryBuilder().update(this.usersRepository.target)
+							.set({ notesCount: () => 'GREATEST("notesCount" - :removed, 0)' })
+							.where('id = :id AND host IS NULL', { id: user.id, removed: removed.affected })
+							.execute();
+					}
+				});
 
 				for (const note of notes) {
 					await this.searchService.unindexNote(note);

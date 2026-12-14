@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { Brackets, In, IsNull } from 'typeorm';
+import { Brackets, In } from 'typeorm';
 import type { MiLocalUser, MiPartialLocalUser, MiPartialRemoteUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -252,51 +252,39 @@ export class UserFollowingService implements OnModuleInit {
 		silent = false,
 		withReplies?: boolean,
 		requestId: string | null = null,
+		pendingId?: string,
 	): Promise<void> {
 		if (follower.id === followee.id) return;
 
-		let alreadyFollowed = false as boolean;
-
-		await this.followingsRepository.insert({
-			id: this.idService.gen(),
-			followerId: follower.id,
-			followeeId: followee.id,
-			withReplies: withReplies,
-			requestId,
-
-			// 非正規化
-			followerHost: follower.host,
-			followerInbox: this.userEntityService.isRemoteUser(follower) ? follower.inbox : null,
-			followerSharedInbox: this.userEntityService.isRemoteUser(follower) ? follower.sharedInbox : null,
-			followeeHost: followee.host,
-			followeeInbox: this.userEntityService.isRemoteUser(followee) ? followee.inbox : null,
-			followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : null,
-		}).catch(err => {
-			if (isDuplicateKeyValueError(err) && this.userEntityService.isRemoteUser(follower) && this.userEntityService.isLocalUser(followee)) {
-				logger.info(`Insert duplicated ignore. ${follower.id} => ${followee.id}`);
-				alreadyFollowed = true;
-			} else {
-				throw err;
+		// The PostgreSQL row trigger maintains both local counters in this transaction.
+		const pair = { followeeId: followee.id, followerId: follower.id };
+		const inserted = await this.followingsRepository.manager.transaction(async manager => {
+			const consumed = await manager.delete(this.followRequestsRepository.target, pendingId ? { ...pair, id: pendingId } : pair);
+			if (pendingId && !consumed.affected) {
+				throw new IdentifiableError('8884c2dd-5795-4ac9-b27e-6a01d38190f9', 'No follow request.');
 			}
-		});
-
-		this.cacheService.userFollowingsCache.refresh(follower.id);
-
-		const requestExist = await this.followRequestsRepository.exists({
-			where: {
-				followeeId: followee.id,
+			await manager.getRepository(this.followingsRepository.target).insert({
+				id: this.idService.gen(),
 				followerId: follower.id,
-			},
-		});
-
-		if (requestExist) {
-			await this.followRequestsRepository.delete({
 				followeeId: followee.id,
-				followerId: follower.id,
+				withReplies: withReplies,
+				requestId,
+
+				// 非正規化
+				followerHost: follower.host,
+				followerInbox: this.userEntityService.isRemoteUser(follower) ? follower.inbox : null,
+				followerSharedInbox: this.userEntityService.isRemoteUser(follower) ? follower.sharedInbox : null,
+				followeeHost: followee.host,
+				followeeInbox: this.userEntityService.isRemoteUser(followee) ? followee.inbox : null,
+				followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : null,
 			});
-		}
-
-		if (alreadyFollowed) return;
+			return true;
+		}).catch(async err => {
+			if (isDuplicateKeyValueError(err) && await this.followingsRepository.existsBy(pair)) return false;
+			throw err;
+		});
+		if (!inserted) return;
+		this.cacheService.userFollowingsCache.refresh(follower.id);
 
 		// 通知を作成
 		if (follower.host === null) {
@@ -316,13 +304,6 @@ export class UserFollowingService implements OnModuleInit {
 
 		// Neither followee nor follower has moved.
 		if (!followeeUser.movedToUri && !followerUser.movedToUri) {
-			//#region Increment counts
-			await Promise.all([
-				this.usersRepository.increment({ id: follower.id }, 'followingCount', 1),
-				this.usersRepository.increment({ id: followee.id }, 'followersCount', 1),
-			]);
-			//#endregion
-
 			//#region Update instance stats
 			if (this.meta.enableStatsForFederatedInstances) {
 				if (this.userEntityService.isRemoteUser(follower) && this.userEntityService.isLocalUser(followee)) {
@@ -395,11 +376,11 @@ export class UserFollowingService implements OnModuleInit {
 			return;
 		}
 
-		await this.followingsRepository.delete(following.id);
+		if (!(await this.followingsRepository.delete(following.id)).affected) return;
 
 		this.cacheService.userFollowingsCache.refresh(follower.id);
 
-		this.decrementFollowing(following.follower, following.followee);
+		await this.afterUnfollow(following.follower, following.followee);
 
 		if (!silent && this.userEntityService.isLocalUser(follower)) {
 			// Publish unfollow event
@@ -424,7 +405,7 @@ export class UserFollowingService implements OnModuleInit {
 	}
 
 	@bindThis
-	private async decrementFollowing(
+	private async afterUnfollow(
 		follower: MiUser,
 		followee: MiUser,
 	): Promise<void> {
@@ -432,13 +413,6 @@ export class UserFollowingService implements OnModuleInit {
 
 		// Neither followee nor follower has moved.
 		if (!follower.movedToUri && !followee.movedToUri) {
-			//#region Decrement following / followers counts
-			await Promise.all([
-				this.usersRepository.decrement({ id: follower.id }, 'followingCount', 1),
-				this.usersRepository.decrement({ id: followee.id }, 'followersCount', 1),
-			]);
-			//#endregion
-
 			//#region Update instance stats
 			if (this.meta.enableStatsForFederatedInstances) {
 				if (this.userEntityService.isRemoteUser(follower) && this.userEntityService.isLocalUser(followee)) {
@@ -460,40 +434,6 @@ export class UserFollowingService implements OnModuleInit {
 			//#endregion
 
 			this.perUserFollowingChart.update(follower, followee, false);
-		} else {
-			// Adjust following/followers counts
-			for (const user of [follower, followee]) {
-				if (user.movedToUri) continue; // No need to update if the user has already moved.
-
-				const nonMovedFollowees = await this.followingsRepository.count({
-					relations: {
-						followee: true,
-					},
-					where: {
-						followerId: user.id,
-						followee: {
-							movedToUri: IsNull(),
-						},
-					},
-				});
-				const nonMovedFollowers = await this.followingsRepository.count({
-					relations: {
-						follower: true,
-					},
-					where: {
-						followeeId: user.id,
-						follower: {
-							movedToUri: IsNull(),
-						},
-					},
-				});
-				await this.usersRepository.update(
-					{ id: user.id },
-					{ followingCount: nonMovedFollowees, followersCount: nonMovedFollowers },
-				);
-			}
-
-			// TODO: adjust charts
 		}
 	}
 
@@ -618,7 +558,7 @@ export class UserFollowingService implements OnModuleInit {
 			? this.apRendererService.getLocalFollowRequestActivityId(request)
 			: request.requestId;
 
-		await this.insertFollowingDoc(followee, follower, false, request.withReplies, followActivityId);
+		await this.insertFollowingDoc(followee, follower, false, request.withReplies, followActivityId, request.id);
 
 		if (this.userEntityService.isRemoteUser(follower) && this.userEntityService.isLocalUser(followee)) {
 			this.deliverAccept(follower, followee as MiPartialLocalUser, request.requestId ?? undefined);
@@ -758,9 +698,9 @@ export class UserFollowingService implements OnModuleInit {
 
 		if (!following || !following.followee || !following.follower) return;
 
-		await this.followingsRepository.delete(following.id);
+		if (!(await this.followingsRepository.delete(following.id)).affected) return;
 
-		this.decrementFollowing(following.follower, following.followee);
+		await this.afterUnfollow(following.follower, following.followee);
 	}
 
 	/**
