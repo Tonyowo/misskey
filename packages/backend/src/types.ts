@@ -45,6 +45,8 @@ export const notificationTypes = [
 	'login',
 	'createToken',
 	'app',
+	'workLike',
+	'workReply',
 	'abuseReportResolved',
 	'test',
 ] as const;
@@ -84,6 +86,7 @@ export const moderationLogTypes = [
 	'updateServerSettings',
 	'suspend',
 	'unsuspend',
+	'updateVerification',
 	'updateUserNote',
 	'addCustomEmoji',
 	'updateCustomEmoji',
@@ -153,6 +156,13 @@ export type ModerationLogPayloads = {
 		userId: string;
 		userUsername: string;
 		userHost: string | null;
+	};
+	updateVerification: {
+		userId: string;
+		userUsername: string;
+		userHost: string | null;
+		before: string | null;
+		after: string | null;
 	};
 	updateUserNote: {
 		userId: string;

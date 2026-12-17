@@ -55,18 +55,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
-			// if already favorited
-			const exist = await this.noteFavoritesRepository.findOneBy({
-				noteId: note.id,
-				userId: me.id,
-			});
-
-			if (exist == null) {
-				throw new ApiError(meta.errors.notFavorited);
-			}
-
-			// Delete favorite
-			await this.noteFavoritesRepository.delete(exist.id);
+			const result = await this.noteFavoritesRepository.delete({ noteId: note.id, userId: me.id });
+			if (result.affected === 0) throw new ApiError(meta.errors.notFavorited);
 		});
 	}
 }

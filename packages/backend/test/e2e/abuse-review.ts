@@ -7,9 +7,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { DataSource } from 'typeorm';
 import type { entities } from 'misskey-js';
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
+import { loadConfig } from '@/config.js';
+import { IdService } from '@/core/IdService.js';
+import { monday, shanghaiDay, dayMs } from '@/misc/community-pulse.js';
+import { communityPeriods } from '@/misc/community-periods.js';
 import { MiUser } from '@/models/User.js';
 import { MiModerationLog } from '@/models/ModerationLog.js';
-import { api, initTestDb, role, signup } from '../utils.js';
+import { api, initTestDb, post, role, signup } from '../utils.js';
 
 describe('community moderation', () => {
 	let db: DataSource;
@@ -40,6 +44,56 @@ describe('community moderation', () => {
 			.where("log.info ->> 'reportId' = :reportId", { reportId }).getMany();
 	}
 
+	test('cohorts use Shanghai days, complete windows and actual per-user outcomes', async () => {
+		const ids = new IdService(loadConfig());
+		const now = Date.now();
+		const start = monday(now) - 14 * dayMs + 23 * 3600000;
+		const users: string[] = [];
+		try {
+			for (let index = 0; index < 6; index++) {
+				const id = ids.gen(start + index);
+				const name = 'pilot' + index;
+				await db.query('INSERT INTO "user" (id, username, "usernameLower", "isBot") VALUES ($1,$2,$2,$3)', [id, name, index === 5]);
+				users.push(id);
+			}
+			for (const [index, id] of users.entries()) {
+				const targetId = users[(index + 1) % 5];
+				const rootId = ids.gen(start + 100 + index);
+				await db.query(`INSERT INTO note (id, "userId", visibility) VALUES ($1, $2, 'public')`, [rootId, id]);
+				const text = ['这集配乐很好听', '评论可见', '晚了一天的留言', '自我回复', '这集配乐很好听', '机器人'][index];
+				await db.query(`INSERT INTO note (id, "userId", "replyId", visibility, text) VALUES ($1,$2,$3,'public',$4)`,
+					[ids.gen(start + 900 + index + (index === 2 ? dayMs : 0)), index === 3 ? id : users[1], rootId, text]);
+				await db.query('INSERT INTO following (id,"followerId","followeeId") VALUES ($1,$2,$3)', [ids.gen(start + 400 + index), id, targetId]);
+				await db.query('INSERT INTO note_reaction (id,"userId","noteId",reaction) VALUES ($1,$2,$3,$4)',
+					[ids.gen(start + 600 + index + (index > 1 ? dayMs : 0)), targetId, rootId, '❤']);
+				if (index < 4) await db.query('INSERT INTO community_pulse ("userId",day,read) VALUES ($1,$2,$3)', [id, shanghaiDay(start + 3600000), index < 3]);
+			}
+			const results = await communityPeriods(db, ids, now);
+			expect(results[4]).toMatchObject({ signups: 5, mature: 5, activated: 2, first: 5, answered: 1, eligible: 5, opened: 4, read: 3 });
+		} finally {
+			await db.query('DELETE FROM following WHERE "followerId" = ANY($1::varchar[])', [users]);
+			await db.query('DELETE FROM note WHERE "userId" = ANY($1::varchar[])', [users]);
+			await db.query('DELETE FROM "user" WHERE id = ANY($1::varchar[])', [users]);
+		}
+	});
+
+	test('weekly pulse is staff only, suppresses small samples and detects concurrent edits', async () => {
+		expect((await api('admin/community-pulse', {}, reporter)).status).toBe(403);
+		expect((await api('i/community-pulse', { read: true, impressions: 3, hides: 1 }, reporter)).status).toBe(204);
+		expect((await api('i/community-pulse', { authors: 20 }, reporter)).status).toBe(204);
+		expect((await db.query('SELECT batches, authors FROM community_pulse WHERE "userId" = $1', [reporter.id]))[0]).toEqual({ batches: 0, authors: 0 });
+		const result = await api('admin/community-pulse', {}, reviewer);
+		expect(result.status).toBe(200);
+		expect(result.body).toHaveLength(11);
+		expect(result.body[2].impressions).toBeNull();
+		const entry = { week: result.body[2].start, sampled: 4, valid: 3, minutes: 60, memo: '共同复核', decision: 'observe', revision: 0 } as const;
+		expect((await api('admin/community-review', entry, reporter)).status).toBe(403);
+		expect((await api('admin/community-review', { ...entry, valid: 5 }, root)).status).toBe(400);
+		expect((await api('admin/community-review', entry, reviewer)).status).toBe(204);
+		expect((await api('admin/community-review', entry, root)).status).toBe(400);
+		expect((await api('admin/community-pulse', {}, root)).body[2]).toMatchObject({ memo: entry.memo, start: entry.week, revision: 1, minutes: 60 });
+	});
+
 	test('summary and decisions are only available to moderators', async () => {
 		const reportId = await createReport('ordinary');
 		expect((await api('admin/abuse-report/summary', {}, reporter)).status).toBe(403);
@@ -51,9 +105,11 @@ describe('community moderation', () => {
 	test('a resolution and its independent review each produce one durable action', async () => {
 		const previous = await createReport('earlier');
 		const reportId = await createReport('disputed');
+		const feedback = { reportId, reviewedAt: null, helpful: false };
+		expect((await api('i/report-feedback', feedback, reporter)).status).toBe(400);
 		const first = await api('i/abuse-reports', { limit: 1 }, reporter);
 		expect(first.body).toEqual([{
-			id: reportId, comment: 'disputed', createdAt: expect.any(String), resolved: false,
+			id: reportId, comment: 'disputed', helpful: null, createdAt: expect.any(String), resolved: false,
 			resolvedAs: null, resolvedAt: null, reviewedAt: null,
 		}]);
 		expect((await api('i/abuse-reports', { limit: 1, untilId: reportId }, reporter)).body.map(r => r.id)).toEqual([previous]);
@@ -64,6 +120,9 @@ describe('community moderation', () => {
 		expect(guest.body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
 		const resolve = () => api('admin/resolve-abuse-user-report', { reportId, resolvedAs: 'accept', reason: ' internal rationale ' }, root);
 		expect((await Promise.all([resolve(), resolve()])).map(r => r.status).sort()).toEqual([204, 409]);
+		expect((await api('i/report-feedback', feedback, target)).status).toBe(400);
+		expect((await api('i/report-feedback', feedback, reporter)).status).toBe(204);
+		expect((await api('i/abuse-reports', { limit: 1 }, reporter)).body[0].helpful).toBe(false);
 		const decision = { reportId, resolvedAs: 'reject', reason: 'after rechecking' } as const;
 		expect((await api('admin/review-abuse-user-report', decision, root)).status).toBe(409);
 		expect((await api('admin/review-abuse-user-report', { ...decision, reason: '   ' }, reviewer)).status).toBe(400);
@@ -89,10 +148,14 @@ describe('community moderation', () => {
 		expect(JSON.stringify(notifications.body)).not.toContain('internal rationale');
 		expect(JSON.stringify(notifications.body)).not.toContain('after rechecking');
 		expect((await api('i/abuse-reports', { limit: 1 }, reporter)).body).toEqual([{
-			id: reportId, comment: 'disputed', createdAt: expect.any(String), resolved: true,
+			id: reportId, comment: 'disputed', helpful: null, createdAt: expect.any(String), resolved: true,
 			resolvedAs: 'reject', resolvedAt: expect.any(String), reviewedAt: expect.any(String),
 		}]);
+		expect((await api('i/report-feedback', feedback, reporter)).status).toBe(400);
+		const { reviewedAt } = (await api('i/abuse-reports', { limit: 1 }, reporter)).body[0];
+		expect((await api('i/report-feedback', { ...feedback, reviewedAt, helpful: true }, reporter)).status).toBe(204);
 		const stored = await db.getRepository(MiAbuseUserReport).findOneByOrFail({ id: reportId });
+		expect(stored.helpful).toBeUndefined();
 		expect(stored.resolutionReason).toBeUndefined();
 		expect(stored.reviewReason).toBeUndefined();
 	});
@@ -148,5 +211,20 @@ describe('community moderation', () => {
 		expect(await suggested()).toContain(other.id);
 		await api('blocking/create', { userId: me.id }, other);
 		expect(await suggested()).not.toContain(other.id);
+	});
+
+	test('only the reporter can retrieve their result after the original post is deleted', async () => {
+		const note = await post(target, { text: '第 12 集' });
+		const comment = `【举报帖子 · 未标剧透】 @${target.username}\nhttps://example.test/notes/${note.id}`;
+		const reportId = await createReport(comment);
+		expect((await api('notes/delete', { noteId: note.id }, target)).status).toBe(204);
+		expect((await api('admin/resolve-abuse-user-report', { reportId, resolvedAs: 'accept', reason: 'internal' }, root)).status).toBe(204);
+		expect((await api('i/abuse-reports', { limit: 1 }, reporter)).body).toEqual([{
+			id: reportId, comment, createdAt: expect.any(String), resolved: true,
+			helpful: null, resolvedAs: 'accept', resolvedAt: expect.any(String), reviewedAt: null,
+		}]);
+		for (const user of [target, reviewer, root]) {
+			expect((await api('i/abuse-reports', {}, user)).body).toEqual([]);
+		}
 	});
 });

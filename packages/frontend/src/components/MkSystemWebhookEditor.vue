@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:okButtonDisabled="false"
 	@click="onCancelClicked"
 	@close="onCancelClicked"
+	@esc="onCancelClicked"
 	@closed="emit('closed')"
 >
 	<template #header>
@@ -80,14 +81,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</div>
 		</div>
-		<div :class="$style.footer" class="_buttonsCenter">
-			<MkButton primary rounded :disabled="disableSubmitButton" @click="onSubmitClicked">
-				<i class="ti ti-check"></i>
-				{{ i18n.ts.ok }}
-			</MkButton>
-			<MkButton rounded @click="onCancelClicked"><i class="ti ti-x"></i> {{ i18n.ts.cancel }}</MkButton>
-		</div>
 	</div>
+	<template v-if="loading === 0" #footer>
+		<div :class="$style.footer">
+			<MkButton full rounded @click="onCancelClicked">{{ i18n.ts.cancel }}</MkButton>
+			<MkButton full rounded primary :disabled="disableSubmitButton" @click="onSubmitClicked">{{ i18n.ts.save }}</MkButton>
+		</div>
+	</template>
 </MkModalWindow>
 </template>
 
@@ -274,15 +274,11 @@ onMounted(async () => {
 }
 
 .footer {
-	position: sticky;
-	z-index: 10000;
-	bottom: 0;
-	left: 0;
-	padding: 12px;
-	border-top: solid 0.5px var(--MI_THEME-divider);
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+
+	> button { min-height: 44px; }
 }
 
 .switchBox {

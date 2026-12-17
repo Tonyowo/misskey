@@ -4,22 +4,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.iconOnly]: iconOnly }]">
+<div :class="[$style.root, { [$style.iconOnly]: iconOnly, [$style.community]: community }]">
 	<div :class="$style.body">
 		<div :class="$style.top">
 			<button v-tooltip.noDelay.right="instance.name ?? i18n.ts.instance" :aria-label="instance.name ?? i18n.ts.instance" class="_button" :class="$style.instance" @click="openInstanceMenu">
-				<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
+				<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
 			</button>
 			<button v-if="!iconOnly" v-tooltip.noDelay.right="i18n.ts.realtimeMode" :aria-label="i18n.ts.realtimeMode" :aria-pressed="store.r.realtimeMode.value" class="_button" :class="[$style.realtimeMode, store.r.realtimeMode.value ? $style.on : null]" @click="toggleRealtimeMode">
 				<i v-if="store.r.realtimeMode.value" class="ti ti-bolt ti-fw"></i>
 				<i v-else class="ti ti-bolt-off ti-fw"></i>
 			</button>
-			<button v-if="!iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
+			<button v-if="!community && !iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
 		</div>
 		<div :class="$style.middle">
-			<MkA v-if="!withFooter" v-tooltip.noDelay.right="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts._community.home" to="/" exact>
+			<MkA v-if="!withFooter" v-tooltip.noDelay.right="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: home && router.currentRoute.value.path.startsWith('/notes/') }]" :activeClass="$style.active" :aria-label="i18n.ts._community.home" to="/" exact>
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw" style="view-transition-name: navbar-homeIcon;"></i><span :class="$style.itemText">{{ (prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline) }}</span>
 			</MkA>
 			<template v-for="item in menu">
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</component>
 			</template>
 			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts.more" type="button" :aria-label="i18n.ts.more" class="_button" :class="$style.item" data-testid="navigation-more" @click="more">
-				<i :class="$style.itemIcon" class="ti ti-grid-dots ti-fw" aria-hidden="true"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
+				<i class="ti ti-fw" :class="[$style.itemIcon, community ? 'ti-layout-grid' : 'ti-grid-dots']" aria-hidden="true"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
 			</button>
 			<div :class="$style.divider"></div>
 			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip.noDelay.right="i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin">
@@ -51,6 +51,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-tooltip.noDelay.right="i18n.ts.settings" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.settings" to="/settings">
 				<i :class="$style.itemIcon" class="ti ti-settings ti-fw" style="view-transition-name: navbar-settings;"></i><span :class="$style.itemText">{{ i18n.ts.settings }}</span>
 			</MkA>
+			<button v-if="community" class="_button" :class="$style.item" :aria-label="modeLabel" :title="modeLabel" @click="toggleDarkMode">
+				<i class="ti ti-fw" :class="[$style.itemIcon, store.r.darkMode.value ? 'ti-sun' : 'ti-moon']" aria-hidden="true"></i><span :class="$style.itemText">{{ modeLabel }}</span>
+			</button>
 		</div>
 		<div :class="$style.bottom">
 			<button v-if="iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
@@ -64,7 +67,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-pencil ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
 			<button v-if="$i != null" v-tooltip.noDelay.right="`${i18n.ts.account}: @${$i.username}`" class="_button" :class="[$style.account]" @click="openAccountMenu">
-				<MkAvatar :user="$i" :class="$style.avatar" style="view-transition-name: navbar-avatar;"/><MkAcct class="_nowrap" :class="$style.acct" :user="$i"/>
+				<MkAvatar :user="$i" :class="$style.avatar" style="view-transition-name: navbar-avatar;"/>
+				<template v-if="community && !iconOnly">
+					<span :class="$style.identity">
+						<strong class="_nowrap"><MkUserName :user="$i"/></strong>
+						<MkAcct class="_nowrap" :user="$i"/>
+					</span>
+					<i class="ti ti-dots" aria-hidden="true"></i>
+				</template>
+				<MkAcct v-else class="_nowrap" :class="$style.acct" :user="$i"/>
 			</button>
 		</div>
 	</div>
@@ -103,10 +114,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref, unref, watch } from 'vue';
+import { computed, inject, onUnmounted, ref, unref } from 'vue';
 import { openInstanceMenu } from './common.js';
 import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
+import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -122,9 +134,12 @@ const router = useRouter();
 
 const props = defineProps<{
 	showWidgetButton?: boolean;
+	home?: boolean;
 	asDrawer?: boolean;
 }>();
 
+const community = computed(() => !props.asDrawer && prefer.r.communityDesktopNavigation.value);
+const modeLabel = computed(() => store.r.darkMode.value ? i18n.ts._communityLayout.lightMode : i18n.ts._communityLayout.darkMode);
 const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
 const withFooter = computed(() => Boolean(props.asDrawer && mobileMenu.value));
 const menu = computed(() => props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value));
@@ -133,20 +148,17 @@ const emit = defineEmits<{
 	(ev: 'widgetButtonClick'): void;
 }>();
 
-const forceIconOnly = ref(!props.asDrawer && window.innerWidth <= 1279);
-const iconOnly = computed(() => {
-	return !props.asDrawer && (forceIconOnly.value || (store.r.menuDisplay.value === 'sideIcon'));
-});
+const compactWindow = window.matchMedia('(max-width: 1279px)');
+const narrow = ref(compactWindow.matches);
+const forceIconOnly = computed(() => !props.asDrawer && !props.home && narrow.value);
+const iconOnly = computed(() => !props.asDrawer && (forceIconOnly.value || store.r.menuDisplay.value === 'sideIcon'));
 
 function calcViewState() {
-	forceIconOnly.value = window.innerWidth <= 1279;
+	narrow.value = compactWindow.matches;
 }
 
-window.addEventListener('resize', calcViewState);
-
-watch(store.r.menuDisplay, () => {
-	calcViewState();
-});
+compactWindow.addEventListener('change', calcViewState);
+onUnmounted(() => compactWindow.removeEventListener('change', calcViewState));
 
 function toggleIconOnly() {
 	if (window.document.startViewTransition && prefer.s.animation) {
@@ -182,6 +194,7 @@ async function openAccountMenu(ev: PointerEvent) {
 
 function isSectionActive(item: string) {
 	const path = router.currentRoute.value.path;
+	if (item === 'kuping') return path.startsWith('/works/');
 	if (item === 'explore') return path.startsWith('/tags/') || (path.startsWith('/channels') && !menu.value.includes('channels'));
 	if (item === 'messages') return path.startsWith('/chat') || path === '/my/notifications';
 	if (item === 'profile') return path.startsWith('/my/') && !menu.value.some(key => navbarItemDef[key]?.to === path)
@@ -431,7 +444,7 @@ async function more(ev: MouseEvent) {
 	}
 
 	.instanceIcon {
-		display: inline-block;
+		display: inline-grid;
 		width: 38px;
 		aspect-ratio: 1;
 		border-radius: 8px;
@@ -662,7 +675,7 @@ async function more(ev: MouseEvent) {
 	}
 
 	.instanceIcon {
-		display: inline-block;
+		display: inline-grid;
 		width: 30px;
 		aspect-ratio: 1;
 		border-radius: 8px;
@@ -843,6 +856,127 @@ async function more(ev: MouseEvent) {
 
 	.subButtons {
 		left: var(--nav-icon-only-width);
+	}
+}
+
+.root.community .post {
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+
+	.postIcon {
+		color: inherit;
+	}
+
+	&::before {
+		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	}
+
+	&:focus-visible::before {
+		outline-color: currentColor;
+	}
+
+	&:hover::before {
+		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
+	}
+}
+
+.community:not(.iconOnly) {
+	@media (min-width: 961px) and (max-width: 1320px) {
+		--nav-width: 200px;
+	}
+
+	.top {
+		--top-height: 90px;
+		padding: 0;
+		justify-content: center;
+	}
+
+	.instanceIcon {
+		width: 64px;
+		height: 64px;
+		vertical-align: middle;
+		object-fit: contain;
+	}
+
+	.realtimeMode {
+		position: absolute;
+		right: 8px;
+		top: 22px;
+		width: 44px;
+		height: 44px;
+	}
+
+	.item {
+		margin-top: 5px;
+		padding-left: 34px;
+		display: flex;
+		align-items: center;
+		min-height: max(49px, 3rem);
+		line-height: 1.5;
+		color: var(--home-ink, var(--MI_THEME-navFg));
+	}
+
+	.itemIcon {
+		font-size: 18px;
+		vertical-align: middle;
+		margin-right: 13px;
+	}
+
+	.itemText {
+		font-size: 1.14rem;
+		font-weight: 500;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		vertical-align: middle;
+	}
+
+	.itemIndicator:not(:has(.itemIndicateValueIcon)) {
+		left: 57px;
+		top: 11px;
+		line-height: 1;
+		color: var(--MI_THEME-navIndicator);
+	}
+
+	.divider {
+		margin: 14px 32px;
+	}
+
+	.post {
+		height: 49px;
+		font-size: 1.14rem;
+		text-align: center;
+	}
+
+	.postIcon {
+		margin-left: 0;
+		font-size: 17px;
+		vertical-align: middle;
+	}
+
+	.account {
+		padding: 25px 32px 26px 26px;
+	}
+
+	.avatar {
+		width: 38px;
+		margin-right: 12px;
+	}
+
+	.identity {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+		font-size: .9rem;
+		line-height: 1.65;
+
+		> :last-child {
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		}
+	}
+
+	@media (hover: hover) {
+		&:not(:hover, :focus-within) :is(.subButtons, .realtimeMode) {
+			opacity: 0;
+		}
 	}
 }
 </style>

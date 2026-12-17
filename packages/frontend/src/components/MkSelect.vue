@@ -282,9 +282,9 @@ function show() {
 	font-weight: normal;
 	font-size: 1em;
 	color: var(--MI_THEME-fg);
-	background: var(--MI_THEME-panel);
-	border: solid 1px var(--MI_THEME-panel);
-	border-radius: 6px;
+	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
+	border: solid 1px var(--MI-formBorder, var(--MI_THEME-panel));
+	border-radius: var(--MI-controlRadius, 6px);
 	outline: none;
 	box-shadow: none;
 	box-sizing: border-box;

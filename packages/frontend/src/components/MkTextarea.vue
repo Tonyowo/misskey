@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:required="required"
 			:readonly="readonly"
 			:placeholder="placeholder"
+			:aria-label="ariaLabel"
 			:pattern="pattern"
 			:autocomplete="autocomplete"
 			:spellcheck="spellcheck"
@@ -50,6 +51,7 @@ const props = defineProps<{
 	disabled?: boolean;
 	pattern?: string;
 	placeholder?: string;
+	ariaLabel?: string;
 	autofocus?: boolean;
 	autocomplete?: string;
 	mfmAutocomplete?: boolean | SuggestionType[],
@@ -157,8 +159,8 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .label {
-	font-size: 0.85em;
-	padding: 0 0 8px 0;
+	font-size: var(--MI-formLabelSize, .85em);
+	padding: 0 0 var(--MI-formLabelGap, 8px);
 	user-select: none;
 
 	&:empty {
@@ -183,16 +185,16 @@ onUnmounted(() => {
 	width: 100%;
 	min-width: 100%;
 	max-width: 100%;
-	min-height: 130px;
+	min-height: var(--MI-textareaMinHeight, 130px);
 	margin: 0;
 	padding: 12px;
 	font: inherit;
 	font-weight: normal;
 	font-size: 1em;
 	color: var(--MI_THEME-fg);
-	background: var(--MI_THEME-panel);
-	border: solid 1px var(--MI_THEME-panel);
-	border-radius: 6px;
+	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
+	border: solid 1px var(--MI-formBorder, var(--MI_THEME-panel));
+	border-radius: var(--MI-controlRadius, 6px);
 	outline: none;
 	box-shadow: none;
 	box-sizing: border-box;

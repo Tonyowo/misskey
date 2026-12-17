@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { recoveryLocales } from 'i18n/community';
 import { comment } from '@/server/web/views/_.js';
 import type { CommonProps } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
@@ -73,10 +74,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 				</head>
 				<body>
 					<noscript>
-						<p>
-							JavaScriptを有効にしてください<br />
-							Please turn on your JavaScript
-						</p>
+						{Object.entries(recoveryLocales).map(([lang, messages]) => <p lang={lang}>{messages.noScript}</p>)}
 					</noscript>
 					<Splash icon={props.icon} />
 					{props.children}

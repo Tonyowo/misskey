@@ -113,6 +113,18 @@ export type MiNotification = { isRead?: boolean } & ({
 	id: string;
 	createdAt: string;
 } | {
+	type: 'workLike';
+	id: string;
+	createdAt: string;
+	notifierId: MiUser['id'];
+	workPath: string;
+} | {
+	type: 'workReply';
+	id: string;
+	createdAt: string;
+	notifierId: MiUser['id'];
+	workPath: string;
+} | {
 	type: 'app';
 	id: string;
 	createdAt: string;

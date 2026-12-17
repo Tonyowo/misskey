@@ -52,6 +52,8 @@ export type Channels = {
 			notificationFlushed: () => void;
 			unreadAntenna: (payload: Antenna) => void;
 			newChatMessage: (payload: ChatMessage) => void;
+			chatRead: (payload: { hasUnread: boolean }) => void;
+			chatJoinRequestResolved: (payload: { roomId: string; accepted: boolean }) => void;
 			readAllAnnouncements: () => void;
 			myTokenRegenerated: () => void;
 			signin: (payload: Signin) => void;
@@ -80,11 +82,13 @@ export type Channels = {
 	};
 	localTimeline: {
 		params: {
+			groupReplies?: boolean;
 			withRenotes?: boolean;
 			withReplies?: boolean;
 			withFiles?: boolean;
 		};
 		events: {
+			discussion: (payload: { id: string; parentId: string }) => void;
 			note: (payload: Note) => void;
 		};
 		receives: null;

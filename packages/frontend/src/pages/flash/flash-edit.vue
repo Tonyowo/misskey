@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
+	<div :class="tools.page">
 		<div class="_gaps">
 			<MkInput v-model="title">
 				<template #label>{{ i18n.ts._play.title }}</template>
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkTextarea v-model="summary" :mfmAutocomplete="true" :mfmPreview="true">
 				<template #label>{{ i18n.ts._play.summary }}</template>
 			</MkTextarea>
-			<MkButton primary @click="selectPreset">{{ i18n.ts.selectFromPresets }}<i class="ti ti-chevron-down"></i></MkButton>
+			<MkButton rounded @click="selectPreset">{{ i18n.ts.selectFromPresets }}<i class="ti ti-chevron-down"></i></MkButton>
 			<MkCodeEditor v-model="script" lang="is">
 				<template #label>{{ i18n.ts._play.script }}</template>
 			</MkCodeEditor>
@@ -27,8 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.footer">
 			<div class="_spacer">
 				<div class="_buttons">
-					<MkButton primary @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-					<MkButton @click="show"><i class="ti ti-eye"></i> {{ i18n.ts.show }}</MkButton>
+					<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+					<MkButton rounded @click="show"><i class="ti ti-eye"></i> {{ i18n.ts._toolbox.viewSaved }}</MkButton>
 					<MkButton v-if="flash" danger @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 				</div>
 			</div>
@@ -38,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from '../tools.module.scss';
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { AISCRIPT_VERSION } from '@syuilo/aiscript';
@@ -380,7 +381,7 @@ if (props.id) {
 	});
 }
 
-const title = ref(flash.value?.title ?? 'New Play');
+const title = ref(flash.value?.title ?? i18n.ts._play.new);
 const summary = ref(flash.value?.summary ?? '');
 const permissions = ref([]); // not implemented yet
 const {
@@ -448,7 +449,7 @@ async function save() {
 function show() {
 	if (flash.value == null) {
 		os.alert({
-			text: 'Please save',
+			text: i18n.ts._toolbox.saveFirst,
 		});
 	} else {
 		os.pageWindow(`/play/${flash.value.id}`);
@@ -460,6 +461,8 @@ async function del() {
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.deleteAreYouSure({ x: flash.value.title }),
 	});
 	if (canceled) return;
@@ -475,7 +478,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: flash.value ? `${i18n.ts._play.edit}: ${flash.value.title}` : i18n.ts._play.new,
+	title: i18n.ts._toolbox.playEdit,
 }));
 </script>
 

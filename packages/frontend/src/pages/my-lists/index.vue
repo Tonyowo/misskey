@@ -5,31 +5,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
-		<div class="_gaps">
-			<MkTip k="userLists">
-				{{ i18n.ts._userLists.tip }}
-			</MkTip>
-
-			<MkResult v-if="items.length === 0" type="empty"/>
-
-			<MkButton primary rounded style="margin: 0 auto;" @click="create"><i class="ti ti-plus"></i> {{ i18n.ts.createList }}</MkButton>
-
-			<div v-if="items.length > 0" class="_gaps">
-				<MkUserListPreview v-for="list in items" :key="list.id" :list="list" :to="`/timeline/list/${list.id}`" :limit="10">
-					<template #suffix><span :class="$style.nUsers">({{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }})</span></template>
-				</MkUserListPreview>
-			</div>
-		</div>
+	<div :class="tools.page">
+		<strong>{{ i18n.ts._communityTools.grouped }}</strong>
+		<MkA v-for="list in items" :key="list.id" :class="ui.row" :to="`/timeline/list/${list.id}`">
+			<i class="ti ti-users" aria-hidden="true"></i>
+			<span>{{ list.name }} <small class="_caption">{{ i18n.tsx.nUsers({ n: `${list.userIds?.length ?? 0}/${$i.policies.userEachUserListsLimit}` }) }} · {{ list.isPublic ? i18n.ts.public : i18n.ts.private }}</small></span>
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
+		<button type="button" class="_button" :class="ui.row" @click="create"><i class="ti ti-plus" aria-hidden="true"></i><span>{{ i18n.ts.createList }}</span></button>
+		<MkTip v-if="!items.length" k="userLists">{{ i18n.ts._userLists.tip }}</MkTip>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import tools from '../tools.module.scss';
 import { onActivated, computed } from 'vue';
-import MkButton from '@/components/MkButton.vue';
-import MkUserListPreview from '@/components/MkUserListPreview.vue';
 import * as os from '@/os.js';
+import ui from '@/pages/settings/account.module.scss';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { userListsCache } from '@/cache.js';
@@ -68,7 +61,7 @@ const headerActions = computed(() => [{
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.manageLists,
+	title: i18n.ts._communityTools.lists,
 	icon: 'ti ti-list',
 }));
 
@@ -76,10 +69,3 @@ onActivated(() => {
 	_fetch_();
 });
 </script>
-
-<style lang="scss" module>
-.nUsers {
-	font-size: .9em;
-	opacity: .7;
-}
-</style>

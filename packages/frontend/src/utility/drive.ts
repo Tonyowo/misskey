@@ -57,6 +57,7 @@ export class UploadAbortedError extends Error {
 }
 
 export function uploadFile(file: File | Blob, options: {
+	postMedia?: boolean;
 	name?: string;
 	folderId?: string | null;
 	isSensitive?: boolean;
@@ -70,22 +71,10 @@ export function uploadFile(file: File | Blob, options: {
 	const filePromise = new Promise<Misskey.entities.DriveFile>((resolve, reject) => {
 		if ($i == null) return reject();
 
-		// こっち側で検出するMIME typeとサーバーで検出するMIME typeは異なる場合があるため、こっち側ではやらないことにする
-		// https://github.com/misskey-dev/misskey/issues/16091
-		//const allowedMimeTypes = $i.policies.uploadableFileTypes;
-		//const isAllowedMimeType = allowedMimeTypes.some(mimeType => {
-		//	if (mimeType === '*' || mimeType === '*/*') return true;
-		//	if (mimeType.endsWith('/*')) return file.type.startsWith(mimeType.slice(0, -1));
-		//	return file.type === mimeType;
-		//});
-		//if (!isAllowedMimeType) {
-		//	os.alert({
-		//		type: 'error',
-		//		title: i18n.ts.failedToUpload,
-		//		text: i18n.ts.cannotUploadBecauseUnallowedFileType,
-		//	});
-		//	return reject();
-		//}
+		if (!$i.isAdmin && file.type && !/^(image|video)\//.test(file.type) && file.type !== 'application/octet-stream') {
+			os.alert({ type: 'error', text: i18n.ts._mediaManager.only });
+			return reject();
+		}
 
 		if ((file.size > instance.maxFileSize) || (file.size > ($i.policies.maxFileSizeMb * 1024 * 1024))) {
 			os.alert({
@@ -101,16 +90,22 @@ export function uploadFile(file: File | Blob, options: {
 		}, { once: true });
 
 		xhr.open('POST', apiUrl + '/drive/files/create', true);
-		xhr.onload = ((ev: ProgressEvent<XMLHttpRequest>) => {
-			if (xhr.status !== 200 || ev.target == null || ev.target.response == null) {
+		xhr.responseType = 'json';
+		xhr.timeout = 15 * 60 * 1000;
+		xhr.onerror = xhr.ontimeout = () => {
+			os.alert({ type: 'error', title: i18n.ts.failedToUpload, text: i18n.ts.tryAgain });
+			reject();
+		};
+		xhr.onload = () => {
+			const res = xhr.response;
+			if (xhr.status !== 200 || typeof res?.id !== 'string') {
 				if (xhr.status === 413) {
 					os.alert({
 						type: 'error',
 						title: i18n.ts.failedToUpload,
 						text: i18n.ts.cannotUploadBecauseExceedsFileSizeLimit,
 					});
-				} else if (ev.target?.response) {
-					const res = JSON.parse(ev.target.response);
+				} else if (res?.error) {
 					if (res.error?.id === 'bec5bd69-fba3-43c9-b4fb-2894b66ad5d2') {
 						os.alert({
 							type: 'error',
@@ -139,14 +134,16 @@ export function uploadFile(file: File | Blob, options: {
 						os.alert({
 							type: 'error',
 							title: i18n.ts.failedToUpload,
-							text: `${res.error?.message}\n${res.error?.code}\n${res.error?.id}`,
+							text: [res.error?.message, res.error?.code, res.error?.id]
+								.filter(value => typeof value === 'string' && value.trim().length > 0)
+								.join('\n') || i18n.ts.tryAgain,
 						});
 					}
 				} else {
 					os.alert({
 						type: 'error',
-						title: 'Failed to upload',
-						text: `${JSON.stringify(ev.target?.response)}, ${JSON.stringify(xhr.response)}`,
+						title: i18n.ts.failedToUpload,
+						text: i18n.ts.tryAgain,
 					});
 				}
 
@@ -154,10 +151,9 @@ export function uploadFile(file: File | Blob, options: {
 				return;
 			}
 
-			const driveFile = JSON.parse(ev.target.response);
-			globalEvents.emit('driveFileCreated', driveFile);
-			resolve(driveFile);
-		}) as (ev: ProgressEvent<EventTarget>) => void;
+			globalEvents.emit('driveFileCreated', res);
+			resolve(res);
+		};
 
 		if (options.onProgress) {
 			xhr.upload.onprogress = ev => {
@@ -173,6 +169,7 @@ export function uploadFile(file: File | Blob, options: {
 		const formData = new FormData();
 		formData.append('i', $i.token);
 		formData.append('force', 'true');
+		if (options.postMedia) formData.append('postMedia', 'true');
 		formData.append('file', file);
 		formData.append('name', getDefaultUploadName(file, options.name));
 		formData.append('isSensitive', options.isSensitive ? 'true' : 'false');
@@ -250,15 +247,13 @@ export function chooseFileFromUrl(): Promise<Misskey.entities.DriveFile> {
 				}
 			});
 
-			misskeyApi('drive/files/upload-from-url', {
+			os.apiWithDialog('drive/files/upload-from-url', {
 				url: url,
-				folderId: prefer.s.uploadFolder,
+				folderId: $i?.isAdmin ? prefer.s.uploadFolder : null,
 				marker,
-			});
-
-			os.alert({
-				title: i18n.ts.uploadFromUrlRequested,
-				text: i18n.ts.uploadFromUrlMayTakeTime,
+			}).catch(err => {
+				connection.dispose();
+				rej(err);
 			});
 		});
 	});
@@ -280,12 +275,13 @@ function select(anchorElement: HTMLElement | EventTarget | null, label: string |
 		}, {
 			text: i18n.ts.fromUrl,
 			icon: 'ti ti-link',
-			action: () => chooseFileFromUrl().then(file => res([file])),
+			action: () => chooseFileFromUrl().then(file => res([file]), rej),
 		}], anchorElement);
 	});
 }
 
 type SelectFileOptions<M extends boolean> = {
+	existingOnly?: boolean;
 	anchorElement: HTMLElement | EventTarget | null;
 	multiple: M;
 	label?: string | null;
@@ -296,16 +292,17 @@ export async function selectFile<
 	M extends boolean,
 	MR extends M extends true ? Misskey.entities.DriveFile[] : Misskey.entities.DriveFile,
 >(opts: SelectFileOptions<M>): Promise<MR> {
-	const files = await select(opts.anchorElement, opts.label ?? null, opts.multiple ?? false, opts.features);
+	const files = opts.existingOnly && !$i?.isAdmin ? await chooseDriveFile({ multiple: opts.multiple }) : await select(opts.anchorElement, opts.label ?? null, opts.multiple ?? false, opts.features);
 	return opts.multiple ? (files as MR) : (files[0]! as MR);
 }
 
 export async function createCroppedImageDriveFileFromImageDriveFile(imageDriveFile: Misskey.entities.DriveFile, options: {
 	aspectRatio: number | null;
-}): Promise<Misskey.entities.DriveFile> {
+}): Promise<Misskey.entities.DriveFile | null> {
 	return new Promise((resolve, reject) => {
 		const imgUrl = getProxiedImageUrl(imageDriveFile.url, undefined, true);
 		const image = new Image();
+		image.onerror = () => reject(new Error(i18n.ts.somethingHappened));
 		image.src = imgUrl;
 		image.onload = () => {
 			const canvas = window.document.createElement('canvas');
@@ -322,13 +319,12 @@ export async function createCroppedImageDriveFileFromImageDriveFile(imageDriveFi
 				os.cropImageFile(blob, {
 					aspectRatio: options.aspectRatio,
 				}).then(croppedImageFile => {
+					if (!croppedImageFile) return resolve(null);
 					const { filePromise } = uploadFile(croppedImageFile, {
 						folderId: imageDriveFile.folderId,
 					});
 
-					filePromise.then(driveFile => {
-						resolve(driveFile);
-					});
+					filePromise.then(resolve, reject);
 				});
 			});
 		};

@@ -8,7 +8,7 @@ import type { MiUserProfile } from '@/models/UserProfile.js';
 import type { CommonProps } from '@/server/web/views/_.js';
 import { Layout } from '@/server/web/views/base.js';
 import { isRenotePacked } from '@/misc/is-renote.js';
-import { getNoteSummary } from '@/misc/get-note-summary.js';
+import { getNoteSummary, isEpisodePreview } from '@/misc/get-note-summary.js';
 
 export function NotePage(props: CommonProps<{
 	note: Packed<'Note'>;
@@ -16,8 +16,10 @@ export function NotePage(props: CommonProps<{
 }>) {
 	const title = props.note.user.name ? `${props.note.user.name} (@${props.note.user.username}${props.note.user.host ? `@${props.note.user.host}` : ''})` : `@${props.note.user.username}${props.note.user.host ? `@${props.note.user.host}` : ''}`
 	const isRenote = isRenotePacked(props.note);
-	const images = (props.note.files ?? []).filter(f => f.type.startsWith('image/'));
-	const videos = (props.note.files ?? []).filter(f => f.type.startsWith('video/'));
+	const media = props.note.cw != null || props.note.isHidden || isEpisodePreview(props.note)
+		? [] : (props.note.files ?? []).filter(file => !file.isSensitive);
+	const images = media.filter(f => f.type.startsWith('image/'));
+	const videos = media.filter(f => f.type.startsWith('video/'));
 	const summary = getNoteSummary(props.note);
 
 	function ogBlock() {

@@ -188,8 +188,9 @@ const suggestedEmojis = ['😀', '😂', '🥰', '😍', '😊', '🤔', '😅',
 const activeSectionKey = ref(HOME_SECTION_KEY);
 // Keep the grid stable during multi-select. Refresh the history on each opening.
 const homeHistory = ref(recentlyUsedEmojis.value);
-const homeEmojis = computed(() => homeHistory.value.length ? homeHistory.value : suggestedEmojis);
-const homeTitle = computed(() => homeHistory.value.length ? i18n.ts.recentUsed : i18n.ts._emojiPicker.frequentlyUsed);
+const showHistory = computed(() => prefer.r.showRecentEmoji.value && homeHistory.value.length > 0);
+const homeEmojis = computed(() => showHistory.value ? homeHistory.value : suggestedEmojis);
+const homeTitle = computed(() => showHistory.value ? i18n.ts.recentUsed : i18n.ts._emojiPicker.frequentlyUsed);
 const size = computed(() => emojiPickerScale.value);
 const width = computed(() => emojiPickerWidth.value);
 const cellSize = computed(() => [40, 45, 50, 55, 60][Math.min(Math.max(size.value - 1, 0), 4)] ?? 45);
@@ -233,8 +234,21 @@ const homeSection = computed<PickerSection>(() => ({
 	icon: null,
 	iconClass: 'ti ti-clock',
 }));
+const pinnedSection = computed<PickerSection[]>(() => {
+	const emojis = props.pinnedEmojis?.filter(emoji => emoji.trim()) ?? [];
+	if (!props.showPinned || !emojis.length) return [];
+
+	return [{
+		key: '__pinned__',
+		title: props.asReactionPicker ? i18n.ts._communityPreferences.reactions : i18n.ts._communityPreferences.common,
+		emojis,
+		icon: null,
+		iconClass: 'ti ti-star',
+	}];
+});
 const navigationSections = computed<PickerSection[]>(() => [
 	homeSection.value,
+	...pinnedSection.value,
 	...customSections.value,
 	...unicodeSections.value,
 ]);

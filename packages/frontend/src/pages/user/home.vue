@@ -5,61 +5,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reload()">
-	<div class="_spacer" :style="{ '--MI_SPACER-w': narrow ? '800px' : '1100px' }">
+	<div :class="feed.feed">
 		<div ref="rootEl" class="ftskorzw" :class="{ wide: !narrow }" style="container-type: inline-size;">
 			<div class="main _gaps">
-				<!-- TODO -->
-				<!-- <div class="punished" v-if="user.isSuspended"><i class="ti ti-alert-triangle" style="margin-right: 8px;"></i> {{ i18n.ts.userSuspended }}</div> -->
-				<!-- <div class="punished" v-if="user.isSilenced"><i class="ti ti-alert-triangle" style="margin-right: 8px;"></i> {{ i18n.ts.userSilenced }}</div> -->
-
 				<div class="profile _gaps">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
 					<MkRemoteCaution v-if="user.host != null" :href="user.url ?? user.uri!"/>
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
 
-					<div :key="user.id" class="main _panel">
-						<div ref="bannerEl" class="banner-container">
+					<div :key="user.id" class="main _panel" :class="card.card">
+						<div ref="bannerEl" class="banner-container" :class="card.cover">
 							<div class="banner" :style="style"></div>
-							<div class="fade"></div>
-							<div class="title">
-								<MkUserName class="name" :user="user" :nowrap="true"/>
-								<div class="bottom">
-									<span class="username"><MkAcct :user="user" :detail="true"/></span>
-									<span v-if="user.isLocked"><i class="ti ti-lock"></i></span>
-									<span v-if="user.isBot"><i class="ti ti-robot"></i></span>
-									<button v-if="$i && !isEditingMemo && !memoDraft" class="_button add-note-button" @click="showMemoTextarea">
-										<i class="ti ti-edit"></i> {{ i18n.ts.addMemo }}
-									</button>
-								</div>
-							</div>
-							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
-							<div class="actions">
-								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
-								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
+						</div>
+						<div :class="card.top">
+							<div :class="card.portrait"><MkAvatar :class="card.avatar" :user="user" indicator/></div>
+							<div :class="card.actions">
+								<button class="_button" :class="card.action" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+								<MkA v-if="$i?.id === user.id" to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
+								<template v-else>
+									<MkA v-if="$i?.policies.chatAvailability === 'available' && user.canChat && user.host == null && !user.isBlocking && !user.isBlocked" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<MkFollowButton v-model:user="user" inline full suggested class="follow"/>
+								</template>
 							</div>
 						</div>
-						<MkAvatar class="avatar" :user="user" indicator/>
-						<div class="title">
-							<MkUserName :user="user" :nowrap="false" class="name"/>
-							<div class="bottom">
-								<span class="username"><MkAcct :user="user" :detail="true"/></span>
-								<span v-if="user.isLocked"><i class="ti ti-lock"></i></span>
-								<span v-if="user.isBot"><i class="ti ti-robot"></i></span>
-							</div>
+						<div :class="card.name">
+							<MkUserName :user="user" :nowrap="false"/>
+							<small v-if="$i && $i.id !== user.id && user.isFollowed">{{ i18n.ts.followsYou }}</small>
+							<MkAcct :class="card.acct" :user="user"/>
+						</div>
+						<div v-if="user.host == null && user.isStaff" :class="$style.verification">
+							<strong>{{ i18n.ts._accountVerification.official }}</strong> · {{ i18n.ts._team.title }}
+						</div>
+						<div v-else-if="user.host == null && user.verification" :class="$style.verification">
+							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong> · {{ user.verification.description }}
 						</div>
 						<div v-if="user.followedMessage != null" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
 							</MkFukidashi>
-						</div>
-						<div v-if="user.roles.length > 0" class="roles">
-							<span v-for="role in user.roles" :key="role.id" v-tooltip="role.description" class="role" :style="{ '--color': role.color ?? '' }">
-								<MkA v-adaptive-bg :to="`/roles/${role.id}`">
-									<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="role.iconUrl"/>
-									{{ role.name }}
-								</MkA>
-							</span>
 						</div>
 						<div v-if="iAmModerator" class="moderationNote">
 							<MkTextarea v-if="editModerationNote || (moderationNote != null && moderationNote !== '')" v-model="moderationNote" manualSave @savingStateChange="(changed) => { isModerationNoteDirty = changed; }">
@@ -81,66 +65,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 								@input="adjustMemoTextarea"
 							></textarea>
 						</div>
-						<div class="description">
+						<div v-if="user.isLocked || user.isBot" :class="$style.status">
+							<span v-if="user.isLocked">{{ i18n.ts._honors.approval }}</span>
+							<span v-if="user.isBot">{{ i18n.ts._honors.bot }}</span>
+						</div>
+						<div :class="card.bio">
 							<MkOmit>
 								<Mfm v-if="user.description" :text="user.description" :isNote="false" :author="user" class="_selectable"/>
 								<p v-else class="empty">{{ i18n.ts.noAccountDescription }}</p>
 							</MkOmit>
 						</div>
-						<div class="fields system">
-							<dl v-if="user.location" class="field">
-								<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
-								<dd class="value">{{ user.location }}</dd>
-							</dl>
-							<dl v-if="user.birthday" class="field">
-								<dt class="name"><i class="ti ti-cake ti-fw"></i> {{ i18n.ts.birthday }}</dt>
-								<dd class="value">{{ user.birthday.replace('-', '/').replace('-', '/') }} ({{ i18n.tsx.yearsOld({ age }) }})</dd>
-							</dl>
-							<dl class="field">
-								<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
-								<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
-							</dl>
+						<div v-if="showcase.length" :class="$style.showcase">
+							<button v-for="item in showcase" :key="item.name" class="_button" @click="showAchievement(item)">
+								<img :src="ACHIEVEMENT_BADGES[item.name].img" alt=""/>
+								<span class="_nowrap">{{ titles[`_${item.name}`].title }}</span>
+							</button>
 						</div>
-						<div v-if="user.fields.length > 0" class="fields">
-							<dl v-for="(field, i) in user.fields" :key="i" class="field">
-								<dt class="name">
-									<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
-								</dt>
-								<dd class="value">
-									<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
-									<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink"></i>
-								</dd>
-							</dl>
-						</div>
-						<div class="status">
+						<div :class="card.stats">
 							<MkA :to="userPage(user, 'notes')">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
 							</MkA>
 							<MkA v-if="isFollowingVisibleForMe(user)" :to="userPage(user, 'following')">
 								<b>{{ number(user.followingCount) }}</b>
-								<span>{{ i18n.ts.following }}</span>
+								<span>{{ i18n.ts._communityProfile.following }}</span>
 							</MkA>
 							<MkA v-if="isFollowersVisibleForMe(user)" :to="userPage(user, 'followers')">
 								<b>{{ number(user.followersCount) }}</b>
-								<span>{{ i18n.ts.followers }}</span>
+								<span>{{ i18n.ts._communityProfile.followers }}</span>
 							</MkA>
 						</div>
 					</div>
 				</div>
 
-				<div class="contents _gaps">
+				<slot name="tabs"/>
+				<slot/>
+				<div v-if="aboutOnly" class="_panel _gaps" :class="$style.details">
+					<button v-if="$i && !isEditingMemo && !memoDraft" class="_textButton" @click="showMemoTextarea">
+						<i class="ti ti-edit"></i> {{ i18n.ts.addMemo }}
+					</button>
+					<div class="fields system">
+						<dl v-if="user.location" class="field">
+							<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
+							<dd class="value">{{ user.location }}</dd>
+						</dl>
+						<dl v-if="user.birthday" class="field">
+							<dt class="name"><i class="ti ti-cake ti-fw"></i> {{ i18n.ts.birthday }}</dt>
+							<dd class="value">{{ user.birthday.replace('-', '/').replace('-', '/') }} ({{ i18n.tsx.yearsOld({ age }) }})</dd>
+						</dl>
+						<dl class="field">
+							<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
+							<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
+						</dl>
+					</div>
+					<div v-if="user.fields.length > 0" class="fields">
+						<dl v-for="(field, i) in user.fields" :key="i" class="field">
+							<dt class="name">
+								<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
+							</dt>
+							<dd class="value">
+								<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
+								<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink"></i>
+							</dd>
+						</dl>
+					</div>
+				</div>
+				<div v-if="showTimeline && !aboutOnly" class="contents _gaps">
+					<XShowcase v-if="!user.host && !disableNotes" :key="user.id" :userId="user.id"/>
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
 					</div>
 					<MkInfo v-else-if="$i && $i.id === user.id">{{ i18n.ts.userPagePinTip }}</MkInfo>
 					<template v-if="narrow">
-						<MkLazy>
-							<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')"/>
-						</MkLazy>
-						<MkLazy>
-							<XActivity :key="user.id" :user="user"/>
-						</MkLazy>
+						<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
 					</template>
 					<div v-if="!disableNotes">
 						<MkLazy>
@@ -148,10 +145,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkLazy>
 					</div>
 				</div>
+				<XActivity v-else-if="aboutOnly && narrow" :key="user.id" :user="user"/>
 			</div>
-			<div v-if="!narrow" class="sub _gaps" style="container-type: inline-size;">
-				<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')"/>
-				<XActivity :key="user.id" :user="user"/>
+			<div v-if="!narrow && (aboutOnly || showTimeline)" class="sub _gaps" style="container-type: inline-size;">
+				<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
+				<XActivity v-if="aboutOnly" :key="user.id" :user="user"/>
 			</div>
 		</div>
 	</div>
@@ -160,8 +158,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { defineAsyncComponent, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
+import card from '../profile-card.module.scss';
+import feed from '../community-feed.module.scss';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
+import XShowcase from './kuping-showcase.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkAccountMoved from '@/components/MkAccountMoved.vue';
@@ -178,6 +179,7 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { $i, iAmModerator } from '@/i.js';
 import { dateString } from '@/filters/date.js';
+import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
 import { confetti } from '@/utility/confetti.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
@@ -214,19 +216,38 @@ const props = withDefaults(defineProps<{
 	refreshUser?: () => Promise<void>;
 	/** Test only; MkNotesTimeline currently causes problems in vitest */
 	disableNotes?: boolean;
+	aboutOnly?: boolean;
+	showTimeline?: boolean;
 }>(), {
 	refreshUser: undefined,
 	disableNotes: false,
+	showTimeline: true,
 });
 
 const emit = defineEmits<{
 	(ev: 'showMoreFiles'): void;
+	(ev: 'mediaLoaded', hasMedia: boolean): void;
 }>();
 
 const router = useRouter();
 
 const user = ref(props.user);
-const narrow = ref<null | boolean>(null);
+const titles = i18n.ts._achievements._types;
+const showcase = computed(() => {
+	const profile = $i?.id === user.value.id ? $i : user.value;
+	return profile.displayedAchievements?.filter(item => ACHIEVEMENT_TYPES.includes(item.name)).slice(0, 3) ?? [];
+});
+
+function showAchievement(item: Misskey.entities.Achievement) {
+	const info = titles[`_${item.name}`];
+	void os.alert({
+		type: 'info',
+		title: info.title,
+		text: info.description + '\n' + i18n.ts._honors.unlocked + ' · ' + new Date(item.unlockedAt).toLocaleString(),
+	});
+}
+
+const narrow = ref(true);
 const rootEl = useTemplateRef('rootEl');
 const bannerEl = useTemplateRef('bannerEl');
 const memoTextareaEl = useTemplateRef('memoTextareaEl');
@@ -334,8 +355,14 @@ function disposeBannerParallaxResizeObserver() {
 	}
 }
 
+const layout = new ResizeObserver(([entry]) => {
+	if (entry.contentRect.width > 0) narrow.value = entry.contentRect.width < 1000;
+});
+onUnmounted(() => layout.disconnect());
+
 onMounted(() => {
 	narrow.value = rootEl.value!.clientWidth < 1000;
+	layout.observe(rootEl.value!);
 
 	if (isBirthday(user.value)) {
 		confetti({
@@ -363,408 +390,96 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 </script>
 
 <style lang="scss" scoped>
-.ftskorzw {
+.banner {
+	width: 100%;
+	height: 100%;
+	background: center / cover repeat-y;
+}
 
-	> .main {
+.ftskorzw .profile .main .follow {
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	min-width: 66px;
+	height: 34px;
+	padding: 0 11px;
+	font-size: .9rem;
+}
 
-		> .punished {
-			font-size: 0.8em;
-			padding: 16px;
-		}
+.profile > .main {
+	> .followedMessage {
+		padding: 12px 16px 0;
 
-		> .profile {
+		> .fukidashi {
+			display: block;
+			--fukidashi-bg: color-mix(in srgb, var(--MI_THEME-accent), var(--MI_THEME-panel) 85%);
+			--fukidashi-radius: 16px;
+			font-size: 0.9em;
 
-			> .main {
-				position: relative;
-				overflow: clip;
-
-				> .banner-container {
-					position: relative;
-					--bannerHeight: 250px;
-					height: var(--bannerHeight);
-					overflow: clip;
-
-					> .banner {
-						width: 100%;
-						height: 100%;
-						background-size: cover;
-						background-color: #4c5e6d;
-						background-repeat: repeat-y;
-						background-position-x: center;
-						background-position-y: 50%;
-						will-change: background-position-y;
-					}
-
-					> .fade {
-						position: absolute;
-						bottom: 0;
-						left: 0;
-						width: 100%;
-						height: 78px;
-						background: linear-gradient(transparent, rgba(#000, 0.7));
-					}
-
-					> .followed {
-						position: absolute;
-						top: 12px;
-						left: 12px;
-						padding: 4px 8px;
-						color: #fff;
-						background: rgba(0, 0, 0, 0.7);
-						font-size: 0.7em;
-						border-radius: 6px;
-					}
-
-					> .actions {
-						position: absolute;
-						top: 12px;
-						right: 12px;
-						-webkit-backdrop-filter: var(--MI-blur, blur(8px));
-						backdrop-filter: var(--MI-blur, blur(8px));
-						background: rgba(0, 0, 0, 0.2);
-						padding: 8px;
-						border-radius: 24px;
-
-						> .menu {
-							vertical-align: bottom;
-							height: 31px;
-							width: 31px;
-							color: #fff;
-							text-shadow: 0 0 8px #000;
-							font-size: 16px;
-						}
-
-						> .koudoku {
-							margin-left: 4px;
-							vertical-align: bottom;
-						}
-					}
-
-					> .title {
-						position: absolute;
-						bottom: 0;
-						left: 0;
-						width: 100%;
-						padding: 0 0 8px 154px;
-						box-sizing: border-box;
-						color: #fff;
-
-						> .name {
-							display: block;
-							margin: -10px;
-							padding: 10px;
-							line-height: 32px;
-							font-weight: bold;
-							font-size: 1.8em;
-							filter: drop-shadow(0 0 4px #000);
-						}
-
-						> .bottom {
-							> * {
-								display: inline-block;
-								margin-right: 16px;
-								line-height: 20px;
-								opacity: 0.8;
-
-								&.username {
-									font-weight: bold;
-								}
-							}
-
-							> .add-note-button {
-								background: rgba(0, 0, 0, 0.2);
-								color: #fff;
-								-webkit-backdrop-filter: var(--MI-blur, blur(8px));
-								backdrop-filter: var(--MI-blur, blur(8px));
-								border-radius: 24px;
-								padding: 4px 8px;
-								font-size: 80%;
-							}
-						}
-					}
-				}
-
-				> .title {
-					display: none;
-					text-align: center;
-					padding: 50px 8px 16px 8px;
-					font-weight: bold;
-					border-bottom: solid 0.5px var(--MI_THEME-divider);
-
-					> .bottom {
-						> * {
-							display: inline-block;
-							margin-right: 8px;
-							opacity: 0.8;
-						}
-					}
-				}
-
-				> .avatar {
-					display: block;
-					position: absolute;
-					top: 170px;
-					left: 16px;
-					z-index: 2;
-					width: 120px;
-					height: 120px;
-					box-shadow: 1px 1px 3px rgba(#000, 0.2);
-				}
-
-				> .followedMessage {
-					padding: 24px 24px 0 154px;
-
-					> .fukidashi {
-						display: block;
-						--fukidashi-bg: color-mix(in srgb, var(--MI_THEME-accent), var(--MI_THEME-panel) 85%);
-						--fukidashi-radius: 16px;
-						font-size: 0.9em;
-
-						.messageHeader {
-							opacity: 0.7;
-							font-size: 0.85em;
-						}
-					}
-				}
-
-				> .roles {
-					padding: 24px 24px 0 154px;
-					font-size: 0.95em;
-					display: flex;
-					flex-wrap: wrap;
-					gap: 8px;
-
-					> .role {
-						border: solid 1px var(--color, var(--MI_THEME-divider));
-						border-radius: 999px;
-						margin-right: 4px;
-						padding: 3px 8px;
-					}
-				}
-
-				> .moderationNote {
-					margin: 12px 24px 0 154px;
-				}
-
-				> .memo {
-					margin: 12px 24px 0 154px;
-					background: transparent;
-					color: var(--MI_THEME-fg);
-					border: 1px solid var(--MI_THEME-divider);
-					border-radius: 8px;
-					padding: 8px;
-					line-height: 0;
-
-					> .heading {
-						text-align: left;
-						color: color(from var(--MI_THEME-fg) srgb r g b / 0.5);
-						line-height: 1.5;
-						font-size: 85%;
-					}
-
-					textarea {
-						margin: 0;
-						padding: 0;
-						resize: none;
-						border: none;
-						outline: none;
-						width: 100%;
-						height: auto;
-						min-height: 0;
-						line-height: 1.5;
-						color: var(--MI_THEME-fg);
-						overflow: hidden;
-						background: transparent;
-						font-family: inherit;
-					}
-				}
-
-				> .description {
-					padding: 24px 24px 24px 154px;
-					font-size: 0.95em;
-
-					> .empty {
-						margin: 0;
-						opacity: 0.5;
-					}
-				}
-
-				> .fields {
-					padding: 24px;
-					font-size: 0.9em;
-					border-top: solid 0.5px var(--MI_THEME-divider);
-
-					> .field {
-						display: flex;
-						padding: 0;
-						margin: 0;
-						align-items: center;
-
-						&:not(:last-child) {
-							margin-bottom: 8px;
-						}
-
-						> .name {
-							width: 30%;
-							overflow: hidden;
-							white-space: nowrap;
-							text-overflow: ellipsis;
-							font-weight: bold;
-							text-align: center;
-						}
-
-						> .value {
-							width: 70%;
-							overflow: hidden;
-							white-space: nowrap;
-							text-overflow: ellipsis;
-							margin: 0;
-						}
-					}
-
-					&.system > .field > .name {
-					}
-				}
-
-				> .status {
-					display: flex;
-					padding: 24px;
-					border-top: solid 0.5px var(--MI_THEME-divider);
-
-					> a {
-						flex: 1;
-						text-align: center;
-
-						&.active {
-							color: var(--MI_THEME-accent);
-						}
-
-						&:hover {
-							text-decoration: none;
-						}
-
-						> b {
-							display: block;
-							line-height: 16px;
-						}
-
-						> span {
-							font-size: 70%;
-						}
-					}
-				}
-			}
-		}
-
-		> .contents {
-			> .content {
-				margin-bottom: var(--MI-margin);
+			.messageHeader {
+				opacity: 0.7;
+				font-size: 0.85em;
 			}
 		}
 	}
 
-	&.wide {
-		display: flex;
-		width: 100%;
+	> .moderationNote {
+		margin: 12px 16px 0;
+	}
 
-		> .main {
+	> .memo {
+		margin: 12px 16px 0;
+		background: transparent;
+		color: var(--MI_THEME-fg);
+		border: 1px solid var(--MI_THEME-divider);
+		border-radius: 8px;
+		padding: 8px;
+		line-height: 0;
+
+		> .heading {
+			text-align: left;
+			color: color(from var(--MI_THEME-fg) srgb r g b / 0.5);
+			line-height: 1.5;
+			font-size: 85%;
+		}
+
+		textarea {
+			margin: 0;
+			padding: 0;
+			resize: none;
+			border: none;
+			outline: none;
 			width: 100%;
-			min-width: 0;
-		}
-
-		> .sub {
-			max-width: 350px;
-			min-width: 350px;
-			margin-left: var(--MI-margin);
-		}
-	}
-}
-
-@container (max-width: 500px) {
-	.ftskorzw {
-		> .main {
-			> .profile > .main {
-				> .banner-container {
-					--bannerHeight: 140px;
-					height: var(--bannerHeight);
-
-					> .fade {
-						display: none;
-					}
-
-					> .title {
-						display: none;
-					}
-				}
-
-				> .title {
-					display: block;
-				}
-
-				> .avatar {
-					top: 90px;
-					left: 0;
-					right: 0;
-					width: 92px;
-					height: 92px;
-					margin: auto;
-				}
-
-				> .followedMessage {
-					padding: 16px 16px 0 16px;
-				}
-
-				> .roles {
-					padding: 16px 16px 0 16px;
-					justify-content: center;
-				}
-
-				> .moderationNote {
-					margin: 16px 16px 0 16px;
-				}
-
-				> .memo {
-					margin: 16px 16px 0 16px;
-				}
-
-				> .description {
-					padding: 16px;
-					text-align: center;
-				}
-
-				> .fields {
-					padding: 16px;
-				}
-
-				> .status {
-					padding: 16px;
-				}
-			}
-
-			> .contents {
-				> .nav {
-					font-size: 80%;
-				}
-			}
+			height: auto;
+			min-height: 0;
+			line-height: 1.5;
+			color: var(--MI_THEME-fg);
+			overflow: hidden;
+			background: transparent;
+			font-family: inherit;
 		}
 	}
+
 }
 
-@supports (view-timeline-name: --name) {
-	.ftskorzw {
-		> .main {
-			> .profile > .main {
-				> .banner-container {
-					view-timeline-name: --bannerParallax;
-					view-timeline-inset: var(--bannerParallaxInset, auto);
-					view-timeline-axis: block;
+.field {
+	display: grid;
+	grid-template-columns: 30% minmax(0, 1fr);
+	overflow-wrap: anywhere;
+	margin: 8px 0;
+	.name { font-weight: bold; }
+	.value { margin: 0; }
+}
 
-					> .banner {
-						animation: bannerParallaxKeyframes linear both;
-						animation-timeline: --bannerParallax;
-						animation-range: cover;
-					}
-				}
+@media (prefers-reduced-motion: no-preference) {
+	@supports (view-timeline-name: --name) {
+		.banner-container {
+			view-timeline-name: --bannerParallax;
+			view-timeline-inset: var(--bannerParallaxInset, auto);
+
+			> .banner {
+				animation: bannerParallaxKeyframes linear both;
+				animation-timeline: --bannerParallax;
+				animation-range: cover;
 			}
 		}
 	}
@@ -775,16 +490,50 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 		background-position-y: 50%;
 	}
 	to {
-		background-position-y: calc(50% + var(--bannerHeight, 250px) / 3);
+		background-position-y: calc(50% + 7cqw);
 	}
 }
 </style>
 
 <style lang="scss" module>
-.tl {
+.status, .showcase {
+	display: flex;
+	flex-wrap: wrap;
+	padding: 10px 16px 0;
+	gap: 8px;
+	font-size: .88rem;
+}
+
+.showcase { flex-wrap: nowrap; }
+
+.showcase button {
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-height: 42px;
+	padding: 4px 12px;
+	box-sizing: border-box;
+	border-radius: 14px;
 	background: var(--MI_THEME-bg);
-	border-radius: var(--MI-radius);
-	overflow: clip;
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
+	img { flex: none; width: 25px; height: 25px; object-fit: contain; }
+	span { min-width: 0; }
+}
+
+@media (max-width: 410px) {
+	.showcase { gap: 5px; padding-inline: 12px; }
+	.showcase button {
+		padding-inline: 7px;
+		gap: 4px;
+		img { width: 21px; height: 21px; }
+	}
+}
+
+.verification { padding: 10px 18px 0; font-size: .94rem; line-height: 1.6; overflow-wrap: anywhere; strong { color: var(--MI_THEME-accent); } }
+.details {
+	padding: 16px;
 }
 
 .verifiedLink {

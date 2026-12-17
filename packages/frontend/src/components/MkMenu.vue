@@ -6,11 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	role="menu"
+	:aria-label="menuTitle"
 	:class="{
 		[$style.root]: true,
 		[$style.center]: align === 'center',
 		[$style.big]: big,
 		[$style.asDrawer]: asDrawer,
+		[$style.titled]: !!menuTitle,
 		[$style.widthSpecified]: width != null,
 	}"
 	@focusin.passive.stop="() => {}"
@@ -30,6 +32,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@mousemove.passive="onMouseMove"
 		@mouseleave.passive="onMouseLeave"
 	>
+		<div v-if="menuTitle" :class="$style.heading">
+			<strong>{{ menuTitle }}</strong>
+			<button class="_button" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
 		<template v-for="item in (items2 ?? [])">
 			<div v-if="item.type === 'divider'" role="separator" tabindex="-1" :class="$style.divider"></div>
 
@@ -251,6 +257,7 @@ const XChild = defineAsyncComponent(() => import('./MkMenu.child.vue'));
 
 const props = defineProps<{
 	items: MenuItem[];
+	menuTitle?: string;
 	asDrawer?: boolean;
 	align?: 'center' | string;
 	width?: number;
@@ -705,10 +712,10 @@ function guardMouseMove(ev: MouseEvent) {
 
 	&.danger {
 		--menuFg: var(--MI_THEME-error);
-		--menuHoverFg: #fff;
-		--menuHoverBg: var(--MI_THEME-error);
-		--menuActiveFg: #fff;
-		--menuActiveBg: hsl(from var(--MI_THEME-error) h s calc(l - 10));
+		--menuHoverFg: var(--MI_THEME-dangerButtonFg, var(--MI_THEME-fgOnError));
+		--menuHoverBg: var(--MI_THEME-dangerButton, var(--MI_THEME-error));
+		--menuActiveFg: var(--menuHoverFg);
+		--menuActiveBg: var(--MI_THEME-dangerButtonHover, var(--MI_THEME-error));
 	}
 
 	&.radio {
@@ -850,5 +857,37 @@ function guardMouseMove(ev: MouseEvent) {
 			background: #f004;
 		}
 	}
+}
+
+.titled > .menu {
+	.item_content_text_caption { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	padding-top: 0;
+	> .item { min-height: 44px; }
+	> .item > .icon { color: var(--MI_THEME-accent); }
+	> .item > .avatar { width: 36px; height: 36px; flex: none; }
+}
+.titled.asDrawer > .menu {
+	background: var(--MI_THEME-panel);
+	> .item {
+		min-height: 56px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+	> .item:has(.item_content_text_caption) { min-height: 74px; }
+	> .divider { margin: 0; }
+}
+.heading {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: 48px 1fr 48px;
+	align-items: center;
+	text-align: center;
+	min-height: 54px;
+	background: var(--MI_THEME-panel);
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	strong { grid-column: 2; }
+	button { font-size: 18px; min-height: 44px; }
 }
 </style>

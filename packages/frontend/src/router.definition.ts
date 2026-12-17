@@ -6,7 +6,8 @@
 import { defineAsyncComponent } from 'vue';
 import type { AsyncComponentLoader } from 'vue';
 import type { RouteDef } from '@/lib/nirax.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { canOpenPanel } from '@/utility/admin-access.js';
 import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
@@ -24,15 +25,18 @@ function chatPage(...args: Parameters<typeof page>) {
 export const ROUTE_DEF = [{
 	name: 'index',
 	path: '/',
+	hash: 'initialFeed',
 	component: $i ? PageTimeline : page(() => import('@/pages/welcome.vue')),
 }, {
 	path: '/timeline',
+	hash: 'initialFeed',
 	component: PageTimeline,
 }, {
 	path: '/@:username/pages/:pageName(*)',
 	component: page(() => import('@/pages/page.vue')),
 }, {
 	path: '/@:acct/following',
+	hash: 'section',
 	component: page(() => import('@/pages/user/following.vue')),
 }, {
 	path: '/@:acct/followers',
@@ -44,6 +48,7 @@ export const ROUTE_DEF = [{
 }, {
 	name: 'note',
 	path: '/notes/:noteId/:initialTab?',
+	query: { comment: 'commentId', discussion: 'discussionId' },
 	component: page(() => import('@/pages/note.vue')),
 }, {
 	name: 'list',
@@ -54,13 +59,15 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/clip.vue')),
 }, {
 	path: '/chat',
-	component: chatPage(() => import('@/pages/chat/home.vue')),
+	reuseOnQueryChange: true,
+	component: page(() => import('@/pages/chat/home.vue')),
 	loginRequired: true,
 	query: {
 		tab: 'tab',
 		filter: 'filter',
 		q: 'q',
 		focus: 'focus',
+		category: 'category',
 	},
 }, {
 	path: '/chat/user/:userId',
@@ -124,6 +131,7 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/security',
 		name: 'security',
+		hash: 'section',
 		component: page(() => import('@/pages/settings/security.vue')),
 	}, {
 		path: '/preferences',
@@ -168,6 +176,7 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/mute-block',
 		name: 'mute-block',
+		hash: 'section',
 		component: page(() => import('@/pages/settings/mute-block.vue')),
 	}, {
 		path: '/connect',
@@ -199,7 +208,7 @@ export const ROUTE_DEF = [{
 		component: page(() => import('@/pages/settings/profiles.vue')),
 	}, {
 		path: '/accounts',
-		name: 'profile',
+		name: 'accounts',
 		component: page(() => import('@/pages/settings/accounts.vue')),
 	}, {
 		path: '/other',
@@ -243,6 +252,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/ads.vue')),
 }, {
 	path: '/theme-editor',
+	query: { theme: 'themeId' },
 	component: page(() => import('@/pages/theme-editor.vue')),
 	loginRequired: true,
 }, {
@@ -251,6 +261,37 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/user-tags/:tag',
 	component: page(() => import('@/pages/user-tag.vue')),
+}, {
+	path: '/works',
+	reuseOnQueryChange: true,
+	component: page(() => import('@/pages/kuping.vue')),
+	query: { q: 'query', featured: 'featured', category: 'initialCategory' },
+}, {
+	path: '/works/awards',
+	component: page(() => import('@/pages/kuping-awards.vue')),
+	query: { year: 'year' },
+}, {
+	path: '/works/ranking',
+	reuseOnQueryChange: true,
+	component: page(() => import('@/pages/kuping-ranking.vue')),
+	query: { board: 'board', category: 'category', offset: 'offset' },
+}, {
+	path: '/works/peers',
+	component: page(() => import('@/pages/kuping-peers.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/calendar',
+	query: { tab: 'tab' },
+	component: page(() => import('@/pages/kuping-calendar.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/library',
+	component: page(() => import('@/pages/kuping-library.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/:workId',
+	query: { review: 'review', reply: 'reply' },
+	component: page(() => import('@/pages/kuping-work.vue')),
 }, {
 	path: '/explore',
 	component: page(() => import('@/pages/explore.vue')),
@@ -400,6 +441,10 @@ export const ROUTE_DEF = [{
 	path: '/admin',
 	component: iAmModerator ? page(() => import('@/pages/admin/index.vue')) : page(() => import('@/pages/not-found.vue')),
 	children: [{
+		path: '/community-pulse',
+		name: 'community-pulse',
+		component: page(() => import('@/pages/admin/community-pulse.vue')),
+	}, {
 		path: '/overview',
 		name: 'overview',
 		component: page(() => import('@/pages/admin/overview.vue')),
@@ -444,6 +489,14 @@ export const ROUTE_DEF = [{
 		name: 'ads',
 		component: page(() => import('@/pages/admin/ads.vue')),
 	}, {
+		path: '/team',
+		name: 'team',
+		component: page(() => import('@/pages/admin/team.vue')),
+	}, {
+		path: '/verification',
+		name: 'verification',
+		component: page(() => import('@/pages/admin/verification.vue')),
+	}, {
 		path: '/roles/:id/edit',
 		name: 'roles',
 		component: page(() => import('@/pages/admin/roles.edit.vue')),
@@ -476,6 +529,18 @@ export const ROUTE_DEF = [{
 		name: 'settings',
 		component: page(() => import('@/pages/admin/settings.vue')),
 	}, {
+		path: '/work-links',
+		name: 'work-links',
+		component: page(() => import('@/pages/admin/work-links.vue')),
+	}, {
+		path: '/work-scores',
+		name: 'work-scores',
+		component: page(() => import('@/pages/admin/work-scores.vue')),
+	}, {
+		path: '/interests',
+		name: 'interests',
+		component: page(() => import('@/pages/admin/interests.vue')),
+	}, {
 		path: '/branding',
 		name: 'branding',
 		component: page(() => import('@/pages/admin/branding.vue')),
@@ -487,6 +552,10 @@ export const ROUTE_DEF = [{
 		path: '/email-settings',
 		name: 'email-settings',
 		component: page(() => import('@/pages/admin/email-settings.vue')),
+	}, {
+		path: '/storage',
+		name: 'storage',
+		component: page(() => import('@/pages/admin/storage.vue')),
 	}, {
 		path: '/object-storage',
 		name: 'object-storage',
@@ -522,7 +591,8 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/',
 		component: page(() => import('@/pages/_empty_.vue')),
-	}],
+	}].map(route => iAmModerator && canOpenPanel('/admin' + route.path, !!iAmAdmin)
+		? route : { ...route, component: page(() => import('@/pages/not-found.vue')) }),
 }, {
 	path: '/my',
 	component: page(() => import('@/pages/my.vue')),
@@ -542,9 +612,10 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/my/messages',
+	reuseOnQueryChange: true,
 	component: page(() => import('@/pages/messages.vue')),
 	loginRequired: true,
-	query: { tab: 'tab', filter: 'filter', q: 'q', focus: 'focus' },
+	query: { tab: 'tab', filter: 'filter', q: 'q', focus: 'focus', category: 'category' },
 }, {
 	path: '/my/notifications',
 	component: page(() => import('@/pages/notifications.vue')),

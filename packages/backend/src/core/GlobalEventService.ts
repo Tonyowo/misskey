@@ -72,6 +72,8 @@ export interface MainEventTypes {
 	unreadNotification: Packed<'Notification'>;
 	unreadAntenna: MiAntenna;
 	newChatMessage: Packed<'ChatMessage'>;
+	chatRead: { hasUnread: boolean };
+	chatJoinRequestResolved: { roomId: string; accepted: boolean };
 	readAllAnnouncements: undefined;
 	myTokenRegenerated: undefined;
 	signin: {

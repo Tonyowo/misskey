@@ -11,6 +11,8 @@ import { bindThis } from '@/decorators.js';
 import { MiNote } from '@/models/Note.js';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import { MiUser } from '@/models/_.js';
+import { applyNoteSearchMode, chronologicalUntil } from '@/misc/note-search.js';
+import type { NoteSearchOptions } from '@/misc/note-search.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -18,6 +20,8 @@ import { QueryService } from '@/core/QueryService.js';
 import { IdService } from '@/core/IdService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { Index, Meilisearch } from 'meilisearch';
+
+const maxIndexedHits = 10000;
 
 type K = string;
 type V = string | number | boolean;
@@ -34,7 +38,7 @@ type Q =
 	{ op: 'or', qs: Q[] } |
 	{ op: 'not', q: Q };
 
-export type SearchOpts = {
+export type SearchOpts = NoteSearchOptions & {
 	userId?: MiNote['userId'] | null;
 	channelId?: MiNote['channelId'] | null;
 	host?: string | null;
@@ -121,7 +125,7 @@ export class SearchService {
 					enabled: false,
 				},
 				pagination: {
-					maxTotalHits: 10000,
+					maxTotalHits: maxIndexedHits,
 				},
 			});
 		}
@@ -208,7 +212,7 @@ export class SearchService {
 		opts: SearchOpts,
 		pagination: SearchPagination,
 	): Promise<MiNote[]> {
-		const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), pagination.sinceId, pagination.untilId);
+		const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), pagination.sinceId, chronologicalUntil(opts, pagination.untilId));
 
 		if (opts.userId) {
 			query.andWhere('note.userId = :userId', { userId: opts.userId });
@@ -251,6 +255,7 @@ export class SearchService {
 		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
 
+		applyNoteSearchMode(query, opts, pagination.untilId);
 		return query.limit(pagination.limit).getMany();
 	}
 
@@ -269,8 +274,8 @@ export class SearchService {
 			op: 'and',
 			qs: [],
 		};
-		if (pagination.untilId) filter.qs.push({
-			op: '<',
+		if (pagination.untilId && chronologicalUntil(opts, pagination.untilId)) filter.qs.push({
+			op: opts.searchMode ? '<=' : '<',
 			k: 'createdAt',
 			v: this.idService.parse(pagination.untilId).date.getTime(),
 		});
@@ -301,6 +306,45 @@ export class SearchService {
 		if (me == null) {
 			if (this.meta.ugcVisibilityForVisitor === 'none') return [];
 			if (this.meta.ugcVisibilityForVisitor === 'local') filter.qs.push({ op: 'is null', k: 'userHost' });
+		}
+
+		if (opts.searchMode) {
+			// Existing indices contain neither MIME types nor live interaction counts.
+			// Recheck visibility in SQL, using only IDs within the configured index window.
+			const filtered = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), pagination.sinceId, chronologicalUntil(opts, pagination.untilId))
+				.innerJoinAndSelect('note.user', 'user')
+				.leftJoinAndSelect('note.reply', 'reply')
+				.leftJoinAndSelect('note.renote', 'renote')
+				.leftJoinAndSelect('reply.user', 'replyUser')
+				.leftJoinAndSelect('renote.user', 'renoteUser')
+				.andWhere('note.id = ANY(:searchIds)');
+			this.queryService.generateVisibilityQuery(filtered, me);
+			if (!me) this.queryService.generateUgcVisibilityQueryForVisitor(filtered);
+			this.queryService.generateBaseNoteFilteringQuery(filtered, me);
+			applyNoteSearchMode(filtered, opts, pagination.untilId);
+			// Ranking needs the full candidate set. For chronological views, widen
+			// only when muted, removed or non-matching hits leave a short page.
+			let size = opts.searchMode === 'popular' ? maxIndexedHits : Math.max(pagination.limit + 1, 64);
+			const searchIds: string[] = [];
+			while (searchIds.length < maxIndexedHits) {
+				const limit = Math.min(size, maxIndexedHits - searchIds.length);
+				const batch = await this.meilisearchNoteIndex.search(q, {
+					sort: ['createdAt:desc'],
+					matchingStrategy: 'all',
+					attributesToRetrieve: ['id', 'createdAt'],
+					filter: compileQuery(filter),
+					offset: searchIds.length,
+					limit,
+				});
+				searchIds.push(...batch.hits.map(hit => hit.id));
+				if (!searchIds.length) return [];
+				const rows = await filtered.setParameter('searchIds', searchIds).limit(pagination.limit).getMany();
+				if (batch.hits.length < limit || searchIds.length >= maxIndexedHits) return rows;
+				// Include the entire boundary millisecond before breaking ties by ID.
+				if (rows.length === pagination.limit && this.idService.parse(rows[rows.length - 1].id).date.getTime() > batch.hits.at(-1)?.createdAt) return rows;
+				size *= 4;
+			}
+			return [];
 		}
 
 		const res = await this.meilisearchNoteIndex.search(q, {

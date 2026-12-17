@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="filteredHistory.length > 0" class="_gaps_s">
+<div v-if="visibleHistory.length > 0" :class="inbox ? $style.inbox : '_gaps_s'">
 	<MkA
-		v-for="item in filteredHistory"
+		v-for="item in visibleHistory.slice(0, displayLimit)"
 		:key="item.id"
-		:class="[$style.message, { [$style.isMe]: item.isMe, [$style.isRead]: item.message.isRead, [$style.isUnread]: item.isUnread }]"
+		:class="[$style.message, { [$style.selected]: inbox && isSelected(item), [$style.isMe]: item.isMe, [$style.isRead]: item.message.isRead, [$style.isUnread]: item.isUnread }]"
 		class="_panel"
 		:to="getItemPath(item)"
 	>
@@ -18,8 +18,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-users-group"></i>
 			</div>
 		</div>
-		<MkAvatar v-else-if="item.other" :class="$style.messageAvatar" :user="item.other" indicator :preview="false"/>
-		<div :class="$style.messageBody">
+		<MkAvatar v-else-if="item.other" :class="$style.messageAvatar" :user="item.other" :indicator="!inbox" :preview="false"/>
+		<div v-if="inbox" :class="$style.summary">
+			<div :class="$style.line">
+				<b class="_nowrap">
+					<template v-if="item.message.toRoom">{{ item.message.toRoom.name }}</template>
+					<template v-else-if="item.other">
+						<MkUserName :user="item.other"/>
+						<small v-if="query?.trim()"> <MkAcct :user="item.other"/></small>
+					</template>
+				</b>
+				<i v-if="pins.includes(conversationKey(item))" class="ti ti-pin" role="img" :aria-label="i18n.ts._communityContent.pinned"></i>
+				<time :datetime="item.message.createdAt" :title="new Date(item.message.createdAt).toLocaleString()">{{ chatTime(item.message.createdAt) }}</time>
+			</div>
+			<div :class="$style.line">
+				<span class="_nowrap">
+					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}: </span>
+					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}: </span>
+					{{ hiddenMessages.has(item.message.id) ? i18n.ts._communitySafety.hidden : formatChatMessagePreviewText(item.message) }}
+				</span>
+				<span v-if="item.hasUnreadMention" :class="$style.badgeMention">{{ i18n.ts._community.mentionedMe }}</span>
+				<span v-else-if="item.isUnread" :class="$style.dot" role="img" :aria-label="i18n.ts.unread"></span>
+				<i v-if="item.message.toRoom?.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._chat.muteThisRoom"></i>
+				<span v-if="item.message.toRoom?.pendingRequestCount" :title="i18n.ts._community.approvals"><i class="ti ti-shield-check"></i>{{ item.message.toRoom.pendingRequestCount }}</span>
+				<button v-if="showActions" type="button" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop.prevent="showItemMenu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			</div>
+		</div>
+		<div v-else :class="$style.messageBody">
 			<header v-if="item.message.toRoom" :class="$style.messageHeader">
 				<div :class="$style.messageHeaderMain">
 					<span :class="$style.messageHeaderName"><i class="ti ti-users"></i> {{ item.message.toRoom.name }}</span>
@@ -81,18 +106,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.messageBodyText">
 				<span v-if="item.hasUnreadMention" :class="$style.mentionPreview">{{ i18n.ts._community.mentionedMe }}</span>
 				<span v-if="item.isMe && !isSystemChatMessage(item.message)" :class="$style.youSaid">{{ i18n.ts.you }}:</span>
-				{{ formatChatMessagePreviewText(item.message) }}
+				{{ hiddenMessages.has(item.message.id) ? i18n.ts._communitySafety.hidden : formatChatMessagePreviewText(item.message) }}
 			</div>
 		</div>
 	</MkA>
+	<MkButton v-if="displayLimit < visibleHistory.length" rounded @click="displayLimit += 100">{{ i18n.ts.loadMore }}</MkButton>
 </div>
-<div v-if="fetchError && !initializing && filteredHistory.length === 0" class="_gaps_s">
+<div v-if="fetchError && !initializing" class="_gaps_s">
 	<MkInfo warn>{{ i18n.ts._community.chatHistoryFailed }}</MkInfo>
 	<div class="_buttons">
 		<MkButton rounded @click="fetchHistory"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 	</div>
 </div>
-<MkResult v-else-if="!initializing && filteredHistory.length == 0" type="empty" :text="i18n.ts._chat.noHistory">
+<MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" :text="emptyTitle">
 	<div v-if="emptyDescription" :class="$style.emptyDescription">{{ emptyDescription }}</div>
 	<MkButton v-if="emptyActionLabel" rounded @click="emit('emptyAction')">{{ emptyActionLabel }}</MkButton>
 </MkResult>
@@ -100,12 +126,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
-import { conversationKey, filterChatHistoryItems, getChatHistoryStats, pinnedFirst } from '@/pages/chat/history-items.js';
+import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, pinnedFirst } from '@/pages/chat/history-items.js';
 import { emitChatHomeInvalidated, emitChatRoomUpdated } from '@/pages/chat/state.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { hideList } from '@/utility/temporary-hide.js';
 import { formatChatMessagePreviewText, isSystemChatMessage, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -115,10 +142,10 @@ import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { useRouter } from '@/router.js';
-import { updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();
 const router = useRouter();
+const hiddenMessages = computed(() => new Set(hideList()?.rules.value.filter(rule => rule.kind === 'message').map(rule => rule.value)));
 
 type ChatHistoryViewItem = ChatHistoryItem & {
 	isUnread: boolean;
@@ -127,6 +154,8 @@ type ChatHistoryViewItem = ChatHistoryItem & {
 };
 
 const props = withDefaults(defineProps<{
+	inbox?: boolean;
+	query?: string;
 	filter?: ChatConversationFilter;
 	showActions?: boolean;
 	emptyActionLabel?: string;
@@ -140,12 +169,22 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'stats', stats: ChatHistoryStats): void;
+	(ev: 'matches', value: boolean): void;
 	(ev: 'emptyAction'): void;
 	(ev: 'action', payload: {
-		type: 'readAll' | 'muteRoom' | 'unmuteRoom' | 'open';
+		type: 'muteRoom' | 'unmuteRoom' | 'open';
 		item: ChatHistoryItem;
 	}): void;
 }>();
+
+const emptyTitle = computed(() => {
+	switch (props.filter) {
+		case 'unread': return i18n.ts._messageCenter.noUnread;
+		case 'direct': return i18n.ts._messageCenter.noDirect;
+		case 'group': return i18n.ts._messageCenter.noGroup;
+		default: return i18n.ts._chat.noHistory;
+	}
+});
 
 const pinKey = `chatPins:${$i.id}` as const;
 const pins = ref<string[]>([]);
@@ -167,8 +206,18 @@ function togglePin(key: string) {
 	}
 }
 
+const displayLimit = ref(100);
+watch([() => props.filter, () => props.query], () => { displayLimit.value = 100; });
 const conversationItems = ref<ChatHistoryItem[]>([]);
 const filteredHistory = ref<ChatHistoryViewItem[]>([]);
+const visibleHistory = computed(() => {
+	const query = props.query?.trim().replace(/^@/, '').toLowerCase();
+	if (!query) return props.query?.trim() ? [] : filteredHistory.value;
+	return conversationItems.value.filter(item => item.other && !item.message.toRoomId &&
+		[item.other.username, item.other.name].some(value => value?.toLowerCase().includes(query))).map(decorateItem);
+});
+
+watch(() => visibleHistory.value.length > 0, matches => emit('matches', matches), { immediate: true });
 
 const initializing = ref(true);
 const fetching = ref(false);
@@ -177,10 +226,23 @@ const fetchError = ref(false);
 function decorateItem(item: ChatHistoryItem): ChatHistoryViewItem {
 	return {
 		...item,
-		isUnread: !item.isMe && item.message.isRead !== true,
+		isUnread: item.message.isRead === false,
 		hasUnreadMention: item.message.hasUnreadMention === true,
 		mentionMessageId: item.message.mentionMessageId ?? null,
 	};
+}
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const day = new Intl.DateTimeFormat(undefined, { month: 'numeric', day: 'numeric' });
+
+function chatTime(value: string) {
+	const date = new Date(value);
+	return (date.toDateString() === new Date().toDateString() ? clock : day).format(date);
+}
+
+function isSelected(item: ChatHistoryViewItem) {
+	const params = router.currentRef.value.props;
+	return item.message.toRoomId ? params.get('roomId') === item.message.toRoomId : !!item.other && params.get('userId') === item.other.id;
 }
 
 function getItemPath(item: ChatHistoryViewItem) {
@@ -197,17 +259,25 @@ function applyFilter() {
 	emit('stats', getChatHistoryStats(conversationItems.value));
 }
 
+let refreshQueued = false;
+
 async function fetchHistory() {
-	if (fetching.value) return;
+	if (fetching.value) {
+		refreshQueued = true;
+		return;
+	}
+	refreshQueued = false;
 
 	fetching.value = true;
 	fetchError.value = false;
 
 	try {
-		const [userMessages, roomMessages] = await Promise.all([
-			misskeyApi('chat/history', { room: false, limit: 100 }),
-			misskeyApi('chat/history', { room: true, limit: 100 }),
-		]);
+		const load = (room: boolean) => collectChatHistory(
+			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }),
+			$i.id, () => isActivated,
+		);
+		const [userMessages, roomMessages] = await Promise.all([load(false), load(true)]);
+		if (!isActivated) return;
 
 		conversationItems.value = [...userMessages, ...roomMessages]
 			.toSorted((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -223,27 +293,8 @@ async function fetchHistory() {
 	} finally {
 		fetching.value = false;
 		initializing.value = false;
+		if (refreshQueued && isActivated) void fetchHistory();
 	}
-}
-
-async function readAllFromMenu(item: ChatHistoryItem) {
-	await os.apiWithDialog('chat/read-all', {});
-	updateCurrentAccount({ hasUnreadChatMessages: false });
-	conversationItems.value = conversationItems.value.map(historyItem => ({
-		...historyItem,
-		message: {
-			...historyItem.message,
-			isRead: true,
-		},
-	}));
-	applyFilter();
-	emitChatHomeInvalidated({
-		reason: 'chat-read-all-from-history-item',
-	});
-	emit('action', {
-		type: 'readAll',
-		item,
-	});
 }
 
 async function toggleRoomMute(item: ChatHistoryItem) {
@@ -310,15 +361,7 @@ function showItemMenu(ev: MouseEvent, item: ChatHistoryItem) {
 			},
 		}];
 
-	if (item.isMe === false && item.message.isRead !== true) {
-		menu.push({
-			text: i18n.ts.readAllChatMessages,
-			icon: 'ti ti-checks',
-			action: () => { void readAllFromMenu(item); },
-		});
-	}
-
-	if (item.message.toRoomId != null && item.message.toRoom != null) {
+	if ($i.policies.chatAvailability === 'available' && item.message.toRoomId != null && item.message.toRoom != null) {
 		menu.push({
 			text: item.message.toRoom.isMuted ? i18n.tsx.unmuteX({ x: item.message.toRoom.name }) : i18n.tsx.muteX({ x: item.message.toRoom.name }),
 			icon: item.message.toRoom.isMuted ? 'ti ti-bell' : 'ti ti-bell-off',
@@ -337,16 +380,28 @@ function activate() {
 	} catch {
 		pins.value = [];
 	}
-	if (!isActivated) void fetchHistory();
+	if (isActivated) return;
 	isActivated = true;
+	void fetchHistory();
 }
 
-onMounted(activate);
+function onVisible() {
+	if (!props.inbox && isActivated && !window.document.hidden) void fetchHistory();
+}
+
+onMounted(() => {
+	window.document.addEventListener('visibilitychange', onVisible);
+	activate();
+});
+onBeforeUnmount(() => window.document.removeEventListener('visibilitychange', onVisible));
 onActivated(activate);
 
-onDeactivated(() => {
+function deactivate() {
 	isActivated = false;
-});
+}
+
+onDeactivated(deactivate);
+onBeforeUnmount(deactivate);
 
 useInterval(() => {
 	// Prefer event-driven refreshes; keep a low-frequency poll as a safety net.
@@ -493,6 +548,11 @@ watch(() => props.filter, () => {
 	flex-shrink: 0;
 }
 
+.messageHeaderTime {
+	white-space: nowrap;
+	font-size: 0.9em;
+}
+
 .messageHeaderName {
 	margin: 0;
 	padding: 0;
@@ -557,9 +617,9 @@ watch(() => props.filter, () => {
 }
 
 .badgeUnread {
-	color: var(--MI_THEME-accent);
-	border-color: color(from var(--MI_THEME-accent) srgb r g b / 0.26);
-	background: color(from var(--MI_THEME-accent) srgb r g b / 0.10);
+	color: var(--MI_THEME-indicator);
+	border-color: color(from var(--MI_THEME-indicator) srgb r g b / 0.26);
+	background: color(from var(--MI_THEME-indicator) srgb r g b / 0.06);
 }
 
 .badgeMention {
@@ -569,7 +629,7 @@ watch(() => props.filter, () => {
 }
 
 .badgeWarn {
-	color: #c43d2f;
+	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
 }
 
 .emptyDescription {
@@ -577,5 +637,60 @@ watch(() => props.filter, () => {
 	margin: -6px auto 0;
 	line-height: 1.5;
 	color: color-mix(in srgb, var(--MI_THEME-fg) 74%, transparent);
+}
+.inbox {
+	.message {
+		align-items: center;
+		border: 0;
+		box-shadow: none;
+		gap: 11px;
+		padding: 13px 10px;
+		margin-bottom: 4px;
+		border-radius: 13px;
+		background: transparent;
+		contain-intrinsic-size: 74px;
+		&:hover { background: var(--MI_THEME-bg); }
+		&.selected { background: var(--MI_THEME-accentedBg); }
+	}
+
+	.roomAvatar, .messageAvatar { width: 48px; height: 48px; }
+	.roomAvatar { border-radius: 14px; }
+	@media (max-width: 960px) {
+		.message { padding-inline: 5px; }
+	}
+}
+
+.summary {
+	min-width: 0;
+	flex: 1;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: .91rem;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	> :first-child { flex: 1; min-width: 0; }
+	b { font-size: 1.06rem; color: var(--MI_THEME-fg); font-weight: 600; }
+	time { font-size: .86rem; }
+	+ .line { margin-top: 7px; min-height: 20px; }
+}
+
+.dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--MI_THEME-indicator);
+}
+
+.menu {
+	height: 32px;
+	width: 32px;
+	margin: -6px -7px -6px -4px;
+	font-size: 16px;
+	border-radius: 50%;
+	&:hover { background: var(--MI_THEME-buttonHoverBg); }
 }
 </style>

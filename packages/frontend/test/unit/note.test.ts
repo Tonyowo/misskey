@@ -130,9 +130,11 @@ describe('MkMediaList', () => {
 		} as Misskey.entities.DriveFile;
 	};
 
-	const renderMediaList = (count: number): RenderResult => {
+	const renderMediaList = (count: number, previewCover = false, prioritizeCover = false): RenderResult => {
 		return render(MkMediaList, {
 			props: {
+				previewCover,
+				prioritizeCover,
 				mediaList: Array.from({ length: count }, (_, index) => file(index)),
 			},
 			global: { directives, components },
@@ -151,6 +153,33 @@ describe('MkMediaList', () => {
 		cleanup();
 		openLightbox.mockClear();
 		delete preferState.imageNewTab;
+	});
+
+	test('only the detail cover requests high priority', () => {
+		const feed = renderMediaList(3);
+		const images = feed.container.querySelectorAll('img[data-marker]');
+		assert.lengthOf(images, 3);
+		for (const image of images) assert.equal(image.getAttribute('loading'), 'lazy');
+		const home = renderMediaList(9, true);
+		assert.equal(home.container.querySelector('img[data-marker]')?.getAttribute('loading'), 'lazy');
+		const detail = renderMediaList(9, true, true);
+		const cover = detail.container.querySelectorAll('img[data-marker]');
+		assert.lengthOf(cover, 1);
+		assert.equal(cover[0].getAttribute('fetchpriority'), 'high');
+		assert.equal(cover[0].getAttribute('loading'), 'eager');
+	});
+
+	test.each([true, false])('sensitive previews have no image source before reveal (blurhash %s)', quality => {
+		preferState.enableHighQualityImagePlaceholders = quality;
+		try {
+			const view = render(MkMediaImage, {
+				props: { image: file(1, { isSensitive: true }) },
+				global: { directives, components },
+			});
+			assert.isNull(view.container.querySelector('img[src]'));
+		} finally {
+			delete preferState.enableHighQualityImagePlaceholders;
+		}
 	});
 
 	test('single image keeps the single-image layout', () => {

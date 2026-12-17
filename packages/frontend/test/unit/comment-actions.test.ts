@@ -14,7 +14,7 @@ import { i18n } from '@/i18n.js';
 import type { UseNoteProps, UseNoteElements, UseNoteOptions } from '@/composables/use-note.js';
 
 const { actions, states, handlers, api, push } = vi.hoisted(() => ({
-	actions: { reply: vi.fn(), renote: vi.fn(), react: vi.fn(), clickLike: vi.fn(), showMenu: vi.fn() },
+	actions: { reply: vi.fn(), renote: vi.fn(), startHold: vi.fn(), cancelHold: vi.fn(), clickLike: vi.fn(), showMenu: vi.fn() },
 	states: new Map<string, any>(),
 	handlers: new Map<string, (payload: any) => void>(),
 	api: vi.fn(),
@@ -29,6 +29,7 @@ vi.mock('@/composables/use-note.js', async () => {
 			appearNote: props.note,
 			$appearNote: props.note,
 			muted: ref(false),
+			liked: ref(false),
 			isDeleted: ref(false),
 			renoteCollapsed: ref(false),
 			collapsed: ref(false),
@@ -56,6 +57,7 @@ vi.mock('@/components/MkInstanceTicker.vue', () => ({ default: { template: '<div
 
 const options = { global: {
 	stubs: {
+		I18n: true,
 		MkAvatar: true,
 		MkA: { template: '<a><slot /></a>' },
 		Mfm: { props: ['text'], template: '<span>{{ text }}</span>' },
@@ -66,7 +68,7 @@ const options = { global: {
 		MkResult: true,
 		MkUserName: true,
 	},
-	directives: { hotkey: {} },
+	directives: { hotkey: {}, 'user-preview': {} },
 } };
 
 const comment = () => ({ ...fakeNote(), id: 'comment', text: 'comment body', cw: null, files: [], replyId: 'parent', repliesCount: 1, renoteId: null, poll: null });
@@ -80,9 +82,22 @@ afterEach(() => {
 });
 
 describe('comment actions', () => {
-	test('renders the original reply arrow and working icon actions without a repeated parent preview', async () => {
+	test('opens the parent discussion at the selected reply from an interaction card', async () => {
+		const view = render(MkNote, { ...options, props: { note: comment(), locateReply: true } });
+		await fireEvent.click(view.getByText('comment body'));
+		expect(push).toHaveBeenCalledWith('/notes/:noteId/:initialTab?', { params: { noteId: 'parent', initialTab: 'replies' }, query: { comment: 'comment' } });
+	});
+
+	test('keeps ordinary timeline clicks on the reply itself', async () => {
+		const view = render(MkNote, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByText('comment body'));
+		expect(push).toHaveBeenCalledWith('/notes/:noteId/:initialTab?', { params: { noteId: 'comment' } });
+	});
+
+	test('keeps the reply action but removes the arrow before comment text', async () => {
 		const view = render(MkNote, { ...options, props: { note: comment(), compact: true } });
 		const reply = view.getByRole('button', { name: i18n.ts.reply });
+		expect(view.container.querySelector('a .ti-arrow-back-up')).toBeNull();
 		expect(reply.querySelector('.ti-arrow-back-up')).not.toBeNull();
 		expect(reply.textContent?.trim()).toBe('1');
 		expect(view.queryByTestId('parent-preview')).toBeNull();
@@ -90,8 +105,11 @@ describe('comment actions', () => {
 
 		await fireEvent.click(reply);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.reposts }));
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.react }));
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.like }));
+		expect(view.queryByRole('button', { name: i18n.ts._community.react })).toBeNull();
+		const like = view.getByRole('button', { name: i18n.ts._community.like });
+		await fireEvent.pointerDown(like);
+		await fireEvent.pointerUp(like);
+		await fireEvent.click(like);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
 		for (const action of Object.values(actions)) expect(action).toHaveBeenCalledOnce();
 		expect(push).not.toHaveBeenCalled();
@@ -105,6 +123,30 @@ describe('comment actions', () => {
 		const view = render(MkNote, { ...options, props: { note: { ...comment(), reactionAcceptance: 'likeOnly' } } });
 		expect(view.queryByRole('button', { name: i18n.ts._community.react })).toBeNull();
 		expect(view.getByRole('button', { name: i18n.ts._community.like })).toBeTruthy();
+	});
+
+	test('expands the first short reply without refetching and keeps the preview current', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'short reply' };
+		api.mockResolvedValueOnce(response([child]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), preview: true } });
+		await fireEvent.click(await view.findByRole('button', { name: /short reply/ }));
+		expect(view.getAllByRole('button', { name: i18n.ts.reply })).toHaveLength(2);
+		handlers.get('noteUpdated')!({ ...child, text: 'edited reply' });
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.collapseReplies }));
+		expect(view.getByRole('button', { name: /edited reply/ })).toBeTruthy();
+		handlers.get('noteDeleted')!(child.id);
+		await nextTick();
+		expect(view.queryByText('edited reply')).toBeNull();
+		expect(api).toHaveBeenCalledOnce();
+	});
+
+	test.each([{ cw: 'spoiler' }, { hasReplyVisibleContent: true }, { isHidden: true }])('does not preview protected replies %o', async protection => {
+		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'protected reply', ...protection }]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), preview: true } });
+		await nextTick();
+		await nextTick();
+		expect(view.queryByText('protected reply')).toBeNull();
+		expect(api).toHaveBeenCalledOnce();
 	});
 
 	test('folds and reopens replies without fetching twice', async () => {
@@ -133,6 +175,7 @@ describe('comment actions', () => {
 		expect(view.getByText(i18n.ts._community.comment)).toBeTruthy();
 		expect(view.getByText(i18n.ts._community.reposts)).toBeTruthy();
 		expect(view.getByTestId('parent-preview')).toBeTruthy();
+		expect(view.container.querySelector('a .ti-arrow-back-up')).not.toBeNull();
 	});
 
 	test('gives loaded replies the same actions and refreshes after a nested reply is posted', async () => {

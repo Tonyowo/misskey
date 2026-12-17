@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.titleBlock">
 			<div :class="$style.title">{{ room.name }}</div>
 			<div :class="$style.metaLine">
-				<span>群主 {{ room.owner.name ?? room.owner.username }}</span>
-				<span>{{ room.memberCount }} 人</span>
+				<span>{{ i18n.ts._groupChat.owner }} {{ room.owner.name ?? room.owner.username }}</span>
+				<span>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }}</span>
 			</div>
 		</div>
 	</div>
@@ -24,15 +24,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.badges">
 		<div :class="$style.badge">{{ joinPolicyLabel }}</div>
 		<div :class="$style.badge">{{ discoverabilityLabel }}</div>
-		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">已加入</div>
-		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">已邀请</div>
-		<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">已申请</div>
-		<div v-if="(room.pendingRequestCount ?? 0) > 0" :class="[$style.badge, $style.statePending]">待处理 {{ room.pendingRequestCount }}</div>
+		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">{{ i18n.ts._groupChat.joined }}</div>
+		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
+		<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
+		<div v-if="(room.pendingRequestCount ?? 0) > 0" :class="[$style.badge, $style.statePending]">{{ i18n.ts._groupChat.pending }} {{ room.pendingRequestCount }}</div>
 	</div>
 </MkA>
 </template>
 
 <script lang="ts" setup>
+import { i18n } from '@/i18n.js';
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 
@@ -42,19 +43,19 @@ const props = defineProps<{
 
 const joinPolicyLabel = computed(() => {
 	switch (props.room.joinPolicy) {
-		case 'invite_only': return '仅邀请';
-		case 'request_required': return '需申请';
-		case 'public': return '公开加入';
-		default: return '仅邀请';
+		case 'invite_only': return i18n.ts._groupChat.inviteOnly;
+		case 'request_required': return i18n.ts._groupChat.approval;
+		case 'public': return i18n.ts._groupChat.open;
+		default: return i18n.ts._groupChat.inviteOnly;
 	}
 });
 
 const discoverabilityLabel = computed(() => {
 	switch (props.room.discoverability) {
-		case 'private': return '私密';
-		case 'unlisted': return '不公开';
-		case 'public': return '公开可发现';
-		default: return '私密';
+		case 'private': return i18n.ts._groupChat.privateGroup;
+		case 'unlisted': return i18n.ts._groupChat.hidden;
+		case 'public': return i18n.ts._groupChat.listed;
+		default: return i18n.ts._groupChat.privateGroup;
 	}
 });
 </script>
@@ -165,14 +166,14 @@ const discoverabilityLabel = computed(() => {
 }
 
 .stateInvited {
-	color: #e58a00;
+	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
 }
 
 .stateRequested {
-	color: #2a7bd6;
+	color: var(--MI_THEME-accent);
 }
 
 .statePending {
-	color: #c43d2f;
+	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
 }
 </style>

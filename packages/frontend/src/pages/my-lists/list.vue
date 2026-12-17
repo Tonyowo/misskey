@@ -5,53 +5,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
-		<div v-if="list" class="_gaps">
-			<MkFolder>
-				<template #label>{{ i18n.ts.settings }}</template>
-
-				<div class="_gaps">
-					<MkInput v-model="name">
-						<template #label>{{ i18n.ts.name }}</template>
-					</MkInput>
-					<MkSwitch v-model="isPublic">{{ i18n.ts.public }}</MkSwitch>
-					<div class="_buttons">
-						<MkButton rounded primary @click="updateSettings">{{ i18n.ts.save }}</MkButton>
-						<MkButton rounded danger @click="deleteList()">{{ i18n.ts.delete }}</MkButton>
-					</div>
-				</div>
-			</MkFolder>
-
-			<MkFolder defaultOpen>
-				<template #label>{{ i18n.ts.members }}</template>
-				<template #caption>{{ i18n.tsx.nUsers({ n: `${list.userIds!.length}/${$i.policies['userEachUserListsLimit']}` }) }}</template>
-
-				<div class="_gaps">
-					<MkButton rounded primary style="margin: 0 auto;" @click="addUser()"><i class="ti ti-plus"></i> {{ i18n.ts.addUser }}</MkButton>
-
-					<MkPagination :paginator="membershipsPaginator">
-						<template #default="{ items }">
-							<div class="_gaps_s">
-								<div v-for="item in items" :key="item.id">
-									<div :class="$style.userItem">
-										<MkA :class="$style.userItemBody" :to="`${userPage(item.user)}`">
-											<MkUserCardMini :user="item.user"/>
-										</MkA>
-										<button class="_button" :class="$style.menu" @click="showMembershipMenu(item, $event)"><i class="ti ti-dots"></i></button>
-										<button class="_button" :class="$style.remove" @click="removeUser(item, $event)"><i class="ti ti-x"></i></button>
-									</div>
-								</div>
+	<div :class="tools.page">
+		<div v-if="list" class="_gaps_m" :class="$style.editor">
+			<MkInput v-model="name">
+				<template #label>{{ i18n.ts._communityPanel.listName }}</template>
+			</MkInput>
+			<MkSwitch v-model="isPublic">{{ i18n.ts._communityPanel.publicList }}</MkSwitch>
+			<MkButton v-if="name !== list.name || isPublic !== list.isPublic" rounded primary full :disabled="!name.trim()" @click="updateSettings">{{ i18n.ts.save }}</MkButton>
+			<div :class="$style.heading">
+				<strong>{{ i18n.ts.members }}</strong>
+				<small>{{ i18n.tsx.nUsers({ n: `${list.userIds?.length ?? 0}/${$i.policies['userEachUserListsLimit']}` }) }}</small>
+				<button type="button" class="_button" @click="addUser()">{{ i18n.ts.addUser }}</button>
+			</div>
+			<MkPagination :paginator="membershipsPaginator">
+				<template #default="{ items }">
+					<div class="_gaps_s">
+						<div v-for="item in items" :key="item.id">
+							<div :class="$style.userItem">
+								<MkA :class="$style.userItemBody" :to="`${userPage(item.user)}`">
+									<MkUserCardMini :withChart="false" :user="item.user"/>
+								</MkA>
+								<button type="button" class="_button" :aria-label="i18n.ts.more" :class="$style.menu" @click="showMembershipMenu(item, $event)"><i class="ti ti-dots"></i></button>
+								<button type="button" class="_button" :aria-label="i18n.ts.remove" :class="$style.remove" @click="removeUser(item, $event)"><i class="ti ti-x"></i></button>
 							</div>
-						</template>
-					</MkPagination>
-				</div>
-			</MkFolder>
+						</div>
+					</div>
+				</template>
+			</MkPagination>
+			<MkButton rounded danger @click="deleteList()">{{ i18n.ts.delete }}</MkButton>
 		</div>
+		<MkResult v-else-if="failed" type="error">
+			<MkButton rounded style="margin: auto;" @click="fetchList">{{ i18n.ts.retry }}</MkButton>
+		</MkResult>
+		<MkLoading v-else/>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import tools from '../tools.module.scss';
 import { computed, markRaw, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
@@ -62,7 +54,6 @@ import { i18n } from '@/i18n.js';
 import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkInput from '@/components/MkInput.vue';
 import { userListsCache } from '@/cache.js';
 import { ensureSignin } from '@/i.js';
@@ -88,13 +79,19 @@ const membershipsPaginator = markRaw(new Paginator('users/lists/get-memberships'
 	})),
 }));
 
+const failed = ref(false);
+
 function fetchList() {
-	misskeyApi('users/lists/show', {
-		listId: props.listId,
-	}).then(_list => {
+	const listId = props.listId;
+	list.value = null;
+	failed.value = false;
+	misskeyApi('users/lists/show', { listId }).then(_list => {
+		if (listId !== props.listId) return;
 		list.value = _list;
 		name.value = list.value.name;
 		isPublic.value = list.value.isPublic;
+	}, () => {
+		if (listId === props.listId) failed.value = true;
 	});
 }
 
@@ -166,6 +163,8 @@ async function deleteList() {
 	if (!list.value) return;
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: list.value.name }),
 	});
 	if (canceled) return;
@@ -179,7 +178,8 @@ async function deleteList() {
 
 async function updateSettings() {
 	if (!list.value) return;
-	await os.apiWithDialog('users/lists/update', {
+	const current = list.value;
+	const updated = await os.apiWithDialog('users/lists/update', {
 		listId: list.value.id,
 		name: name.value,
 		isPublic: isPublic.value,
@@ -187,8 +187,8 @@ async function updateSettings() {
 
 	userListsCache.delete();
 
-	list.value.name = name.value;
-	list.value.isPublic = isPublic.value;
+	current.name = updated.name;
+	current.isPublic = updated.isPublic;
 }
 
 watch(() => props.listId, fetchList, { immediate: true });
@@ -208,7 +208,7 @@ const headerActions = computed(() => list.value ? [{
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: list.value ? list.value.name : i18n.ts.lists,
+	title: i18n.ts.editList,
 	icon: 'ti ti-list',
 }));
 </script>
@@ -228,26 +228,30 @@ definePage(() => ({
 	}
 }
 
-.remove {
-	width: 32px;
-	height: 32px;
+.editor {
+	--MI-formFieldBg: var(--MI_THEME-bg);
+	--MI-formHeight: 48px;
+	--MI-controlRadius: var(--MI-radius);
+}
+
+.heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border-top: 1px solid var(--MI_THEME-divider);
+	padding-top: 10px;
+	flex-wrap: wrap;
+
+	button {
+		margin-inline-start: auto;
+		color: var(--MI_THEME-accent);
+		min-height: 44px;
+	}
+}
+
+.remove, .menu {
+	width: 44px;
+	height: 44px;
 	align-self: center;
-}
-
-.menu {
-	width: 32px;
-	height: 32px;
-	align-self: center;
-}
-
-.more {
-	margin-left: auto;
-	margin-right: auto;
-}
-
-.footer {
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	border-top: solid 0.5px var(--MI_THEME-divider);
 }
 </style>

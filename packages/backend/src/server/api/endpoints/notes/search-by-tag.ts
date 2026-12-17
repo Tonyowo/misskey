@@ -7,6 +7,7 @@ import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
+import { applyNoteSearchMode, chronologicalUntil, noteSearchParams, searchScore } from '@/misc/note-search.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -76,6 +77,7 @@ export const paramDef = {
 					description: 'Only include public notes outside channels.',
 				},
 				poll: { type: 'boolean', nullable: true, default: null },
+				...noteSearchParams,
 				sinceId: { type: 'string', format: 'misskey:id' },
 				untilId: { type: 'string', format: 'misskey:id' },
 				sinceDate: { type: 'integer' },
@@ -96,7 +98,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
+			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, chronologicalUntil(ps, ps.untilId), ps.sinceDate, ps.untilDate)
 				.innerJoinAndSelect('note.user', 'user')
 				.leftJoinAndSelect('note.reply', 'reply')
 				.leftJoinAndSelect('note.renote', 'renote')
@@ -125,6 +127,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.publicOnly) {
+				if (me) {
+					this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true });
+					this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true, noteColumn: 'renote' });
+				}
 				query.andWhere('note.visibility = :topicVisibility', { topicVisibility: 'public' });
 				query.andWhere('note.channelId IS NULL');
 			}
@@ -157,10 +163,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			// Search notes
+			applyNoteSearchMode(query, ps, ps.untilId);
 			const notes = await query.limit(ps.limit).getMany();
 
-			return await this.noteEntityService.packMany(notes, me);
+			const packed = await this.noteEntityService.packMany(notes, me);
+			if (ps.searchMode === 'popular') {
+				for (const [index, note] of notes.entries()) packed[index].searchScore = searchScore(note);
+			}
+			return packed;
 		});
 	}
 }

@@ -38,12 +38,18 @@ import type {
 	AdminAvatarDecorationsUpdateRequest,
 	AdminCaptchaCurrentResponse,
 	AdminCaptchaSaveRequest,
+	AdminCommunityPulseResponse,
+	AdminCommunityReviewRequest,
 	AdminDeleteAccountRequest,
 	AdminDeleteAllFilesOfAUserRequest,
 	AdminDriveFilesRequest,
 	AdminDriveFilesResponse,
+	AdminDriveMediaReportRequest,
+	AdminDriveMediaReportResponse,
 	AdminDriveShowFileRequest,
 	AdminDriveShowFileResponse,
+	AdminDriveStorageRequest,
+	AdminDriveStorageResponse,
 	AdminEmojiAddRequest,
 	AdminEmojiAddResponse,
 	AdminEmojiAddAliasesBulkRequest,
@@ -102,6 +108,8 @@ import type {
 	AdminResetPasswordResponse,
 	AdminResolveAbuseUserReportRequest,
 	AdminReviewAbuseUserReportRequest,
+	AdminReviewWorkLinkRequest,
+	AdminReviewWorkScoreRequest,
 	AdminRolesAssignRequest,
 	AdminRolesCreateRequest,
 	AdminRolesCreateResponse,
@@ -142,8 +150,19 @@ import type {
 	AdminUpdateProxyAccountRequest,
 	AdminUpdateProxyAccountResponse,
 	AdminUpdateUserNoteRequest,
+	AdminUpdateVerificationRequest,
+	AdminUpdateWorkRequest,
+	AdminUpdateWorkSyncRequest,
+	AdminWorkLinksRequest,
+	AdminWorkLinksResponse,
+	AdminWorkScoresRequest,
+	AdminWorkScoresResponse,
+	AdminWorkSyncResponse,
 	AnnouncementsRequest,
 	AnnouncementsResponse,
+	AnnouncementsAlbumRequest,
+	AnnouncementsAlbumResponse,
+	AnnouncementsAlbumUpdateRequest,
 	AnnouncementsShowRequest,
 	AnnouncementsShowResponse,
 	AntennasCreateRequest,
@@ -467,6 +486,7 @@ import type {
 	IAuthorizedAppsResponse,
 	IChangePasswordRequest,
 	IClaimAchievementRequest,
+	ICommunityPulseRequest,
 	IDeleteAccountRequest,
 	IExportFollowingRequest,
 	IFavoritesRequest,
@@ -475,6 +495,7 @@ import type {
 	IGalleryLikesResponse,
 	IGalleryPostsRequest,
 	IGalleryPostsResponse,
+	IGalleryUpdatesResponse,
 	IImportAntennasRequest,
 	IImportBlockingRequest,
 	IImportFollowingRequest,
@@ -507,6 +528,7 @@ import type {
 	IRegistryRemoveRequest,
 	IRegistryScopesWithDomainResponse,
 	IRegistrySetRequest,
+	IReportFeedbackRequest,
 	IRevokeTokenRequest,
 	ISigninHistoryRequest,
 	ISigninHistoryResponse,
@@ -516,6 +538,8 @@ import type {
 	IUpdateResponse,
 	IUpdateEmailRequest,
 	IUpdateEmailResponse,
+	IUpdateHonorsRequest,
+	IUpdateHonorsResponse,
 	IWebhooksCreateRequest,
 	IWebhooksCreateResponse,
 	IWebhooksDeleteRequest,
@@ -550,6 +574,8 @@ import type {
 	NotesCreateRequest,
 	NotesCreateResponse,
 	NotesDeleteRequest,
+	NotesDiscussionUpdatesRequest,
+	NotesDiscussionUpdatesResponse,
 	NotesDraftsCountResponse,
 	NotesDraftsCreateRequest,
 	NotesDraftsCreateResponse,
@@ -560,6 +586,8 @@ import type {
 	NotesDraftsUpdateResponse,
 	NotesFavoritesCreateRequest,
 	NotesFavoritesDeleteRequest,
+	NotesFavoritesStatusesRequest,
+	NotesFavoritesStatusesResponse,
 	NotesFeaturedRequest,
 	NotesFeaturedResponse,
 	NotesGlobalTimelineRequest,
@@ -606,6 +634,7 @@ import type {
 	NotesUpdateResponse,
 	NotesUserListTimelineRequest,
 	NotesUserListTimelineResponse,
+	NotesVisitDiscussionRequest,
 	NotificationsCreateRequest,
 	NotificationsReadRequest,
 	NotificationsReadResponse,
@@ -666,6 +695,8 @@ import type {
 	UsersAchievementsResponse,
 	UsersClipsRequest,
 	UsersClipsResponse,
+	UsersDiscoveryRequest,
+	UsersDiscoveryResponse,
 	UsersFeaturedNotesRequest,
 	UsersFeaturedNotesResponse,
 	UsersFlashsRequest,
@@ -719,6 +750,42 @@ import type {
 	V2AdminEmojiListRequest,
 	V2AdminEmojiListResponse,
 	VerifyEmailRequest,
+	WorksAwardVoteRequest,
+	WorksAwardsRequest,
+	WorksAwardsResponse,
+	WorksCalendarRequest,
+	WorksCalendarResponse,
+	WorksDiscoverRequest,
+	WorksDiscoverResponse,
+	WorksImportRequest,
+	WorksImportResponse,
+	WorksInteractRequest,
+	WorksLibraryRequest,
+	WorksLibraryResponse,
+	WorksLookupRequest,
+	WorksLookupResponse,
+	WorksPeersResponse,
+	WorksPreferenceRequest,
+	WorksRankingRequest,
+	WorksRankingResponse,
+	WorksRateRequest,
+	WorksRateResponse,
+	WorksRatingsRequest,
+	WorksRatingsResponse,
+	WorksRecommendationsRequest,
+	WorksRecommendationsResponse,
+	WorksRepliesRequest,
+	WorksRepliesResponse,
+	WorksScoreHistoryRequest,
+	WorksScoreHistoryResponse,
+	WorksSearchRequest,
+	WorksSearchResponse,
+	WorksShowRequest,
+	WorksShowResponse,
+	WorksShowcaseRequest,
+	WorksShowcaseResponse,
+	WorksSourcesResponse,
+	WorksUpdateLibraryRequest,
 } from './entities.js';
 
 export type Endpoints = {
@@ -746,12 +813,16 @@ export type Endpoints = {
 	'admin/avatar-decorations/update': { req: AdminAvatarDecorationsUpdateRequest; res: EmptyResponse };
 	'admin/captcha/current': { req: EmptyRequest; res: AdminCaptchaCurrentResponse };
 	'admin/captcha/save': { req: AdminCaptchaSaveRequest; res: EmptyResponse };
+	'admin/community-pulse': { req: EmptyRequest; res: AdminCommunityPulseResponse };
+	'admin/community-review': { req: AdminCommunityReviewRequest; res: EmptyResponse };
 	'admin/delete-account': { req: AdminDeleteAccountRequest; res: EmptyResponse };
 	'admin/delete-all-files-of-a-user': { req: AdminDeleteAllFilesOfAUserRequest; res: EmptyResponse };
 	'admin/drive/clean-remote-files': { req: EmptyRequest; res: EmptyResponse };
 	'admin/drive/cleanup': { req: EmptyRequest; res: EmptyResponse };
 	'admin/drive/files': { req: AdminDriveFilesRequest; res: AdminDriveFilesResponse };
+	'admin/drive/media-report': { req: AdminDriveMediaReportRequest; res: AdminDriveMediaReportResponse };
 	'admin/drive/show-file': { req: AdminDriveShowFileRequest; res: AdminDriveShowFileResponse };
+	'admin/drive/storage': { req: AdminDriveStorageRequest; res: AdminDriveStorageResponse };
 	'admin/emoji/add': { req: AdminEmojiAddRequest; res: AdminEmojiAddResponse };
 	'admin/emoji/add-aliases-bulk': { req: AdminEmojiAddAliasesBulkRequest; res: EmptyResponse };
 	'admin/emoji/copy': { req: AdminEmojiCopyRequest; res: AdminEmojiCopyResponse };
@@ -797,6 +868,8 @@ export type Endpoints = {
 	'admin/reset-password': { req: AdminResetPasswordRequest; res: AdminResetPasswordResponse };
 	'admin/resolve-abuse-user-report': { req: AdminResolveAbuseUserReportRequest; res: EmptyResponse };
 	'admin/review-abuse-user-report': { req: AdminReviewAbuseUserReportRequest; res: EmptyResponse };
+	'admin/review-work-link': { req: AdminReviewWorkLinkRequest; res: EmptyResponse };
+	'admin/review-work-score': { req: AdminReviewWorkScoreRequest; res: EmptyResponse };
 	'admin/roles/assign': { req: AdminRolesAssignRequest; res: EmptyResponse };
 	'admin/roles/create': { req: AdminRolesCreateRequest; res: AdminRolesCreateResponse };
 	'admin/roles/delete': { req: AdminRolesDeleteRequest; res: EmptyResponse };
@@ -826,7 +899,15 @@ export type Endpoints = {
 	'admin/update-meta': { req: AdminUpdateMetaRequest; res: EmptyResponse };
 	'admin/update-proxy-account': { req: AdminUpdateProxyAccountRequest; res: AdminUpdateProxyAccountResponse };
 	'admin/update-user-note': { req: AdminUpdateUserNoteRequest; res: EmptyResponse };
+	'admin/update-verification': { req: AdminUpdateVerificationRequest; res: EmptyResponse };
+	'admin/update-work': { req: AdminUpdateWorkRequest; res: EmptyResponse };
+	'admin/update-work-sync': { req: AdminUpdateWorkSyncRequest; res: EmptyResponse };
+	'admin/work-links': { req: AdminWorkLinksRequest; res: AdminWorkLinksResponse };
+	'admin/work-scores': { req: AdminWorkScoresRequest; res: AdminWorkScoresResponse };
+	'admin/work-sync': { req: EmptyRequest; res: AdminWorkSyncResponse };
 	'announcements': { req: AnnouncementsRequest; res: AnnouncementsResponse };
+	'announcements/album': { req: AnnouncementsAlbumRequest; res: AnnouncementsAlbumResponse };
+	'announcements/album-update': { req: AnnouncementsAlbumUpdateRequest; res: EmptyResponse };
 	'announcements/show': { req: AnnouncementsShowRequest; res: AnnouncementsShowResponse };
 	'antennas/create': { req: AntennasCreateRequest; res: AntennasCreateResponse };
 	'antennas/delete': { req: AntennasDeleteRequest; res: EmptyResponse };
@@ -1025,6 +1106,7 @@ export type Endpoints = {
 	'i/authorized-apps': { req: IAuthorizedAppsRequest; res: IAuthorizedAppsResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };
 	'i/claim-achievement': { req: IClaimAchievementRequest; res: EmptyResponse };
+	'i/community-pulse': { req: ICommunityPulseRequest; res: EmptyResponse };
 	'i/delete-account': { req: IDeleteAccountRequest; res: EmptyResponse };
 	'i/export-antennas': { req: EmptyRequest; res: EmptyResponse };
 	'i/export-blocking': { req: EmptyRequest; res: EmptyResponse };
@@ -1037,6 +1119,7 @@ export type Endpoints = {
 	'i/favorites': { req: IFavoritesRequest; res: IFavoritesResponse };
 	'i/gallery/likes': { req: IGalleryLikesRequest; res: IGalleryLikesResponse };
 	'i/gallery/posts': { req: IGalleryPostsRequest; res: IGalleryPostsResponse };
+	'i/gallery/updates': { req: EmptyRequest; res: IGalleryUpdatesResponse };
 	'i/import-antennas': { req: IImportAntennasRequest; res: EmptyResponse };
 	'i/import-blocking': { req: IImportBlockingRequest; res: EmptyResponse };
 	'i/import-following': { req: IImportFollowingRequest; res: EmptyResponse };
@@ -1058,11 +1141,13 @@ export type Endpoints = {
 	'i/registry/remove': { req: IRegistryRemoveRequest; res: EmptyResponse };
 	'i/registry/scopes-with-domain': { req: EmptyRequest; res: IRegistryScopesWithDomainResponse };
 	'i/registry/set': { req: IRegistrySetRequest; res: EmptyResponse };
+	'i/report-feedback': { req: IReportFeedbackRequest; res: EmptyResponse };
 	'i/revoke-token': { req: IRevokeTokenRequest; res: EmptyResponse };
 	'i/signin-history': { req: ISigninHistoryRequest; res: ISigninHistoryResponse };
 	'i/unpin': { req: IUnpinRequest; res: IUnpinResponse };
 	'i/update': { req: IUpdateRequest; res: IUpdateResponse };
 	'i/update-email': { req: IUpdateEmailRequest; res: IUpdateEmailResponse };
+	'i/update-honors': { req: IUpdateHonorsRequest; res: IUpdateHonorsResponse };
 	'i/webhooks/create': { req: IWebhooksCreateRequest; res: IWebhooksCreateResponse };
 	'i/webhooks/delete': { req: IWebhooksDeleteRequest; res: EmptyResponse };
 	'i/webhooks/list': { req: EmptyRequest; res: IWebhooksListResponse };
@@ -1085,6 +1170,7 @@ export type Endpoints = {
 	'notes/conversation': { req: NotesConversationRequest; res: NotesConversationResponse };
 	'notes/create': { req: NotesCreateRequest; res: NotesCreateResponse };
 	'notes/delete': { req: NotesDeleteRequest; res: EmptyResponse };
+	'notes/discussion-updates': { req: NotesDiscussionUpdatesRequest; res: NotesDiscussionUpdatesResponse };
 	'notes/drafts/count': { req: EmptyRequest; res: NotesDraftsCountResponse };
 	'notes/drafts/create': { req: NotesDraftsCreateRequest; res: NotesDraftsCreateResponse };
 	'notes/drafts/delete': { req: NotesDraftsDeleteRequest; res: EmptyResponse };
@@ -1092,6 +1178,7 @@ export type Endpoints = {
 	'notes/drafts/update': { req: NotesDraftsUpdateRequest; res: NotesDraftsUpdateResponse };
 	'notes/favorites/create': { req: NotesFavoritesCreateRequest; res: EmptyResponse };
 	'notes/favorites/delete': { req: NotesFavoritesDeleteRequest; res: EmptyResponse };
+	'notes/favorites/statuses': { req: NotesFavoritesStatusesRequest; res: NotesFavoritesStatusesResponse };
 	'notes/featured': { req: NotesFeaturedRequest; res: NotesFeaturedResponse };
 	'notes/global-timeline': { req: NotesGlobalTimelineRequest; res: NotesGlobalTimelineResponse };
 	'notes/history': { req: NotesHistoryRequest; res: NotesHistoryResponse };
@@ -1118,6 +1205,7 @@ export type Endpoints = {
 	'notes/unrenote': { req: NotesUnrenoteRequest; res: EmptyResponse };
 	'notes/update': { req: NotesUpdateRequest; res: NotesUpdateResponse };
 	'notes/user-list-timeline': { req: NotesUserListTimelineRequest; res: NotesUserListTimelineResponse };
+	'notes/visit-discussion': { req: NotesVisitDiscussionRequest; res: EmptyResponse };
 	'notifications/create': { req: NotificationsCreateRequest; res: EmptyResponse };
 	'notifications/flush': { req: EmptyRequest; res: EmptyResponse };
 	'notifications/mark-all-as-read': { req: EmptyRequest; res: EmptyResponse };
@@ -1163,6 +1251,7 @@ export type Endpoints = {
 	'users': { req: UsersRequest; res: UsersResponse };
 	'users/achievements': { req: UsersAchievementsRequest; res: UsersAchievementsResponse };
 	'users/clips': { req: UsersClipsRequest; res: UsersClipsResponse };
+	'users/discovery': { req: UsersDiscoveryRequest; res: UsersDiscoveryResponse };
 	'users/featured-notes': { req: UsersFeaturedNotesRequest; res: UsersFeaturedNotesResponse };
 	'users/flashs': { req: UsersFlashsRequest; res: UsersFlashsResponse };
 	'users/followers': { req: UsersFollowersRequest; res: UsersFollowersResponse };
@@ -1194,6 +1283,27 @@ export type Endpoints = {
 	'users/update-memo': { req: UsersUpdateMemoRequest; res: EmptyResponse };
 	'v2/admin/emoji/list': { req: V2AdminEmojiListRequest; res: V2AdminEmojiListResponse };
 	'verify-email': { req: VerifyEmailRequest; res: EmptyResponse };
+	'works/award-vote': { req: WorksAwardVoteRequest; res: EmptyResponse };
+	'works/awards': { req: WorksAwardsRequest; res: WorksAwardsResponse };
+	'works/calendar': { req: WorksCalendarRequest; res: WorksCalendarResponse };
+	'works/discover': { req: WorksDiscoverRequest; res: WorksDiscoverResponse };
+	'works/import': { req: WorksImportRequest; res: WorksImportResponse };
+	'works/interact': { req: WorksInteractRequest; res: EmptyResponse };
+	'works/library': { req: WorksLibraryRequest; res: WorksLibraryResponse };
+	'works/lookup': { req: WorksLookupRequest; res: WorksLookupResponse };
+	'works/peers': { req: EmptyRequest; res: WorksPeersResponse };
+	'works/preference': { req: WorksPreferenceRequest; res: EmptyResponse };
+	'works/ranking': { req: WorksRankingRequest; res: WorksRankingResponse };
+	'works/rate': { req: WorksRateRequest; res: WorksRateResponse };
+	'works/ratings': { req: WorksRatingsRequest; res: WorksRatingsResponse };
+	'works/recommendations': { req: WorksRecommendationsRequest; res: WorksRecommendationsResponse };
+	'works/replies': { req: WorksRepliesRequest; res: WorksRepliesResponse };
+	'works/score-history': { req: WorksScoreHistoryRequest; res: WorksScoreHistoryResponse };
+	'works/search': { req: WorksSearchRequest; res: WorksSearchResponse };
+	'works/show': { req: WorksShowRequest; res: WorksShowResponse };
+	'works/showcase': { req: WorksShowcaseRequest; res: WorksShowcaseResponse };
+	'works/sources': { req: EmptyRequest; res: WorksSourcesResponse };
+	'works/update-library': { req: WorksUpdateLibraryRequest; res: EmptyResponse };
 };
 
 /**

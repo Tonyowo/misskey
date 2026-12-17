@@ -4,7 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div style="position: relative;">
+<XRow v-if="compact" :to="'/channels/' + channel.id" :title="channel.name" :image="channel.isSensitive ? null : channel.bannerUrl" icon="ti ti-device-tv" @click="updateLastReadedAt">
+	<template v-if="channel.isSensitive">{{ i18n.ts.sensitive }} · </template>
+	<i v-if="unread" class="ti ti-point-filled" :aria-label="i18n.ts.unread"></i>
+	<I18n :src="i18n.ts._channel.notesCount"><template #n>{{ channel.notesCount }}</template></I18n>
+	<template v-if="channel.lastNotedAt"> · <MkTime :time="channel.lastNotedAt"/></template>
+</XRow>
+<div v-else style="position: relative;">
 	<MkA :to="`/channels/${channel.id}`" class="eftoefju _panel" @click="updateLastReadedAt">
 		<div class="banner" :style="bannerStyle">
 			<div class="fade"></div>
@@ -43,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</footer>
 	</MkA>
 	<div
-		v-if="channel.lastNotedAt && (channel.isFavorited || channel.isFollowing) && (!lastReadedAt || Date.parse(channel.lastNotedAt) > lastReadedAt)"
+		v-if="unread"
 		class="indicator"
 	></div>
 </div>
@@ -52,12 +58,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import XRow from '@/pages/discovery-row.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 const props = defineProps<{
 	channel: Misskey.entities.Channel;
+	compact?: boolean;
 }>();
 
 const getLastReadedAt = (): number | null => {
@@ -65,6 +73,8 @@ const getLastReadedAt = (): number | null => {
 };
 
 const lastReadedAt = ref(getLastReadedAt());
+
+const unread = computed(() => props.channel.lastNotedAt && (props.channel.isFavorited || props.channel.isFollowing) && (!lastReadedAt.value || Date.parse(props.channel.lastNotedAt) > lastReadedAt.value));
 
 watch(() => props.channel.id, () => {
 	lastReadedAt.value = getLastReadedAt();

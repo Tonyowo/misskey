@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" :class="reversed ? '_pageScrollableReversed' : '_pageScrollable'">
-	<MkStickyContainer>
+	<MkStickyContainer :class="{ [$style.panel]: panel }">
 		<template #header>
-			<MkPageHeader v-if="prefer.s.showPageTabBarBottom && (props.tabs?.length ?? 0) > 0" v-bind="pageHeaderPropsWithoutTabs"/>
+			<slot v-if="$slots.header" name="header"/>
+			<MkPageHeader v-else-if="prefer.s.showPageTabBarBottom && (props.tabs?.length ?? 0) > 0" v-bind="pageHeaderPropsWithoutTabs"/>
 			<MkPageHeader v-else v-model:tab="tab" v-bind="pageHeaderProps"/>
 		</template>
 		<div :class="$style.body">
@@ -27,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, useTemplateRef } from 'vue';
+import { computed, inject, provide, ref, useTemplateRef, useSlots } from 'vue';
 import { scrollInContainer } from '@@/js/scroll.js';
 import type { PageHeaderProps } from './MkPageHeader.vue';
 import { useScrollPositionKeeper } from '@/composables/use-scroll-position-keeper.js';
@@ -44,14 +45,19 @@ const props = withDefaults(defineProps<PageHeaderProps & {
 	swipable: true,
 });
 
+const communityPanel = inject('communityPanel', ref(false));
+const slots = useSlots();
+const panel = computed(() => communityPanel.value && !slots.header);
+provide('communityPanel', ref(false));
+
 const pageHeaderProps = computed(() => {
 	const { reversed, tab, ...rest } = props;
-	return rest;
+	return { ...rest, communityPanel: panel.value };
 });
 
 const pageHeaderPropsWithoutTabs = computed(() => {
 	const { reversed, tabs, ...rest } = props;
-	return rest;
+	return { ...rest, communityPanel: panel.value };
 });
 
 const tab = defineModel<string>('tab');
@@ -75,6 +81,27 @@ defineExpose({
 </script>
 
 <style lang="scss" module>
+.panel {
+	width: min(100%, var(--MI-adminPanelWidth, 720px));
+	margin: 24px auto;
+	background: var(--MI_THEME-panel);
+	box-shadow: var(--home-shadow);
+	border-radius: var(--MI-radius);
+	overflow-wrap: anywhere;
+	--MI_SPACER-max: 26px;
+
+	.body, .swiper { min-height: 0; }
+
+	@media (max-width: 710px) {
+		margin: 0 auto;
+		min-height: 100cqh;
+		padding-bottom: env(safe-area-inset-bottom);
+		box-sizing: border-box;
+		border-radius: 0;
+		--MI_SPACER-min: 17px;
+	}
+}
+
 .body, .swiper {
 	min-height: calc(100cqh - (var(--MI-stickyTop, 0px) + var(--MI-stickyBottom, 0px)));
 }

@@ -77,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #valueText>{{ valuesModel.canInvite ? i18n.ts.yes : i18n.ts.no }}</template>
 			<template #default="{ disabled }">
 				<MkSwitch v-model="valuesModel.canInvite" :disabled="disabled">
+					<template #caption>{{ i18n.ts._toolbox.invitePolicy }}</template>
 					<template #label>{{ i18n.ts.enable }}</template>
 				</MkSwitch>
 			</template>
@@ -84,9 +85,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<XFolder v-if="matchQuery([i18n.ts._role._options.inviteLimit, 'inviteLimit'])" v-model:policyMeta="policyMetaModel.inviteLimit" :isBaseRole="isBaseRole" :readonly="readonly">
 			<template #label>{{ i18n.ts._role._options.inviteLimit }}</template>
-			<template #valueText>{{ valuesModel.inviteLimit }}</template>
+			<template #valueText>{{ valuesModel.inviteLimit === 0 ? i18n.ts._toolbox.noInviteLimit : valuesModel.inviteLimit }}</template>
 			<template #default="{ disabled }">
-				<MkInput v-model="valuesModel.inviteLimit" type="number" :disabled="disabled">
+				<MkInput v-model="valuesModel.inviteLimit" type="number" :min="0" :disabled="disabled">
+					<template #caption>0 · {{ i18n.ts._toolbox.noInviteLimit }}</template>
 				</MkInput>
 			</template>
 		</XFolder>
@@ -103,9 +105,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<XFolder v-if="matchQuery([i18n.ts._role._options.inviteExpirationTime, 'inviteExpirationTime'])" v-model:policyMeta="policyMetaModel.inviteExpirationTime" :isBaseRole="isBaseRole" :readonly="readonly">
 			<template #label>{{ i18n.ts._role._options.inviteExpirationTime }}</template>
-			<template #valueText>{{ valuesModel.inviteExpirationTime + i18n.ts._time.minute }}</template>
+			<template #valueText>{{ valuesModel.inviteExpirationTime === 0 ? i18n.ts.indefinitely : valuesModel.inviteExpirationTime + i18n.ts._time.minute }}</template>
 			<template #default="{ disabled }">
-				<MkInput v-model="valuesModel.inviteExpirationTime" type="number" :disabled="disabled">
+				<MkInput v-model="valuesModel.inviteExpirationTime" type="number" :min="0" :disabled="disabled">
 					<template #suffix>{{ i18n.ts._time.minute }}</template>
 				</MkInput>
 			</template>

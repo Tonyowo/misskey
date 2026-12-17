@@ -78,6 +78,11 @@ test.describe('After setup instance', () => {
 		await locateMkInput(page, 'signup-invitation-code').fill('test-invitation-code');
 		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeFalsy();
 
+		await locateMkInput(page, 'signup-password').fill('alice12345');
+		await test.expect(page.getByTestId('signup-submit')).toBeDisabled();
+		await locateMkInput(page, 'signup-password').fill('alice1234');
+		await test.expect(page.getByTestId('signup-submit')).toBeEnabled();
+
 		const signupResponse = waitApiResponse(page, '/api/signup');
 		await page.getByTestId('signup-submit').click();
 		await signupResponse;
@@ -124,10 +129,7 @@ test.describe('After user signup', () => {
 
 		await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10000 });
 		await locateMkInput(page, 'signin-username').fill('alice');
-		// Enterキーで続行できるかどうかの確認も兼ねる
-		await page.keyboard.press('Enter');
-
-		await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10000 });
+		await test.expect(page.getByTestId('signin-password')).toBeVisible();
 		await locateMkInput(page, 'signin-password').fill('alice1234');
 
 		const signinResponse = waitApiResponse(page, '/api/signin-flow');
@@ -150,6 +152,7 @@ test.describe('After user signup', () => {
 
 		await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10000 });
 		await locateMkInput(page, 'signin-username').fill('alice');
+		await locateMkInput(page, 'signin-password').fill('alice1234');
 		await page.keyboard.press('Enter');
 
 		await page.getByText('This account has been suspended due to').waitFor({ timeout: 10000 });
@@ -178,17 +181,17 @@ test.describe('After user signed in', () => {
 		// TODO: アイコン設定のテスト
 		await page.getByTestId('user-setup-continue').click();
 
-		// プライバシー設定
+		// おすすめユーザーから興味の選択に戻っても、保存済みのプロフィールは残る
+		await page.getByTestId('user-setup-back').click();
+		await test.expect(page.getByTestId('user-setup-browse')).toBeVisible();
+		await page.getByTestId('user-setup-continue').click();
+		await test.expect(locateMkInput(page, 'user-setup-user-name')).toHaveValue('ありす');
+		await test.expect(locateMkTextarea(page, 'user-setup-user-description')).toHaveValue('ほげ');
+		await page.getByTestId('user-setup-skip').click();
+		await test.expect(page.getByTestId('user-setup-back')).toBeVisible();
 		await page.getByTestId('user-setup-continue').click();
 
-		// フォロー設定
-		await page.getByTestId('user-setup-continue').click();
-
-		// プッシュ通知設定
-		await page.getByTestId('user-setup-continue').click();
-
-		// 完了
-		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-dialog').getByTestId('modal-window-close').waitFor({ state: 'hidden' });
 	});
 });
 

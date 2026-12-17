@@ -5,6 +5,10 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Misskey from 'misskey-js';
+import { Between } from 'typeorm';
+import type { Redis } from 'ioredis';
+import type { Config } from '@/config.js';
+import { deviceKey, deviceLifetime, getSigninDevice, signinHeaders } from './signin-device.js';
 import { DI } from '@/di-symbols.js';
 import type { SigninsRepository, UserProfilesRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
@@ -20,6 +24,12 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 @Injectable()
 export class SigninService {
 	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
+		@Inject(DI.redis)
+		private redisClient: Redis,
+
 		@Inject(DI.signinsRepository)
 		private signinsRepository: SigninsRepository,
 
@@ -35,7 +45,8 @@ export class SigninService {
 	}
 
 	@bindThis
-	public signin(request: FastifyRequest, reply: FastifyReply, user: MiLocalUser) {
+	public signin(request: FastifyRequest, reply: FastifyReply, user: MiLocalUser, registration = false) {
+		const device = getSigninDevice(request.headers, reply, this.config.scheme === 'https');
 		setImmediate(async () => {
 			this.notificationService.createNotification(user.id, 'login', {});
 
@@ -43,16 +54,33 @@ export class SigninService {
 				id: this.idService.gen(),
 				userId: user.id,
 				ip: request.ip,
-				headers: request.headers as any,
+				headers: signinHeaders(request.headers),
 				success: true,
 			});
 
 			this.globalEventService.publishMainStream(user.id, 'signin', await this.signinEntityService.pack(record));
 
-			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
-			if (profile.email && profile.emailVerified) {
-				const email = createNewLoginEmail();
-				this.emailService.sendEmail(profile.email, email.subject, email.html, email.text);
+			const profile = await this.userProfilesRepository.findOneBy({ userId: user.id, emailVerified: true });
+			if (!profile?.email) return;
+
+			const key = deviceKey(device, user.id, profile.email, profile.password, request.headers['user-agent'] ?? '');
+			// Atomic first use across workers. A cache outage must not silence an alert.
+			const first = await this.redisClient.set(key, '1', 'EX', deviceLifetime, 'NX').catch(() => 'unknown');
+			if (registration) return;
+			if (first != null) {
+				this.emailService.sendAccountEmail(profile.email, createNewLoginEmail(false, await this.emailService.preferredLanguage(user.id, profile.lang)));
+				return;
+			}
+
+			const recent = await this.signinsRepository.find({
+				where: { userId: user.id, id: Between(this.idService.gen(Date.now() - 10 * 60 * 1000), record.id) },
+				select: { id: true, success: true },
+				order: { id: 'DESC' },
+				take: 4,
+			});
+			const previous = recent.filter(row => row.id !== record.id);
+			if (previous.length === 3 && previous.every(row => !row.success)) {
+				this.emailService.sendAccountEmail(profile.email, createNewLoginEmail(true, await this.emailService.preferredLanguage(user.id, profile.lang)));
 			}
 		});
 

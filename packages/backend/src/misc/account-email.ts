@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import type { UserProfilesRepository } from '@/models/_.js';
 
@@ -37,4 +38,10 @@ export async function findVerifiedLocalEmailProfile(profiles: EmailProfilesRepos
 
 export async function lockAccountEmail(manager: EntityManager, email: string): Promise<void> {
 	await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`account-email:${normalizeAccountEmail(email)}`]);
+}
+
+export const resetLifetimeMs = 30 * 60 * 1000;
+
+export function resetTokenDigest(token: string): string {
+	return 'sha256:' + createHash('sha256').update(token).digest('hex');
 }

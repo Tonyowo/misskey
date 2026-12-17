@@ -42,6 +42,7 @@ export const meta = {
 					optional: false, nullable: true,
 					format: 'date-time',
 				},
+				eventTarget: { type: 'string', optional: false, nullable: true },
 				text: {
 					type: 'string',
 					optional: false, nullable: false,
@@ -163,6 +164,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				updatedAt: announcement.updatedAt?.toISOString() ?? null,
 				title: announcement.title,
 				text: announcement.text,
+				eventTarget: announcement.eventTarget,
 				imageUrl: announcement.imageUrl,
 				icon: announcement.icon,
 				display: announcement.display,

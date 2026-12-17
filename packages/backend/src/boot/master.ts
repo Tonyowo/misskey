@@ -16,8 +16,9 @@ import type { LogFormat } from '@/logging/types.js';
 import { showMachineInfo } from '@/misc/show-machine-info.js';
 import { envOption } from '@/env.js';
 import { initTelemetry, shutdownTelemetry } from '@/core/telemetry/telemetry-registry.js';
-import { initExtraThreadPool, jobQueue, server } from './common.js';
-import { installShutdownSignalHandlers } from './shutdown-handler.js';
+import { drainServices, initExtraThreadPool, jobQueue, server } from './common.js';
+import { readyRef } from './ready.js';
+import { installShutdownSignalHandlers, isShutdownInProgress } from './shutdown-handler.js';
 import { repairReactionCountsOnStartup } from './reaction-count-repair.js';
 import { repairUserNoteCountsOnStartup } from './user-note-count-repair.js';
 
@@ -93,7 +94,7 @@ export async function masterMain() {
 		process.exit(1);
 	}
 	installShutdownSignalHandlers({
-		shutdownTasks: [shutdownTelemetry, shutdownLogging],
+		shutdownTasks: [drainServices, shutdownTelemetry, shutdownLogging],
 		onRegistered: message => bootLogger.info(message),
 	});
 
@@ -196,19 +197,37 @@ async function connectDb(): Promise<void> {
 async function spawnWorkers(limit = 1) {
 	const workers = Math.min(limit, os.cpus().length);
 	bootLogger.info(`Starting ${workers} worker${workers === 1 ? '' : 's'}...`);
-	await Promise.all([...Array(workers)].map(spawnWorker));
+	await Promise.all([...Array(workers)].map(() => spawnWorker()));
 	bootLogger.succ('All workers started');
 }
 
-function spawnWorker(): Promise<void> {
+let pendingWorkers = 0;
+
+function spawnWorker(failures = 0): Promise<void> {
+	pendingWorkers++;
 	return new Promise(res => {
 		const worker = cluster.fork();
+		let started = false;
+		worker.once('exit', () => {
+			if (isShutdownInProgress()) return;
+			readyRef.value = false;
+			if (!started) pendingWorkers--;
+			bootLogger.error(`Worker ${worker.id} exited. Starting replacement.`);
+			// Keep the original startup waiter attached even if a worker dies before ready.
+			if (!started && failures >= 3) {
+				bootLogger.error('Worker startup repeatedly failed. Exiting for supervisor restart.');
+				process.exit(1);
+			}
+			void spawnWorker(started ? 0 : failures + 1).then(res);
+		});
 		worker.on('message', message => {
 			if (message === 'listenFailed') {
 				bootLogger.error('The server Listen failed due to the previous error.');
 				process.exit(1);
 			}
-			if (message !== 'ready') return;
+			if (message !== 'ready' || started || isShutdownInProgress()) return;
+			started = true;
+			if (--pendingWorkers === 0) readyRef.value = true;
 			res();
 		});
 	});

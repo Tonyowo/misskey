@@ -11,6 +11,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import type { } from '@/models/Blocking.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
+import { canQuoteMessage } from '@/models/ChatMessage.js';
 import { chatRoomAdminPermissions } from '@/models/ChatRoom.js';
 import { UserEntityService } from './UserEntityService.js';
 import { DriveFileEntityService } from './DriveFileEntityService.js';
@@ -72,12 +73,40 @@ export class ChatEntityService {
 		};
 	}
 
+	private async getReplySources(messages: MiChatMessage[]) {
+		const ids = [...new Set(messages.flatMap(message => message.replyId ? [message.replyId] : []))];
+		if (!ids.length) return new Map<string, MiChatMessage>();
+		const sources = await this.chatMessagesRepository.find({
+			where: { id: In(ids) },
+			relations: { fromUser: true },
+			select: {
+				id: true, fromUserId: true, toUserId: true, toRoomId: true, type: true, text: true,
+				fromUser: { id: true, username: true, name: true },
+			},
+		});
+		return new Map(sources.map(source => [source.id, source]));
+	}
+
+	private async packReply(message: MiChatMessage, sources?: Map<string, MiChatMessage>) {
+		if (!message.replyId) return {};
+		const source = (sources ?? await this.getReplySources([message])).get(message.replyId);
+		if (!source?.fromUser || !canQuoteMessage(message, source)) return { replyId: message.replyId, replyPreview: null };
+		return {
+			replyId: message.replyId,
+			replyPreview: {
+				author: source.fromUser.name || source.fromUser.username,
+				text: source.text ? Array.from(source.text).slice(0, 120).join('') : null,
+			},
+		};
+	}
+
 	@bindThis
 	public async packMessageDetailed(
 		src: MiChatMessage['id'] | MiChatMessage,
 		me?: { id: MiUser['id'] },
 		options?: {
 			_hint_?: {
+				replySources?: Map<string, MiChatMessage>;
 				packedFiles?: Map<MiChatMessage['fileId'], Packed<'DriveFile'> | null>;
 				packedUsers?: Map<MiChatMessage['id'], Packed<'UserLite'>>;
 				packedRooms?: Map<MiChatMessage['toRoomId'], Packed<'ChatRoom'> | null>;
@@ -105,6 +134,7 @@ export class ChatEntityService {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
 			type: message.type,
+			...await this.packReply(message, options?._hint_?.replySources),
 			text: message.text,
 			fromUserId: message.fromUserId,
 			fromUser: packedUsers?.get(message.fromUserId) ?? (await this.userEntityService.pack(message.fromUser ?? message.fromUserId, me)),
@@ -166,7 +196,8 @@ export class ChatEntityService {
 				.then(rooms => new Map(rooms.map(r => [r.id, r]))),
 		]);
 
-		return Promise.all(messages.map(message => this.packMessageDetailed(message, me, { _hint_: { packedUsers, packedFiles, packedRooms } })));
+		const replySources = await this.getReplySources(messages);
+		return Promise.all(messages.map(message => this.packMessageDetailed(message, me, { _hint_: { replySources, packedUsers, packedFiles, packedRooms } })));
 	}
 
 	@bindThis
@@ -174,6 +205,7 @@ export class ChatEntityService {
 		src: MiChatMessage['id'] | MiChatMessage,
 		options?: {
 			_hint_?: {
+				replySources?: Map<string, MiChatMessage>;
 				packedFiles: Map<MiChatMessage['fileId'], Packed<'DriveFile'> | null>;
 			};
 		},
@@ -195,6 +227,7 @@ export class ChatEntityService {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
 			type: message.type,
+			...await this.packReply(message, options?._hint_?.replySources),
 			text: message.text,
 			fromUserId: message.fromUserId,
 			toUserId: message.toUserId!,
@@ -218,7 +251,8 @@ export class ChatEntityService {
 				.then(files => new Map(files.map(f => [f.id, f]))),
 		]);
 
-		return Promise.all(messages.map(message => this.packMessageLiteFor1on1(message, { _hint_: { packedFiles } })));
+		const replySources = await this.getReplySources(messages);
+		return Promise.all(messages.map(message => this.packMessageLiteFor1on1(message, { _hint_: { replySources, packedFiles } })));
 	}
 
 	@bindThis
@@ -226,6 +260,7 @@ export class ChatEntityService {
 		src: MiChatMessage['id'] | MiChatMessage,
 		options?: {
 			_hint_?: {
+				replySources?: Map<string, MiChatMessage>;
 				packedFiles: Map<MiChatMessage['fileId'], Packed<'DriveFile'> | null>;
 				packedUsers: Map<MiUser['id'], Packed<'UserLite'>>;
 			};
@@ -251,6 +286,7 @@ export class ChatEntityService {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
 			type: message.type,
+			...await this.packReply(message, options?._hint_?.replySources),
 			text: message.text,
 			fromUserId: message.fromUserId,
 			fromUser: packedUsers?.get(message.fromUserId) ?? (await this.userEntityService.pack(message.fromUser ?? message.fromUserId)),
@@ -293,7 +329,8 @@ export class ChatEntityService {
 				.then(files => new Map(files.map(f => [f.id, f]))),
 		]);
 
-		return Promise.all(messages.map(message => this.packMessageLiteForRoom(message, { _hint_: { packedFiles, packedUsers } })));
+		const replySources = await this.getReplySources(messages);
+		return Promise.all(messages.map(message => this.packMessageLiteForRoom(message, { _hint_: { replySources, packedFiles, packedUsers } })));
 	}
 
 	@bindThis

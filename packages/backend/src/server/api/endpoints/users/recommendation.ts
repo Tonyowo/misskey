@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
-import type { UsersRepository, FollowingsRepository } from '@/models/_.js';
+import type { UsersRepository, FollowingsRepository, NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { normalizeTag } from '@/misc/normalize-tag.js';
+import { discoverAuthors } from '@/misc/discover-authors.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -37,6 +37,7 @@ export const paramDef = {
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		offset: { type: 'integer', minimum: 0, default: 0 },
+		onlyInterests: { type: 'boolean', default: false },
 		interests: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 128 } },
 	},
 	required: [],
@@ -51,41 +52,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.followingsRepository)
 		private followingsRepository: FollowingsRepository,
 
+		@Inject(DI.notesRepository)
+		private notesRepository: NotesRepository,
+
+		private idService: IdService,
 		private userEntityService: UserEntityService,
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.usersRepository.createQueryBuilder('user')
-				.where('user.isLocked = FALSE')
-				.andWhere('user.isExplorable = TRUE')
-				.andWhere('user.isSuspended = FALSE')
-				.andWhere('user.isDeleted = FALSE')
-				.andWhere('user.host IS NULL')
-				.andWhere('user.updatedAt >= :date', { date: new Date(Date.now() - ms('7days')) })
-				.andWhere('user.id != :meId', { meId: me.id });
-
-			const interests = ps.interests?.map(normalizeTag).filter(tag => !tag.includes('\0'));
-			if (interests?.length) {
-				query.addSelect('user.tags && :interests', 'matches_interests')
-					.setParameter('interests', interests)
-					.addOrderBy('matches_interests', 'DESC');
-			}
-			query.addOrderBy('user.followersCount', 'DESC').addOrderBy('user.id', 'DESC');
-
-			this.queryService.generateMutedUserQueryForUsers(query, me);
-			this.queryService.generateBlockQueryForUsers(query, me);
-
-			const followingQuery = this.followingsRepository.createQueryBuilder('following')
-				.select('following.followeeId')
-				.where('following.followerId = :followerId', { followerId: me.id });
-
-			query
-				.andWhere(`user.id NOT IN (${ followingQuery.getQuery() })`);
-
-			query.setParameters(followingQuery.getParameters());
-
-			const users = await query.limit(ps.limit).offset(ps.offset).getMany();
-
+			const users = await discoverAuthors(this.usersRepository, this.followingsRepository, this.notesRepository,
+				this.idService, this.queryService, me, ps);
 			return await this.userEntityService.packMany(users, me, { schema: 'UserDetailed' });
 		});
 	}

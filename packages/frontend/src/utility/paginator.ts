@@ -59,6 +59,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	init(): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
+	fetchOlderBatch(limit: number): Promise<void>;
 	fetchNewer(options?: { toQueue?: boolean }): Promise<void>;
 	trim(trigger?: boolean): void;
 	unshiftItems(newItems: (_T)[]): void;
@@ -263,7 +264,11 @@ export class Paginator<
 		return this.init();
 	}
 
-	public async fetchOlder(): Promise<void> {
+	public fetchOlder(): Promise<void> {
+		return this.fetchOlderBatch(SECOND_FETCH_LIMIT);
+	}
+
+	public async fetchOlderBatch(limit: number): Promise<void> {
 		if (!this.canFetchOlder.value || this.fetching.value || this.fetchingOlder.value || this.items.value.length === 0) return;
 		const generation = this.generation;
 		this.fetchingOlder.value = true;
@@ -272,7 +277,7 @@ export class Paginator<
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: SECOND_FETCH_LIMIT,
+			limit,
 			...(this.offsetMode ? {
 				offset: this.items.value.length,
 			} : {

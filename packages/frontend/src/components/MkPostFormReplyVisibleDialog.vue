@@ -8,25 +8,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialogEl"
 	:width="480"
 	:height="null"
-	:withOkButton="true"
-	:okButtonDisabled="content.trim() === ''"
-	@ok="done()"
 	@close="cancel()"
 	@closed="emit('closed')"
 	@esc="cancel()"
 >
 	<template #header>{{ i18n.ts.replyVisible }}</template>
 
-	<div :class="$style.body">
+	<template #footer>
+		<MkButton primary rounded full :disabled="!content.trim()" @click="done">{{ i18n.ts.replyVisibleReturn }}</MkButton>
+	</template>
+	<div class="_gaps" :class="$style.body">
+		<MkInfo>{{ i18n.ts.replyVisibleGuidance }}</MkInfo>
 		<MkTextarea
 			v-model="content"
-			:placeholder="String(i18n.ts.replyVisiblePlaceholder)"
 			:autofocus="true"
 			:mfmAutocomplete="true"
 			:mfmPreview="true"
-			tall
 		>
-			<template #caption>{{ i18n.ts.replyVisibleDialogText }}</template>
+			<template #label>{{ i18n.ts.replyVisiblePlaceholder }}</template>
 		</MkTextarea>
 	</div>
 </MkModalWindow>
@@ -35,6 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, useTemplateRef } from 'vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
+import MkButton from '@/components/MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { i18n } from '@/i18n.js';
 
@@ -66,6 +67,7 @@ function cancel() {
 
 <style lang="scss" module>
 .body {
-	padding: 20px;
+	--MI-textareaMinHeight: 96px;
+	padding: 20px 24px 12px;
 }
 </style>

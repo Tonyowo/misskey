@@ -4,12 +4,16 @@
  */
 
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import type { Packed } from '@/misc/json-schema.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import type { MiDriveFile } from './DriveFile.js';
 
 @Entity('gallery_post')
 export class MiGalleryPost {
+	@Column('jsonb', { nullable: true })
+	public creation: NonNullable<Packed<'GalleryPost'>['creation']> | null;
+
 	@PrimaryColumn(id())
 	public id: string;
 

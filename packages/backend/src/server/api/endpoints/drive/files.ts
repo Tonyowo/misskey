@@ -36,6 +36,8 @@ export const paramDef = {
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceDate: { type: 'integer' },
 		untilDate: { type: 'integer' },
+		offset: { type: 'integer', minimum: 0, default: 0 },
+		allFolders: { type: 'boolean', default: false },
 		folderId: { type: 'string', format: 'misskey:id', nullable: true, default: null },
 		type: { type: 'string', nullable: true, pattern: /^[a-zA-Z\/\-*]+$/.toString().slice(1, -1) },
 		sort: { type: 'string', nullable: true, enum: ['+createdAt', '-createdAt', '+name', '-name', '+size', '-size', null] },
@@ -58,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.folderId) {
 				query.andWhere('file.folderId = :folderId', { folderId: ps.folderId });
-			} else {
+			} else if (!ps.allFolders) {
 				query.andWhere('file.folderId IS NULL');
 			}
 
@@ -82,8 +84,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// IS NULL は等値条件扱いされず (userId, folderId, id) インデックスの並びが使われないため、
 			// folderId も ORDER BY に含めて PK スキャンを避ける
 			const idOrder = query.expressionMap.orderBys['file.id'];
-			if (!ps.folderId && typeof idOrder === 'string') {
+			if (!ps.allFolders && !ps.folderId && typeof idOrder === 'string') {
 				query.orderBy('file.folderId', idOrder).addOrderBy('file.id', idOrder);
+			}
+
+			if (ps.allFolders) {
+				if (!idOrder) query.addOrderBy('file.id', 'DESC');
+				query.offset(ps.offset);
 			}
 
 			const files = await query.limit(ps.limit).getMany();

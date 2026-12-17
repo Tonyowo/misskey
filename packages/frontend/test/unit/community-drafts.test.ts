@@ -18,6 +18,14 @@ const draft: StoredDrafts[string] = {
 };
 
 describe('device drafts', () => {
+	test('lists only the current account’s work essays and conceals spoiler previews', () => {
+		const rows = getDeviceDrafts({
+			'essay:work:a': { ...draft, data: { ...draft.data, useCw: true } },
+			'essay:work:b': draft,
+		}, 'a');
+		expect(rows.map(x => [x.key, x.preview])).toEqual([['essay:work:a', null]]);
+	});
+
 	test('isolates accounts and ignores unattributed edit drafts', () => {
 		const drafts = getDeviceDrafts({
 			'note:b': draft, 'reply:123:b': draft, 'edit:123': draft, 'edit:124': { ...draft, ownerId: 'b' },
@@ -59,6 +67,19 @@ describe('device drafts', () => {
 			'reply:3:a': { ...draft, data: { ...draft.data, text: '$[replyVisible secret]' } },
 		}, 'a');
 		expect(drafts.map(x => x.preview)).toEqual([null, null, null]);
+	});
+
+	test('only previews topics and thumbnails for visible drafts with safe images', () => {
+		const image = { type: 'image/png', isSensitive: false } as entities.DriveFile;
+		const preview = (change: Partial<StoredDrafts[string]['data']>) => getDeviceDrafts({
+			'note:a': { ...draft, data: { ...draft.data, files: [image], hashtags: '#插画', ...change } },
+		}, 'a')[0];
+		expect(preview({}).cover).toBe(image);
+		expect(preview({ files: [{ ...image, isSensitive: true }] }).cover).toBeUndefined();
+		for (const change of [{ useCw: true }, { visibility: 'specified' as const }, { text: '$[replyVisible hidden]' }]) {
+			expect(preview(change).cover).toBeUndefined();
+			expect(preview(change).hashtags).toBeUndefined();
+		}
 	});
 
 	test('refuses to detach a cloud draft from its original context', () => {

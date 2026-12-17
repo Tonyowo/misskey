@@ -8,10 +8,10 @@ import type { Repository } from "typeorm";
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, afterAll, test } from 'vitest';
+import { describe, beforeAll, afterAll, test, vi } from 'vitest';
 import { MiNote } from '@/models/Note.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
-import { api, castAsError, initTestDb, post, role, signup, uploadFile, uploadUrl } from '../utils.js';
+import { api, castAsError, initTestDb, post, role, signup, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('Note', () => {
@@ -44,7 +44,7 @@ describe('Note', () => {
 	});
 
 	test('ファイルを添付できる', async () => {
-		const file = await uploadUrl(alice, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
+		const file = await uploadFile(alice).then(res => res.body!);
 
 		const res = await api('notes/create', {
 			fileIds: [file.id],
@@ -56,7 +56,7 @@ describe('Note', () => {
 	}, 1000 * 10);
 
 	test('他人のファイルで怒られる', async () => {
-		const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
+		const file = await uploadFile(bob).then(res => res.body!);
 
 		const res = await api('notes/create', {
 			text: 'test',
@@ -124,14 +124,17 @@ describe('Note', () => {
 		assert.ok(noteDoc);
 		assert.deepStrictEqual(noteDoc.mentions, [bob.id]);
 
-		const bobNotifications = await api('i/notifications', {}, bob);
-		assert.strictEqual(bobNotifications.status, 200);
-		assert.strictEqual(Array.isArray(bobNotifications.body), true);
-		assert.strictEqual(bobNotifications.body.some(notification =>
-			notification.type === 'reply' &&
-			'note' in notification &&
-			notification.note.id === res.body.createdNote.id
-		), true);
+		// Notification delivery runs asynchronously after note creation.
+		await vi.waitFor(async () => {
+			const bobNotifications = await api('i/notifications', {}, bob);
+			assert.strictEqual(bobNotifications.status, 200);
+			assert.strictEqual(Array.isArray(bobNotifications.body), true);
+			assert.strictEqual(bobNotifications.body.some(notification =>
+				notification.type === 'reply' &&
+				'note' in notification &&
+				notification.note.id === res.body.createdNote.id
+			), true);
+		}, { timeout: 3000, interval: 50 });
 
 		const rootNotifications = await api('i/notifications', {}, root);
 		assert.strictEqual(rootNotifications.status, 200);

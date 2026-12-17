@@ -48,7 +48,13 @@ const current = router.current;
 const currentPageComponent = shallowRef('component' in current.route ? current.route.component : MkLoadingPage);
 const currentPageProps = ref(current.props);
 let currentRoutePath = current.route.path;
-const key = ref(router.getCurrentFullPath());
+
+function pageKey(reuseOnQueryChange = false) {
+	const path = router.getCurrentFullPath();
+	return reuseOnQueryChange ? path.split('?', 1)[0] : path;
+}
+
+const key = ref(pageKey(current.route.reuseOnQueryChange));
 
 router.useListener('change', ({ resolved }) => {
 	if (resolved == null || 'redirect' in resolved.route) return;
@@ -56,7 +62,7 @@ router.useListener('change', ({ resolved }) => {
 
 	currentPageComponent.value = resolved.route.component;
 	currentPageProps.value = resolved.props;
-	key.value = router.getCurrentFullPath();
+	key.value = pageKey(resolved.route.reuseOnQueryChange);
 	currentRoutePath = resolved.route.path;
 });
 </script>

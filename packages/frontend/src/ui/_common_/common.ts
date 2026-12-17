@@ -89,11 +89,11 @@ export function openInstanceMenu(ev: PointerEvent) {
 		to: '/ads',
 	});
 
-	if ($i && ($i.isAdmin || $i.policies.canInvite) && instance.disableRegistration) {
+	if ($i && (!instance.disableRegistration || $i.policies?.canInvite)) {
 		menuItems.push({
 			type: 'link',
 			to: '/invite',
-			text: i18n.ts.invite,
+			text: i18n.ts._toolbox.inviteFriends,
 			icon: 'ti ti-user-plus',
 		});
 	}

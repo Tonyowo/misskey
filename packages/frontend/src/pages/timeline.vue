@@ -4,18 +4,48 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="true" :canOmitTitle="true">
-	<div class="_spacer" style="--MI_SPACER-w: 760px;">
+<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || !!mobileMenu" :communityHome="communityHome" :canOmitTitle="true">
+	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
 		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
-		<MkTip v-if="!featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
+		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
 		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
-		<MkNotesTimeline v-if="featured" :key="String(withSensitive)" :paginator="recommendations" :withControl="false">
+		<div v-else-if="communityHome && !mobileMenu && $i" :class="$style.compose" class="_panel">
+			<button type="button" class="_button" :class="$style.prompt" @click="os.post()">
+				<MkAvatar :user="$i" :class="$style.avatar" :link="false"/>
+				{{ i18n.ts._communityLayout.quickPost }}
+			</button>
+			<button type="button" class="_button" :aria-label="i18n.ts._community.media" @click="os.post({ initialAction: 'media' })"><i class="ti ti-photo" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts.emoji" @click="os.post({ initialAction: 'emoji' })"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts._community.topic" @click="os.post({ initialAction: 'topic' })"><i class="ti ti-hash" aria-hidden="true"></i></button>
+		</div>
+		<div v-if="featured && homeInterests.length" :class="$style.interests">
+			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="'/explore#' + categoryHash(item.id)">
+				<i :class="categoryIcon(item.icon)" aria-hidden="true"></i> {{ item.name }}
+			</MkA>
+		</div>
+		<div v-if="featured" :class="$style.basis">
+			<button type="button" class="_button" :aria-expanded="showBasis" @click="showBasis = !showBasis">
+				<i class="ti ti-sparkles" aria-hidden="true"></i>
+				{{ labels.feedBasis }}
+				<i class="ti" :class="showBasis ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+			</button>
+			<button type="button" class="_button" :disabled="recommendations.fetching.value" :aria-label="i18n.ts.reload" @click="recommendations.reload()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+			<div v-if="showBasis" class="_panel _gaps_s">
+				<span>{{ labels.feedInfo }}</span>
+				<MkSwitch :ariaLabel="labels.tune" :modelValue="personal" :disabled="changing" @update:modelValue="toggleTopics">{{ labels.tune }}
+					<template #caption>{{ labels.tuneInfo }}</template>
+				</MkSwitch>
+				<span v-if="personal && !tuned && !changing">{{ labels.baseline }} · <MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA></span>
+				<small v-if="reach.n">{{ i18n.tsx._communityGrowth.reach(reach) }}</small>
+			</div>
+		</div>
+		<MkNotesTimeline v-if="featured" :key="String(withSensitive)" :homeCard="communityHome" :dateSeparators="false" :paginator="recommendations" :withControl="false">
 			<template #empty>
 				<div v-if="isAvailableBasicTimeline('local')" class="_gaps_s">
 					<small>{{ i18n.ts._community.fallbackLocal }}</small>
-					<MkStreamingNotesTimeline src="local" :withSensitive="withSensitive" :sound="false"/>
+					<MkStreamingNotesTimeline ref="fallbackEl" :homeCard="communityHome" src="local" groupReplies :withRenotes="false" :withSensitive="withSensitive" :sound="false"/>
 				</div>
 				<div v-else :class="$style.welcome">
 					<p>{{ i18n.ts.noNotes }}</p>
@@ -27,11 +57,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-else
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
+			:homeCard="communityHome"
 			:class="$style.tl"
 			:src="(src.split(':')[0] as (BasicTimelineType | 'list'))"
 			:list="src.split(':')[1]"
 			:withRenotes="withRenotes"
 			:withReplies="withReplies"
+			:groupReplies="src === 'local' && !withReplies"
 			:withSensitive="withSensitive"
 			:onlyFiles="onlyFiles"
 			:sound="true"
@@ -45,6 +77,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</MkStreamingNotesTimeline>
+		<div v-if="featured && fewPosts" :class="$style.fewPosts">
+			<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">
+				{{ i18n.ts._communityLayout.fewPosts }} <i class="ti ti-arrow-right" aria-hidden="true"></i>
+			</button>
+			<MkA class="_link" to="/explore"><i class="ti ti-compass" aria-hidden="true"></i> {{ i18n.ts._communityLayout.discussions }}</MkA>
+		</div>
 	</div>
 </PageWithHeader>
 </template>
@@ -60,11 +98,19 @@ import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue'
 import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
+import { instance } from '@/instance.js';
+import { categoryHash, categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache, favoritedChannelsCache } from '@/cache.js';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useRouter } from '@/router.js';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
+import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
+import { localHistory } from '@/utility/community-history.js';
+import { balanceRecommendations, canTune } from '@/utility/community-growth.js';
 import { Paginator } from '@/utility/paginator.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
@@ -72,6 +118,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 
+const props = defineProps<{ initialFeed?: string }>();
 const router = useRouter();
 const tlComponent = useTemplateRef('tlComponent');
 
@@ -79,27 +126,79 @@ type TimelinePageSrc = BasicTimelineType | `list:${string}`;
 
 const srcWhenNotSignin = ref<'local' | 'global'>(isAvailableBasicTimeline('local') ? 'local' : 'global');
 const src = computed<TimelinePageSrc>({
-	get: () => ($i ? store.r.tl.value.src : srcWhenNotSignin.value),
+	get: () => {
+		const feed = props.initialFeed;
+		if ((feed === 'home' || feed === 'local') && isAvailableBasicTimeline(feed)) return feed;
+		return $i ? store.r.tl.value.src : srcWhenNotSignin.value;
+	},
 	set: (x) => saveSrc(x),
 });
 // The recommendation tab never replaces the account's stored timeline.
 const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
-const featured = ref(false);
+const featured = computed(() => !!$i && selectable.value && props.initialFeed === 'featured');
 const selectable = computed(() => !!mobileMenu.value || prefer.r.communityDesktopNavigation.value);
-const recommendations = markRaw(new Paginator('notes/featured', { limit: 10 }));
+const homeLayout = inject('communityHome', ref(false));
+const communityHome = computed(() => !!$i && homeLayout.value);
+const labels = i18n.ts._communityGrowth;
+const showBasis = ref(false);
+const personal = ref(false);
+const changing = ref(false);
+const tuned = ref(false);
+const subscriptions = useTopicSubscriptions(() => featured.value && personal.value);
+
+class Recommendations extends Paginator<'notes/featured'> {
+	public override pushItems(items: Parameters<Paginator<'notes/featured'>['pushItems']>[0]) {
+		const previous = this.items.value;
+		const ids = new Set(previous.map(note => note.id));
+		const page = items.filter(note => !ids.has(note.id));
+		if (!page.length && previous.length) return;
+		const topics = personal.value && !subscriptions.failed.value ? subscriptions.topics.value : [];
+		tuned.value = canTune(page, topics);
+		const history = tuned.value && $i ? localHistory($i.id, 'views').read() : null;
+		const viewed = new Set(history?.enabled ? history.items.map(item => item.value) : []);
+		super.pushItems(balanceRecommendations(page, previous, tuned.value ? topics : [], viewed));
+	}
+}
+
+const recommendations = markRaw(new Recommendations('notes/featured', { limit: 30, params: { community: true } }));
+const reach = provideDiscovery(id => featured.value && recommendations.items.value.some(note => note.id === id) ? 'home' : null);
+
+async function toggleTopics(enabled: boolean) {
+	changing.value = true;
+	personal.value = enabled;
+	try {
+		if (enabled) await subscriptions.refresh();
+		if (featured.value) await recommendations.reload();
+	} finally {
+		changing.value = false;
+	}
+}
+
+const homeInterests = computed(() => instance.interestCategories?.filter(item => item.home) ?? []);
+const fewPosts = computed(() => {
+	const notes = recommendations.items.value;
+	return notes.length > 0 && (notes.length < 10 || new Set(notes.slice(0, 10).map(note => note.userId)).size < 5);
+});
 const selected = computed<TimelinePageSrc | 'featured'>({
 	get: () => featured.value ? 'featured' : src.value,
 	set: value => {
-		featured.value = value === 'featured';
 		if (value !== 'featured') src.value = value;
+		const path = router.currentRoute.value.path;
+		if (path === '/' || path === '/timeline') {
+			router.replace(path, { hash: ['home', 'local', 'featured'].includes(value) ? value : undefined });
+		}
 	},
 });
-watch(selectable, enabled => {
-	if (!enabled) featured.value = false;
+const fallbackEl = useTemplateRef('fallbackEl');
+useReadingPosition(useTemplateRef('rootEl'), () => selected.value, distance => {
+	if (!featured.value) return tlComponent.value?.loadOlder(distance);
+	if (fallbackEl.value) return fallbackEl.value.loadOlder();
+	if (recommendations.canFetchOlder.value && !recommendations.fetchingOlder.value && !recommendations.fetchOlderFailed.value) return recommendations.fetchOlder();
+	return undefined;
 });
 
 const withRenotes = computed<boolean>({
-	get: () => store.r.tl.value.filter.withRenotes,
+	get: () => src.value === 'local' ? store.r.plazaFilter.value.withRenotes : store.r.tl.value.filter.withRenotes,
 	set: (x) => saveTlFilter('withRenotes', x),
 });
 
@@ -112,8 +211,9 @@ const localSocialTLFilterSwitchStore = ref<'withReplies' | 'onlyFiles' | false>(
 
 const withReplies = computed<boolean>({
 	get: () => {
+		if (src.value === 'local') return store.r.plazaFilter.value.withReplies;
 		if (!$i) return false;
-		if (['local', 'social'].includes(src.value) && localSocialTLFilterSwitchStore.value === 'onlyFiles') {
+		if (src.value === 'social' && localSocialTLFilterSwitchStore.value === 'onlyFiles') {
 			return false;
 		} else {
 			return store.r.tl.value.filter.withReplies;
@@ -123,7 +223,8 @@ const withReplies = computed<boolean>({
 });
 const onlyFiles = computed<boolean>({
 	get: () => {
-		if (['local', 'social'].includes(src.value) && localSocialTLFilterSwitchStore.value === 'withReplies') {
+		if (src.value === 'local') return store.r.plazaFilter.value.onlyFiles;
+		if (src.value === 'social' && localSocialTLFilterSwitchStore.value === 'withReplies') {
 			return false;
 		} else {
 			return store.r.tl.value.filter.onlyFiles;
@@ -133,6 +234,7 @@ const onlyFiles = computed<boolean>({
 });
 
 watch([withReplies, onlyFiles], ([withRepliesTo, onlyFilesTo]) => {
+	if (src.value === 'local') return;
 	if (withRepliesTo) {
 		localSocialTLFilterSwitchStore.value = 'withReplies';
 	} else if (onlyFilesTo) {
@@ -230,6 +332,10 @@ function saveSrc(newSrc: TimelinePageSrc): void {
 }
 
 function saveTlFilter(key: keyof typeof store.s.tl.filter, newValue: boolean) {
+	if (src.value === 'local' && key !== 'withSensitive') {
+		store.set('plazaFilter', { ...store.s.plazaFilter, [key]: newValue });
+		return;
+	}
 	if (key !== 'withReplies' || $i) {
 		const out = deepMerge({ filter: { [key]: newValue } }, store.s.tl);
 		store.set('tl', out);
@@ -255,63 +361,77 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		text: i18n.ts.search,
 		handler: () => router.push('/search'),
 	};
-	if (featured.value) return [search, {
+	const options: PageHeaderItem = {
+		icon: communityHome.value ? 'ti ti-adjustments-horizontal' : 'ti ti-dots',
+		text: i18n.ts.options,
+		handler: ev => os.popupMenu(timelineOptions(), ev.currentTarget ?? ev.target),
+	};
+	if (!communityHome.value) return [search, options];
+	return mobileMenu.value ? [search] : [options];
+});
+
+function timelineOptions(): MenuItem[] {
+	if (featured.value) return [{
 		icon: 'ti ti-refresh',
 		text: i18n.ts.reload,
-		handler: () => { void recommendations.reload(); },
-	}];
-	const items: PageHeaderItem[] = [search, {
-		icon: 'ti ti-dots',
-		text: i18n.ts.options,
-		handler: (ev) => {
-			const menuItems: MenuItem[] = [{
-				icon: 'ti ti-refresh',
-				text: i18n.ts.reload,
-				action: () => { tlComponent.value?.reloadTimeline(); },
-			}];
-
-			menuItems.push({
-				type: 'switch',
-				icon: 'ti ti-repeat',
-				text: i18n.ts.showRenotes,
-				ref: withRenotes,
-			});
-
-			if (isBasicTimeline(src.value) && hasWithReplies(src.value)) {
-				menuItems.push({
-					type: 'switch',
-					icon: 'ti ti-messages',
-					text: i18n.ts.showRepliesToOthersInTimeline,
-					ref: withReplies,
-					disabled: onlyFiles,
-				});
-			}
-
-			menuItems.push({
-				type: 'switch',
-				icon: 'ti ti-eye-exclamation',
-				text: i18n.ts.withSensitive,
-				ref: withSensitive,
-			}, {
-				type: 'switch',
-				icon: 'ti ti-photo',
-				text: i18n.ts.fileAttachedOnly,
-				ref: onlyFiles,
-				disabled: isBasicTimeline(src.value) && hasWithReplies(src.value) ? withReplies : false,
-			}, {
-				type: 'divider',
-			}, {
-				type: 'switch',
-				text: i18n.ts.showFixedPostForm,
-				ref: showFixedPostForm,
-			});
-
-			os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
-		},
+		action: () => { void recommendations.reload(); },
+	}, {
+		type: 'switch',
+		text: i18n.ts.showFixedPostForm,
+		ref: showFixedPostForm,
 	}];
 
-	return items;
-});
+	const menuItems: MenuItem[] = [{
+		icon: 'ti ti-refresh',
+		text: i18n.ts.reload,
+		action: () => { tlComponent.value?.reloadTimeline(); },
+	}];
+
+	menuItems.push({
+		type: 'switch',
+		icon: 'ti ti-repeat',
+		text: src.value === 'local' ? i18n.ts._communityContent.plazaRenotes : i18n.ts.showRenotes,
+		ref: withRenotes,
+	});
+
+	if (isBasicTimeline(src.value) && hasWithReplies(src.value)) {
+		menuItems.push({
+			type: 'switch',
+			icon: 'ti ti-messages',
+			text: src.value === 'local' ? i18n.ts._communityContent.plazaReplies : i18n.ts.showRepliesToOthersInTimeline,
+			ref: withReplies,
+			disabled: onlyFiles,
+		});
+	}
+
+	menuItems.push({
+		type: 'switch',
+		icon: 'ti ti-eye-exclamation',
+		text: i18n.ts.withSensitive,
+		ref: withSensitive,
+	}, {
+		type: 'switch',
+		icon: 'ti ti-photo',
+		text: i18n.ts.fileAttachedOnly,
+		ref: onlyFiles,
+		disabled: isBasicTimeline(src.value) && hasWithReplies(src.value) ? withReplies : false,
+	}, {
+		type: 'divider',
+	}, {
+		type: 'switch',
+		text: i18n.ts.showFixedPostForm,
+		ref: showFixedPostForm,
+	});
+	const current = src.value;
+	if (communityHome.value && isBasicTimeline(current)) {
+		menuItems.push({
+			icon: 'ti ti-info-circle',
+			text: i18n.ts.tip,
+			action: () => os.alert({ title: i18n.ts._timelines[current], text: i18n.ts._timelineDescription[current] }),
+		});
+	}
+	return menuItems;
+}
 
 const headerTabs = computed(() => selectable.value ? communityTabs.value : headerTabsForMenu.value);
 const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => ({
@@ -348,7 +468,7 @@ const communityTabs = computed(() => {
 	if (isAvailableBasicTimeline('local')) tabs.push({ key: 'local', title: i18n.ts._community.local });
 	const extra = headerTabsForMenu.value.find(t => t.key === src.value);
 	if (extra && !tabs.some(t => t.key === extra.key)) tabs.push({ key: extra.key, title: extra.title });
-	return [...tabs, { title: i18n.ts.more, onClick: openTimelineMenu }] as Tab[];
+	return [...tabs, { title: i18n.ts.more, dropdown: true, onClick: openTimelineMenu }] as Tab[];
 });
 
 function openTimelineMenu(ev: PointerEvent) {
@@ -358,6 +478,7 @@ function openTimelineMenu(ev: PointerEvent) {
 		active: t.key === selected.value,
 		action: t.onClick ?? (() => { selected.value = t.key as TimelinePageSrc; }),
 	}));
+	if (mobileMenu.value) items.push({ type: 'divider' }, ...timelineOptions());
 	os.popupMenu(items, ev.currentTarget ?? ev.target);
 }
 
@@ -375,6 +496,60 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.basis {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 13px;
+	line-height: 1.6;
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding-inline: 10px;
+		font-weight: 600;
+
+		i:first-child {
+			color: var(--MI_THEME-accent);
+			font-size: 17px;
+		}
+	}
+
+	> div {
+		width: 100%;
+		padding: 16px;
+		margin-bottom: var(--home-gap, 12px);
+	}
+}
+
+.interests {
+	display: flex;
+	overflow-x: auto;
+	gap: 16px;
+	padding-inline: 8px;
+	margin-bottom: var(--home-gap);
+
+	a { flex: none; line-height: 44px; max-width: 75%; }
+	i { color: var(--MI_THEME-accent); }
+}
+
+.fewPosts {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	column-gap: 20px;
+
+	> * {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+	}
+}
+
 .welcome {
 	padding: 24px;
 	text-align: center;
@@ -416,5 +591,53 @@ definePage(() => ({
 	background: var(--MI_THEME-bg);
 	border-radius: var(--MI-radius);
 	overflow: clip;
+}
+
+.feed {
+	--home-gap: 16px;
+	--MI_SPACER-max: 0px;
+	--MI_SPACER-min: 0px;
+	padding-block: var(--home-gap);
+
+	@media (max-width: 600px) {
+		--home-gap: 12px;
+		--MI_SPACER-max: 10px;
+		--MI_SPACER-min: 10px;
+	}
+}
+
+.compose {
+	display: flex;
+	align-items: center;
+	padding: 0 12px 0 22px;
+	min-height: 70px;
+	margin-bottom: var(--home-gap);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	box-shadow: var(--home-shadow);
+
+	button {
+		min-width: 38px;
+		min-height: 44px;
+		font-size: 18px;
+		border-radius: var(--MI-radius);
+
+		&:hover, &:focus-visible {
+			color: var(--MI_THEME-accent);
+		}
+	}
+
+	.prompt {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		flex: 1;
+		font-size: 1rem;
+	}
+
+	.avatar {
+		flex: none;
+		width: 38px;
+		height: 38px;
+	}
 }
 </style>

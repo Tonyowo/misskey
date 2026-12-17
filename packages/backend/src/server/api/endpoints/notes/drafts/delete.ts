@@ -18,6 +18,11 @@ export const meta = {
 	kind: 'write:account',
 
 	errors: {
+		draftChanged: {
+			message: 'This draft has changed. Reopen the latest version.',
+			code: 'DRAFT_CHANGED',
+			id: 'be0da5c7-ff7a-42d5-b583-1c7457584282',
+		},
 		noSuchNoteDraft: {
 			message: 'No such note draft.',
 			code: 'NO_SUCH_NOTE_DRAFT',
@@ -35,6 +40,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		ifRevision: { type: 'integer', minimum: 1, maximum: 2147483647 },
 		draftId: { type: 'string', nullable: false, format: 'misskey:id' },
 	},
 	required: ['draftId'],
@@ -55,7 +61,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
-			await this.noteDraftService.delete(me, draft.id);
+			if (!await this.noteDraftService.delete(me, draft.id, ps.ifRevision ?? draft.revision)) {
+				throw new ApiError(meta.errors.draftChanged);
+			}
 		});
 	}
 }

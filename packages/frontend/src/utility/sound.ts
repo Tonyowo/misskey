@@ -110,7 +110,9 @@ export async function loadAudio(url: string, options?: { useCache?: boolean; }) 
 	let response: Response;
 
 	try {
-		response = await window.fetch(url);
+		response = url.startsWith('local-tone:')
+			? new Response(await (await import('@/utility/local-tone.js')).readTone(url))
+			: await window.fetch(url);
 	} catch (_) {
 		return;
 	}

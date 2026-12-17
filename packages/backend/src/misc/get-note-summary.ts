@@ -5,6 +5,11 @@
 
 import type { Packed } from './json-schema.js';
 
+// Shared previews and push notifications have no per-viewer watch progress.
+export function isEpisodePreview(note: Packed<'Note'>) {
+	return [note, note.reply, note.renote].some(item => item?.tags?.some(tag => /^.+_ep[1-9][0-9]{0,3}$/u.test(tag)));
+}
+
 /**
  * 投稿を表す文字列を取得します。
  * @param {*} note (packされた)投稿
@@ -17,6 +22,8 @@ export const getNoteSummary = (note: Packed<'Note'>): string => {
 	if (note.isHidden) {
 		return '(⛔)';
 	}
+
+	if (isEpisodePreview(note)) return '🙈';
 
 	let summary = '';
 

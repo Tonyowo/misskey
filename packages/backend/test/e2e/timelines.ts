@@ -14,7 +14,7 @@ import { setTimeout } from 'node:timers/promises';
 import { entities } from 'misskey-js';
 import { Redis } from 'ioredis';
 import { SignupResponse, Note } from 'misskey-js/entities.js';
-import { api, initTestDb, post, randomString, sendEnvUpdateRequest, signup, uploadUrl, UserToken } from '../utils.js';
+import { api, initTestDb, post, randomString, sendEnvUpdateRequest, signup, uploadFile, UserToken } from '../utils.js';
 import { loadConfig } from '@/config.js';
 
 function genHost() {
@@ -358,8 +358,8 @@ describe('Timelines', () => {
 
 				await api('following/create', { userId: bob.id }, alice);
 				const [bobFile, carolFile] = await Promise.all([
-					uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png'),
-					uploadUrl(carol, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png'),
+					uploadFile(bob).then(res => res.body!),
+					uploadFile(carol).then(res => res.body!),
 				]);
 				const bobNote = await post(bob, { fileIds: [bobFile.id] });
 				const carolNote = await post(carol, { fileIds: [carolFile.id] });
@@ -526,8 +526,8 @@ describe('Timelines', () => {
 
 				await api('following/create', { userId: bob.id }, alice);
 				const [bobFile, carolFile] = await Promise.all([
-					uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png'),
-					uploadUrl(carol, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png'),
+					uploadFile(bob).then(res => res.body!),
+					uploadFile(carol).then(res => res.body!),
 				]);
 				const bobNote1 = await post(bob, { text: 'hi' });
 				const bobNote2 = await post(bob, { fileIds: [bobFile.id] });
@@ -1114,6 +1114,27 @@ describe('Timelines', () => {
 		});
 
 		describe('Local TL', () => {
+			test('grouped local pages retain continuations and quotes without replies to me or pure renotes', async () => {
+				const [author, viewer] = await Promise.all([signup(), signup()]);
+				const parent = await post(author, { text: '画展' });
+				const continuation = await post(author, { text: '续篇', replyId: parent.id });
+				const quote = await post(viewer, { text: '期待', renoteId: parent.id });
+				await renote(parent.id, viewer);
+				const reply = await post(viewer, { text: '周末见', replyId: parent.id });
+				const nested = await post(viewer, { text: '补充评论', replyId: reply.id });
+				const params = { groupReplies: true, withRenotes: false, limit: 2 };
+				await vi.waitFor(async () => {
+					const all = await api('notes/local-timeline', { ...params, withReplies: true }, author);
+					assert.deepEqual(all.body.map(note => note.id), [nested.id, reply.id]);
+					const own = await api('notes/local-timeline', params, viewer);
+					assert.deepEqual(own.body.map(note => note.id), [quote.id, continuation.id]);
+					const first = await api('notes/local-timeline', params, author);
+					assert.deepEqual(first.body.map(note => note.id), [quote.id, continuation.id]);
+					const next = await api('notes/local-timeline', { ...params, untilId: continuation.id }, author);
+					assert.strictEqual(next.body[0]?.id, parent.id);
+				}, waitForPushToTlOptions);
+			});
+
 			test('visibility: home なノートが含まれない', async () => {
 				const [alice, bob, carol] = await Promise.all([signup(), signup(), signup()]);
 
@@ -1328,7 +1349,7 @@ describe('Timelines', () => {
 			test('[withFiles: true] ファイル付きノートのみ含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
-				const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png');
+				const file = await uploadFile(bob).then(res => res.body!);
 				const bobNote1 = await post(bob, { text: 'hi' });
 				const bobNote2 = await post(bob, { fileIds: [file.id] });
 
@@ -1819,7 +1840,7 @@ describe('Timelines', () => {
 			test('[withFiles: true] ファイル付きノートのみ含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
-				const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png');
+				const file = await uploadFile(bob).then(res => res.body!);
 				const bobNote1 = await post(bob, { text: 'hi' });
 				const bobNote2 = await post(bob, { fileIds: [file.id] });
 
@@ -2395,7 +2416,7 @@ describe('Timelines', () => {
 
 				const list = await api('users/lists/create', { name: 'list' }, alice).then(res => res.body);
 				await api('users/lists/push', { listId: list.id, userId: bob.id }, alice);
-				const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png');
+				const file = await uploadFile(bob).then(res => res.body!);
 				const bobNote1 = await post(bob, { text: 'hi' });
 				const bobNote2 = await post(bob, { fileIds: [file.id] });
 
@@ -2859,7 +2880,7 @@ describe('Timelines', () => {
 			test('[withFiles: true] ファイル付きノートのみ含まれる', async () => {
 				const [alice, bob] = await Promise.all([signup(), signup()]);
 
-				const file = await uploadUrl(bob, 'https://raw.githubusercontent.com/misskey-dev/assets/main/public/icon.png');
+				const file = await uploadFile(bob).then(res => res.body!);
 				const bobNote1 = await post(bob, { text: 'hi' });
 				const bobNote2 = await post(bob, { fileIds: [file.id] });
 

@@ -9,21 +9,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_root">
 			<Transition :name="prefer.s.animation ? 'fade' : ''" mode="out-in">
 				<div v-if="post" class="rkxwuolj">
-					<div class="files">
+					<button v-if="hidden" class="_button _panel" :class="$style.reveal" @click="revealed = true">
+						<i class="ti ti-eye-off" aria-hidden="true"></i>
+						{{ post.creation?.spoiler ? labels.spoiler : i18n.ts.sensitive }} · {{ labels.reveal }}
+					</button>
+					<div v-else class="files">
 						<div v-for="file in post.files" :key="file.id" class="file">
-							<img :src="file.url"/>
+							<video v-if="file.type.startsWith('video/')" controls playsinline preload="metadata" :src="file.url"></video>
+							<img v-else loading="lazy" :src="file.url" :alt="file.comment ?? post.title"/>
 						</div>
 					</div>
 					<div class="body">
 						<div class="title">{{ post.title }}</div>
-						<div class="description"><Mfm v-if="post.description != null" :text="post.description"/></div>
+						<div v-if="post.creation" :class="$style.meta">
+							<span>{{ labels[post.creation.kind] }}</span>
+							<span>{{ labels[post.creation.rights] }}</span>
+							<MkA v-if="post.creation.work" :to="topicPath(post.creation.work)">#{{ post.creation.work }}</MkA>
+							<MkA v-if="post.creation.character" :to="topicPath(post.creation.character)">#{{ post.creation.character }}</MkA>
+							<div v-if="post.creation.credit">{{ labels.source }} · {{ post.creation.credit }}</div>
+						</div>
+						<div v-if="!hidden" class="description"><Mfm v-if="post.description != null" :text="post.description"/></div>
 						<div class="info">
 							<i class="ti ti-clock"></i> <MkTime :time="post.createdAt" mode="detail"/>
 						</div>
 						<div class="actions">
 							<div class="like">
-								<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" class="button" primary @click="unlike()"><i class="ti ti-heart-off"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
-								<MkButton v-else v-tooltip="i18n.ts._gallery.like" class="button" @click="like()"><i class="ti ti-heart"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
+								<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" class="button" asLike primary @click="unlike()"><i class="ti ti-heart-off"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
+								<MkButton v-else v-tooltip="i18n.ts._gallery.like" class="button" asLike @click="like()"><i class="ti ti-heart"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
 							</div>
 							<div class="other">
 								<button v-if="$i && $i.id === post.user.id" v-tooltip="i18n.ts.edit" v-click-anime class="_button" @click="edit"><i class="ti ti-pencil ti-fw"></i></button>
@@ -36,12 +48,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div class="user">
 							<MkAvatar :user="post.user" class="avatar" link preview/>
 							<div class="name">
-								<MkUserName :user="post.user" style="display: block;"/>
+								<MkUserName :user="post.user" class="_nowrap" style="display: block;"/>
 								<MkAcct :user="post.user"/>
 							</div>
 							<!--<MkFollowButton v-if="!$i || $i.id != post.user.id" v-model:user="post.user" :inline="true" :transparent="false" :full="true" large class="koudoku"/>-->
 						</div>
 					</div>
+					<XSeries v-if="post.creation?.series" :key="post.id + post.creation.series" :userId="post.userId" :name="post.creation.series" :current="post.id"/>
 					<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					<MkContainer :max-height="300" :foldable="true" class="other">
 						<template #icon><i class="ti ti-clock"></i></template>
@@ -82,6 +95,14 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { useRouter } from '@/router.js';
 import { Paginator } from '@/utility/paginator.js';
 
+import { useGlobalEvent } from '@/events.js';
+import { topicPath } from '@/utility/community-topics.js';
+import XSeries from './series.vue';
+
+const labels = i18n.ts._portfolio;
+const revealed = ref(false);
+const protectedContent = computed(() => post.value?.creation?.spoiler || post.value?.isSensitive || post.value?.files?.some(file => file.isSensitive));
+const hidden = computed(() => !revealed.value && protectedContent.value);
 const router = useRouter();
 
 const props = defineProps<{
@@ -97,14 +118,23 @@ const otherPostsPaginator = markRaw(new Paginator('users/gallery/posts', {
 	})),
 }));
 
+useGlobalEvent('galleryUpdated', updated => {
+	if (props.postId !== updated.id) return;
+	revealed.value = false;
+	post.value = updated;
+});
+
 function fetchPost() {
+	const id = props.postId;
+	revealed.value = false;
+	error.value = null;
 	post.value = null;
 	misskeyApi('gallery/posts/show', {
 		postId: props.postId,
 	}).then(_post => {
-		post.value = _post;
+		if (props.postId === id) post.value = _post;
 	}).catch(_error => {
-		error.value = _error;
+		if (props.postId === id) error.value = _error;
 	});
 }
 
@@ -117,7 +147,7 @@ function share() {
 	if (!post.value) return;
 	navigator.share({
 		title: post.value.title,
-		text: post.value.description ?? undefined,
+		text: protectedContent.value ? undefined : post.value.description ?? undefined,
 		url: `${url}/gallery/${post.value.id}`,
 	});
 }
@@ -170,7 +200,7 @@ async function reportAbuse() {
 
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
 		user: post.value.user,
-		initialComment: `Post: ${pageUrl}\n-----\n`,
+		evidence: { kind: 'content', url: pageUrl },
 	}, {
 		closed: () => dispose(),
 	});
@@ -197,6 +227,8 @@ function showMenu(ev: PointerEvent) {
 				danger: true,
 				action: () => os.confirm({
 					type: 'warning',
+					danger: true,
+					okText: i18n.ts.delete,
 					text: i18n.ts.deleteConfirm,
 				}).then(({ canceled }) => {
 					if (canceled || !post.value) return;
@@ -237,10 +269,10 @@ definePage(() => ({
 .rkxwuolj {
 	> .files {
 		> .file {
-			> img {
+			> img, > video {
 				display: block;
 				max-width: 100%;
-				max-height: 500px;
+				height: auto;
 				margin: 0 auto;
 			}
 
@@ -251,7 +283,8 @@ definePage(() => ({
 	}
 
 	> .body {
-		padding: 32px;
+		padding: clamp(12px, 4vw, 32px);
+		overflow-wrap: anywhere;
 
 		> .title {
 			font-weight: bold;
@@ -268,18 +301,13 @@ definePage(() => ({
 		> .actions {
 			display: flex;
 			align-items: center;
+			flex-wrap: wrap;
 			margin-top: 16px;
 			padding: 16px 0 0 0;
 			border-top: solid 0.5px var(--MI_THEME-divider);
 
 			> .like {
 				> .button {
-					--MI_THEME-accent: rgb(241 97 132);
-					--MI_THEME-X8: rgb(241 92 128);
-					--MI_THEME-buttonBg: rgb(216 71 106 / 5%);
-					--MI_THEME-buttonHoverBg: rgb(216 71 106 / 10%);
-					color: #ff002f;
-
 					::v-deep(.count) {
 						margin-left: 0.5em;
 					}
@@ -291,7 +319,7 @@ definePage(() => ({
 
 				> button {
 					padding: 8px;
-					margin: 0 8px;
+					margin: 0 2px;
 
 					&:hover {
 						color: var(--MI_THEME-fgHighlighted);
@@ -314,6 +342,8 @@ definePage(() => ({
 			}
 
 			> .name {
+				min-width: 0;
+				flex: 1;
 				margin: 0 0 0 12px;
 				font-size: 90%;
 			}
@@ -334,5 +364,25 @@ definePage(() => ({
 	> .post {
 
 	}
+}
+</style>
+
+<style lang="scss" module>
+.reveal {
+	display: block;
+	width: 100%;
+	padding: 38px 12px;
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-accent);
+}
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	line-height: 1.6;
+	margin-bottom: 14px;
+	a { color: var(--MI_THEME-link); }
+	div { width: 100%; }
 }
 </style>

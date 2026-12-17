@@ -89,6 +89,11 @@ export class FeaturedService {
 	}
 
 	@bindThis
+	public globalWindow(): number {
+		return this.getCurrentWindow(GLOBAL_NOTES_RANKING_WINDOW);
+	}
+
+	@bindThis
 	public updateGlobalNotesRanking(noteId: MiNote['id'], score = 1): Promise<void> {
 		return this.updateRankingOf('featuredGlobalNotesRanking', GLOBAL_NOTES_RANKING_WINDOW, noteId, score);
 	}

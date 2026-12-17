@@ -9,50 +9,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-if="fetching"/>
 		<div v-else-if="stats != null" :class="$style.root">
 			<div class="item _panel users">
-				<div class="icon"><i class="ti ti-users"></i></div>
+				<div class="icon" aria-hidden="true"><i class="ti ti-users"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="stats.originalUsersCount" style="margin-right: 0.5em;"/>
-						<MkNumberDiff v-if="usersComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :value="usersComparedToThePrevDay"></MkNumberDiff>
+						<MkNumber :value="stats.originalUsersCount"/>
+						<MkNumberDiff v-if="usersComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :aria-label="i18n.ts.dayOverDayChanges" :value="usersComparedToThePrevDay">
+							<template #before>Δ </template>
+						</MkNumberDiff>
 					</div>
-					<div class="label">Users</div>
+					<div class="label">{{ i18n.ts.users }}</div>
 				</div>
 			</div>
 			<div class="item _panel notes">
-				<div class="icon"><i class="ti ti-pencil"></i></div>
+				<div class="icon" aria-hidden="true"><i class="ti ti-pencil"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="stats.originalNotesCount" style="margin-right: 0.5em;"/>
-						<MkNumberDiff v-if="notesComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :value="notesComparedToThePrevDay"></MkNumberDiff>
+						<MkNumber :value="stats.originalNotesCount"/>
+						<MkNumberDiff v-if="notesComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :aria-label="i18n.ts.dayOverDayChanges" :value="notesComparedToThePrevDay">
+							<template #before>Δ </template>
+						</MkNumberDiff>
 					</div>
-					<div class="label">Notes</div>
+					<div class="label">{{ i18n.ts.notes }}</div>
 				</div>
 			</div>
 			<div class="item _panel instances">
-				<div class="icon"><i class="ti ti-planet"></i></div>
+				<div class="icon" aria-hidden="true"><i class="ti ti-planet"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="stats.instances" style="margin-right: 0.5em;"/>
+						<MkNumber :value="stats.instances"/>
 					</div>
-					<div class="label">Instances</div>
+					<div class="label">{{ i18n.ts._communityTools.servers }}</div>
 				</div>
 			</div>
 			<div class="item _panel emojis">
-				<div class="icon"><i class="ti ti-icons"></i></div>
+				<div class="icon" aria-hidden="true"><i class="ti ti-icons"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="customEmojis.length" style="margin-right: 0.5em;"/>
+						<MkNumber :value="customEmojis.length"/>
 					</div>
-					<div class="label">Custom emojis</div>
+					<div class="label">{{ i18n.ts.customEmojis }}</div>
 				</div>
 			</div>
 			<div class="item _panel online">
-				<div class="icon"><i class="ti ti-access-point"></i></div>
+				<div class="icon" aria-hidden="true"><i class="ti ti-access-point"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="onlineUsersCount" style="margin-right: 0.5em;"/>
+						<MkNumber :value="onlineUsersCount"/>
 					</div>
-					<div class="label">Online</div>
+					<div class="label">{{ i18n.ts.online }}</div>
 				</div>
 			</div>
 		</div>
@@ -100,80 +104,51 @@ onMounted(async () => {
 <style lang="scss" module>
 .root {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-	grid-gap: 12px;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 8px;
 
-	&:global {
-		> .item {
-			display: flex;
-			box-sizing: border-box;
-			padding: 12px;
+	> :global(.item) {
+		grid-column: span 2;
+		padding: 12px 8px;
+		text-align: center;
+		background: var(--MI_THEME-bg);
+		border-radius: 12px;
+		overflow-wrap: anywhere;
 
-			> .icon {
-				display: grid;
-				place-items: center;
-				height: 100%;
-				aspect-ratio: 1;
-				margin-right: 12px;
-				background: var(--MI_THEME-accentedBg);
-				color: var(--MI_THEME-accent);
-				border-radius: 10px;
-			}
+		&:nth-last-child(-n+2) { grid-column: span 3; }
+	}
 
-			&.users {
-				> .icon {
-					background: #0088d726;
-					color: #3d96c1;
-				}
-			}
+	:global(.icon) {
+		color: var(--MI_THEME-accent);
+		font-size: 1.25rem;
+		margin-bottom: 6px;
+	}
 
-			&.notes {
-				> .icon {
-					background: #86b30026;
-					color: #86b300;
-				}
-			}
+	:global(.body) {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 5px;
+	}
 
-			&.instances {
-				> .icon {
-					background: #e96b0026;
-					color: #d76d00;
-				}
-			}
+	:global(.value) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: center;
+		gap: 4px;
+		font-size: 1.25rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
 
-			&.emojis {
-				> .icon {
-					background: #d5ba0026;
-						color: #dfc300;
-				}
-			}
+	:global(.label), :global(.diff) { font-size: .84rem; }
+}
 
-			&.online {
-				> .icon {
-					background: #8a00d126;
-					color: #c01ac3;
-				}
-			}
+@container adminForm (min-width: 640px) {
+	.root {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 
-			> .body {
-				padding: 2px 0;
-
-				> .value {
-					font-size: 1.2em;
-					font-weight: bold;
-
-					> .diff {
-						font-size: 0.65em;
-						font-weight: normal;
-					}
-				}
-
-				> .label {
-					font-size: 0.8em;
-					opacity: 0.5;
-				}
-			}
-		}
+		> :global(.item), > :global(.item):nth-last-child(-n+2) { grid-column: auto; }
 	}
 }
 </style>

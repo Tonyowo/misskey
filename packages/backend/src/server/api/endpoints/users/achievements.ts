@@ -33,10 +33,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: ps.userId });
 
-			return profile.achievements;
+			if ((!token && me?.id === ps.userId) || !profile.honorSettings?.hidden.length) return profile.achievements;
+			const hidden = new Set(profile.honorSettings.hidden);
+			return profile.achievements.filter(item => !hidden.has(item.name));
 		});
 	}
 }

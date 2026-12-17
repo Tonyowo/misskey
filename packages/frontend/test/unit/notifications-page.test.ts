@@ -41,8 +41,8 @@ describe('notification and message page boundaries', () => {
 	});
 
 	test.each([
-		['comments', ['reply']],
-		['likes', ['reaction']],
+		['comments', ['reply', 'workReply']],
+		['likes', ['reaction', 'workLike']],
 		['reposts', ['renote', 'quote']],
 	] as const)('keeps the %s category in notifications', async (category, expected) => {
 		const view = render(Notifications, { ...options, props: { initialTab: 'all' } });
@@ -59,7 +59,7 @@ describe('notification and message page boundaries', () => {
 	test('system excludes social interaction categories and preserves other reminder types', () => {
 		const view = render(Notifications, { ...options, props: { initialTab: 'system' } });
 		const excluded = JSON.parse(view.getByTestId('notification-stream').getAttribute('data-excluded')!);
-		for (const type of ['reply', 'mention', 'reaction', 'renote', 'quote']) expect(excluded).toContain(type);
+		for (const type of ['reply', 'workReply', 'workLike', 'mention', 'reaction', 'renote', 'quote']) expect(excluded).toContain(type);
 		expect(excluded).not.toContain('app');
 	});
 	test('marking notifications read calls only the notification API', async () => {

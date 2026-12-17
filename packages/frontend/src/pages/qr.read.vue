@@ -18,10 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<video ref="videoEl" :class="$style.video" autoplay muted playsinline></video>
 				<div ref="overlayEl"></div>
 				<div :class="$style.controls">
-					<MkButton v-tooltip="i18n.ts._qr.scanFile" iconOnly @click="upload"><i class="ti ti-photo-plus"></i></MkButton>
+					<MkButton @click="upload"><i class="ti ti-photo-plus"></i> {{ i18n.ts._qr.scanFile }}</MkButton>
 
-					<MkButton v-if="qrStarted" v-tooltip="i18n.ts._qr.stopQr" iconOnly @click="stopQr"><i class="ti ti-player-play"></i></MkButton>
-					<MkButton v-else v-tooltip="i18n.ts._qr.startQr" iconOnly danger @click="startQr"><i class="ti ti-player-pause"></i></MkButton>
+					<MkButton v-if="qrStarted" v-tooltip="i18n.ts._qr.stopQr" :aria-label="i18n.ts._qr.stopQr" iconOnly @click="stopQr"><i class="ti ti-player-pause"></i></MkButton>
+					<MkButton v-else v-tooltip="i18n.ts._qr.startQr" :aria-label="i18n.ts._qr.startQr" iconOnly danger @click="startQr"><i class="ti ti-player-play"></i></MkButton>
 
 					<MkButton v-tooltip="i18n.ts._qr.chooseCamera" iconOnly @click="chooseCamera"><i class="ti ti-camera-rotate"></i></MkButton>
 

@@ -4,10 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer style="background: var(--MI_THEME-bg);">
+<MkStickyContainer :class="{ [$style.standalone]: standalone, [$style.picker]: select != null }" :style="{ background: standalone ? undefined : 'var(--MI_THEME-bg)' }">
 	<template #header>
 		<nav :class="$style.nav">
-			<div :class="$style.navPath" @contextmenu.prevent.stop="() => {}">
+			<span v-if="standalone && !initialFolder && usage" :class="$style.usage">{{ i18n.ts._creator.used }} {{ bytes(usage.usage, 1) }} / {{ bytes(usage.capacity, 1) }}</span>
+			<div v-else :class="$style.navPath" @contextmenu.prevent.stop="() => {}">
 				<XNavFolder
 					:class="[$style.navPathItem, { [$style.navCurrent]: folder == null }]"
 					:parentFolder="folder"
@@ -27,12 +28,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="folder != null" :class="[$style.navPathItem, $style.navSeparator]"><i class="ti ti-chevron-right"></i></span>
 				<span v-if="folder != null" :class="[$style.navPathItem, $style.navCurrent]">{{ folder.name }}</span>
 			</div>
-			<button class="_button" :class="$style.navMenu" @click="showMenu"><i class="ti ti-dots"></i></button>
+			<button v-if="standalone && iAmAdmin" :disabled="fetching || !!failedFolder" type="button" class="_button" :class="$style.upload" @click="chooseFileFromPcAndUpload({ multiple: true, folderId: folder?.id ?? null })">{{ i18n.ts.upload }}</button>
+			<button v-if="!standalone" type="button" :aria-label="i18n.ts.more" class="_button" :disabled="!!failedFolder || (fetching && !!initialFolder)" :class="$style.navMenu" @click="showMenu"><i class="ti ti-dots"></i></button>
 		</nav>
+		<progress v-if="standalone && !initialFolder && usage && usage.capacity > 0" :class="$style.meter" :aria-label="i18n.ts.capacity" :value="usage.usage" :max="usage.capacity"></progress>
 	</template>
 
 	<div>
-		<div v-if="select === 'folder'">
+		<div v-if="select === 'folder' && !fetching && !failedFolder">
 			<template v-if="folder == null">
 				<MkButton v-if="!isRootSelected" @click="isRootSelected = true">
 					<i class="ti ti-square"></i> {{ i18n.ts.selectFolder }}
@@ -52,6 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div
+			v-show="!failedFolder"
 			ref="main"
 			:class="[$style.main, { [$style.fetching]: fetching }]"
 			@dragover.prevent.stop="onDragover"
@@ -61,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@contextmenu.stop="onContextmenu"
 		>
 			<div :class="$style.tipContainer">
-				<MkTip k="drive"><div v-html="i18n.ts.driveAboutTip"></div></MkTip>
+				<MkTip v-if="iAmAdmin && !fetching && !loadFailed && filesPaginator.items.value.length === 0 && foldersPaginator.items.value.length === 0" k="drive"><div v-html="i18n.ts.driveAboutTip"></div></MkTip>
 			</div>
 
 			<div :class="$style.folders">
@@ -71,6 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-anim="i"
 					:data-scroll-anchor="f.id"
 					:folder="f"
+					:row="standalone"
 					:selectMode="select === 'folder'"
 					:isSelected="selectedFolders.some(x => x.id === f.id)"
 					@chosen="chooseFolder"
@@ -83,6 +88,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkButton v-if="foldersPaginator.canFetchOlder.value" :class="$style.loadMore" primary rounded @click="foldersPaginator.fetchOlder()">{{ i18n.ts.loadMore }}</MkButton>
 
+			<div v-if="standalone && !initialFolder && !fetching" :class="$style.recent">
+				<strong>{{ sortModeSelect === '+createdAt' ? i18n.ts._creator.recent : i18n.ts.files }}</strong>
+				<MkA to="/settings/drive/cleaner" class="_link">{{ i18n.ts._creator.clean }}</MkA>
+			</div>
 			<template v-if="shouldBeGroupedByDate">
 				<MkStickyContainer v-for="(item, i) in filesTimeline" :key="`${item.date.getFullYear()}/${item.date.getMonth() + 1}`">
 					<template #header>
@@ -126,6 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<XFile
 					v-for="file in filesPaginator.items.value" :key="file.id"
+					:tile="standalone"
 					:data-scroll-anchor="file.id"
 					:file="file"
 					:isSelected="selectedFiles.some(x => x.id === file.id)"
@@ -148,13 +158,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.ts.loadMore }}
 			</MkButton>
 
-			<div v-if="filesPaginator.items.value.length == 0 && foldersPaginator.items.value.length == 0 && !fetching" :class="$style.empty">
+			<div v-if="!failedFolder && !loadFailed && filesPaginator.items.value.length == 0 && foldersPaginator.items.value.length == 0 && !fetching" :class="$style.empty">
 				<div v-if="draghover">{{ i18n.ts.dropHereToUpload }}</div>
 				<div v-if="!draghover && folder == null"><strong>{{ i18n.ts.emptyDrive }}</strong></div>
 				<div v-if="!draghover && folder != null">{{ i18n.ts.emptyFolder }}</div>
 			</div>
 		</div>
 		<MkLoading v-if="fetching"/>
+		<MkResult v-else-if="failedFolder" type="error">
+			<div class="_buttonsCenter">
+				<MkButton rounded @click="cd(failedFolder)">{{ i18n.ts.retry }}</MkButton>
+				<MkButton rounded primary @click="cd(null)">{{ i18n.ts._communityTools.drive }}</MkButton>
+			</div>
+		</MkResult>
+		<MkResult v-else-if="loadFailed" type="error">
+			<MkButton rounded primary style="margin: auto;" @click="initialize">{{ i18n.ts.retry }}</MkButton>
+		</MkResult>
 		<div v-if="draghover" :class="$style.dropzone"></div>
 	</div>
 
@@ -169,17 +188,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { nextTick, onActivated, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, computed, TransitionGroup, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
+import bytes from '@/filters/bytes.js';
+import { useRouter } from '@/router.js';
 import MkButton from './MkButton.vue';
 import type { MenuItem } from '@/types/menu.js';
 import XNavFolder from '@/components/MkDrive.navFolder.vue';
 import XFolder from '@/components/MkDrive.folder.vue';
 import XFile from '@/components/MkDrive.file.vue';
 import * as os from '@/os.js';
+import { deleteDriveFolder } from '@/utility/delete-drive-folder.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { prefer } from '@/preferences.js';
+import { iAmAdmin } from '@/i.js';
 import { chooseFileFromPcAndUpload, selectDriveFolder } from '@/utility/drive.js';
 import { store } from '@/store.js';
 import { makeDateGroupedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
@@ -189,6 +212,7 @@ import { getDriveFileMenu } from '@/utility/get-drive-file-menu.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
+	standalone?: boolean;
 	initialFolder?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder['id'] | null;
 	type?: string;
 	multiple?: boolean;
@@ -206,6 +230,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
 	(ev: 'changeSelectedFiles', v: Misskey.entities.DriveFile[]): void;
 	(ev: 'changeSelectedFolders', v: (Misskey.entities.DriveFolder | null)[]): void;
+	(ev: 'navigate', folderId: string | null): void;
 	(ev: 'cd', v: Misskey.entities.DriveFolder | null): void;
 }>();
 
@@ -248,7 +273,24 @@ watch([selectedFolders, isRootSelected], () => {
 	emit('changeSelectedFolders', isRootSelected.value ? [null, ...selectedFolders.value] : selectedFolders.value);
 });
 
+const router = useRouter();
+const usage = ref<Misskey.entities.DriveResponse | null>(null);
+let usageTimer: number | undefined;
+let usageVersion = 0;
+
+function refreshUsage() {
+	if (!props.standalone || props.initialFolder) return;
+	const version = ++usageVersion;
+	window.clearTimeout(usageTimer);
+	usageTimer = window.setTimeout(async () => {
+		const current = await misskeyApi('drive').catch(() => null);
+		if (version === usageVersion && current) usage.value = current;
+	}, 100);
+}
+
 const fetching = ref(true);
+const failedFolder = ref<string | null>(null);
+let navigationId = 0;
 
 const sortModeSelect = ref<NonNullable<Misskey.entities.DriveFilesRequest['sort']>>('+createdAt');
 
@@ -269,6 +311,7 @@ const foldersPaginator = markRaw(new Paginator('drive/folders', {
 	}),
 }));
 
+const loadFailed = computed(() => foldersPaginator.error.value || filesPaginator.error.value);
 const canFetchFiles = computed(() => !fetching.value && (filesPaginator.order.value === 'oldest' ? filesPaginator.canFetchNewer.value : filesPaginator.canFetchOlder.value));
 
 async function fetchMoreFiles() {
@@ -280,7 +323,7 @@ async function fetchMoreFiles() {
 }
 
 const filesTimeline = makeDateGroupedTimelineComputedRef(filesPaginator.items, 'month');
-const shouldBeGroupedByDate = computed(() => ['+createdAt', '-createdAt'].includes(sortModeSelect.value));
+const shouldBeGroupedByDate = computed(() => !props.standalone && ['+createdAt', '-createdAt'].includes(sortModeSelect.value));
 
 watch(folder, () => {
 	if (isEditMode.value) selectedFiles.value = [];
@@ -300,6 +343,7 @@ async function initialize() {
 }
 
 function onStreamDriveFileCreated(file: Misskey.entities.DriveFile) {
+	refreshUsage();
 	if (file.folderId === (folder.value?.id ?? null)) {
 		filesPaginator.prepend(file);
 	}
@@ -348,6 +392,7 @@ function onFileDragstart(file: Misskey.entities.DriveFile, ev: DragEvent) {
 }
 
 function onDragover(ev: DragEvent) {
+	if (!iAmAdmin) return;
 	if (!ev.dataTransfer) return;
 
 	// ドラッグ元が自分自身の所有するアイテムだったら
@@ -391,6 +436,7 @@ function onDragleave() {
 }
 
 function onDrop(ev: DragEvent): void | boolean {
+	if (!iAmAdmin) return;
 	draghover.value = false;
 
 	if (!ev.dataTransfer) return;
@@ -461,6 +507,7 @@ function onDrop(ev: DragEvent): void | boolean {
 }
 
 function onUploadRequested(files: File[], folder?: Misskey.entities.DriveFolder | null) {
+	if (!iAmAdmin) return;
 	os.launchUploader(files, {
 		folderId: folder?.id ?? null,
 	});
@@ -516,42 +563,6 @@ async function renameFolder(folderToRename: Misskey.entities.DriveFolder) {
 	globalEvents.emit('driveFoldersUpdated', [updatedFolder]);
 }
 
-async function deleteFolder(folderToDelete: Misskey.entities.DriveFolder) {
-	if (prefer.s.uploadFolder === folderToDelete.id) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts.uploadFolderDeletionConfirm,
-		});
-		if (canceled) return;
-	}
-
-	misskeyApi('drive/folders/delete', {
-		folderId: folderToDelete.id,
-	}).then(() => {
-		if (prefer.s.uploadFolder === folderToDelete.id) {
-			prefer.commit('uploadFolder', null);
-		}
-		// 削除時に親フォルダに移動
-		cd(folderToDelete.parentId);
-		globalEvents.emit('driveFoldersDeleted', [folderToDelete]);
-	}).catch(err => {
-		switch (err.id) {
-			case 'b0fc8a17-963c-405d-bfbc-859a487295e1':
-				os.alert({
-					type: 'error',
-					title: i18n.ts.unableToDelete,
-					text: i18n.ts.hasChildFilesOrFolders,
-				});
-				break;
-			default:
-				os.alert({
-					type: 'error',
-					text: i18n.ts.unableToDelete,
-				});
-		}
-	});
-}
-
 function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 	if (props.excludeSensitive && file.isSensitive) return;
 
@@ -584,6 +595,8 @@ function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 				selectedFiles.value = [file];
 			}
 		}
+	} else if (props.standalone) {
+		router.push('/my/drive/file/:fileId', { params: { fileId: file.id } });
 	} else {
 		os.popupMenu(getDriveFileMenu(file), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 	}
@@ -611,7 +624,20 @@ function unchoseFolder(folderToUnchose: Misskey.entities.DriveFolder) {
 }
 
 function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder['id' | 'parentId']) {
+	const destination = typeof target === 'string' ? target : target?.id ?? null;
+	if (props.standalone && destination !== props.initialFolder) {
+		emit('navigate', destination);
+		return;
+	}
+
+	const id = ++navigationId;
+	const retrying = failedFolder.value != null;
+	failedFolder.value = null;
 	if (!target) {
+		if ((retrying || fetching.value) && !folder.value) {
+			initialize();
+			return;
+		}
 		goRoot();
 		return;
 	} else if (typeof target === 'object') {
@@ -623,6 +649,7 @@ function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder
 	misskeyApi('drive/folders/show', {
 		folderId: target,
 	}).then(folderToMove => {
+		if (navigationId !== id) return;
 		folder.value = folderToMove;
 		hierarchyFolders.value = [];
 
@@ -634,6 +661,10 @@ function cd(target?: Misskey.entities.DriveFolder | Misskey.entities.DriveFolder
 		if (folderToMove.parent) dive(folderToMove.parent);
 
 		initialize();
+	}, () => {
+		if (navigationId !== id) return;
+		fetching.value = false;
+		failedFolder.value = target;
 	});
 }
 
@@ -681,7 +712,7 @@ function goRoot() {
 function getMenu() {
 	const menu: MenuItem[] = [];
 
-	menu.push({
+	if (iAmAdmin) menu.push({
 		text: i18n.ts.addFile,
 		type: 'label',
 	}, {
@@ -690,7 +721,7 @@ function getMenu() {
 		action: () => {
 			chooseFileFromPcAndUpload({
 				multiple: true,
-				folderId: folder.value?.id,
+				folderId: folder.value?.id ?? null,
 			});
 		},
 	}, {
@@ -739,23 +770,28 @@ function getMenu() {
 		}],
 	});
 
-	if (folder.value) {
+	const currentFolder = folder.value;
+	if (currentFolder) {
 		menu.push({
 			text: i18n.ts.renameFolder,
 			icon: 'ti ti-forms',
-			action: () => { if (folder.value) renameFolder(folder.value); },
+			action: () => renameFolder(currentFolder),
 		}, {
 			text: i18n.ts.deleteFolder,
 			icon: 'ti ti-trash',
-			action: () => { deleteFolder(folder.value as Misskey.entities.DriveFolder); },
+			danger: true,
+			action: async () => {
+				if (await deleteDriveFolder(currentFolder) && folder.value?.id === currentFolder.id) cd(currentFolder.parentId);
+			},
 		});
 	}
 
-	menu.push({
+	if (iAmAdmin) menu.push({
 		text: i18n.ts.createFolder,
 		icon: 'ti ti-folder-plus',
 		action: () => { createFolder(); },
-	}, { type: 'divider' }, {
+	});
+	menu.push({ type: 'divider' }, {
 		type: 'switch',
 		text: i18n.ts.edit,
 		icon: 'ti ti-pointer',
@@ -774,6 +810,7 @@ function onContextmenu(ev: PointerEvent) {
 }
 
 useGlobalEvent('driveFileCreated', (file) => {
+	refreshUsage();
 	if (file.folderId === (folder.value?.id ?? null)) {
 		filesPaginator.prepend(file);
 	}
@@ -801,6 +838,7 @@ useGlobalEvent('driveFilesUpdated', (files) => {
 });
 
 useGlobalEvent('driveFilesDeleted', (files) => {
+	refreshUsage();
 	for (const f of files) {
 		filesPaginator.removeItem(f.id);
 	}
@@ -837,6 +875,7 @@ useGlobalEvent('driveFoldersDeleted', (folders) => {
 let connection: Misskey.IChannelConnection<Misskey.Channels['drive']> | null = null;
 
 onMounted(() => {
+	refreshUsage();
 	if (store.s.realtimeMode) {
 		connection = useStream().useChannel('drive');
 		connection.on('fileCreated', onStreamDriveFileCreated);
@@ -849,10 +888,12 @@ onMounted(() => {
 	}
 });
 
-onActivated(() => {
-});
+onActivated(refreshUsage);
+
+defineExpose({ showMenu, menuReady: computed(() => !failedFolder.value && !(fetching.value && props.initialFolder)) });
 
 onBeforeUnmount(() => {
+	window.clearTimeout(usageTimer);
 	if (connection != null) {
 		connection.dispose();
 	}
@@ -871,6 +912,51 @@ onBeforeUnmount(() => {
 }
 .transition_files_leaveActive {
 	position: absolute;
+}
+
+.picker {
+	.nav { background: var(--MI_THEME-panel); }
+	@container (max-width: 600px) {
+		.files { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+		.folders { grid-template-columns: minmax(0, 1fr); }
+	}
+}
+
+.standalone {
+	--drive-gutter: clamp(17px, 4cqi, 26px);
+	.nav {
+		padding: 18px var(--drive-gutter) 10px;
+		align-items: center;
+		background: var(--MI_THEME-panel);
+		border: none;
+	}
+	.navPath { overflow-x: auto; }
+	.upload, .recent a { color: var(--MI_THEME-accent); margin-left: auto; flex: none; line-height: 44px; font-weight: 600; }
+	.main { min-height: 50cqh; padding: 0 var(--drive-gutter) 24px; }
+	.folders { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; }
+	.files { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; padding: 0; }
+}
+
+.usage { font-weight: 600; }
+.meter {
+	display: block;
+	margin: 0 var(--drive-gutter);
+	width: calc(100% - 2 * var(--drive-gutter));
+	height: 4px;
+	border-radius: 4px;
+	border: 0;
+	overflow: hidden;
+	appearance: none;
+	background: var(--MI_THEME-divider);
+	&::-webkit-progress-bar { background: var(--MI_THEME-divider); }
+	&::-webkit-progress-value { background: var(--MI_THEME-accent); }
+	&::-moz-progress-bar { background: var(--MI_THEME-accent); }
+}
+
+.recent {
+	display: flex;
+	align-items: center;
+	padding: 14px 0 4px;
 }
 
 .nav {

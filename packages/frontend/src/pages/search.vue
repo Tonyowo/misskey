@@ -4,10 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-if="!advanced">
-	<XCommunity @advanced="openAdvanced"/>
+<PageWithHeader v-if="!ignoreNotesSearchAvailable && policyState !== 'ready'">
+	<MkLoading v-if="policyState === 'pending'"/>
+	<MkError v-else @retry="retryPolicies"/>
 </PageWithHeader>
-<PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<XCommunity v-else-if="!advanced" @advanced="openAdvanced"/>
+<PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :canOmitTitle="true" :swipable="true">
 	<XTopics v-if="tab === 'topic'" :initialQuery="term" :subscriptions="false"/>
 	<div v-else-if="tab === 'note'" class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div v-if="notesSearchAvailable || ignoreNotesSearchAvailable">
@@ -31,6 +33,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
+import { $i } from '@/i.js';
+import { accountRefreshState, refreshCurrentAccount } from '@/accounts.js';
+import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
@@ -55,12 +60,30 @@ const props = withDefaults(defineProps<{
 	ignoreNotesSearchAvailable: false,
 });
 
+// Finish the boot-time /i request before restoring a query from history.
+// Guest permissions come from the instance, whose cached copy can be an hour old.
+const policyState = $i ? accountRefreshState : ref<'pending' | 'ready' | 'failed'>('pending');
+
+async function retryPolicies() {
+	if ($i) return refreshCurrentAccount();
+	policyState.value = 'pending';
+	try {
+		await fetchInstance(true, AbortSignal.timeout?.(15000));
+		policyState.value = 'ready';
+	} catch {
+		policyState.value = 'failed';
+	}
+}
+
+if (!$i && !props.ignoreNotesSearchAvailable) void retryPolicies();
+
 const XCommunity = defineAsyncComponent(() => import('./search.community.vue'));
 const term = ref(props.query);
 const advanced = ref(!!(props.query || props.username || props.userId || props.host || props.type === 'user' || props.origin !== 'combined' || props.ignoreNotesSearchAvailable));
 
 function openAdvanced(query: string) {
 	term.value = query;
+	tab.value = notesSearchAvailable.value ? 'note' : usersSearchAvailable.value ? 'user' : 'topic';
 	advanced.value = true;
 }
 
@@ -71,8 +94,8 @@ const XTopics = defineAsyncComponent(() => import('./explore.topics.vue'));
 
 // Keep explicit post queries on their own tab, even when a policy prevents search.
 const tab = ref<'note' | 'user' | 'topic'>(props.type === 'user' ? 'user'
-	: notesSearchAvailable || props.ignoreNotesSearchAvailable || props.query || props.userId || props.username ? 'note'
-		: usersSearchAvailable ? 'user' : 'topic');
+	: notesSearchAvailable.value || props.ignoreNotesSearchAvailable || props.query || props.userId || props.username ? 'note'
+		: usersSearchAvailable.value ? 'user' : 'topic');
 
 const headerActions = computed(() => [{
 	icon: 'ti ti-search',

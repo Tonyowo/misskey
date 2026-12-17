@@ -392,8 +392,17 @@ export const packedNotificationSchema = {
 			type: {
 				type: 'string',
 				optional: false, nullable: false,
-				enum: ['app'],
+				enum: ['workLike', 'workReply'],
 			},
+			user: { type: 'object', ref: 'UserLite', optional: false, nullable: false },
+			userId: { type: 'string', format: 'id', optional: false, nullable: false },
+			workPath: { type: 'string', optional: false, nullable: false },
+		},
+	}, {
+		type: 'object',
+		properties: {
+			...baseSchema.properties,
+			type: { type: 'string', optional: false, nullable: false, enum: ['app'] },
 			body: {
 				type: 'string',
 				optional: false, nullable: false,

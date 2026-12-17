@@ -4,23 +4,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div>
-	<div :class="$style.banner">
-		<i class="ti ti-user-edit"></i>
-	</div>
-	<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 32px;">
-		<form class="_gaps_m" autocomplete="new-password" @submit.prevent="onSubmit">
-			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
+<div :class="$style.form">
+	<div :class="$style.fields">
+		<form autocomplete="new-password" @submit.prevent="onSubmit">
+			<MkInfo v-if="instance.disableRegistration">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
+			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" large :ariaLabel="i18n.ts.invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
 				<template #label>{{ i18n.ts.invitationCode }}</template>
 				<template #prefix><i class="ti ti-key"></i></template>
 			</MkInput>
-			<MkInput v-model="username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
-				<template #label>{{ i18n.ts.username }} <div v-tooltip:dialog="i18n.ts.usernameInfo" class="_button _help"><i class="ti ti-help-circle"></i></div></template>
-				<template #prefix>@</template>
-				<template #suffix>@{{ host }}</template>
+			<MkInput v-model="username" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
+				<template #label>{{ i18n.ts.username }}</template>
+				<template v-if="instance.federation !== 'none'" #prefix>@</template>
+				<template v-if="instance.federation !== 'none'" #suffix>@{{ host }}</template>
 				<template #caption>
-					<div><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.cannotBeChangedLater }}</div>
-					<span v-if="usernameState === 'wait'" style="color:#999"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
+					<div>{{ i18n.ts._communityLayout.setupUsername }}</div>
+					<span v-if="usernameState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
 					<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
 					<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
 					<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.error }}</span>
@@ -29,11 +27,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
 				</template>
 			</MkInput>
-			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
-				<template #label>{{ i18n.ts.emailAddress }} <div v-tooltip:dialog="i18n.ts._signup.emailAddressInfo" class="_button _help"><i class="ti ti-help-circle"></i></div></template>
-				<template #prefix><i class="ti ti-mail"></i></template>
+			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" large :ariaLabel="i18n.ts.email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
+				<template #label>{{ i18n.ts.email }}</template>
 				<template #caption>
-					<span v-if="emailState === 'wait'" style="color:#999"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
+					<span v-if="emailState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
 					<span v-else-if="emailState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
 					<span v-else-if="emailState === 'unavailable:used'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.used }}</span>
 					<span v-else-if="emailState === 'unavailable:format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.format }}</span>
@@ -45,18 +42,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.error }}</span>
 				</template>
 			</MkInput>
-			<MkInput v-model="password" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
-				<template #label>{{ i18n.ts.password }}</template>
-				<template #prefix><i class="ti ti-lock"></i></template>
+			<MkInput v-model="password" large :ariaLabel="i18n.ts._communityLayout.createPassword" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
+				<template #label>{{ i18n.ts._communityLayout.createPassword }}</template>
 				<template #caption>
 					<span v-if="passwordStrength == 'low'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.weakPassword }}</span>
 					<span v-if="passwordStrength == 'medium'" style="color: var(--MI_THEME-warn)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.normalPassword }}</span>
 					<span v-if="passwordStrength == 'high'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.strongPassword }}</span>
 				</template>
 			</MkInput>
-			<MkInput v-model="retypedPassword" type="password" autocomplete="new-password" required data-testid="signup-password-retype" @update:modelValue="onChangePasswordRetype">
-				<template #label>{{ i18n.ts.password }} ({{ i18n.ts.retype }})</template>
-				<template #prefix><i class="ti ti-lock"></i></template>
+			<MkInput v-model="retypedPassword" large :ariaLabel="i18n.ts._communityLayout.repeatPassword" type="password" autocomplete="new-password" required data-testid="signup-password-retype">
+				<template #label>{{ i18n.ts._communityLayout.repeatPassword }}</template>
 				<template #caption>
 					<span v-if="passwordRetypeState == 'match'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.passwordMatched }}</span>
 					<span v-if="passwordRetypeState == 'not-match'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.passwordNotMatched }}</span>
@@ -67,11 +62,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCaptcha v-if="instance.enableRecaptcha" ref="recaptcha" v-model="reCaptchaResponse" :class="$style.captcha" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
 			<MkCaptcha v-if="instance.enableTurnstile" ref="turnstile" v-model="turnstileResponse" :class="$style.captcha" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
 			<MkCaptcha v-if="instance.enableTestcaptcha" ref="testcaptcha" v-model="testcaptchaResponse" :class="$style.captcha" provider="testcaptcha" :sitekey="null"/>
-			<MkButton type="submit" :disabled="shouldDisableSubmitting" large gradate rounded data-testid="signup-submit" style="margin: 0 auto;">
+			<MkButton type="submit" :disabled="shouldDisableSubmitting" large primary full rounded data-testid="signup-submit">
 				<template v-if="submitting">
 					<MkLoading :em="true" :colored="false"/>
 				</template>
-				<template v-else>{{ i18n.ts.start }}</template>
+				<template v-else>{{ i18n.ts._communityLayout.register }}</template>
 			</MkButton>
 		</form>
 	</div>
@@ -84,6 +79,7 @@ import { toUnicode } from 'punycode.js';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
@@ -120,8 +116,12 @@ const email = ref('');
 const usernameState = ref<null | 'wait' | 'ok' | 'unavailable' | 'error' | 'invalid-format' | 'min-range' | 'max-range'>(null);
 const emailState = ref<null | 'wait' | 'ok' | 'unavailable:used' | 'unavailable:format' | 'unavailable:disposable' | 'unavailable:banned' | 'unavailable:mx' | 'unavailable:smtp' | 'unavailable' | 'error'>(null);
 const passwordStrength = ref<'' | 'low' | 'medium' | 'high'>('');
-const passwordRetypeState = ref<null | 'match' | 'not-match'>(null);
+const passwordRetypeState = computed(() => {
+	if (!retypedPassword.value) return null;
+	return password.value === retypedPassword.value ? 'match' : 'not-match';
+});
 const submitting = ref<boolean>(false);
+defineExpose({ submitting });
 const hCaptchaResponse = ref<string | null>(null);
 const mCaptchaResponse = ref<string | null>(null);
 const reCaptchaResponse = ref<string | null>(null);
@@ -266,17 +266,8 @@ function onChangePassword(): void {
 	passwordStrength.value = strength > 0.7 ? 'high' : strength > 0.3 ? 'medium' : 'low';
 }
 
-function onChangePasswordRetype(): void {
-	if (retypedPassword.value === '') {
-		passwordRetypeState.value = null;
-		return;
-	}
-
-	passwordRetypeState.value = password.value === retypedPassword.value ? 'match' : 'not-match';
-}
-
 async function onSubmit(): Promise<void> {
-	if (submitting.value) return;
+	if (shouldDisableSubmitting.value) return;
 	if (instance.emailRequiredForSignup && emailState.value !== 'ok') return;
 	submitting.value = true;
 
@@ -296,12 +287,10 @@ async function onSubmit(): Promise<void> {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
+			'Accept-Language': config.lang,
 		},
 		body: JSON.stringify(signupPayload),
-	}).catch(() => {
-		onSignupApiError();
-		return null;
-	});
+	}).catch(() => null);
 
 	if (res && res.ok) {
 		if (res.status === 204 || instance.emailRequiredForSignup) {
@@ -322,13 +311,13 @@ async function onSubmit(): Promise<void> {
 			}
 		}
 	} else {
-		onSignupApiError();
+		onSignupApiError(!res);
 	}
 
 	submitting.value = false;
 }
 
-function onSignupApiError() {
+function onSignupApiError(networkFailure: boolean) {
 	submitting.value = false;
 	hcaptcha.value?.reset?.();
 	mcaptcha.value?.reset?.();
@@ -338,21 +327,28 @@ function onSignupApiError() {
 
 	os.alert({
 		type: 'error',
-		text: i18n.ts.somethingHappened,
+		text: networkFailure ? i18n.ts._communityLayout.networkFailure : i18n.ts.somethingHappened,
 	});
 }
 </script>
 
 <style lang="scss" module>
-.banner {
-	padding: 16px;
-	text-align: center;
-	font-size: 26px;
-	background-color: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
+.form {
+	background: var(--MI_THEME-panel);
+	min-height: 0;
 }
 
 .captcha {
 	margin: 16px 0;
+}
+
+.fields {
+	padding: 16px var(--MI-authPadding, 20px) 4px;
+
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 18px;
+	}
 }
 </style>

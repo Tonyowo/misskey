@@ -5,13 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader>
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
+	<div :class="tools.page">
 		<div class="_gaps">
+			<MkInfo>{{ i18n.ts._toolbox.script }}</MkInfo>
 			<div class="_gaps_s">
 				<div :class="$style.editor" class="_panel">
 					<MkCodeEditor v-model="code" lang="aiscript"/>
 				</div>
-				<MkButton primary @click="run()"><i class="ti ti-player-play"></i></MkButton>
+				<MkButton primary rounded :class="tools.primary" @click="run()"><i class="ti ti-player-play"></i> {{ i18n.ts._toolbox.run }}</MkButton>
 			</div>
 
 			<MkContainer v-if="root && root.children?.length" :key="uiKey" :foldable="true">
@@ -55,12 +56,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from './tools.module.scss';
 import { onDeactivated, onUnmounted, ref, shallowReactive, shallowRef, watch, computed } from 'vue';
 import { Interpreter, Parser, utils } from '@syuilo/aiscript';
 import type { AsUiComponent } from '@/aiscript/ui.js';
 import type { AsUiRoot } from '@/aiscript/ui.js';
 import type { Value } from '@syuilo/aiscript/interpreter/value.js';
 import MkContainer from '@/components/MkContainer.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkCodeEditor from '@/components/MkCodeEditor.vue';
@@ -195,7 +198,7 @@ const shownComponents = computed(() => {
 const inspectedComponents = computed(() => new Set([...components.value.values(), ...shownComponents.value]));
 
 definePage(() => ({
-	title: i18n.ts.scratchpad,
+	title: i18n.ts._toolbox.pad,
 	icon: 'ti ti-terminal-2',
 }));
 </script>

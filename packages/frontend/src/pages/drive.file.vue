@@ -4,52 +4,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer>
-	<template #header>
-		<MkPageHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs"/>
-	</template>
-
-	<MkSwiper v-model:tab="tab" :tabs="headerTabs">
-		<div v-if="tab === 'info'" class="_spacer" style="--MI_SPACER-w: 800px;">
-			<XFileInfo :fileId="fileId"/>
-		</div>
-
-		<div v-else-if="tab === 'notes'" class="_spacer" style="--MI_SPACER-w: 800px;">
-			<XNotes :fileId="fileId"/>
-		</div>
-	</MkSwiper>
-</MkStickyContainer>
+<PageWithHeader :actions="actions">
+	<XFileInfo v-if="!notes" :key="fileId" :fileId="fileId" @notes="notes = true"/>
+	<div v-else class="_spacer">
+		<MkButton @click="notes = false"><i class="ti ti-chevron-left"></i> {{ i18n.ts._creator.details }}</MkButton>
+		<XNotes :key="fileId" :fileId="fileId"/>
+	</div>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, defineAsyncComponent } from 'vue';
+import { computed, ref, defineAsyncComponent, watch } from 'vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import MkSwiper from '@/components/MkSwiper.vue';
+import MkButton from '@/components/MkButton.vue';
 
-const props = defineProps<{
-	fileId: string;
-}>();
-
+const props = defineProps<{ fileId: string }>();
 const XFileInfo = defineAsyncComponent(() => import('./drive.file.info.vue'));
 const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
-
-const tab = ref('info');
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => [{
-	key: 'info',
-	title: i18n.ts.info,
-	icon: 'ti ti-info-circle',
-}, {
-	key: 'notes',
-	title: i18n.ts._fileViewer.attachedNotes,
-	icon: 'ti ti-pencil',
+const notes = ref(false);
+watch(() => props.fileId, () => notes.value = false);
+const actions = computed(() => [{
+	icon: notes.value ? 'ti ti-info-circle' : 'ti ti-notes',
+	text: notes.value ? i18n.ts._creator.details : i18n.ts._fileViewer.attachedNotes,
+	handler: () => notes.value = !notes.value,
 }]);
 
 definePage(() => ({
-	title: i18n.ts._fileViewer.title,
+	title: notes.value ? i18n.ts._fileViewer.attachedNotes : i18n.ts._creator.details,
 	icon: 'ti ti-file',
 }));
 </script>

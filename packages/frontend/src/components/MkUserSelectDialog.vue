@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:okButtonDisabled="selected == null"
 	@click="cancel()"
 	@close="cancel()"
+	@esc="cancel()"
 	@ok="ok()"
 	@closed="emit('closed')"
 >
@@ -201,7 +202,7 @@ onMounted(() => {
 
 	&.selected {
 		background: var(--MI_THEME-accent);
-		color: #fff;
+		color: var(--MI_THEME-fgOnAccent);
 	}
 }
 

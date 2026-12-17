@@ -7,6 +7,8 @@
 
 import { ref, nextTick } from 'vue';
 import { EventEmitter } from 'eventemitter3';
+import wowCoolLight from '@@/themes/l-wowcool.json5';
+import wowCoolDark from '@@/themes/d-wowcool.json5';
 import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import { version } from '@@/js/config.js';
@@ -18,6 +20,13 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
+
+const wowCoolThemes = [wowCoolLight, wowCoolDark];
+
+export function themeName(theme: Theme) {
+	const labels = i18n.ts._communityPreferences;
+	return theme.id === wowCoolLight.id ? labels.blue : theme.id === wowCoolDark.id ? labels.night : theme.name;
+}
 
 type ThemeManagerEvents = {
 	'themeChanging': () => void;
@@ -61,8 +70,10 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		this.isPreviewMode = false;
 
 		// テーマを更新
-		this._theme = deepClone(newTheme);
-		const compiled = this.compile(newTheme);
+		// Preferences can contain an older snapshot of a bundled WowCool theme.
+		const selected = wowCoolThemes.find(theme => theme.id === newTheme.id) ?? newTheme;
+		this._theme = deepClone(selected);
+		const compiled = this.compile(selected);
 		this._compiledTheme = compiled;
 
 		// 適用中のテーマも更新
@@ -148,6 +159,7 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 
 		const colorScheme = this.currentTheme.base === 'dark' ? 'dark' : 'light';
 		window.document.documentElement.dataset.colorScheme = colorScheme;
+		window.document.documentElement.toggleAttribute('data-wowcool-theme', wowCoolThemes.some(theme => theme.id === this.currentThemeId));
 
 		for (const tag of window.document.head.children) {
 			if (tag.tagName === 'META' && tag.getAttribute('name') === 'theme-color') {
@@ -197,10 +209,21 @@ export async function addTheme(theme: Theme): Promise<void> {
 	prefer.commit('themes', [...themes, theme]);
 }
 
-export async function removeTheme(theme: Theme): Promise<void> {
-	if ($i == null) return;
-	const themes = prefer.s.themes.filter(t => t.id !== theme.id);
-	prefer.commit('themes', themes);
+export async function removeTheme(theme: Theme): Promise<boolean> {
+	if ($i == null || !prefer.s.themes.some(t => t.id === theme.id)) return false;
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		danger: true,
+		plainText: true,
+		okText: i18n.ts.uninstall,
+		text: i18n.tsx._communityPreferences.uninstallThemeConfirm({ name: themeName(theme) }),
+	});
+	if (canceled || !prefer.s.themes.some(t => t.id === theme.id)) return false;
+
+	if (prefer.s.lightTheme?.id === theme.id) prefer.commit('lightTheme', null);
+	if (prefer.s.darkTheme?.id === theme.id) prefer.commit('darkTheme', null);
+	prefer.commit('themes', prefer.s.themes.filter(t => t.id !== theme.id));
+	return true;
 }
 
 export async function installTheme(code: string): Promise<void> {

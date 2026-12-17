@@ -28,12 +28,11 @@ test('added accounts survive new tabs, reload and account switches', async ({ pa
 		await tab.getByRole('button', { name: 'Add account' }).click();
 		await tab.getByText('Existing account', { exact: true }).click();
 		await locateMkInput(tab, 'signin-username').fill(name);
-		await tab.keyboard.press('Enter');
 		await locateMkInput(tab, 'signin-password').fill(password);
 		const response = tab.waitForResponse(r => r.url().endsWith('/api/signin-flow') && r.request().method() === 'POST');
 		await tab.keyboard.press('Enter');
 		expect((await response).ok()).toBe(true);
-		await tab.getByTestId('signin-page-password').waitFor({ state: 'hidden' });
+		await tab.getByTestId('signin-password').waitFor({ state: 'hidden' });
 	}
 	// Simulate a suspended tab that has missed preference and device broadcasts.
 	const stale = await context.newPage();

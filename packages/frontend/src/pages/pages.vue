@@ -83,7 +83,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: i18n.ts.pages,
+	title: i18n.ts._communityTools.pages,
 	icon: 'ti ti-note',
 }));
 </script>

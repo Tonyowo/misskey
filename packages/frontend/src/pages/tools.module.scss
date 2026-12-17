@@ -1,0 +1,72 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+.fields {
+	container: toolForm / inline-size;
+	--MI-formFieldBg: var(--MI_THEME-bg);
+	--MI-formLabelSize: .94rem;
+	--MI-formFontSize: 16px;
+	--MI-formHeight: 50px;
+	--MI-formLabelGap: 7px;
+	--MI-formBorder: var(--MI_THEME-divider);
+	--MI-controlRadius: 14px;
+	--MI-touchTarget: 44px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.page {
+	composes: fields;
+	padding: 26px 26px calc(32px + env(safe-area-inset-bottom, 0px));
+	@media (max-width: 710px) { padding-inline: 17px; }
+}
+
+.primary {
+	width: min(326px, 100%);
+	min-height: 46px;
+	border-radius: 99px;
+
+	@container toolForm (max-width: 500px) { width: 100%; }
+}
+
+.group {
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+}
+
+.summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	border-radius: 14px;
+	padding: 16px;
+	background: var(--MI_THEME-bg);
+	strong { color: var(--MI_THEME-accent); }
+}
+
+.row {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	min-height: 56px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	font-weight: 600;
+
+	> i:first-child { color: var(--MI_THEME-accent); font-size: 1.2em; }
+	> i:last-child { margin-inline-start: auto; }
+	&:hover { color: var(--MI_THEME-accent); }
+}
+
+.details {
+	summary {
+		cursor: pointer;
+		padding: 15px 0;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+		margin-bottom: 12px;
+		font-weight: 600;
+	}
+}

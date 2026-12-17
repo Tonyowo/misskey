@@ -359,8 +359,8 @@ export class Autocomplete {
 			const before = source.substring(0, range.start);
 			const after = source.substring(range.end);
 
-			const completedText = `${before}@全体成员 ${after}`;
-			const pos = before.length + '@全体成员 '.length;
+			const completedText = `${before}${props.value} ${after}`;
+			const pos = before.length + props.value.length + 1;
 			this.applyCompletionText(completedText, pos);
 		} else if (isCompleteType('hashtag', props)) {
 			const source = this.text;

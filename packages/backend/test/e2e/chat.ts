@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomUUID } from 'node:crypto';
 import * as assert from 'node:assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
 import { api, failedApiCall, signup, successfulApiCall } from '../utils.js';
@@ -66,6 +67,121 @@ describe('chat', () => {
 		const forbidden = { status: 400, code: 'FORBIDDEN', id: '6fc03a47-3db1-4ea5-8338-c9bd60f85042' } as const;
 		await failedApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId: room.id, userId: target.id }, user: owner }, forbidden);
 		await failedApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId: otherRoom.id, userId: owner.id }, user: target }, forbidden);
+	});
+
+	test('concurrent direct retries share one message without reviving unread state or deleted content', async () => {
+		const parameters = { toUserId: alice.id, text: 'retry', clientMessageId: randomUUID().replaceAll('-', '') };
+		const send = () => successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters, user: bob });
+		const [one, two] = await Promise.all([send(), send()]);
+		assert.strictEqual(one.id, two.id);
+		const page = await successfulApiCall({ endpoint: 'chat/messages/user-timeline', parameters: { userId: bob.id }, user: alice });
+		assert.strictEqual(page.filter(m => m.text === parameters.text).length, 1);
+		assert.strictEqual((await send()).id, one.id);
+		assert.strictEqual((await successfulApiCall({ endpoint: 'chat/summary', parameters: {}, user: alice })).unreadConversations, 0);
+		const conflict = { status: 400, code: 'CHAT_MESSAGE_CONFLICT', id: '8997f483-b182-4227-9cf0-5e6ceba339f0' } as const;
+		await failedApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { ...parameters, text: 'changed' }, user: bob }, conflict);
+		await successfulApiCall({ endpoint: 'chat/messages/delete', parameters: { messageId: one.id }, user: bob }, { status: 204 });
+		await failedApiCall({ endpoint: 'chat/messages/create-to-user', parameters, user: bob }, conflict);
+		const fresh = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { ...parameters, clientMessageId: randomUUID().replaceAll('-', '') }, user: bob });
+		assert.notStrictEqual(fresh.id, one.id);
+	});
+
+	test('direct replies validate both participants, bind the receipt and forget deleted text', async () => {
+		const original = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { toUserId: alice.id, text: '第七集' }, user: bob });
+		const parameters = { toUserId: bob.id, text: '一起看', replyId: original.id, clientMessageId: randomUUID().replaceAll('-', '') };
+		const send = () => successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters, user: alice });
+		const reply = await send();
+		assert.strictEqual(reply.replyPreview?.text, '第七集');
+		await failedApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { ...parameters, replyId: reply.id }, user: alice },
+			{ status: 400, code: 'CHAT_MESSAGE_CONFLICT', id: '8997f483-b182-4227-9cf0-5e6ceba339f0' });
+		const unavailable = { status: 400, code: 'CHAT_REPLY_UNAVAILABLE', id: '52a73ca9-c8f8-46aa-9979-a138bab401f3' } as const;
+		const other = await signup();
+		await successfulApiCall({ endpoint: 'following/create', parameters: { userId: bob.id }, user: other });
+		await successfulApiCall({ endpoint: 'following/create', parameters: { userId: other.id }, user: bob });
+		await failedApiCall({ endpoint: 'chat/messages/create-to-user', parameters, user: other }, unavailable);
+		await successfulApiCall({ endpoint: 'chat/messages/delete', parameters: { messageId: original.id }, user: bob }, { status: 204 });
+		assert.strictEqual((await send()).id, reply.id);
+		const refreshed = await successfulApiCall({ endpoint: 'chat/messages/show', parameters: { messageId: reply.id }, user: bob });
+		assert.strictEqual(refreshed.replyPreview, null);
+		assert.strictEqual(refreshed.replyId, original.id);
+		await failedApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { ...parameters, clientMessageId: undefined }, user: alice }, unavailable);
+	});
+
+	test('history pages group before applying the cursor and reply refresh preserves unread state', async () => {
+		const owner = await signup();
+		const create = (name: string) => successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name }, user: owner });
+		const a = await create('a');
+		const b = await create('b');
+		const send = (toRoomId: string) => successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId, text: '更新' }, user: owner });
+		const old = await send(a.id);
+		const next = await send(b.id);
+		const latest = await send(a.id);
+		const history = (untilId?: string) => successfulApiCall({ endpoint: 'chat/history', parameters: { room: true, limit: 1, untilId }, user: owner });
+		assert.strictEqual((await history())[0].id, latest.id);
+		assert.strictEqual((await history(latest.id))[0].id, next.id);
+		assert.deepStrictEqual(await history(next.id), []);
+		const subset = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: a.id, messageIds: [old.id, next.id] }, user: owner });
+		assert.deepStrictEqual(subset.map(m => m.id), [old.id]);
+		const direct = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { toUserId: alice.id, text: '私聊' }, user: bob });
+		const dm = await successfulApiCall({ endpoint: 'chat/messages/user-timeline', parameters: { userId: bob.id, messageIds: [direct.id, old.id] }, user: alice });
+		assert.deepStrictEqual(dm.map(m => m.id), [direct.id]);
+		assert.strictEqual((await successfulApiCall({ endpoint: 'chat/summary', parameters: {}, user: alice })).unreadConversations, 1);
+	});
+
+	test('room replies are scoped to one room and previews are resolved in history', async () => {
+		const owner = await signup();
+		const create = (name: string) => successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name }, user: owner });
+		const a = await create('a');
+		const b = await create('b');
+		const original = await successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId: a.id, text: '画册' }, user: owner });
+		const parameters = { toRoomId: a.id, replyId: original.id, text: '收到' };
+		const reply = await successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters, user: owner });
+		const page = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: a.id }, user: owner });
+		assert.strictEqual(page.find(m => m.id === reply.id)?.replyPreview?.text, '画册');
+		await failedApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { ...parameters, toRoomId: b.id }, user: owner },
+			{ status: 400, code: 'CHAT_REPLY_UNAVAILABLE', id: '318141d7-e058-4f79-b2e3-1de8609e2f93' });
+	});
+
+	test('room receipts are sender scoped and survive mention cooldowns', async () => {
+		const owner = await signup();
+		const room = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: 'retries' }, user: owner });
+		const parameters = { toRoomId: room.id, text: '@all 画画', clientMessageId: randomUUID().replaceAll('-', '') };
+		const send = () => successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters, user: owner });
+		const [one, two] = await Promise.all([send(), send()]);
+		assert.strictEqual(one.id, two.id);
+		assert.strictEqual((await send()).id, one.id);
+		const other = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: {
+			toUserId: alice.id, text: parameters.text, clientMessageId: parameters.clientMessageId,
+		}, user: bob });
+		assert.notStrictEqual(other.id, one.id);
+		const page = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: room.id }, user: owner });
+		assert.strictEqual(page.filter(m => m.text === parameters.text).length, 1);
+	});
+
+	test('reading an older page preserves newer unread messages, even when the latest is later deleted', async () => {
+		const send = (text: string) => successfulApiCall({
+			endpoint: 'chat/messages/create-to-user',
+			parameters: { toUserId: alice.id, text },
+			user: bob,
+		});
+		const summary = () => successfulApiCall({ endpoint: 'chat/summary', parameters: {}, user: alice });
+		await send('older');
+		const latest = await send('latest');
+		await successfulApiCall({ endpoint: 'chat/messages/user-timeline', parameters: { userId: bob.id, untilId: latest.id }, user: alice });
+		assert.strictEqual((await summary()).unreadConversations, 1);
+		await successfulApiCall({ endpoint: 'chat/messages/delete', parameters: { messageId: latest.id }, user: bob }, { status: 204 });
+		await successfulApiCall({ endpoint: 'chat/messages/user-timeline', parameters: { userId: bob.id }, user: alice });
+		assert.strictEqual((await summary()).unreadConversations, 0);
+	});
+
+	test('private chat scope produces a recoverable client error', async () => {
+		const recipient = await signup();
+		await successfulApiCall({ endpoint: 'i/update', parameters: { chatScope: 'mutual' }, user: recipient });
+		await failedApiCall({
+			endpoint: 'chat/messages/create-to-user',
+			parameters: { toUserId: recipient.id, text: 'hello' },
+			user: charlie,
+		}, { status: 400, code: 'CHAT_NOT_ALLOWED', id: 'f93ba5e9-e6c7-4e02-a8dc-54eb86d46fa6' });
 	});
 
 	test('summary, history, and read-all stay in sync for direct and group chats', async () => {
@@ -228,18 +344,20 @@ describe('chat', () => {
 		});
 		assert.deepStrictEqual((nonMemberMention as any).mentions, []);
 
-		await failedApiCall({
-			endpoint: 'chat/messages/create-to-room',
-			parameters: {
-				toRoomId: room.id,
-				text: '@all please read',
-			},
-			user: bob,
-		}, {
-			status: 400,
-			code: 'MENTION_ALL_FORBIDDEN',
-			id: '5380b754-af85-478d-9fa1-afea8ab55a09',
-		});
+		for (const mention of ['all', 'everyone', '全体成员', '全體成員', '全員']) {
+			await failedApiCall({
+				endpoint: 'chat/messages/create-to-room',
+				parameters: {
+					toRoomId: room.id,
+					text: `@${mention} please read`,
+				},
+				user: bob,
+			}, {
+				status: 400,
+				code: 'MENTION_ALL_FORBIDDEN',
+				id: '5380b754-af85-478d-9fa1-afea8ab55a09',
+			});
+		}
 
 		const allMention = await successfulApiCall({
 			endpoint: 'chat/messages/create-to-room',
@@ -431,6 +549,7 @@ describe('chat', () => {
 			parameters: {
 				toRoomId: room.id,
 				text: 'blocked while muted',
+				replyId: message.id,
 			},
 			user: bob,
 		}, {

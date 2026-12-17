@@ -56,7 +56,7 @@ export const navbarItemDef = reactive<{
 	drive: {
 		title: i18n.ts.drive,
 		icon: 'ti ti-cloud',
-		show: computed(() => $i != null),
+		show: computed(() => !!$i?.isAdmin),
 		to: '/my/drive',
 	},
 	followRequests: {
@@ -69,6 +69,11 @@ export const navbarItemDef = reactive<{
 		title: i18n.ts._community.discover,
 		icon: 'ti ti-compass',
 		to: '/explore',
+	},
+	kuping: {
+		title: i18n.ts._kuping.name,
+		icon: 'ti ti-star',
+		to: '/works',
 	},
 	announcements: {
 		title: i18n.ts.announcements,
@@ -146,7 +151,7 @@ export const navbarItemDef = reactive<{
 		indicated: computed(() => $i != null && $i.hasUnreadChatMessages),
 	},
 	achievements: {
-		title: i18n.ts.achievements,
+		title: i18n.ts._honors.title,
 		icon: 'ti ti-medal',
 		show: computed(() => $i != null),
 		to: '/my/achievements',

@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :style="chatBounds" :class="[$style.root, { [$style.chat]: mobileChat, '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<div :style="chatBounds" :class="[$style.root, { [$style.home]: communityHome, [$style.chat]: mobileChat, '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;"/>
 
 	<div :class="$style.nonTitlebarArea">
-		<XSidebar v-if="!isMobile" :class="$style.sidebar" :showWidgetButton="!showWidgetsSide" @widgetButtonClick="widgetsShowing = true"/>
+		<XSidebar v-if="!isMobile" :home="communityHome" :class="$style.sidebar" :showWidgetButton="!showWidgetsSide" @widgetButtonClick="widgetsShowing = true"/>
 
 		<div :class="[$style.contents, !isMobile && prefer.r.showTitlebar.value ? $style.withSidebarAndTitlebar : null]" @contextmenu.stop="onContextmenu">
 			<div>
@@ -20,11 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
 			<RouterView v-else :class="$style.content"/>
-			<XMobileFooterMenu v-if="isMobile && !mobileChat" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
+			<XMobileFooterMenu v-if="isMobile && !mobileChat && !editingProfile && !((reading || libraryDetail) && communityHome)" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
 		</div>
 
-		<div v-if="showWidgetsSide && !pageMetadata?.needWideArea" :class="$style.widgets">
-			<XWidgets :community="prefer.r.communitySidebar.value"/>
+		<div v-if="widgetsAllowed" :class="$style.widgets" :data-testid="wide ? 'desktop-widgets' : undefined">
+			<XKupingSidebar v-if="wide && isKuping && prefer.r.communitySidebar.value"/>
+			<XWidgets v-else-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value" :searching="mainRouter.currentRoute.value.path === '/search'" :hideRooms="isTopic" :discovering="isTopic || mainRouter.currentRoute.value.path === '/explore'"/>
 		</div>
 	</div>
 
@@ -33,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, provide, onMounted, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, provide, onBeforeUnmount, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
@@ -58,23 +59,61 @@ import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
 import { DI } from '@/di.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
 
+const XKupingSidebar = defineAsyncComponent(() => import('@/pages/kuping-sidebar.vue'));
 const XWidgets = defineAsyncComponent(() => import('./_common_/widgets.vue'));
 const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.vue'));
 const XAnnouncements = defineAsyncComponent(() => import('@/ui/_common_/announcements.vue'));
 
 const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
 
-const DESKTOP_THRESHOLD = 1100;
-const MOBILE_THRESHOLD = 500;
+function useMedia(query: string) {
+	const media = window.matchMedia(query);
+	const matches = ref(media.matches);
+	const update = () => { matches.value = media.matches; };
+	media.addEventListener('change', update);
+	onBeforeUnmount(() => media.removeEventListener('change', update));
+	return matches;
+}
 
-// デスクトップでウィンドウを狭くしたときモバイルUIが表示されて欲しいことはあるので deviceKind === 'desktop' の判定は行わない
-const showWidgetsSide = window.innerWidth >= DESKTOP_THRESHOLD;
-
-const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
-window.addEventListener('resize', () => {
-	isMobile.value = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
+const narrow = useMedia('(max-width: 500px)');
+const wide = useMedia('(min-width: 1100px)');
+const tablet = useMedia('(max-width: 960px)');
+const isKuping = computed(() => mainRouter.currentRoute.value.path === '/works' || mainRouter.currentRoute.value.path.startsWith('/works/'));
+const isTopic = computed(() => mainRouter.currentRoute.value.path.startsWith('/tags/'));
+const reading = computed(() => mainRouter.currentRoute.value.path.startsWith('/notes/'));
+provide('readingNote', reading);
+provide('readingAuthor', ref<string | null>(null));
+const pageMetadata = ref<null | PageMetadata>(null);
+const discoveryDetail = computed(() => {
+	const route = mainRouter.currentRef.value;
+	return route.route.path === '/channels' || route.route.path === '/channels/:channelId'
+		|| (route.route.path === '/explore' && route.props.get('initialTab') === 'events')
+		|| (route.route.path === '/announcements/:announcementId' && pageMetadata.value?.needWideArea);
 });
-
+const secondaryPaths = new Set([
+	'/my/lists/:listId', '/my/antennas/create', '/my/antennas/:antennaId', '/channels/new', '/channels/:channelId/edit',
+	'/chat/messages/:messageId', '/my/favorites', '/share', '/invite', '/ads', '/about', '/about-misskey', '/:(*)', '/announcements/:announcementId',
+]);
+const toolPaths = new Set([
+	...secondaryPaths,
+	'/my/lists', '/my/antennas',
+	'/my/drive/file/:fileId', '/timeline/list/:listId', '/list/:listId', '/timeline/antenna/:antennaId', '/preview', '/debug',
+	'/my/drive', '/my/drive/folder/:folder', '/my/achievements', '/games',
+	'/gallery', '/gallery/new', '/gallery/:postId', '/gallery/:postId/edit',
+	'/pages', '/pages/new', '/pages/edit/:initPageId', '/@:username/pages/:pageName(*)',
+	'/play', '/play/new', '/play/:id', '/play/:id/edit', '/announcements', '/contact',
+	'/roles/:roleId', '/user-tags/:tag', '/instance-info/:host', '/lookup', '/theme-editor', '/install-extensions',
+	'/api-console', '/scratchpad', '/qr', '/registry', '/registry/keys/:domain/:path(*)?', '/registry/value/:domain/:path(*)?',
+	'/admin', '/admin/user/:userId', '/admin/file/:fileId', '/custom-emojis-manager', '/avatar-decorations',
+]);
+const toolPage = computed(() => toolPaths.has(mainRouter.currentRoute.value.path));
+const libraryDetail = computed(() => secondaryPaths.has(mainRouter.currentRoute.value.path) || discoveryDetail.value || ['/theme-editor', '/qr', '/lookup', '/api-console', '/scratchpad', '/registry', '/registry/keys/:domain/:path(*)?', '/registry/value/:domain/:path(*)?', '/debug', '/preview', '/play/new', '/play/:id/edit', '/install-extensions', '/contact', '/pages/new', '/pages/edit/:initPageId', '/gallery/new', '/gallery/:postId/edit', '/my/drive', '/my/drive/folder/:folder', '/my/drive/file/:fileId', '/@:acct/following', '/@:acct/followers', '/my/follow-requests', '/my/reports', '/my/clips', '/clips/:clipId', '/my/activity', '/my/drafts'].includes(mainRouter.currentRoute.value.path));
+const usesFeedLayout = computed(() => isKuping.value || toolPage.value || libraryDetail.value || reading.value || isTopic.value || isChatDetail(mainRouter.currentRoute.value.path) || ['/', '/timeline', '/explore', '/search', '/chat', '/my/messages', '/my', '/settings', '/@:acct/:page?'].includes(mainRouter.currentRoute.value.path));
+const isMobile = computed(() => deviceKind === 'smartphone' || narrow.value
+	|| (usesFeedLayout.value && tablet.value && prefer.r.communityDesktopNavigation.value && prefer.r.communityMobileNavigation.value));
+const communityHome = computed(() => usesFeedLayout.value
+	&& (isMobile.value ? prefer.r.communityMobileNavigation.value : prefer.r.communityDesktopNavigation.value));
+const editingProfile = computed(() => communityHome.value && mainRouter.currentRoute.value.path === '/settings' && ['profile', 'mute-block', 'security', 'privacy', 'accounts', 'email', 'notifications', 'sounds', 'theme', 'preferences', 'navbar', 'emoji-palette', 'avatarDecoration', 'other', 'drive', 'statusbar', 'plugin', 'account-data', 'connect', 'deck', 'profiles'].includes(mainRouter.currentRef.value.child?.route.name ?? ''));
 const mobileChat = computed(() => isMobile.value && isChatDetail(mainRouter.currentRoute.value.path));
 const chatBounds = ref<ReturnType<typeof viewportBounds>>();
 watch(mobileChat, (active, _, onCleanup) => {
@@ -91,8 +130,15 @@ watch(mobileChat, (active, _, onCleanup) => {
 	});
 }, { immediate: true });
 
-const pageMetadata = ref<null | PageMetadata>(null);
+const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value && !isMobile.value && !pageMetadata.value?.needWideArea &&
+	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
+const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
 const widgetsShowing = ref(false);
+watch(showWidgetsSide, visible => {
+	if (visible) widgetsShowing.value = false;
+});
+provide('communityHome', communityHome);
+provide('communityPanel', computed(() => communityHome.value && toolPage.value));
 provide('openCommunityWidgets', () => { widgetsShowing.value = true; });
 
 provide(DI.router, mainRouter);
@@ -110,13 +156,17 @@ provideMetadataReceiver((metadataGetter) => {
 provideReactiveMetadata(pageMetadata);
 
 const drawerMenuShowing = ref(false);
-provide('communityMobileMenu', computed(() => isMobile.value && !mobileChat.value && prefer.r.communityMobileNavigation.value
+provide('communityMobileMenu', computed(() => isMobile.value && !mobileChat.value && !editingProfile.value && !libraryDetail.value && !reading.value && prefer.r.communityMobileNavigation.value
 	? () => { drawerMenuShowing.value = true; }
 	: null));
 
-mainRouter.on('change', () => {
+function closeDrawers() {
 	drawerMenuShowing.value = false;
-});
+	widgetsShowing.value = false;
+}
+
+mainRouter.on('change', closeDrawers);
+onBeforeUnmount(() => mainRouter.off('change', closeDrawers));
 
 if (window.innerWidth > 1024) {
 	const tempUI = miLocalStorage.getItem('ui_temp');
@@ -146,7 +196,6 @@ function onContextmenu(ev: PointerEvent) {
 </script>
 
 <style lang="scss" module>
-$widgets-hide-threshold: 1090px;
 
 .root {
 	height: 100dvh;
@@ -164,6 +213,9 @@ $widgets-hide-threshold: 1090px;
 
 .nonTitlebarArea {
 	display: flex;
+	width: 100%;
+	max-width: 1640px;
+	margin-inline: auto;
 	flex: 1;
 	min-height: 0;
 }
@@ -198,16 +250,68 @@ $widgets-hide-threshold: 1090px;
 }
 
 .widgets {
-	width: 312px;
+	// Reserve the column in the same layout pass as the feed breakpoint.
+	@media (width < 1100px) { display: none; }
+
+	width: clamp(272px, 22vw, 312px);
+	flex-shrink: 0;
 	height: 100%;
 	box-sizing: border-box;
 	overflow: auto;
 	padding: var(--MI-margin) var(--MI-margin) calc(var(--MI-margin) + env(safe-area-inset-bottom, 0px));
 	border-left: solid 0.5px var(--MI_THEME-divider);
 	background: var(--MI_THEME-bg);
+}
 
-	@media (max-width: $widgets-hide-threshold) {
-		display: none;
+.home {
+	--home-ink: color-mix(in srgb, var(--MI_THEME-fg) 88%, var(--MI_THEME-panel));
+	--home-shadow: 0 3px 15px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 3%, transparent);
+	--MI-radius: 14px;
+	--home-width: 714px;
+	-webkit-font-smoothing: antialiased;
+	background: var(--MI_THEME-bg);
+
+	.nonTitlebarArea {
+		max-width: 1284px;
+	}
+
+	.sidebar {
+		border: 0;
+	}
+
+	.sidebar + .contents {
+		margin-inline: 26px 24px;
+
+		@media (max-width: 1320px) {
+			margin-inline: 18px;
+		}
+	}
+
+	.widgets {
+		width: 300px;
+		border: 0;
+		padding: 18px 0;
+
+		@media (max-width: 1320px) {
+			width: 272px;
+			margin-right: 18px;
+		}
+	}
+
+	@media (min-width: 1100px) and (max-width: 1320px) {
+		--home-width: 758px;
+	}
+
+	@media (max-width: 1099px) {
+		--home-width: 740px;
+	}
+
+	@media (min-width: 601px) and (max-width: 960px) {
+		--home-width: min(740px, 100% - 20px);
+	}
+
+	@media (max-width: 600px) {
+		--MI-radius: 13px;
 	}
 }
 </style>

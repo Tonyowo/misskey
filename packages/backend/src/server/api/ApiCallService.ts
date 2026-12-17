@@ -174,7 +174,7 @@ export class ApiCallService implements OnApplicationShutdown {
 				attributes: {
 					'api.endpoint': ep.name,
 					'error.id': errId,
-					'api.params': data,
+					'api.params': ep.name === 'works/library' || ep.name === 'works/update-library' ? '[REDACTED]' : data,
 				},
 				error: err,
 			});
@@ -504,10 +504,11 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		// 未ログイン時は既定ポリシーで判定
-		if (ep.meta.requiredRolePolicy != null && (user == null || this.meta.rootUserId !== user.id)) {
-			const myRoles = user != null ? await this.roleService.getUserRoles(user.id) : [];
+		if (ep.meta.requiredRolePolicy != null) {
+			// Creating invite codes is opt-in even for the root account. Revocation is handled separately.
+			const allowAdminOverride = ep.meta.requiredRolePolicy !== 'canInvite';
 			const policies = await this.roleService.getUserPolicies(user?.id ?? null);
-			if (!policies[ep.meta.requiredRolePolicy] && !myRoles.some(r => r.isAdministrator)) {
+			if (!policies[ep.meta.requiredRolePolicy] && !(allowAdminOverride && user != null && await this.roleService.isAdministrator(user))) {
 				throw new ApiError({
 					message: 'You are not assigned to a required role.',
 					code: 'ROLE_PERMISSION_DENIED',

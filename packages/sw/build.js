@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import locales from 'i18n';
+import locales, { recoveryLocales } from 'i18n';
 import meta from '../../package.json' with { type: 'json' };
 
 const watch = process.argv[2]?.includes('watch');
@@ -22,6 +22,7 @@ const buildOptions = {
 	absWorkingDir: __dirname,
 	bundle: true,
 	define: {
+		_RECOVERY_LOCALES_: JSON.stringify(recoveryLocales),
 		_ERROR_PAGE_CSS_: JSON.stringify(readFileSync(new URL('../backend/assets/misc/error.css', import.meta.url), 'utf8')),
 		_DEV_: JSON.stringify(process.env.NODE_ENV !== 'production'),
 		_ENV_: JSON.stringify(process.env.NODE_ENV ?? ''), // `NODE_ENV`が`undefined`なとき`JSON.stringify`が`undefined`を返してエラーになってしまうので`??`を使っている

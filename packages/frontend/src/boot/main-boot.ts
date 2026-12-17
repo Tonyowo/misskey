@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { createApp, defineAsyncComponent, markRaw } from 'vue';
+import { createApp, defineAsyncComponent, markRaw, watch } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import { compareVersions } from 'compare-versions';
@@ -11,6 +11,7 @@ import { common } from './common.js';
 import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
+import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
 import { alert, confirm, popup, post } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
@@ -27,9 +28,10 @@ import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
-import { updateCurrentAccount } from '@/accounts.js';
+import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { retryPublishedDrafts } from '@/utility/published-drafts.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, lastVersion } = await common(async () => {
@@ -99,11 +101,27 @@ export async function mainBoot() {
 	}
 
 	if ($i) {
+		const owner = $i.id;
+		void retryPublishedDrafts(owner);
+		window.addEventListener('online', () => { void retryPublishedDrafts(owner); });
 		store.loaded.then(async () => {
-			if (store.s.accountSetupWizard !== -1) {
+			function openSetup() {
+				if (store.s.accountSetupWizard === -1) return;
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {
 					closed: () => dispose(),
 				});
+			}
+
+			if (store.s.accountSetupWizard === -1) return;
+			if (mainRouter.currentRoute.value.name === 'note') {
+				// Keep shared posts readable. Offer interests once the reader starts browsing.
+				const stop = watch(mainRouter.currentRoute, route => {
+					if (!['/', '/explore', '/timeline'].includes(route.path)) return;
+					stop();
+					openSetup();
+				});
+			} else {
+				openSetup();
 			}
 		});
 
@@ -355,9 +373,35 @@ export async function mainBoot() {
 				});
 			});
 
+			main.on('follow', () => {
+				if ($i?.followingCount === 0) void refreshCurrentAccount();
+				globalEvents.emit('followConfirmed');
+			});
+
+			main.on('chatJoinRequestResolved', (result) => {
+				globalEvents.emit('chatJoinRequestResolved', result);
+				globalEvents.emit('chatRoomCollectionsInvalidated', { roomId: result.roomId, scopes: ['myRequests', 'joiningRooms'] });
+				globalEvents.emit('chatHomeInvalidated', { reason: 'join-request-resolved', roomId: result.roomId });
+			});
+
+			let refreshTimer: number | undefined;
+
+			function scheduleChatRefresh() {
+				if (refreshTimer != null) return;
+				refreshTimer = window.setTimeout(() => {
+					refreshTimer = undefined;
+					globalEvents.emit('chatHomeInvalidated', { reason: 'chat-unread-changed' });
+				}, 250);
+			}
+
+			main.on('chatRead', ({ hasUnread }) => {
+				updateCurrentAccount({ hasUnreadChatMessages: hasUnread });
+				scheduleChatRefresh();
+			});
+
 			main.on('newChatMessage', () => {
 				updateCurrentAccount({ hasUnreadChatMessages: true });
-				globalEvents.emit('chatHomeInvalidated', { reason: 'new-chat-message' });
+				scheduleChatRefresh();
 				sound.playMisskeySfx('chatMessage');
 			});
 
@@ -373,31 +417,12 @@ export async function mainBoot() {
 	// shortcut
 	let safemodeRequestCount = 0;
 	let safemodeRequestTimer: number | null = null;
-	let isDarkModeConfirmShowing = false;
 	const keymap = {
 		'p|n': () => {
 			if ($i == null) return;
 			post();
 		},
-		'd': async () => {
-			const value = !store.s.darkMode;
-			if (prefer.s.syncDeviceDarkMode) {
-				if (isDarkModeConfirmShowing) return;
-				isDarkModeConfirmShowing = true;
-				const { canceled } = await confirm({
-					type: 'question',
-					text: i18n.tsx.switchDarkModeManuallyWhenSyncEnabledConfirm({ x: i18n.ts.syncDeviceDarkMode }),
-				}).finally(() => {
-					isDarkModeConfirmShowing = false;
-				});
-				if (canceled) return;
-
-				prefer.commit('syncDeviceDarkMode', false);
-				store.set('darkMode', value);
-			} else {
-				store.set('darkMode', value);
-			}
-		},
+		'd': toggleDarkMode,
 		's': () => {
 			mainRouter.push('/search');
 		},

@@ -4,24 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
+<div class="_spacer _gaps" :class="$style.media">
+	<div class="_panel _gaps_s" :class="$style.summary">
+		<strong><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._mediaManager.media }}</strong>
+		<small>{{ i18n.ts._mediaManager.description }}</small>
+		<template v-if="capacity">
+			<progress :value="usage" :max="capacity" :aria-label="i18n.ts._creator.used"></progress>
+			<small>{{ bytes(usage, 1) }} / {{ bytes(capacity, 1) }}</small>
+		</template>
+		<MkA to="/settings/drive">{{ i18n.ts.settings }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	</div>
+	<div class="_buttons">
+		<MkButton v-for="filter in filters" :key="filter.value" rounded :primary="type === filter.value" @click="type = filter.value">{{ filter.label }}</MkButton>
+	</div>
 	<MkSelect v-model="sortModeSelect" :items="sortModeSelectDef">
 		<template #label>{{ i18n.ts.sort }}</template>
 	</MkSelect>
+	<MkInfo v-if="failed">{{ i18n.ts.error }}</MkInfo>
 	<div v-if="!fetching">
 		<MkPagination v-slot="{items}" :paginator="paginator">
-			<div class="_gaps">
-				<div
+			<div>
+				<button
 					v-for="file in items" :key="file.id"
-					class="_button"
+					type="button" class="_button" :class="$style.row"
 					@click="$event => onClick($event, file)"
 					@contextmenu.stop="$event => onContextMenu($event, file)"
 				>
 					<div :class="$style.file">
-						<div v-if="file.isSensitive" class="sensitive-label">{{ i18n.ts.sensitive }}</div>
-						<MkDriveFileThumbnail :class="$style.fileThumbnail" :file="file" fit="contain"/>
+						<div v-if="file.isSensitive" :class="$style.sensitive">{{ i18n.ts.sensitive }}</div>
+						<MkDriveFileThumbnail :class="$style.fileThumbnail" :file="file" fit="cover"/>
 						<div :class="$style.fileBody">
-							<div style="margin-bottom: 4px;">
+							<div :class="$style.name">
 								{{ file.name }}
 							</div>
 							<div>
@@ -29,14 +42,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span>{{ bytes(file.size) }}</span>
 							</div>
 							<div>
-								<span>{{ i18n.ts.registeredDate }}: <MkTime :time="file.createdAt" mode="detail"/></span>
+								<span><MkTime :time="file.createdAt" mode="absolute"/></span>
 							</div>
 							<div v-if="sortModeSelect === 'sizeDesc'">
 								<div :class="$style.meter"><div :class="$style.meterValue" :style="genUsageBar(file.size)"></div></div>
 							</div>
 						</div>
+						<i class="ti ti-chevron-right"></i>
 					</div>
-				</div>
+				</button>
 			</div>
 		</MkPagination>
 	</div>
@@ -49,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
 import * as Misskey from 'misskey-js';
 import { computed, markRaw, ref, watch } from 'vue';
-import tinycolor from 'tinycolor2';
+import MkInfo from '@/components/MkInfo.vue';
 import type { StyleValue } from 'vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -64,13 +78,19 @@ import { useGlobalEvent } from '@/events.js';
 import { getDriveFileMenu } from '@/utility/get-drive-file-menu.js';
 import { Paginator } from '@/utility/paginator.js';
 
+import MkButton from '@/components/MkButton.vue';
+
+const filters = [{ value: '', label: i18n.ts.all }, { value: 'image/*', label: i18n.ts.image }, { value: 'video/*', label: i18n.ts.video }];
+const type = ref('');
+const capacity = ref(0);
+const failed = ref(false);
 const sortMode = ref<Misskey.entities.DriveFilesRequest['sort']>('+size');
 const paginator = markRaw(new Paginator('drive/files', {
 	limit: 10,
-	computedParams: computed(() => ({ sort: sortMode.value })),
+	offsetMode: true,
+	computedParams: computed(() => ({ sort: sortMode.value, type: type.value || undefined, allFolders: true })),
 }));
 
-const capacity = ref<number>(0);
 const usage = ref<number>(0);
 const fetching = ref(true);
 const {
@@ -103,16 +123,17 @@ watch(sortModeSelect, () => {
 function fetchDriveInfo(): void {
 	fetching.value = true;
 	misskeyApi('drive').then(info => {
-		capacity.value = info.capacity;
 		usage.value = info.usage;
+		capacity.value = info.capacity;
+		failed.value = false;
+		}).catch(() => { failed.value = true; }).finally(() => {
 		fetching.value = false;
 	});
 }
 
 function genUsageBar(fsize: number): StyleValue {
 	return {
-		width: `${fsize / usage.value * 100}%`,
-		background: tinycolor({ h: 180 - (fsize / usage.value * 180), s: 0.7, l: 0.5 }).toHslString(),
+		width: usage.value > 0 ? `${Math.min(100, fsize / usage.value * 100)}%` : '0%',
 	};
 }
 
@@ -125,50 +146,63 @@ function onContextMenu(ev: PointerEvent, file: Misskey.entities.DriveFile): void
 }
 
 useGlobalEvent('driveFilesDeleted', (files) => {
+	usage.value = Math.max(0, usage.value - files.reduce((sum, file) => sum + file.size, 0));
 	for (const f of files) {
 		paginator.removeItem(f.id);
 	}
 });
 
 definePage(() => ({
-	title: i18n.ts.drivecleaner,
-	icon: 'ti ti-trash',
+	title: i18n.ts._mediaManager.media,
+	icon: 'ti ti-photo',
 }));
 </script>
 
 <style lang="scss" module>
+.media { max-width: 760px; margin: auto; padding-inline: 14px; }
+.summary { padding: 16px; border: 1px solid var(--MI_THEME-divider); border-radius: 16px; }
+.summary progress { width: 100%; accent-color: var(--MI_THEME-accent); }
+.summary a, .summary i { color: var(--MI_THEME-accent); }
+.row { display: block; width: 100%; }
 .file {
+	position: relative;
 	display: flex;
-	width: 100%;
-	box-sizing: border-box;
-	text-align: left;
 	align-items: center;
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-	}
+	text-align: start;
+	gap: 12px;
+	padding-block: 14px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
 }
 
 .fileThumbnail {
-	width: 100px;
-	height: 100px;
+	flex: none;
+	width: 62px;
+	height: 62px;
+	border-radius: 12px;
+	overflow: hidden;
 }
 
 .fileBody {
-	margin-left: 0.3em;
-	padding: 8px;
+	min-width: 0;
 	flex: 1;
+	font-size: .83rem;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
 }
-
+.name { font-size: 1rem; font-weight: 600; }
+.sensitive {
+	position: absolute;
+	inset-inline-start: 0;
+	z-index: 1;
+	background: var(--MI_THEME-panel);
+	padding: 4px;
+	font-size: .75rem;
+}
 .meter {
-	margin-top: 8px;
-	height: 12px;
-	background: rgba(0, 0, 0, 0.1);
-	overflow: clip;
-	border-radius: 999px;
+	margin-top: 6px;
+	height: 3px;
+	border-radius: 4px;
+	background: var(--MI_THEME-divider);
 }
-
-.meterValue {
-	height: 100%;
-}
+.meterValue { height: 100%; background: var(--MI_THEME-accent); }
 </style>

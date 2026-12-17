@@ -102,6 +102,8 @@ async function onEditButtonClicked(id: string) {
 async function onDeleteButtonClicked(id: string) {
 	const res = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		title: i18n.ts._abuseReport._notificationRecipient.deleteConfirm,
 	});
 	if (!res.canceled) {

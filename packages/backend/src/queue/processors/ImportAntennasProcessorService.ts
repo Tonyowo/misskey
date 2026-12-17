@@ -55,7 +55,12 @@ const exportedAntennaSchema = {
 
 export type ExportedAntenna = SchemaType<typeof exportedAntennaSchema>;
 
-const validate = new Ajv().compile<ExportedAntenna>(exportedAntennaSchema);
+const validSchema = new Ajv().compile<ExportedAntenna>(exportedAntennaSchema);
+
+export function validateExportedAntenna(value: unknown): value is ExportedAntenna {
+	return validSchema(value) && (value.src !== 'list' || Array.isArray(value.userListAccts)) &&
+		value.keywords.length > 0 && value.keywords[0].some(keyword => keyword !== '');
+}
 
 @Injectable()
 export class ImportAntennasProcessorService {
@@ -77,8 +82,7 @@ export class ImportAntennasProcessorService {
 		const now = new Date();
 		try {
 			for (const antenna of job.data.antenna) {
-				if (antenna.keywords.length === 0 || antenna.keywords[0].every(x => x === '')) continue;
-				if (!validate(antenna)) {
+				if (!validateExportedAntenna(antenna)) {
 					this.logger.warn('Validation Failed');
 					continue;
 				}

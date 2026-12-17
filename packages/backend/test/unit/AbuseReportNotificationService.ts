@@ -120,7 +120,7 @@ describe('AbuseReportNotificationService', () => {
 						}),
 					},
 					{
-						provide: EmailService, useFactory: () => ({ sendEmail: vi.fn() }),
+						provide: EmailService, useFactory: () => ({ sendEmail: vi.fn(), preferredLanguage: vi.fn() }),
 					},
 					{
 						provide: MetaService, useFactory: () => ({ fetch: vi.fn() }),

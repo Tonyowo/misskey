@@ -9,11 +9,12 @@ import * as Misskey from 'misskey-js';
 import { host, url } from '@@/js/config.js';
 import type { Router } from '@/router.js';
 import type { MenuItem } from '@/types/menu.js';
+import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
 import { antennasCache, rolesCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
@@ -22,6 +23,7 @@ import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 
 export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
+	const protection = i18n.ts._communityProtection;
 	const meId = $i ? $i.id : null;
 
 	const cleanups = [] as (() => void)[];
@@ -35,7 +37,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			});
 		} else {
 			const { canceled, result: period } = await os.select({
-				title: i18n.ts.mutePeriod,
+				title: protection.duration,
 				items: [{
 					value: 'indefinitely', label: i18n.ts.indefinitely,
 				}, {
@@ -63,6 +65,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				expiresAt,
 			}).then(() => {
 				user.isMuted = true;
+				globalEvents.emit('authorExcluded', user.id);
 			});
 		}
 	}
@@ -76,12 +79,13 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	async function toggleBlock() {
-		if (!await getConfirmed(user.isBlocking ? i18n.ts.unblockConfirm : i18n.ts.blockConfirm)) return;
+		if (!await getConfirmed(user.isBlocking ? protection.undoBlock : protection.blockConfirm)) return;
 
 		os.apiWithDialog(user.isBlocking ? 'blocking/delete' : 'blocking/create', {
 			userId: user.id,
 		}).then(() => {
 			user.isBlocking = !user.isBlocking;
+			if (user.isBlocking) globalEvents.emit('authorExcluded', user.id);
 		});
 	}
 
@@ -105,7 +109,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	async function getConfirmed(text: string): Promise<boolean> {
 		const confirm = await os.confirm({
 			type: 'warning',
-			title: 'confirm',
+			title: '@' + user.username,
 			text,
 		});
 
@@ -225,7 +229,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if (notesSearchAvailable && (user.host == null || canSearchNonLocalNotes)) {
+	if (notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
 		menuItems.push({
 			icon: 'ti ti-search',
 			text: i18n.ts.searchThisUsersNotes,
@@ -321,7 +325,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				children: async () => {
 					const roles = await rolesCache.fetch();
 
-					return roles.filter(r => r.target === 'manual').map(r => ({
+					return roles.filter(r => r.target === 'manual' && (iAmAdmin || (!r.isAdministrator && !r.isModerator && r.canEditMembersByModerator))).map(r => ({
 						text: r.name,
 						action: async () => {
 							const { canceled, result: period } = await os.select({
@@ -400,15 +404,15 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 
 		menuItems.push({ type: 'divider' }, {
 			icon: user.isMuted ? 'ti ti-eye' : 'ti ti-eye-off',
-			text: user.isMuted ? i18n.ts.unmute : i18n.ts.mute,
+			text: user.isMuted ? protection.unmute : protection.mute,
 			action: toggleMute,
 		}, {
 			icon: user.isRenoteMuted ? 'ti ti-repeat' : 'ti ti-repeat-off',
-			text: user.isRenoteMuted ? i18n.ts.renoteUnmute : i18n.ts.renoteMute,
+			text: user.isRenoteMuted ? protection.unrenote : protection.renotes,
 			action: toggleRenoteMute,
 		}, {
 			icon: 'ti ti-ban',
-			text: user.isBlocking ? i18n.ts.unblock : i18n.ts.block,
+			text: user.isBlocking ? protection.unblock : protection.block,
 			action: toggleBlock,
 		});
 

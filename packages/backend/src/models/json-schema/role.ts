@@ -369,6 +369,7 @@ export const packedRoleLiteSchema = {
 			optional: false, nullable: false,
 			example: false,
 		},
+		asBadge: { type: 'boolean', optional: true, nullable: false },
 		displayOrder: {
 			type: 'integer',
 			optional: false, nullable: false,

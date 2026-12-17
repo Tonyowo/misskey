@@ -10,6 +10,8 @@ import {
 	parseChatHomeFilter,
 	parseChatHomeFocus,
 	parseChatHomeTab,
+	parseCategory,
+	primaryChatTab,
 } from '@/pages/chat/home.route.js';
 
 describe('chat home route helpers', () => {
@@ -74,5 +76,13 @@ describe('chat home route helpers', () => {
 	});
 	test('preserves private-note URLs without group-only focus', () => {
 		expect(buildChatHomeQuery({ tab: 'directNotes', filter: 'all', q: '', focus: 'approvals' })).toEqual({ tab: 'directNotes' });
+	});
+
+	test('maps secondary destinations to a stable primary tab and isolates activity filters', () => {
+		expect(primaryChatTab('groups')).toBe('conversation');
+		expect(primaryChatTab('directNotes')).toBe('interactions');
+		expect(parseCategory('invalid')).toBe('interactions');
+		expect(parseCategory('comments')).toBe('comments');
+		expect(buildChatHomeQuery({ tab: 'groups', focus: 'approvals', filter: 'all', category: 'comments', q: '' })).toEqual({ tab: 'groups', focus: 'approvals' });
 	});
 });

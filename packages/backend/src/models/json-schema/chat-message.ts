@@ -3,6 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+const replyProperties = {
+	replyId: { type: 'string', optional: true, nullable: true },
+	replyPreview: {
+		type: 'object', optional: true, nullable: true,
+		properties: {
+			author: { type: 'string', optional: false, nullable: false },
+			text: { type: 'string', optional: false, nullable: true },
+		},
+	},
+} as const;
+
 export const packedChatMessageSchema = {
 	type: 'object',
 	properties: {
@@ -51,6 +62,7 @@ export const packedChatMessageSchema = {
 			type: 'string',
 			optional: true, nullable: true,
 		},
+		...replyProperties,
 		fileId: {
 			type: 'string',
 			optional: true, nullable: true,
@@ -186,6 +198,7 @@ export const packedChatMessageLiteSchema = {
 			type: 'string',
 			optional: true, nullable: true,
 		},
+		...replyProperties,
 		fileId: {
 			type: 'string',
 			optional: true, nullable: true,
@@ -300,6 +313,7 @@ export const packedChatMessageLiteFor1on1Schema = {
 			type: 'string',
 			optional: true, nullable: true,
 		},
+		...replyProperties,
 		fileId: {
 			type: 'string',
 			optional: true, nullable: true,
@@ -414,6 +428,7 @@ export const packedChatMessageLiteForRoomSchema = {
 			type: 'string',
 			optional: true, nullable: true,
 		},
+		...replyProperties,
 		fileId: {
 			type: 'string',
 			optional: true, nullable: true,

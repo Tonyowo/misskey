@@ -4,92 +4,81 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker markerId="2fa" :keywords="['2fa']">
-	<FormSection :first="first">
-		<template #label><SearchLabel>{{ i18n.ts['2fa'] }}</SearchLabel></template>
+<div class="_gaps_s" :class="$style.securityOptions">
+	<MkInfo v-if="$i.twoFactorEnabled && $i.twoFactorBackupCodesStock === 'partial'" warn>
+		{{ i18n.ts._2fa.backupCodeUsedWarning }}
+	</MkInfo>
+	<MkInfo v-if="$i.twoFactorEnabled && $i.twoFactorBackupCodesStock === 'none'" warn>
+		{{ i18n.ts._2fa.backupCodesExhaustedWarning }}
+	</MkInfo>
 
-		<div v-if="$i" class="_gaps_s">
-			<MkInfo v-if="$i.twoFactorEnabled && $i.twoFactorBackupCodesStock === 'partial'" warn>
-				{{ i18n.ts._2fa.backupCodeUsedWarning }}
-			</MkInfo>
-			<MkInfo v-if="$i.twoFactorEnabled && $i.twoFactorBackupCodesStock === 'none'" warn>
-				{{ i18n.ts._2fa.backupCodesExhaustedWarning }}
-			</MkInfo>
-
-			<SearchMarker :keywords="['totp', 'app']">
-				<MkFolder :defaultOpen="true">
-					<template #icon><i class="ti ti-shield-lock"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts.totp }}</SearchLabel></template>
-					<template #caption><SearchText>{{ i18n.ts.totpDescription }}</SearchText></template>
-					<template #suffix><i v-if="$i.twoFactorEnabled" class="ti ti-check" style="color: var(--MI_THEME-success)"></i></template>
-
-					<div v-if="$i.twoFactorEnabled" class="_gaps_s">
-						<div>{{ i18n.ts._2fa.alreadyRegistered }}</div>
-						<template v-if="$i.securityKeysList!.length > 0">
-							<MkButton @click="renewTOTP">{{ i18n.ts._2fa.renewTOTP }}</MkButton>
-							<MkInfo>{{ i18n.ts._2fa.whyTOTPOnlyRenew }}</MkInfo>
-						</template>
-						<MkButton v-else danger @click="unregisterTOTP">{{ i18n.ts.unregister }}</MkButton>
-					</div>
-
-					<div v-else-if="!$i.twoFactorEnabled" class="_gaps_s">
-						<MkButton primary gradate @click="registerTOTP">{{ i18n.ts._2fa.registerTOTP }}</MkButton>
-						<MkLink url="https://misskey-hub.net/docs/for-users/stepped-guides/how-to-enable-2fa/" target="_blank"><i class="ti ti-help-circle"></i> {{ i18n.ts.learnMore }}</MkLink>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['security', 'key', 'passkey']">
-				<MkFolder>
-					<template #icon><i class="ti ti-key"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts.securityKeyAndPasskey }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkInfo>
-							{{ i18n.ts._2fa.securityKeyInfo }}
-						</MkInfo>
-
-						<MkInfo v-if="!browserSupportsWebAuthn()" warn>
-							{{ i18n.ts._2fa.securityKeyNotSupported }}
-						</MkInfo>
-
-						<MkInfo v-else-if="browserSupportsWebAuthn() && !$i.twoFactorEnabled" warn>
-							{{ i18n.ts._2fa.registerTOTPBeforeKey }}
-						</MkInfo>
-
-						<template v-else>
-							<MkButton primary @click="addSecurityKey">{{ i18n.ts._2fa.registerSecurityKey }}</MkButton>
-							<MkFolder v-for="key in $i.securityKeysList!" :key="key.id">
-								<template #label>{{ key.name }}</template>
-								<template #suffix><I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed"/></template></I18n></template>
-								<div class="_buttons">
-									<MkButton @click="renameKey(key)"><i class="ti ti-forms"></i> {{ i18n.ts.rename }}</MkButton>
-									<MkButton danger @click="unregisterKey(key)"><i class="ti ti-trash"></i> {{ i18n.ts.unregister }}</MkButton>
-								</div>
-							</MkFolder>
-						</template>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['password', 'less', 'key', 'passkey', 'login', 'signin']">
-				<MkSwitch :disabled="!$i.twoFactorEnabled || $i.securityKeysList!.length === 0" :modelValue="usePasswordLessLogin" @update:modelValue="v => updatePasswordLessLogin(v)">
-					<template #label><SearchLabel>{{ i18n.ts.passwordLessLogin }}</SearchLabel></template>
-					<template #caption><SearchText>{{ i18n.ts.passwordLessLoginDescription }}</SearchText></template>
-				</MkSwitch>
-			</SearchMarker>
+	<template v-if="mode === 'twofa'">
+		<div v-if="$i.twoFactorEnabled" class="_gaps">
+			<MkInfo>{{ i18n.ts._2fa.alreadyRegistered }}</MkInfo>
+			<template v-if="$i.securityKeysList?.length">
+				<MkButton primary rounded @click="renewTOTP">{{ i18n.ts._2fa.renewTOTP }}</MkButton>
+				<MkInfo>{{ i18n.ts._2fa.whyTOTPOnlyRenew }}</MkInfo>
+			</template>
+			<MkButton v-else danger @click="unregisterTOTP">{{ i18n.ts.unregister }}</MkButton>
 		</div>
-	</FormSection>
-</SearchMarker>
+		<div v-else :class="$style.steps">
+			<MkInfo>{{ i18n.ts.totpDescription }}</MkInfo>
+			<strong>1&emsp;{{ i18n.ts._communityAccount.authenticator }}</strong>
+			<p>{{ i18n.ts._communityAccount.setupHint }}</p>
+			<strong>2&emsp;{{ i18n.ts._2fa.step3Title }}</strong>
+			<p>{{ i18n.ts._2fa.step3 }}</p>
+			<button class="_buttonPrimary" type="button" :class="ui.save" @click="registerTOTP">{{ i18n.ts._2fa.registerTOTP }}</button>
+			<MkLink url="https://misskey-hub.net/docs/for-users/stepped-guides/how-to-enable-2fa/" target="_blank">{{ i18n.ts.learnMore }}</MkLink>
+		</div>
+	</template>
+
+	<template v-if="mode === 'keys'">
+		<MkFolder :defaultOpen="true">
+			<template #icon><i class="ti ti-key"></i></template>
+			<template #label>{{ i18n.ts.securityKeyAndPasskey }}</template>
+			<div class="_gaps_s">
+				<MkInfo>
+					{{ i18n.ts._2fa.securityKeyInfo }}
+				</MkInfo>
+
+				<MkInfo v-if="!browserSupportsWebAuthn()" warn>
+					{{ i18n.ts._2fa.securityKeyNotSupported }}
+				</MkInfo>
+
+				<MkInfo v-else-if="browserSupportsWebAuthn() && !$i.twoFactorEnabled" warn>
+					{{ i18n.ts._2fa.registerTOTPBeforeKey }}
+					<MkA class="_link" to="/settings/security#twofa">{{ i18n.ts._communityAccount.twofa }}</MkA>
+				</MkInfo>
+
+				<template v-else>
+					<MkButton primary @click="addSecurityKey">{{ i18n.ts._2fa.registerSecurityKey }}</MkButton>
+					<MkFolder v-for="key in $i.securityKeysList!" :key="key.id">
+						<template #label>{{ key.name }}</template>
+						<template #suffix><I18n :src="i18n.ts.lastUsedAt"><template #t><MkTime :time="key.lastUsed"/></template></I18n></template>
+						<div class="_buttons">
+							<MkButton @click="renameKey(key)"><i class="ti ti-forms"></i> {{ i18n.ts.rename }}</MkButton>
+							<MkButton danger @click="unregisterKey(key)"><i class="ti ti-trash"></i> {{ i18n.ts.unregister }}</MkButton>
+						</div>
+					</MkFolder>
+				</template>
+			</div>
+		</MkFolder>
+		<MkSwitch :disabled="!$i.twoFactorEnabled || $i.securityKeysList!.length === 0" :modelValue="usePasswordLessLogin" @update:modelValue="v => updatePasswordLessLogin(v)">
+			<template #label>{{ i18n.ts.passwordLessLogin }}</template>
+			<template #caption>{{ i18n.ts.passwordLessLoginDescription }}</template>
+		</MkSwitch>
+	</template>
+</div>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import * as Misskey from 'misskey-js';
+import ui from './account.module.scss';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import FormSection from '@/components/form/section.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkLink from '@/components/MkLink.vue';
 import * as os from '@/os.js';
@@ -101,11 +90,7 @@ const $i = ensureSignin();
 
 // メモ: 各エンドポイントはmeUpdatedを発行するため、refreshAccountは不要
 
-withDefaults(defineProps<{
-	first?: boolean;
-}>(), {
-	first: false,
-});
+defineProps<{ mode: 'keys' | 'twofa' }>();
 
 const usePasswordLessLogin = computed(() => $i.usePasswordLessLogin ?? false);
 
@@ -159,7 +144,9 @@ function renewTOTP(): void {
 
 async function unregisterKey(key: NonNullable<Misskey.entities.MeDetailedOnly['securityKeysList']>[number]) {
 	const confirm = await os.confirm({
-		type: 'question',
+		type: 'warning',
+		danger: true,
+		okText: i18n.ts.continue,
 		title: i18n.ts._2fa.removeKey,
 		text: i18n.tsx._2fa.removeKeyConfirm({ name: key.name }),
 	});
@@ -235,3 +222,16 @@ async function updatePasswordLessLogin(value: boolean) {
 	});
 }
 </script>
+
+<style lang="scss" module>
+.securityOptions { padding-top: 14px; }
+
+.steps {
+	display: grid;
+	gap: 16px;
+	line-height: 1.7;
+	> strong { margin-top: 5px; }
+	> p { margin: 0; color: var(--MI_THEME-muted); }
+	> button { margin-top: 2px; }
+}
+</style>

@@ -18,6 +18,11 @@ export const meta = {
 	kind: 'write:admin:announcements',
 
 	errors: {
+		invalidEventTarget: {
+			message: 'Invalid or unavailable event target.',
+			code: 'INVALID_EVENT_TARGET',
+			id: '896abaf2-edb6-4117-9dfa-e11260c7e01f',
+		},
 		noSuchAnnouncement: {
 			message: 'No such announcement.',
 			code: 'NO_SUCH_ANNOUNCEMENT',
@@ -37,6 +42,7 @@ export const paramDef = {
 		id: { type: 'string', format: 'misskey:id' },
 		title: { type: 'string', minLength: 1 },
 		text: { type: 'string', minLength: 1 },
+		eventTarget: { type: 'string', nullable: true, maxLength: 256 },
 		imageUrl: { type: 'string', nullable: true, minLength: 0 },
 		icon: { type: 'string', enum: ['info', 'warning', 'error', 'success'] },
 		display: { type: 'string', enum: ['normal', 'banner', 'dialog'] },
@@ -67,12 +73,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (announcement == null) throw new ApiError(meta.errors.noSuchAnnouncement);
 
+			const event = (ps.title ?? announcement.title).startsWith('【活动】') && announcement.userId == null;
+			const eventTarget = ps.eventTarget === undefined ? announcement.eventTarget : ps.eventTarget;
+			if ((!event && ps.eventTarget != null) || (event && eventTarget != null && (ps.eventTarget !== undefined || (ps.isActive ?? announcement.isActive)) &&
+				!await this.announcementService.validTarget(eventTarget))) {
+				throw new ApiError(meta.errors.invalidEventTarget);
+			}
+
 			await this.announcementService.update(announcement, {
 				updatedAt: new Date(),
 				title: ps.title,
 				text: ps.text,
+				eventTarget: event ? ps.eventTarget : null,
 				/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
-				imageUrl: ps.imageUrl || null,
+				imageUrl: ps.imageUrl === undefined ? undefined : ps.imageUrl || null,
 				display: ps.display,
 				icon: ps.icon,
 				forExistingUsers: ps.forExistingUsers,

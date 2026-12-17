@@ -4,89 +4,105 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps_m">
-	<div>
-		<MkTextarea v-model="mutedWords">
-			<span>{{ i18n.ts._wordMute.muteWords }}</span>
-			<template #caption>{{ i18n.ts._wordMute.muteWordsDescription }}<br>{{ i18n.ts._wordMute.muteWordsDescription2 }}</template>
+<div class="_gaps" :class="$style.form">
+	<MkTextarea v-model="literal" :ariaLabel="labels.literal" :disabled="saving" :placeholder="labels.example">
+		<template #label>{{ labels.literal }}</template>
+		<template #caption>{{ labels.literalHint }}</template>
+	</MkTextarea>
+	<details>
+		<summary :class="$style.summary">{{ labels.advanced }} ({{ advanced.split('\n').filter(line => line.trim()).length }})</summary>
+		<MkTextarea v-model="advanced" :ariaLabel="labels.advanced" :disabled="saving" :spellcheck="false">
+			<template #caption>{{ labels.advancedHint }}</template>
 		</MkTextarea>
-	</div>
-	<MkButton primary inline :disabled="!changed" @click="save()"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+	</details>
+	<slot/>
+	<MkButton primary full large rounded :class="$style.save" :disabled="!changed || saving" @click="save()">{{ i18n.ts.save }}</MkButton>
 </div>
 </template>
 
+<script lang="ts">
+// Keep unsaved text across nested settings routes, never in persistent storage.
+const drafts = new Map<string, { literal: string; advanced: string }>();
+</script>
+
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { ensureSignin } from '@/i.js';
+import { parseRules, renderRules } from '@/utility/word-mute-rules.js';
 
 const props = defineProps<{
+	hard?: boolean;
 	muted: (string[] | string)[];
+	save: (rules: (string[] | string)[]) => Promise<void>;
 }>();
 
-const emit = defineEmits<{
-	(ev: 'save', value: (string[] | string)[]): void;
-}>();
+const labels = i18n.ts._communitySafety;
+const original = ref(renderRules(props.muted));
+const draftKey = ensureSignin().id + (props.hard ? ':hard' : ':soft');
+const draft = drafts.get(draftKey) ?? original.value;
+const literal = ref(draft.literal);
+const advanced = ref(draft.advanced);
+const saving = ref(false);
+const changed = computed(() => literal.value !== original.value.literal || advanced.value !== original.value.advanced);
 
-const render = (mutedWords: (string | string[])[]) => mutedWords.map(x => {
-	if (Array.isArray(x)) {
-		return x.join(' ');
-	} else {
-		return x;
-	}
-}).join('\n');
+watch([literal, advanced], () => {
+	if (changed.value) drafts.set(draftKey, { literal: literal.value, advanced: advanced.value });
+	else drafts.delete(draftKey);
+}, { flush: 'sync' });
 
-const mutedWords = ref(render(props.muted));
-const changed = ref(false);
+function sync(rules: (string[] | string)[]) {
+	original.value = renderRules(rules);
+	literal.value = original.value.literal;
+	advanced.value = original.value.advanced;
+}
 
-watch(mutedWords, () => {
-	changed.value = true;
+watch(() => props.muted, rules => {
+	if (!changed.value && !saving.value) sync(rules);
 });
 
 async function save() {
-	const parseMutes = (mutes: string) => {
-		// split into lines, remove empty lines and unnecessary whitespace
-		let lines = mutes.trim().split('\n').map(line => line.trim()).filter(line => line !== '') as (string | string[])[];
-
-		// check each line if it is a RegExp or not
-		for (let i = 0; i < lines.length; i++) {
-			const line = lines[i] as string;
-			const regexp = line.match(/^\/(.+)\/(.*)$/);
-			if (regexp) {
-				// check that the RegExp is valid
-				try {
-					new RegExp(regexp[1], regexp[2]);
-					// note that regex lines will not be split by spaces!
-				} catch (err: any) {
-					// invalid syntax: do not save, do not reset changed flag
-					os.alert({
-						type: 'error',
-						title: i18n.ts.regexpError,
-						text: i18n.tsx.regexpErrorDescription({ tab: 'word mute', line: i + 1 }) + '\n' + err.toString(),
-					});
-					// re-throw error so these invalid settings are not saved
-					throw err;
-				}
-			} else {
-				lines[i] = line.split(' ');
-			}
-		}
-
-		return lines;
-	};
-
-	let parsed;
-	try {
-		parsed = parseMutes(mutedWords.value);
-	} catch (err) {
-		// already displayed error message in parseMutes
+	if (!changed.value || saving.value) return;
+	const rules = parseRules(literal.value, advanced.value, props.muted);
+	if (typeof rules === 'number') {
+		os.alert({
+			type: 'error',
+			title: i18n.ts.regexpError,
+			text: i18n.tsx._communitySafety.invalidRule({ line: rules }),
+		});
 		return;
 	}
 
-	emit('save', parsed);
-
-	changed.value = false;
+	saving.value = true;
+	try {
+		await props.save(rules);
+		drafts.delete(draftKey);
+		sync(rules);
+	} catch {
+		// apiWithDialog already displayed the error. Keep the edits for retry.
+	} finally {
+		saving.value = false;
+	}
 }
 </script>
+
+<style lang="scss" module>
+.form textarea {
+	min-height: 100px;
+	height: 100px;
+	background: var(--MI_THEME-bg);
+	border-radius: 12px;
+	padding: 14px;
+}
+
+.save { max-width: 326px; }
+@media (max-width: 740px) { .save { max-width: none; } }
+
+.summary {
+	cursor: pointer;
+	padding-block: 12px;
+}
+</style>

@@ -4,27 +4,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_spacer _gaps" style="--MI_SPACER-w: 740px;">
+<div :class="styles.feed">
 	<div v-if="failed" class="_panel" :class="$style.error" role="alert">
 		{{ i18n.ts._community.topicSyncError }}
 		<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 	</div>
 	<template v-if="subscriptions">
+		<section v-if="tracking.length || watchFailed" class="_panel" :class="$style.panel">
+			<h2 :class="$style.title">{{ i18n.ts._watchlist.list }}</h2>
+			<MkError v-if="watchFailed" @retry="refreshProgress"/>
+			<div v-for="row in tracking" :key="row.tag" :class="$style.tracked">
+				<MkA class="_nowrap" :to="topicPath(row.tag)">{{ row.title }}</MkA>
+				<MkA v-if="!row.total" class="_link" :to="topicPath(episodeTag(row.tag, row.watched))">{{ i18n.tsx._watchlist.episode({ n: row.watched }) }}</MkA>
+				<small v-else>{{ row.watched }} / {{ row.total }} · {{ row.total <= row.watched ? i18n.ts._watchlist.done : i18n.tsx._watchlist.left({ n: row.total - row.watched }) }}</small>
+				<button v-if="!row.total" class="_textButton" :disabled="savingProgress || progressLoading || watchFailed" @click="stop(row.tag)">{{ i18n.ts._watchlist.stop }}</button>
+			</div>
+		</section>
 		<MkLoading v-if="loading"/>
 		<template v-else-if="!failed">
+			<XUpdates v-if="$i && updateTags.length" :tags="updateTags"/>
 			<section v-if="topics.length" class="_panel" :class="$style.panel">
 				<h2 :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
 				<div :class="$style.chips">
-					<MkA v-for="tag in topics" :key="tag" :to="topicPath(tag)" class="_nowrap">#{{ tag }}</MkA>
+					<MkA v-for="tag in topics" :key="tag" :to="topicPath(tag)" class="_nowrap">#{{ discussionLabel(tag) }}</MkA>
 					<button type="button" class="_button" @click="emit('browse')"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._community.findTopics }}</button>
 				</div>
 			</section>
-			<MkResult v-else type="empty" :text="i18n.ts._community.topicsHint">
+			<MkResult v-else-if="!tracking.length" type="empty" :text="i18n.ts._community.topicsHint">
 				<MkButton primary rounded @click="emit('browse')">{{ i18n.ts._community.findTopics }}</MkButton>
 			</MkResult>
 			<template v-if="feed">
 				<h2 :class="$style.title">{{ i18n.ts._community.topicFeed }}</h2>
-				<MkNotesTimeline :key="JSON.stringify(topics)" :paginator="feed"/>
+				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed"/>
 			</template>
 		</template>
 	</template>
@@ -41,7 +52,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else>
 				<div v-for="tag in results" :key="tag" :class="$style.row">
 					<MkA :to="topicPath(tag)" :class="$style.name">
-						<i class="ti ti-hash" aria-hidden="true"></i>
+						<img v-if="covers.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="styles.cover" alt="" referrerpolicy="no-referrer" loading="lazy"/>
+						<i v-else class="ti ti-hash" aria-hidden="true"></i>
 						<b class="_nowrap">{{ tag }}</b>
 					</MkA>
 					<button
@@ -68,19 +80,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { discussionLabel } from '@/utility/discussion-post.js';
+import XUpdates from './discussion-updates.vue';
+import { episodeTag } from '@/utility/watchlist.js';
+import styles from './community-feed.module.scss';
+import { onActivated, computed, inject, onUnmounted, ref, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
+import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
+import { confirm } from '@/os.js';
+import { saveProgress, savingProgress, progressLoading, watchlist, refreshProgress, watchFailed } from '@/composables/use-watchlist.js';
+import { instance } from '@/instance.js';
+import { workTags } from '@/utility/interest-directory.js';
 import { topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 
+const covers = useTopicCovers();
+const communityHome = inject('communityHome', ref(false));
 const props = defineProps<{ subscriptions: boolean; initialQuery?: string }>();
 const emit = defineEmits<{ browse: [] }>();
 const router = useRouter();
@@ -91,13 +114,51 @@ const term = computed(() => topicName(input.value));
 const searching = ref(false);
 const searchFailed = ref(false);
 const results = ref<string[]>([]);
-const feed = computed(() => topics.value.length ? new Paginator('notes/search-by-tag', {
+const workIndex = computed(() => {
+	const index = new Map<string, string[]>();
+	for (const row of instance.interestCategories ?? []) {
+		for (const work of row.works ?? []) {
+			const tags = workTags(work);
+			index.set(tags[0], tags);
+		}
+	}
+	return index;
+});
+onActivated(() => { if (props.subscriptions) refreshProgress(); });
+watch(() => props.subscriptions, enabled => { if (enabled) refreshProgress(); }, { immediate: true });
+const knownWorks = computed(() => (instance.interestCategories ?? []).flatMap(row => (row.works ?? []).flatMap(work => {
+	const tag = workTags(work)[0];
+	const current = watchlist.value?.get(tag);
+	return current && work.episodes ? [{ tag, title: work.title || work.tag, watched: current.watched, total: work.episodes }] : [];
+})));
+const tracking = computed(() => {
+	const known = new Set(knownWorks.value.map(row => row.tag));
+	return [...knownWorks.value, ...Array.from(watchlist.value ?? []).flatMap(([tag, progress]) =>
+		known.has(tag) ? [] : [{ tag, watched: progress.watched, title: tag, total: 0 }])];
+});
+const feedTags = computed<string[]>(previous => {
+	const next = [...new Set(topics.value.flatMap(tag => workIndex.value.get(tag) ?? [tag]))];
+	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
+});
+const updateTags = computed(() => [...new Set([
+	...topics.value,
+	...tracking.value.flatMap(row => [
+		row.tag, ...(row.watched ? [episodeTag(row.tag, row.watched)] : []),
+		episodeTag(row.tag, row.watched + 1),
+	]),
+	...feedTags.value,
+])].filter(tag => tag.length <= 128).slice(0, 100));
+const feed = computed(() => feedTags.value.length ? new Paginator('notes/search-by-tag', {
 	limit: 15,
-	params: { query: topicQuery(topics.value) },
+	params: { query: topicQuery(feedTags.value) },
 }) : null);
 
 let generation = 0;
 let timer: number | undefined;
+
+async function stop(tag: string) {
+	if (!(await confirm({ type: 'warning', text: i18n.ts._watchlist.confirm })).canceled) await saveProgress(tag, null);
+}
 
 function openTopic() {
 	if (term.value) router.push('/tags/:tag', { params: { tag: term.value } });
@@ -142,6 +203,16 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.tracked {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 46px;
+	button { flex: none; min-height: 40px; }
+	small { flex: none; color: var(--MI_THEME-accent); }
+}
+
 .open {
 	pointer-events: auto;
 	width: 44px;

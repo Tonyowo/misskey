@@ -5,9 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<XInterests/>
+	<XInterests :step="people ? 'people' : 'topics'" :searchable="expanded && !people" @selection="(topic, saving) => emit('selection', topic, saving)"/>
 
-	<MkFolder :defaultOpen="false">
+	<MkFolder v-if="people && expanded" :defaultOpen="false">
 		<template #label>{{ i18n.ts.recommended }}</template>
 
 		<MkPagination :paginator="pinnedUsersPaginator">
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkPagination>
 	</MkFolder>
 
-	<MkFolder :defaultOpen="false">
+	<MkFolder v-if="people && expanded" :defaultOpen="false">
 		<template #label>{{ i18n.ts.popularUsers }}</template>
 
 		<MkPagination :paginator="popularUsersPaginator">
@@ -41,6 +41,9 @@ import XInterests from '@/pages/explore.interests.vue';
 import XUser from '@/components/MkUserSetupDialog.User.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
+
+defineProps<{ people?: boolean; expanded?: boolean }>();
+const emit = defineEmits<{ selection: [topic: string | undefined, saving: boolean] }>();
 
 const pinnedUsersPaginator = markRaw(new Paginator('pinned-users', {
 	noPaging: true,

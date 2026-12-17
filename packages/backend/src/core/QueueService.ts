@@ -72,6 +72,13 @@ const REPEATABLE_SYSTEM_JOB_DEF = [{
 	name: 'clean',
 	pattern: '0 0 * * *',
 }, {
+	// Keep media retries independent of the daily maintenance job.
+	name: 'cleanPostMedia',
+	pattern: '17 * * * *',
+}, {
+	name: 'syncWorks',
+	pattern: '* * * * *',
+}, {
 	name: 'checkExpiredMutings',
 	pattern: '*/5 * * * *',
 }, {

@@ -25,7 +25,6 @@ import { i18n } from '@/i18n.js';
 import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import MkPageWindow from '@/components/MkPageWindow.vue';
-import MkToast from '@/components/MkToast.vue';
 import MkDialog from '@/components/MkDialog.vue';
 import MkPopupMenu from '@/components/MkPopupMenu.vue';
 import MkContextMenu from '@/components/MkContextMenu.vue';
@@ -46,6 +45,10 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 ) => {
 	const promise = misskeyApi(endpoint, data, token);
 	promiseDialog(promise, null, async (err) => {
+		if (typeof err?.code !== 'string') {
+			await alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+			return;
+		}
 		let title: string | undefined;
 		let text = err.message + '\n' + err.id;
 		if (err.code === 'INTERNAL_ERROR') {
@@ -69,6 +72,8 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 				copyToClipboard(`Endpoint: ${endpoint}\nInfo: ${JSON.stringify(err.info)}\nDate: ${date}`);
 			}
 			return;
+		} else if (err.code === 'DRAFT_CHANGED') {
+			text = i18n.ts._community.cloudDraftChanged;
 		} else if (err.code === 'RATE_LIMIT_EXCEEDED') {
 			title = i18n.ts.cannotPerformTemporary;
 			text = i18n.ts.cannotPerformTemporaryDescription;
@@ -251,13 +256,7 @@ export function pageWindow(path: string) {
 	});
 }
 
-export function toast(message: string) {
-	const { dispose } = popup(MkToast, {
-		message,
-	}, {
-		closed: () => dispose(),
-	});
-}
+export { toast } from '@/utility/feedback.js';
 
 export function alert(props: {
 	type?: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
@@ -275,6 +274,7 @@ export function alert(props: {
 }
 
 export function confirm(props: {
+	danger?: boolean;
 	type: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
 	title?: string;
 	text?: string;
@@ -466,6 +466,7 @@ export function authenticateDialog(): Promise<{
 			done: result => {
 				resolve(result ? { canceled: false, result } : { canceled: true, result: undefined });
 			},
+			cancelled: () => resolve({ canceled: true, result: undefined }),
 			closed: () => dispose(),
 		});
 	});
@@ -600,7 +601,7 @@ export async function pickEmoji(anchorElement: HTMLElement, opts: ComponentProps
 
 export async function cropImageFile<F extends File | Blob>(imageFile: F, options: {
 	aspectRatio: number | null;
-}): Promise<F> {
+}): Promise<F | null> {
 	return new Promise(resolve => {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkCropperDialog.vue')), {
 			imageFile: imageFile,
@@ -609,12 +610,14 @@ export async function cropImageFile<F extends File | Blob>(imageFile: F, options
 			ok: x => {
 				resolve(x as F);
 			},
+			cancel: () => resolve(null),
 			closed: () => dispose(),
 		});
 	});
 }
 
 export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElement | EventTarget | null, options?: {
+	menuTitle?: string;
 	align?: string;
 	width?: number;
 	onClosing?: () => void;
@@ -632,6 +635,7 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 			items: items.filter(x => x != null),
 			anchorElement,
 			width: options?.width,
+			menuTitle: options?.menuTitle,
 			align: options?.align,
 			returnFocusTo,
 			debugDisablePredictionCone: options?.debugDisablePredictionCone,

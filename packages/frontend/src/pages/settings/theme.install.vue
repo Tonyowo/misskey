@@ -9,9 +9,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>{{ i18n.ts._theme.code }}</template>
 	</MkCodeEditor>
 
-	<div class="_buttons">
-		<MkButton :disabled="installThemeCode == null || installThemeCode.trim() === ''" inline @click="() => previewTheme(installThemeCode!)"><i class="ti ti-eye"></i> {{ i18n.ts.preview }}</MkButton>
-		<MkButton :disabled="installThemeCode == null || installThemeCode.trim() === ''" primary inline @click="() => install(installThemeCode!)"><i class="ti ti-check"></i> {{ i18n.ts.install }}</MkButton>
+	<div class="_gaps_s">
+		<MkButton :disabled="installThemeCode == null || installThemeCode.trim() === ''" rounded full @click="() => previewTheme(installThemeCode!)"><i class="ti ti-eye"></i> {{ i18n.ts.preview }}</MkButton>
+		<MkButton :disabled="installThemeCode == null || installThemeCode.trim() === ''" primary rounded full @click="() => install(installThemeCode!)"><i class="ti ti-check"></i> {{ i18n.ts.install }}</MkButton>
 	</div>
 </div>
 </template>
@@ -63,7 +63,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts._theme.install,
+	title: i18n.ts._toolbox.import,
 	icon: 'ti ti-download',
 }));
 </script>

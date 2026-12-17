@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:withOkButton="true"
 	:okButtonDisabled="!canSave"
 	@close="cancel()"
+	@esc="cancel()"
 	@ok="save()"
 	@closed="emit('closed')"
 >

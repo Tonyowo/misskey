@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-				<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+				<MkButton primary rounded full :disabled="!data || saving" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 		</div>
 	</template>
@@ -25,6 +25,7 @@ import XEditor from './roles.editor.vue';
 import { genId } from '@/utility/id.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { refreshCurrentAccount } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
@@ -53,7 +54,7 @@ if (props.id) {
 	data.value = role.value;
 } else {
 	data.value = {
-		name: 'New Role',
+		name: i18n.ts._communityPanel.role,
 		description: '',
 		isAdministrator: false,
 		isModerator: false,
@@ -71,28 +72,24 @@ if (props.id) {
 	};
 }
 
+const saving = ref(false);
+
 async function save() {
-	if (data.value === null) return;
-	rolesCache.delete();
-	if (role.value) {
-		os.apiWithDialog('admin/roles/update', {
-			roleId: role.value.id,
-			...data.value,
-		});
-		router.push('/admin/roles/:id', {
-			params: {
-				id: role.value.id,
-			},
-		});
-	} else {
-		const created = await os.apiWithDialog('admin/roles/create', {
-			...data.value,
-		});
-		router.push('/admin/roles/:id', {
-			params: {
-				id: created.id,
-			},
-		});
+	if (!data.value || saving.value) return;
+	saving.value = true;
+	try {
+		const id = role.value?.id;
+		const savedId = id ?? (await os.apiWithDialog('admin/roles/create', { ...data.value })).id;
+		if (id) {
+			await os.apiWithDialog('admin/roles/update', { ...data.value, roleId: id });
+		}
+		rolesCache.delete();
+		await refreshCurrentAccount();
+		router.push('/admin/roles/:id', { params: { id: savedId } });
+	} catch {
+		// apiWithDialog reports the error. Keep the unsaved form open.
+	} finally {
+		saving.value = false;
 	}
 }
 
@@ -106,6 +103,9 @@ definePage(() => ({
 
 <style lang="scss" module>
 .footer {
+	background: var(--MI_THEME-panel);
+	border-top: 1px solid var(--MI_THEME-divider);
+	padding-bottom: env(safe-area-inset-bottom);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 }

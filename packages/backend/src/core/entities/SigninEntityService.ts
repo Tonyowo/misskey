@@ -4,7 +4,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import type { } from '@/models/Blocking.js';
+import { signinHeaders } from '@/server/api/signin-device.js';
 import type { MiSignin } from '@/models/Signin.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
@@ -24,7 +24,7 @@ export class SigninEntityService {
 			id: src.id,
 			createdAt: this.idService.parse(src.id).date.toISOString(),
 			ip: src.ip,
-			headers: src.headers,
+			headers: signinHeaders(src.headers),
 			success: src.success,
 		};
 	}

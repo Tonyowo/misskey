@@ -12,6 +12,10 @@ export const packedNoteDraftSchema = {
 			format: 'id',
 			example: 'xxxxxxxxxx',
 		},
+		revision: {
+			type: 'integer',
+			optional: false, nullable: false,
+		},
 		createdAt: {
 			type: 'string',
 			optional: false, nullable: false,

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, reactive, computed, onScopeDispose } from 'vue';
+import { ref, reactive, computed, watch, onScopeDispose } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
@@ -18,12 +18,12 @@ import type { WordMuteResult } from '@/utility/check-word-mute.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import * as sound from '@/utility/sound.js';
+import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import * as os from '@/os.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
-import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
+import { useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
 import { claimAchievement } from '@/utility/achievements.js';
@@ -151,11 +151,13 @@ export function useNote(
 	const showContent = ref(false);
 	const isDeleted = ref(false);
 	const translating = ref(false);
+	const menuOpen = ref(false);
 	const translation = ref<Misskey.entities.NotesTranslateResponse | null>(null);
 
 	// ミュート判定
-	// mutedはミュート解除の操作で書き換わるのでrefだが、hardMutedは解除できないのでリアクティブにしない
-	const muted = ref($i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) : false);
+	const checkSoftMute = () => $i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) : false as const;
+	const muted = ref(checkSoftMute());
+	if ($i) watch(() => $i?.mutedWords, () => { muted.value = checkSoftMute(); });
 	const hardMuted = computed(() => props.withHardMute && $i ? checkNoteWordMute(appearNote, $i, $i.hardMutedWords) : false);
 
 	// 導出値
@@ -179,7 +181,7 @@ export function useNote(
 			if (target?.id === updatedNote.id) {
 				if (target.cw !== updatedNote.cw || target.text !== updatedNote.text) showContent.value = false;
 				Object.assign(target, deepClone(updatedNote));
-				muted.value = $i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) : false;
+				muted.value = checkSoftMute();
 				collapsed.value = appearNote.cw == null && isLong.value;
 				translation.value = null;
 			}
@@ -238,7 +240,7 @@ export function useNote(
 	// 共通アクション関数群
 	async function renote() {
 		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
+		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 		showMovedDialog();
 		if (els.renoteButton == null) return;
@@ -247,79 +249,46 @@ export function useNote(
 			renoteButton: els.renoteButton,
 			mock: props.mock,
 		});
-		os.popupMenu(menu, els.renoteButton.value);
+		os.popupMenu(menu, els.renoteButton.value, { menuTitle: i18n.ts._community.reposts, width: 312 });
 		subscribeManuallyToNoteCapture();
 	}
 
-	async function reply() {
+	async function reply(initialAction?: 'emoji') {
 		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
+		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'reply', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 		subscribeManuallyToNoteCapture();
 		os.post({
 			reply: appearNote,
+			initialAction,
 			channel: appearNote.channel,
 		}).then(() => {
 			focus();
 		});
 	}
 
-	const likePending = ref(false);
+	const { likePending, submit } = useNoteReaction(appearNote.id, () => $appearNote.myReaction);
 	const liked = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.myReaction != null : isLikeReaction($appearNote.myReaction));
 	const likeCount = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.reactionCount : countLikes($appearNote.reactions));
 	const extraReactions = computed(() => Object.fromEntries(Object.entries($appearNote.reactions).filter(([reaction]) => !isLikeReaction(reaction))));
 
 	async function applyReaction(reaction: string | null, mockCallback?: (emoji: string) => void) {
-		if (likePending.value) return;
-		likePending.value = true;
-		try {
-			const previous = $appearNote.myReaction;
-			const same = previous != null && reaction != null && previous.replace('@.', '').replace(/\ufe0f/g, '') === reaction.replace('@.', '').replace(/\ufe0f/g, '');
-			if (reaction && (previous || prefer.s.confirmOnReact)) {
-				const emoji = reaction.replace('@.', '');
-				const text = same ? i18n.ts.cancelReactionConfirm : previous
-					? (reaction === '❤' ? i18n.ts._community.switchReaction : i18n.tsx._community.switchEmoji({ emoji }))
-					: i18n.tsx.reactAreYouSure({ emoji });
-				if ((await os.confirm({ type: 'question', text })).canceled) return;
-			}
-			if (previous !== $appearNote.myReaction) return;
-			if (same) reaction = null;
-			if (props.mock) {
-				if (previous) mockCallback?.(previous);
-				if (reaction) mockCallback?.(reaction);
-				return;
-			}
-			const noteId = appearNote.id;
-			const userId = $i!.id;
-			if (reaction) {
-				// The server replaces the existing reaction after validating the new one.
-				await misskeyApi('notes/reactions/create', { noteId, reaction });
-				if (previous && $appearNote.myReaction === previous) noteEvents.emit(`unreacted:${noteId}`, { userId, reaction: previous });
-				noteEvents.emit(`reacted:${noteId}`, { userId, reaction });
-				sound.playMisskeySfx('reaction');
-				if (appearNote.text && appearNote.text.length > 100 && Date.now() - new Date(appearNote.createdAt).getTime() < 3000) {
-					claimAchievement('reactWithoutRead');
-				}
-			} else if (previous) {
-				await misskeyApi('notes/reactions/delete', { noteId });
-				noteEvents.emit(`unreacted:${noteId}`, { userId, reaction: previous });
-			}
-		} catch (error) {
-			await os.alert({ type: 'error', text: error instanceof Error ? error.message : i18n.ts.somethingHappened });
-		} finally {
-			likePending.value = false;
+		if (props.mock && !mockCallback) return;
+		const sent = await submit(reaction, props.mock ? mockCallback : undefined);
+		if (sent && appearNote.text && appearNote.text.length > 100 && Date.now() - new Date(appearNote.createdAt).getTime() < 3000) {
+			claimAchievement('reactWithoutRead');
 		}
 	}
 
 	async function toggleLike(mockCallback?: (emoji: string) => void) {
-		if (!await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		if (!await pleaseLogin({ noteId: appearNote.id, action: 'like', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		await applyReaction(liked.value ? null : '❤', mockCallback);
 	}
 
 	async function react(mockCallback?: (reaction: string) => void) {
 		if (appearNote.reactionAcceptance === 'likeOnly') return toggleLike(mockCallback);
-		if (!await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		if (!await pleaseLogin({ noteId: appearNote.id, action: 'reaction', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		blur();
 		reactionPicker.show(els.reactButton?.value ?? null, appearNote, reaction => applyReaction(reaction, mockCallback), () => { focus(); });
@@ -328,9 +297,18 @@ export function useNote(
 	// Preserve a normal click for keyboards and cancel the hold on scroll.
 	let holdTimer: number | undefined;
 	let held = false;
+	let origin: { x: number; y: number } | null = null;
+
+	function moveHold(ev: PointerEvent) {
+		if (origin && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) > 8) {
+			held = true;
+			cancelHold();
+		}
+	}
 
 	function cancelHold() {
 		window.clearTimeout(holdTimer);
+		origin = null;
 	}
 
 	onScopeDispose(cancelHold);
@@ -339,22 +317,44 @@ export function useNote(
 		cancelHold();
 		held = false;
 		if (!ev.isPrimary || ev.button !== 0 || props.mock || appearNote.reactionAcceptance === 'likeOnly') return;
+		origin = { x: ev.clientX, y: ev.clientY };
 		holdTimer = window.setTimeout(() => {
 			held = true;
 			void react();
 		}, 500);
 	}
 
+	// Without this, touch release synthesizes a click on the newly opened
+	// picker backdrop and immediately dismisses it. Keep short taps native.
+	function endTouch(ev: TouchEvent) {
+		if (held && ev.cancelable) ev.preventDefault();
+	}
+
 	function clickLike(ev: MouseEvent, mockCallback?: (reaction: string) => void) {
 		cancelHold();
-		if (!held || ev.detail === 0) void toggleLike(mockCallback);
+		if (!held || ev.detail === 0) {
+			if ($appearNote.myReaction && !liked.value) void react(mockCallback);
+			else void toggleLike(mockCallback);
+		}
 		held = false;
 	}
 
 	async function reactViaMfmEmoji(reaction: string) {
-		if (props.mock || !await pleaseLogin({ openOnRemote: pleaseLoginContext })) return;
+		if (props.mock || !await pleaseLogin({ noteId: appearNote.id, action: 'reaction', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		await applyReaction(reaction);
+	}
+
+	function addReactionActions(menu: MenuItem[]) {
+		if (appearNote.reactionAcceptance === 'likeOnly') return;
+		if ($appearNote.myReaction && !liked.value) {
+			menu.unshift({ icon: 'ti ti-heart', text: i18n.ts._community.like, action: () => toggleLike() });
+		}
+		menu.unshift({
+			icon: 'ti ti-mood-happy',
+			text: $appearNote.myReaction && !liked.value ? i18n.ts._communityContent.changeReaction : i18n.ts._community.react,
+			action: () => react(),
+		});
 	}
 
 	function onContextmenu(ev: PointerEvent): void {
@@ -373,6 +373,7 @@ export function useNote(
 				currentClip: currentClip?.value,
 				currentAntenna: currentAntenna?.value ?? undefined,
 			});
+			addReactionActions(menu);
 			os.contextMenu(menu, ev).then(focus).finally(cleanup);
 		}
 	}
@@ -386,20 +387,32 @@ export function useNote(
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
 		});
-		os.popupMenu(menu, els.menuButton.value).then(focus).finally(cleanup);
+		addReactionActions(menu);
+		menuOpen.value = true;
+		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).then(focus).finally(() => {
+			menuOpen.value = false;
+			cleanup();
+		});
 	}
 
 	async function clip(): Promise<void> {
-		if (props.mock) return;
-		os.popupMenu(await getNoteClipMenu({
-			note: rawNote,
-			currentClip: currentClip?.value,
-		}), els.clipButton?.value).then(focus);
+		if (props.mock || !$i) return;
+		try {
+			const menu = await getNoteClipMenu({
+				note: rawNote,
+				currentClip: currentClip?.value,
+			});
+			const anchor = [els.clipButton?.value, els.menuButton?.value].find(el => el?.isConnected && el.getClientRects().length);
+			await os.popupMenu(menu, anchor ?? null);
+			focus();
+		} catch {
+			os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+		}
 	}
 
 	async function showRenoteMenu() {
 		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
+		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 
 		const getUnrenote = () => ({
@@ -457,6 +470,7 @@ export function useNote(
 		isRenote,
 		showContent,
 		isDeleted,
+		menuOpen,
 		translating,
 		translation,
 		muted,
@@ -464,7 +478,7 @@ export function useNote(
 		collapsed,
 		renoteCollapsed,
 
-		liked, likePending, likeCount, extraReactions, toggleLike, startHold, cancelHold, clickLike,
+		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike,
 		// 導出値
 		isMyRenote,
 		parsed,

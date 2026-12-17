@@ -6,22 +6,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
+	editor
 	:width="800"
 	:height="500"
+	@esc="cancel()"
 	@close="cancel()"
 	@closed="emit('closed')"
 >
 	<template #header>
-		<i class="ti ti-upload"></i> {{ i18n.tsx.uploadNFiles({ n: files.length }) }}
+		<i class="ti ti-upload"></i> {{ original ? i18n.ts._creator.edit : i18n.tsx.uploadNFiles({ n: files.length }) }}
 	</template>
 
 	<div :class="$style.root">
 		<div :class="[$style.overallProgress, canRetry ? $style.overallProgressError : null]" :style="{ '--op': `${overallProgress}%` }"></div>
 
 		<div class="_gaps_s _spacer">
-			<MkTip k="uploader">
+			<template v-if="original && items.length">
+				<div>{{ i18n.ts._creator.copy }}</div>
+				<MkButton rounded :disabled="items[0].preprocessing || items[0].uploading" @click="showPerItemMenu(items[0], $event)">
+					<i class="ti ti-photo-edit"></i> {{ i18n.ts._creator.edit }}
+				</MkButton>
+			</template>
+			<details>
+				<summary>{{ i18n.ts.help }}</summary>
+				<MkTip k="uploader">
 				{{ i18n.ts._uploader.tip }}
-			</MkTip>
+				</MkTip>
+			</details>
 
 			<MkUploaderItems
 				:items="items"
@@ -44,9 +55,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div class="_buttonsCenter">
 			<MkButton v-if="uploader.uploading.value" rounded @click="abortWithConfirm()"><i class="ti ti-x"></i> {{ i18n.ts.abort }}</MkButton>
-			<MkButton v-else-if="!firstUploadAttempted" primary rounded :disabled="!uploader.readyForUpload.value" @click="upload()"><i class="ti ti-upload"></i> {{ i18n.ts.upload }}</MkButton>
+			<MkButton v-else-if="!firstUploadAttempted" full primary rounded :disabled="!uploader.readyForUpload.value" @click="upload()"><i class="ti ti-upload"></i> {{ original ? i18n.ts.save : i18n.ts.upload }}</MkButton>
 
-			<MkButton v-if="canRetry" rounded @click="upload()"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+			<MkButton v-if="canRetry" primary rounded @click="upload()"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 			<MkButton v-if="canDone" rounded @click="done()"><i class="ti ti-arrow-right"></i> {{ i18n.ts.done }}</MkButton>
 		</div>
 	</template>
@@ -69,6 +80,7 @@ const $i = ensureSignin();
 
 const props = withDefaults(defineProps<{
 	files: File[];
+	original?: Misskey.entities.DriveFile;
 	folderId?: string | null;
 	multiple?: boolean;
 	features?: UploaderFeatures;
@@ -92,6 +104,11 @@ const uploader = useUploader({
 
 onMounted(() => {
 	uploader.addFiles(props.files);
+	const item = uploader.items.value[0];
+	if (props.original && item) {
+		item.isSensitive ||= props.original.isSensitive;
+		item.caption = props.original.comment ?? undefined;
+	}
 });
 
 const items = uploader.items;
@@ -191,6 +208,7 @@ function showPerItemMenuViaContextmenu(item: UploaderItem, ev: PointerEvent) {
 
 <style lang="scss" module>
 .root {
+	summary { cursor: pointer; line-height: 44px; color: var(--MI_THEME-accent); }
 	position: relative;
 }
 

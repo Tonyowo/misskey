@@ -1,0 +1,111 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+.bar, .feed {
+	max-width: var(--home-width, 740px);
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+.bar {
+	background: var(--MI_THEME-panel);
+	display: grid;
+	align-items: center;
+	grid-template-columns: 54px minmax(0, 1fr) 54px;
+	min-height: 58px;
+	text-align: center;
+	font-size: 1.07rem;
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+
+	> button, > a {
+		display: grid;
+		place-items: center;
+		min-height: 44px;
+		font-size: 18px;
+	}
+}
+
+.feed {
+	--home-gap: 16px;
+	--MI-margin: var(--home-gap);
+	display: flex;
+	flex-direction: column;
+	gap: var(--home-gap);
+	padding-block: var(--home-gap);
+
+	> * { min-width: 0; }
+}
+
+.tabs {
+	display: flex;
+	justify-content: safe center;
+	align-items: stretch;
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
+	min-height: 58px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	color: var(--home-ink, var(--MI_THEME-fg));
+
+	button {
+		position: relative;
+		flex: none;
+		min-width: 44px;
+		padding-inline: 16px;
+		font-size: 1rem;
+
+		&[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			font-weight: 600;
+
+			&::after {
+				content: '';
+				position: absolute;
+				inset: auto 9px 0;
+				height: 3px;
+				border-radius: 3px;
+				background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+			}
+		}
+	}
+}
+
+.pill {
+	flex: none;
+	min-height: 34px;
+	padding: 0 14px;
+	border-radius: 99px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-size: .93rem;
+	font-weight: 600;
+
+	&[aria-pressed=true] {
+		background: var(--MI_THEME-bg);
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.cover {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 47px;
+	height: 47px;
+	border-radius: 11px;
+	object-fit: cover;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-size: 20px;
+}
+
+@media (max-width: 600px) {
+	.bar { min-height: 54px; border-radius: 0; }
+	.feed { --home-gap: 12px; padding-inline: 10px; }
+	.tabs {
+		min-height: 54px;
+		button { padding-inline: 12px; }
+	}
+}

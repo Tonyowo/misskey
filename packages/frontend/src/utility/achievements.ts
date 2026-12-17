@@ -501,7 +501,10 @@ export async function claimAchievement(type: typeof ACHIEVEMENT_TYPES[number]) {
 	window.setTimeout(() => {
 		claimingQueue.delete(type);
 	}, 500);
-	misskeyApi('i/claim-achievement', { name: type });
+	await misskeyApi('i/claim-achievement', { name: type }).catch(() => {
+		const index = claimedAchievements.indexOf(type);
+		if (index >= 0) claimedAchievements.splice(index, 1);
+	});
 }
 
 if (_DEV_) {

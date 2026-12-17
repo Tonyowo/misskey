@@ -16,7 +16,7 @@ import { isRenote, isQuote } from '@/misc/is-renote.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { QueueService } from '@/core/QueueService.js';
 
-export type NoteDraftOptions = Omit<MiNoteDraft, 'id' | 'userId' | 'user' | 'reply' | 'renote' | 'channel'>;
+export type NoteDraftOptions = Omit<MiNoteDraft, 'revision' | 'id' | 'userId' | 'user' | 'reply' | 'renote' | 'channel'>;
 
 @Injectable()
 export class NoteDraftService {
@@ -83,6 +83,7 @@ export class NoteDraftService {
 
 		const draft = await this.noteDraftsRepository.insertOne({
 			...data,
+			revision: 1,
 			id: this.idService.gen(),
 			userId: me.id,
 		});
@@ -95,7 +96,7 @@ export class NoteDraftService {
 	}
 
 	@bindThis
-	public async update(me: MiLocalUser, draftId: MiNoteDraft['id'], data: Partial<NoteDraftOptions>): Promise<MiNoteDraft> {
+	public async update(me: MiLocalUser, draftId: MiNoteDraft['id'], data: Partial<NoteDraftOptions>, ifRevision?: number): Promise<MiNoteDraft> {
 		const draft = await this.noteDraftsRepository.findOneBy({
 			id: draftId,
 			userId: me.id,
@@ -122,11 +123,15 @@ export class NoteDraftService {
 		await this.validate(me, data);
 
 		const updatedDraft = await this.noteDraftsRepository.createQueryBuilder().update()
-			.set(data)
-			.where('id = :id', { id: draftId })
+			.set({ ...data, revision: () => '"revision" + 1' })
+			.where({ id: draftId, userId: me.id, revision: ifRevision ?? draft.revision })
 			.returning('*')
 			.execute()
 			.then((response) => response.raw[0]);
+
+		if (updatedDraft == null) {
+			throw new IdentifiableError('f3549696-7da4-4624-b294-a69e09eb2303', 'Draft changed on another device');
+		}
 
 		this.clearSchedule(draftId).then(() => {
 			if (updatedDraft.scheduledAt != null && updatedDraft.isActuallyScheduled) {
@@ -138,19 +143,12 @@ export class NoteDraftService {
 	}
 
 	@bindThis
-	public async delete(me: MiLocalUser, draftId: MiNoteDraft['id']): Promise<void> {
-		const draft = await this.noteDraftsRepository.findOneBy({
-			id: draftId,
-			userId: me.id,
-		});
+	public async delete(me: MiLocalUser, draftId: MiNoteDraft['id'], revision: number): Promise<boolean> {
+		const result = await this.noteDraftsRepository.delete({ id: draftId, userId: me.id, revision });
+		if (!result.affected) return false;
 
-		if (draft == null) {
-			throw new IdentifiableError('49cd6b9d-848e-41ee-b0b9-adaca711a6b1', 'No such note draft');
-		}
-
-		await this.noteDraftsRepository.delete(draft.id);
-
-		this.clearSchedule(draftId);
+		await this.clearSchedule(draftId);
+		return true;
 	}
 
 	@bindThis

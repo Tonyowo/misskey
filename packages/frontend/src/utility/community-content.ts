@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { discussionScore } from '@/utility/community-growth.js';
+import type { IPaginator } from '@/utility/paginator.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 export function recentTopics(userId: string, append: string[] = []): string[] {
@@ -18,11 +20,17 @@ export function recentTopics(userId: string, append: string[] = []): string[] {
 	}
 }
 
-type Comment = { reactionCount: number; repliesCount: number };
+type Comment = Parameters<typeof discussionScore>[0];
+
+// The selected reply has its own loading, missing and error states. Never
+// fall back to an older copy from the paginated list in any of those states.
+export function otherComments<T extends { id: string }>(items: readonly T[], selectedId?: string) {
+	return selectedId ? items.filter(item => item.id !== selectedId) : items;
+}
 
 export function orderComments<T extends Comment>(items: readonly T[], hot: boolean) {
 	if (!hot) return items;
-	return items.toSorted((a, b) => (b.reactionCount + b.repliesCount) - (a.reactionCount + a.repliesCount));
+	return items.toSorted((a, b) => discussionScore(b) - discussionScore(a));
 }
 
 export function appendTopics(text: string, input: string) {
@@ -32,5 +40,18 @@ export function appendTopics(text: string, input: string) {
 }
 
 export function isTallImage({ width, height }: { width?: number | null; height?: number | null }) {
-	return !!width && !!height && height >= width * 2;
+	return width != null && height != null && width > 0 && Number.isFinite(height) && height >= width * 2;
+}
+
+// Once the last visible entry is removed, the pager has no cursor or
+// "Load more" button. Refill from the first remaining record in that case.
+export function removeActivityNote(paginator: Pick<IPaginator<{ note: { id: string } }>, 'items' | 'removeItem' | 'canFetchOlder' | 'reload'>, noteId: string) {
+	const item = paginator.items.value.find(entry => entry.note.id === noteId);
+	if (!item) return;
+	paginator.removeItem(item.id);
+	if (!paginator.items.value.length && paginator.canFetchOlder.value) void paginator.reload();
+}
+
+export function replyLocation(parentId: string, id: string) {
+	return '/notes/' + encodeURIComponent(parentId) + '/replies?comment=' + encodeURIComponent(id);
 }

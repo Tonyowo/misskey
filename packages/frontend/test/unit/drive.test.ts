@@ -6,26 +6,31 @@
 import { cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { file, folder } from '../../.storybook/fakes.js';
+import MkPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import MkDrive from '@/components/MkDrive.vue';
 import MkStickyContainer from '@/components/global/MkStickyContainer.vue';
-import { apiWithDialog, contextMenu, popupMenu } from '@/os.js';
+import { apiWithDialog, confirm, contextMenu, popupMenu } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import type { MenuSwitch } from '@/types/menu.js';
 
-vi.mock('@/os.js', () => ({ contextMenu: vi.fn(), popupMenu: vi.fn(), apiWithDialog: vi.fn() }));
+vi.mock('@/os.js', () => ({ contextMenu: vi.fn(), popupMenu: vi.fn(), confirm: vi.fn(), apiWithDialog: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {}, r: { enableInfiniteScroll: { value: false } } } }));
 vi.mock('@/utility/drive.js', () => ({ selectDriveFolder: vi.fn().mockResolvedValue({ canceled: false, folders: [null] }) }));
 
+const deleteFolderRequest = vi.fn();
 const subfolder = folder('subfolder', 'Subfolder');
 const rootFile = { ...file(), id: 'root-file', name: 'Root file', type: 'text/plain' };
 const nestedFile = { ...rootFile, id: 'nested-file', name: 'Nested file', folderId: subfolder.id };
 
-function renderDrive(select: 'file' | null = null): RenderResult {
+function renderDrive(select: 'file' | 'folder' | null = null, initialFolder: string | null = null): RenderResult {
 	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
 		const request = new Request(input, init);
 		const { folderId } = await request.json() as { folderId: string | null };
 		const { pathname } = new URL(request.url);
 		switch (pathname) {
+			case '/api/drive/folders/delete':
+				deleteFolderRequest(folderId);
+				return new Response(null, { status: 204 });
 			case '/api/drive/folders/show': return Response.json(subfolder);
 			case '/api/drive/folders': return Response.json(folderId ? [] : [subfolder]);
 			case '/api/drive/files': return Response.json(folderId ? [nestedFile] : [rootFile]);
@@ -33,7 +38,7 @@ function renderDrive(select: 'file' | null = null): RenderResult {
 		}
 	});
 	return render(MkDrive, {
-		props: { select, multiple: select === 'file' },
+		props: { select, initialFolder, multiple: select === 'file' },
 		global: {
 			components: { MkStickyContainer },
 			directives: { anim: {}, appear: {} },
@@ -46,6 +51,29 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
+});
+
+test.each([true, false])('Deleting a folder requires explicit confirmation (canceled: %s)', async canceled => {
+	const drive = renderDrive();
+	vi.mocked(confirm).mockResolvedValueOnce({ canceled });
+	await fireEvent.contextMenu(await drive.findByTitle(subfolder.name));
+	const remove = vi.mocked(contextMenu).mock.lastCall?.[0].find(item => item && 'action' in item && 'text' in item && item.text === i18n.ts.delete);
+	if (!remove || !('action' in remove)) throw new Error('Delete action is missing');
+	await remove.action(new PointerEvent('click'));
+
+	expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+		danger: true,
+		plainText: true,
+		okText: i18n.ts.delete,
+		text: i18n.tsx.deleteAreYouSure({ x: subfolder.name }),
+	}));
+	expect(deleteFolderRequest).toHaveBeenCalledTimes(canceled ? 0 : 1);
+	if (canceled) {
+		expect(drive.queryByTitle(subfolder.name)).not.toBeNull();
+	} else {
+		expect(deleteFolderRequest).toHaveBeenCalledWith(subfolder.id);
+		await waitFor(() => expect(drive.queryByTitle(subfolder.name)).toBeNull());
+	}
 });
 
 test('Exiting Drive edit mode clears the selection before moving files from another folder', async () => {
@@ -78,4 +106,48 @@ test('The file picker keeps files selected across folders', async () => {
 	await fireEvent.click(await drive.findByText(nestedFile.name));
 
 	expect(drive.emitted('changeSelectedFiles')?.at(-1)).toEqual([[rootFile, nestedFile]]);
+});
+
+test('The folder picker announces selection and allows clearing it', async () => {
+	const drive = renderDrive('folder');
+	const toggle = await drive.findByRole('button', { name: i18n.ts.selectFolder + ' · ' + subfolder.name });
+	expect(toggle.getAttribute('aria-pressed')).toBe('false');
+	await fireEvent.click(toggle);
+	expect(toggle.getAttribute('aria-pressed')).toBe('true');
+	await fireEvent.click(toggle);
+	expect(toggle.getAttribute('aria-pressed')).toBe('false');
+	expect(drive.emitted('changeSelectedFolders')?.at(-1)).toEqual([[]]);
+});
+
+test('Opening a drive folder by ID loads its files instead of the root', async () => {
+	const drive = renderDrive(null, subfolder.id);
+	await drive.findByText(nestedFile.name);
+	expect(drive.queryByText(rootFile.name)).toBeNull();
+	expect(drive.emitted('cd')?.at(-1)).toEqual([subfolder]);
+});
+
+test.each(['cancel', 'failure', 'success'])('Deleting a composer attachment keeps it until Drive confirms deletion (%s)', async outcome => {
+	vi.mocked(popupMenu).mockResolvedValue(undefined);
+	vi.mocked(confirm).mockResolvedValue({ canceled: outcome === 'cancel' });
+	if (outcome === 'failure') vi.mocked(apiWithDialog).mockRejectedValueOnce(new Error('Offline'));
+
+	const view = render(MkPostFormAttaches, {
+		props: { modelValue: [rootFile], composer: true },
+		global: {
+			stubs: {
+				MkDriveFileThumbnail: true,
+				MkDraggable: { props: ['modelValue'], template: '<slot :item="modelValue[0]" :index="0"/>' },
+			},
+		},
+	});
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
+	const remove = vi.mocked(popupMenu).mock.lastCall?.[0].find(item => item && 'action' in item && 'text' in item && item.text === i18n.ts.deleteFile);
+	if (!remove || !('action' in remove)) throw new Error('Delete action is missing');
+	remove.action(new PointerEvent('click'));
+	expect(view.emitted('detach')).toBeUndefined();
+	expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, okText: i18n.ts.delete }));
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(apiWithDialog).toHaveBeenCalledTimes(outcome === 'cancel' ? 0 : 1);
+	expect(view.emitted('detach')).toEqual(outcome === 'success' ? [[rootFile.id]] : undefined);
 });

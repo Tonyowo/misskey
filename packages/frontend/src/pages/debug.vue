@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader>
-	<div class="_spacer" style="--MI_SPACER-w: 600px;">
+	<div :class="tools.page">
 		<div class="_gaps_m">
 			<MkFolder>
-				<template #label>Icons</template>
+				<template #label>{{ i18n.ts._communityPanel.status }}</template>
 
 				<div class="_gaps_m">
 					<MkResult v-if="resultType === 'empty'" type="empty"/>
@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFolder>
 
 			<MkFolder>
-				<template #label>Nested menu guard (a.k.a "prediction cone")</template>
+				<template #label>{{ i18n.ts._communityPanel.nested }}</template>
 
 				<div class="_buttons">
 					<MkButton @click="select($event, false, false)">select without guard</MkButton>
@@ -53,6 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from './tools.module.scss';
 import { ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -150,7 +151,7 @@ function select(ev: PointerEvent, enablePredictionCone: boolean, showPredictionC
 }
 
 definePage(() => ({
-	title: 'DEBUG ROOM',
+	title: i18n.ts._communityPanel.debug,
 	icon: 'ti ti-help-circle',
 }));
 </script>

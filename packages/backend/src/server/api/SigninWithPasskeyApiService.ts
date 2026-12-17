@@ -22,6 +22,7 @@ import Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { IdentifiableError } from '@/misc/identifiable-error.js';
 import { RateLimiterService } from './RateLimiterService.js';
+import { signinHeaders } from './signin-device.js';
 import { SigninService } from './SigninService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -78,7 +79,7 @@ export class SigninWithPasskeyApiService {
 				id: this.idService.gen(),
 				userId: userId,
 				ip: request.ip,
-				headers: request.headers as any,
+				headers: signinHeaders(request.headers),
 				success: false,
 			});
 			return error(status ?? 500, failure ?? { id: '4e30e80c-e338-45a0-8c8f-44455efa3b76' });
@@ -93,11 +94,13 @@ export class SigninWithPasskeyApiService {
 			// NOTE: 1 Sign-in require 2 API calls
 			const rateLimit = await this.rateLimiterService.limit({ key: 'signin-with-passkey', duration: 60 * 30 * 1000, max: 200, minInterval: 250 }, getIpHash(request.ip));
 			if (rateLimit != null) {
-				reply.code(429);
+				const retryAfter = Math.max(1, Math.ceil((rateLimit.info.resetMs - Date.now()) / 1000));
+				reply.code(429).header('Retry-After', retryAfter);
 				return {
 					error: {
 						message: 'Too many failed attempts to sign in. Try again later.',
 						code: 'TOO_MANY_AUTHENTICATION_FAILURES',
+						retryAfter,
 						id: '22d05606-fbcf-421a-a2db-b32610dcfd1b',
 					},
 				};

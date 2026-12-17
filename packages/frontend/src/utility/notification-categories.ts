@@ -6,7 +6,7 @@
 import { notificationTypes } from 'misskey-js';
 
 const categories = {
-	followers: ['follow'], comments: ['reply'], mentions: ['mention'], likes: ['reaction'], reposts: ['renote', 'quote'],
+	followers: ['follow'], comments: ['reply', 'workReply'], mentions: ['mention'], likes: ['reaction', 'workLike'], reposts: ['renote', 'quote'],
 } as const;
 export function excludedNotificationTypes(tab: string, includeTypes: string[] | null = null) {
 	if (tab === 'all') return includeTypes ? notificationTypes.filter(t => !includeTypes.includes(t)) : null;

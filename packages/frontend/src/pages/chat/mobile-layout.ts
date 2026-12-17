@@ -7,6 +7,10 @@ export function isChatDetail(path: string) {
 	return /^\/chat\/(?:user|room)\/[^/]+\/?$/.test(path);
 }
 
+export function fromConversationList(from: string, to: string) {
+	return /^\/(?:my\/messages|chat)\/?(?:[?#]|$)/.test(from) && isChatDetail(to.split(/[?#]/, 1)[0]);
+}
+
 export function viewportBounds(view: Pick<VisualViewport, 'scale' | 'height' | 'offsetTop'>) {
 	if (Math.abs(view.scale - 1) > 0.01 || view.height <= 0) return undefined;
 	return { height: view.height + 'px', top: Math.max(0, view.offsetTop) + 'px' };

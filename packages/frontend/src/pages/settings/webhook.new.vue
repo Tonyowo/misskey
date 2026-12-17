@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>URL</template>
 	</MkInput>
 
-	<MkInput v-model="secret">
+	<MkInput v-model="secret" type="password" autocomplete="new-password">
 		<template #prefix><i class="ti ti-lock"></i></template>
 		<template #label>{{ i18n.ts._webhookSettings.secret }}</template>
 	</MkInput>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<FormSection>
 		<template #label>{{ i18n.ts._webhookSettings.trigger }}</template>
 
-		<div class="_gaps_s">
+		<div>
 			<MkSwitch v-model="event_follow">{{ i18n.ts._webhookSettings._events.follow }}</MkSwitch>
 			<MkSwitch v-model="event_followed">{{ i18n.ts._webhookSettings._events.followed }}</MkSwitch>
 			<MkSwitch v-model="event_note">{{ i18n.ts._webhookSettings._events.note }}</MkSwitch>
@@ -33,12 +33,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</FormSection>
 
 	<div class="_buttons">
-		<MkButton primary inline @click="create"><i class="ti ti-check"></i> {{ i18n.ts.create }}</MkButton>
+		<MkButton primary rounded :class="ui.primary" :disabled="saving" @click="create"><i class="ti ti-check"></i> {{ i18n.ts.create }}</MkButton>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
+import ui from '../tools.module.scss';
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
@@ -61,7 +62,10 @@ const event_renote = ref(true);
 const event_reaction = ref(true);
 const event_mention = ref(true);
 
+const saving = ref(false);
+
 async function create(): Promise<void> {
+	if (saving.value) return;
 	const events = [] as Misskey.entities.UserWebhook['on'];
 	if (event_follow.value) events.push('follow');
 	if (event_followed.value) events.push('followed');
@@ -71,11 +75,14 @@ async function create(): Promise<void> {
 	if (event_reaction.value) events.push('reaction');
 	if (event_mention.value) events.push('mention');
 
-	os.apiWithDialog('i/webhooks/create', {
+	saving.value = true;
+	await os.apiWithDialog('i/webhooks/create', {
 		name: name.value,
 		url: url.value,
 		secret: secret.value,
 		on: events,
+	}).finally(() => {
+		saving.value = false;
 	});
 }
 
@@ -84,7 +91,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: 'Create new webhook',
+	title: i18n.ts._toolbox.hook,
 	icon: 'ti ti-webhook',
 }));
 </script>

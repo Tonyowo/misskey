@@ -7,6 +7,20 @@ import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 
+export type InterestCategory = {
+	id: string;
+	parent: string;
+	name: string;
+	icon: string;
+	cover: string;
+	topics: string[];
+	works?: { title?: string; aliases?: string; cover?: string; year?: number; total?: number; featured?: boolean; tag: string; episodes?: number; releaseDate?: string; nextEpisodeDate?: string; characters: string[]; description: string }[];
+	keywords: string[];
+	hidden: boolean;
+	featured: boolean;
+	home: boolean;
+};
+
 @Entity('meta')
 export class MiMeta {
 	@PrimaryColumn({
@@ -575,6 +589,9 @@ export class MiMeta {
 		default: '{}',
 	})
 	public serverRules: string[];
+
+	@Column('jsonb', { nullable: true })
+	public interestCategories: InterestCategory[] | null;
 
 	@Column('varchar', {
 		length: 8192,

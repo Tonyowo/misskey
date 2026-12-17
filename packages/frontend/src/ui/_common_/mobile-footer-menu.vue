@@ -79,7 +79,7 @@ const primaryItems = [
 function isActive(key: string): boolean {
 	const path = mainRouter.currentRoute.value.path;
 	if (key === 'home') return path === '/' || path.startsWith('/timeline');
-	if (key === 'discover') return ['/explore', '/search', '/tags', '/channels'].some(base => path === base || path.startsWith(base + '/'));
+	if (key === 'discover') return ['/explore', '/works', '/search', '/tags', '/channels'].some(base => path === base || path.startsWith(base + '/'));
 	if (key === 'messages') return path.startsWith('/my/messages') || path.startsWith('/chat') || path.startsWith('/my/notifications');
 	if (key === 'profile') return path === '/my' || path.startsWith('/my/') && !path.startsWith('/my/messages') && !path.startsWith('/my/notifications')
 		|| path === '/settings' || path.startsWith('/settings/') || (path === '/@:acct/:page?' && mainRouter.currentRef.value.props.get('acct') === $i?.username);
@@ -202,13 +202,33 @@ watch(rootEl, () => {
 
 .community {
 	grid-template-columns: repeat(5, minmax(0, 1fr));
+	color: var(--home-ink, var(--MI_THEME-navFg));
 
 	.item {
 		display: grid;
 		justify-items: center;
-		padding: 5px 2px;
-		gap: 2px;
-		grid-template-rows: 34px auto;
+		padding: 6px 2px 5px;
+		gap: 1px;
+		grid-template-rows: 35px 18px;
+
+		&.post .itemInner {
+			width: 50px;
+			max-width: none;
+			height: 50px;
+			margin-top: -20px;
+			border-radius: 50%;
+			box-shadow: 0 0 0 4px var(--MI_THEME-navBg);
+			background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+			color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+
+			.itemIcon {
+				font-size: 26px;
+			}
+		}
+
+		&[aria-current='page'] .itemInner {
+			background: var(--MI_THEME-accentedBg);
+		}
 
 		&[aria-current='page'] {
 			color: var(--MI_THEME-accent);
@@ -219,11 +239,17 @@ watch(rootEl, () => {
 	.itemInner {
 		display: grid;
 		place-items: center;
-		width: 34px;
+		width: 40px;
+		height: 32px;
+		border-radius: 999px;
+	}
+
+	.itemIndicator {
+		color: var(--MI_THEME-indicator);
 	}
 
 	.itemIcon {
-		font-size: 21px;
+		font-size: 19px;
 	}
 
 	.label {

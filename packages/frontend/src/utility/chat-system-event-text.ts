@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { i18n } from '@/i18n.js';
+import { lang } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 
 type UserLike = Pick<Misskey.entities.UserLite, 'username'> & {
@@ -29,17 +31,17 @@ type ChatMessageLike = {
 };
 
 const adminPermissionLabels: Record<string, string> = {
-	invite: '邀请成员',
-	approve: '审批申请',
-	kick: '移出成员',
-	ban: '封禁成员',
-	mute: '禁言成员',
-	announcement: '管理公告',
-	pin: '置顶消息',
+	invite: i18n.ts._groupChat.invite,
+	approve: i18n.ts._groupChat.approveRequests,
+	kick: i18n.ts._groupChat.kick,
+	ban: i18n.ts._groupChat.banMember,
+	mute: i18n.ts._groupChat.muteMember,
+	announcement: i18n.ts._groupChat.manage,
+	pin: i18n.ts._groupChat.pin,
 };
 
 function getUserDisplayName(user?: UserLike | null): string {
-	if (user == null) return '系统';
+	if (user == null) return i18n.ts._groupChat.system;
 	return user.name?.trim() || `@${user.username}`;
 }
 
@@ -47,7 +49,7 @@ function formatDateTime(dateTime: string | null | undefined): string {
 	if (dateTime == null) return '';
 	const date = new Date(dateTime);
 	if (Number.isNaN(date.getTime())) return '';
-	return date.toLocaleString('zh-CN', {
+	return date.toLocaleString(lang, {
 		year: 'numeric',
 		month: 'numeric',
 		day: 'numeric',
@@ -58,20 +60,20 @@ function formatDateTime(dateTime: string | null | undefined): string {
 
 function formatExpiresAt(dateTime: string | null | undefined): string {
 	const formatted = formatDateTime(dateTime);
-	return formatted ? `，截止至 ${formatted}` : '';
+	return formatted ? i18n.tsx._groupChat.end({ time: formatted }) : '';
 }
 
 function formatReason(reason: string | null | undefined): string {
 	const text = reason?.trim();
-	return text ? `，原因：${text}` : '';
+	return text ? i18n.tsx._groupChat.why({ text }) : '';
 }
 
 function formatAdminPermissions(permissions: string[] | null | undefined): string {
 	if (permissions == null || permissions.length === 0) {
-		return '未分配具体权限';
+		return i18n.ts._groupChat.noPerm;
 	}
 
-	return permissions.map(permission => adminPermissionLabels[permission] ?? permission).join('、');
+	return permissions.map(permission => adminPermissionLabels[permission] ?? permission).join(lang.startsWith('en') ? ', ' : '、');
 }
 
 export function isSystemChatMessage(message: ChatMessageLike): boolean {
@@ -89,39 +91,39 @@ export function formatChatSystemEventText(message: ChatMessageLike): string {
 
 	switch (systemEvent.type) {
 		case 'member_joined':
-			return `${actor} 加入了群聊`;
+			return i18n.tsx._groupChat.entered({ actor });
 		case 'member_left':
-			return `${actor} 退出了群聊`;
+			return i18n.tsx._groupChat.left({ actor });
 		case 'invitation_created':
-			return systemEvent.targetUserId != null ? `${actor} 邀请了 ${target}` : `${actor} 创建了邀请链接`;
+			return systemEvent.targetUserId != null ? i18n.tsx._groupChat.invitedBy({ actor, target }) : i18n.tsx._groupChat.madeLink({ actor });
 		case 'join_request_accepted':
-			return `${actor} 通过了 ${target} 的入群申请`;
+			return i18n.tsx._groupChat.approved({ actor, target });
 		case 'member_kicked':
-			return `${actor} 移出了 ${target}`;
+			return i18n.tsx._groupChat.removed({ actor, target });
 		case 'member_banned':
-			return `${actor} 封禁了 ${target}${formatExpiresAt(systemEvent.expiresAt)}${formatReason(systemEvent.reason)}`;
+			return i18n.tsx._groupChat.banEvent({ actor, target, expiry: formatExpiresAt(systemEvent.expiresAt), reason: formatReason(systemEvent.reason) });
 		case 'member_unbanned':
-			return `${actor} 解除了 ${target} 的封禁`;
+			return i18n.tsx._groupChat.unbanEvent({ actor, target });
 		case 'member_muted':
-			return `${actor} 禁言了 ${target}${formatExpiresAt(systemEvent.expiresAt)}${formatReason(systemEvent.reason)}`;
+			return i18n.tsx._groupChat.muteEvent({ actor, target, expiry: formatExpiresAt(systemEvent.expiresAt), reason: formatReason(systemEvent.reason) });
 		case 'member_unmuted':
-			return `${actor} 解除了 ${target} 的禁言`;
+			return i18n.tsx._groupChat.unmuteEvent({ actor, target });
 		case 'member_promoted':
-			return `${actor} 将 ${target} 设为管理员`;
+			return i18n.tsx._groupChat.promoted({ actor, target });
 		case 'member_demoted':
-			return `${actor} 取消了 ${target} 的管理员身份`;
+			return i18n.tsx._groupChat.demoted({ actor, target });
 		case 'owner_transferred':
-			return `${actor} 将群主转让给了 ${target}`;
+			return i18n.tsx._groupChat.transfer({ actor, target });
 		case 'announcement_updated':
-			return `${actor} 更新了群公告`;
+			return i18n.tsx._groupChat.updated({ actor });
 		case 'message_pinned':
-			return `${actor} 置顶了一条消息`;
+			return i18n.tsx._groupChat.pinned({ actor });
 		case 'message_unpinned':
-			return `${actor} 取消了置顶消息`;
+			return i18n.tsx._groupChat.unpinned({ actor });
 		case 'admin_permissions_updated':
-			return `${actor} 更新了管理员权限：${formatAdminPermissions(systemEvent.permissions)}`;
+			return i18n.tsx._groupChat.changed({ actor, permissions: formatAdminPermissions(systemEvent.permissions) });
 		default:
-			return `${actor} 更新了群聊状态`;
+			return i18n.tsx._groupChat.status({ actor });
 	}
 }
 
@@ -132,8 +134,8 @@ export function formatChatMessagePreviewText(message: ChatMessageLike): string {
 
 	const text = message.text?.trim();
 	if (text) return text;
-	if (message.fileId != null) return '发送了一个文件';
-	return '暂无内容';
+	if (message.fileId != null) return i18n.ts._groupChat.file;
+	return i18n.ts._groupChat.empty;
 }
 
 export function shouldShowChatHistorySenderSubline(message: ChatMessageLike): boolean {

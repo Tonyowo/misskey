@@ -32,7 +32,7 @@ function _fetch_() {
 }
 
 definePage(() => ({
-	title: props.postId ? i18n.ts.edit : i18n.ts.postToGallery,
+	title: props.postId ? i18n.ts._creator.work : i18n.ts._creator.publish,
 	icon: 'ti ti-pencil',
 }));
 </script>

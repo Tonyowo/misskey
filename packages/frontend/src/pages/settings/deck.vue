@@ -153,7 +153,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.deck,
+	title: i18n.ts._toolbox.deck,
 	icon: 'ti ti-columns',
 }));
 </script>

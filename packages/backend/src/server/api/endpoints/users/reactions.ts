@@ -108,9 +108,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			if (ps.likesOnly && me) {
+			if (me?.id === ps.userId) {
 				this.queryService.generateMutedUserQueryForNotes(query, me);
 				this.queryService.generateBlockedUserQueryForNotes(query, me);
+			}
+			if (ps.likesOnly) {
 				// Match the heart button, including legacy and variation-selector reactions.
 				query.andWhere('(reaction.reaction IN (:...likes) OR note.reactionAcceptance = :likeOnly)', {
 					likes: ['❤', '❤️', '❤︎', '👍', '👍️', '👍︎', 'like'],

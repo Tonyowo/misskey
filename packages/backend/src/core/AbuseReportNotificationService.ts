@@ -97,32 +97,30 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 			return;
 		}
 
-		const recipientEMailAddresses = await this.fetchEMailRecipients().then(it => it
-			.filter(it => it.isActive && it.userProfile?.emailVerified)
-			.map(it => it.userProfile?.email)
-			.filter(x => x != null),
-		);
-
-		recipientEMailAddresses.push(
-			...(this.meta.email ? [this.meta.email] : []),
-		);
-
-		if (recipientEMailAddresses.length <= 0) {
-			return;
+		const recipients = new Map<string, string | null>();
+		for (const recipient of await this.fetchEMailRecipients()) {
+			const profile = recipient.userProfile;
+			if (recipient.isActive && profile?.emailVerified && profile.email) {
+				recipients.set(profile.email.trim().toLowerCase(), await this.emailService.preferredLanguage(profile.userId, profile.lang));
+			}
 		}
+		const fallback = this.meta.email?.trim().toLowerCase();
+		if (fallback && !recipients.has(fallback)) recipients.set(fallback, null);
 
-		for (const mailAddress of recipientEMailAddresses) {
-			await Promise.all(
-				abuseReports.map(it => {
+		for (const [mailAddress, lang] of recipients) {
+			// A failed recipient must not interrupt the rest or undo the persisted report.
+			await Promise.allSettled(
+				abuseReports.map(async it => {
 					// TODO: 送信処理はJobQueue化したい
 					const sanitizedCommentHtml = sanitizeHtml(it.comment);
 					const sanitizedCommentText = sanitizeHtml(it.comment, { allowedTags: [], allowedAttributes: {} });
-					const email = createAbuseReportEmail(sanitizedCommentHtml, sanitizedCommentText);
+					const email = createAbuseReportEmail(sanitizedCommentHtml, sanitizedCommentText, lang);
 					return this.emailService.sendEmail(
 						mailAddress,
 						email.subject,
 						email.html,
 						email.text,
+						email.lang,
 					);
 				}),
 			);

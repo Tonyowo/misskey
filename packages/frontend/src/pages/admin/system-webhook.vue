@@ -62,6 +62,8 @@ async function onEditButtonClicked(webhook: entities.SystemWebhook) {
 async function onDeleteButtonClicked(webhook: entities.SystemWebhook) {
 	const result = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		title: i18n.ts._webhookSettings.deleteConfirm,
 	});
 	if (!result.canceled) {

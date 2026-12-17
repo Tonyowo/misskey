@@ -70,6 +70,8 @@ const paginator = markRaw(new Paginator('admin/drive/files', {
 function clear() {
 	os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.clearCachedFiles,
 		text: i18n.ts.clearCachedFilesConfirm,
 	}).then(({ canceled }) => {
 		if (canceled) return;

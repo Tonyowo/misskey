@@ -5,36 +5,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader>
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<div class="_gaps">
-			<div class="_panel" :class="$style.link">
-				<MkA to="/bubble-game">
-					<img src="/client-assets/drop-and-fusion/logo.png" style="display: block; max-width: 100%; max-height: 200px; margin: auto;"/>
-				</MkA>
-			</div>
-			<div class="_panel" :class="$style.link">
-				<MkA to="/reversi">
-					<img src="/client-assets/reversi/logo.png" style="display: block; max-width: 100%; max-height: 200px; margin: auto;"/>
-				</MkA>
-			</div>
-		</div>
+	<div class="_spacer">
+		<MkA v-for="item in games" :key="item.to" :to="item.to" :class="ui.row">
+			<i class="ti" :class="item.icon" aria-hidden="true"></i>
+			<span>{{ item.title }}</span>
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import ui from '@/pages/settings/account.module.scss';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
+const games = [
+	{ to: '/reversi', icon: 'ti-grid-dots', title: i18n.ts._reversi.reversi },
+	{ to: '/bubble-game', icon: 'ti-circles', title: i18n.ts.bubbleGame },
+	{ to: '/clicker', icon: 'ti-hand-click', title: i18n.ts._communityTools.click },
+	{ to: '/play', icon: 'ti-palette', title: i18n.ts._communityTools.play },
+];
+
 definePage(() => ({
-	title: 'Misskey Games',
+	title: i18n.ts._communityTools.games,
 	icon: 'ti ti-device-gamepad',
 }));
 </script>
-
-<style module>
-.link:focus-within {
-	outline: 2px solid var(--MI_THEME-focus);
-	outline-offset: -2px;
-}
-</style>

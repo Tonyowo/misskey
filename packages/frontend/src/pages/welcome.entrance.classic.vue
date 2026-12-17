@@ -4,185 +4,153 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="meta" :class="$style.root">
-	<MkFeaturedPhotos :class="$style.bg"/>
-	<XTimeline :class="$style.tl"/>
-	<div :class="$style.shape1"></div>
-	<div :class="$style.shape2"></div>
-	<div :class="$style.logoWrapper">
-		<div :class="$style.poweredBy">Powered by</div>
-		<img :src="misskeysvg" :class="$style.misskey"/>
+<div :class="$style.root">
+	<div :class="$style.bg" aria-hidden="true">
+		<MkFeaturedPhotos v-if="instance.backgroundImageUrl" :class="$style.wallpaper"/>
+		<img v-else :class="$style.wallpaper" src="/client-assets/wowcool-cover.jpg" alt="" fetchpriority="high"/>
 	</div>
-	<div :class="$style.contents">
-		<MkVisitorDashboard/>
-	</div>
-	<div v-if="instances && instances.length > 0" :class="$style.federation">
-		<MkMarqueeText :duration="40">
-			<MkA v-for="instance in instances" :key="instance.id" :class="$style.federationInstance" :to="`/instance-info/${instance.host}`" behavior="window">
-				<!--<MkInstanceCardMini :instance="instance"/>-->
-				<img v-if="instance.iconUrl" :class="$style.federationInstanceIcon" :src="getInstanceIcon(instance)" alt=""/>
-				<span class="_monospace">{{ instance.host }}</span>
-			</MkA>
-		</MkMarqueeText>
-	</div>
+	<MkA to="/about-misskey" :class="$style.powered">
+		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
+		<img src="/client-assets/misskey.svg" alt="Misskey" width="515" height="136"/>
+	</MkA>
+	<MkVisitorDashboard :class="$style.contents" entrance :split="!simple"/>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
-import * as Misskey from 'misskey-js';
-import XTimeline from './welcome.timeline.vue';
-import MkMarqueeText from '@/components/MkMarqueeText.vue';
 import MkFeaturedPhotos from '@/components/MkFeaturedPhotos.vue';
-import misskeysvg from '/client-assets/misskey.svg';
-import { misskeyApiGet } from '@/utility/misskey-api.js';
 import MkVisitorDashboard from '@/components/MkVisitorDashboard.vue';
-import { getProxiedImageUrl } from '@/utility/media-proxy.js';
-import { instance as meta } from '@/instance.js';
+import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 
-const instances = ref<Misskey.entities.FederationInstance[]>();
-
-function getInstanceIcon(instance: Misskey.entities.FederationInstance): string {
-	if (!instance.iconUrl) {
-		return '';
-	}
-
-	return getProxiedImageUrl(instance.iconUrl, 'preview');
-}
-
-misskeyApiGet('federation/instances', {
-	sort: '+pubSub',
-	limit: 20,
-	blocked: false,
-}).then(_instances => {
-	instances.value = _instances;
-});
+defineProps<{ simple?: boolean }>();
 </script>
 
 <style lang="scss" module>
 .root {
+	position: relative;
+	isolation: isolate;
 	height: 100cqh;
 	overflow: auto;
 	overscroll-behavior: contain;
+	background: var(--MI_THEME-bg);
 }
 
 .bg {
 	position: fixed;
-	top: 0;
-	right: 0;
-	width: 80vw; // 100%からshapeの幅を引いている
-	height: 100vh;
-	// 固定レイヤがホイール操作を奪い、コンテンツ列以外の上でページをスクロールできなくなるのを防ぐ (issue #17680)
+	inset: 0;
+	z-index: -1;
 	pointer-events: none;
-}
+	background: var(--MI_THEME-bg);
 
-.tl {
-	position: fixed;
-	top: 0;
-	bottom: 0;
-	right: 64px;
-	margin: auto;
-	padding: 128px 0;
-	width: 500px;
-	height: calc(100% - 256px);
-	overflow: hidden;
-	-webkit-mask-image: linear-gradient(0deg, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 128px, rgba(0,0,0,1) calc(100% - 128px), rgba(0,0,0,0) 100%);
-	mask-image: linear-gradient(0deg, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 128px, rgba(0,0,0,1) calc(100% - 128px), rgba(0,0,0,0) 100%);
+	&::before, &::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: var(--MI_THEME-wallpaperTint, var(--MI_THEME-brand, var(--MI_THEME-accent)));
+	}
 
-	@media (max-width: 1200px) {
-		display: none;
+	&::before {
+		clip-path: polygon(0 0, 43% 0, 18% 100%, 0 100%);
+	}
+
+	&::after {
+		clip-path: polygon(0 0, 18% 0, 33% 100%, 0 100%);
+		opacity: .35;
+	}
+	&::before {
+		opacity: .46;
+	}
+
+	&::after {
+		opacity: .22;
 	}
 }
 
-.shape1 {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100vw;
-	height: 100vh;
-	background: var(--MI_THEME-accent);
-	clip-path: polygon(0% 0%, 45% 0%, 20% 100%, 0% 100%);
-	pointer-events: none; // 装飾レイヤ。ホイール操作を透過させる (→ .bg 参照)
-}
-.shape2 {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100vw;
-	height: 100vh;
-	background: var(--MI_THEME-accent);
-	clip-path: polygon(0% 0%, 25% 0%, 35% 100%, 0% 100%);
-	opacity: 0.5;
-	pointer-events: none; // 装飾レイヤ。ホイール操作を透過させる (→ .bg 参照)
+.wallpaper {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+
+	@media (min-width: 961px) {
+		left: -6%;
+		background-position: 53% center;
+		filter: saturate(.89);
+		opacity: .93;
+	}
 }
 
-.logoWrapper {
-	position: fixed;
-	top: 36px;
-	left: 36px;
-	flex: auto;
-	color: #fff;
-	user-select: none;
-	pointer-events: none;
+img.wallpaper {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center top;
+
+	@media (min-width: 961px) {
+		width: 106%;
+		object-position: 53% center;
+	}
 }
 
-.poweredBy {
-	margin-bottom: 2px;
-}
+.powered {
+	position: absolute;
+	z-index: 1;
+	top: max(32px, env(safe-area-inset-top));
+	left: max(36px, env(safe-area-inset-left));
+	display: grid;
+	align-content: center;
+	min-height: var(--MI-touchTarget);
+	gap: 2px;
+	font: 600 16px/1.15 system-ui, sans-serif;
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent));
 
-.misskey {
-	width: 120px;
-
-	@media (max-width: 450px) {
-		width: 100px;
+	img {
+		width: 112px;
+		height: auto;
+		filter: brightness(0) invert(1);
 	}
 }
 
 .contents {
 	position: relative;
-	width: min(430px, calc(100% - 32px));
-	margin-left: 128px;
-	padding: 100px 0 100px 0;
+	margin-inline: auto;
+	padding: clamp(44px, 8.3vh, 98px) max(4vw, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
+}
 
-	@media (max-width: 1200px) {
-		margin: auto;
+@media (max-width: 960px) {
+	.bg {
+		position: absolute;
+		height: clamp(230px, 57vw, 460px);
+		mask-image: linear-gradient(var(--MI_THEME-fg) 60%, transparent);
+
+		&::before {
+			clip-path: polygon(0 0, 40% 0, 12% 100%, 0 100%);
+		}
+	}
+
+	.wallpaper {
+		background-position: center top;
+	}
+
+	.powered {
+		top: calc(6px + env(safe-area-inset-top));
+		left: max(18px, env(safe-area-inset-left));
+		font-size: 12px;
+
+		img {
+			width: 82px;
+		}
+	}
+
+	.contents {
+		padding-top: calc(max(146px, 22.6vw + 57px) + env(safe-area-inset-top));
 	}
 }
 
-.federation {
-	position: fixed;
-	bottom: 16px;
-	left: 0;
-	right: 0;
-	margin: auto;
-	background: color(from var(--MI_THEME-panel) srgb r g b / 0.5);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	border-radius: 999px;
-	overflow: clip;
-	width: 800px;
-	padding: 8px 0;
-
-	@media (max-width: 900px) {
-		display: none;
+@media (max-height: 540px) and (orientation: landscape) {
+	.contents {
+		padding-top: calc(84px + env(safe-area-inset-top));
 	}
-}
-
-.federationInstance {
-	display: inline-flex;
-	align-items: center;
-	vertical-align: bottom;
-	padding: 6px 12px 6px 6px;
-	margin: 0 10px 0 0;
-	background: var(--MI_THEME-panel);
-	border-radius: 999px;
-}
-
-.federationInstanceIcon {
-	display: inline-block;
-	width: 20px;
-	height: 20px;
-	margin-right: 5px;
-	border-radius: 999px;
 }
 </style>

@@ -9,6 +9,10 @@
 			"types": "./built/index.d.ts",
 			"import": "./built/index.js"
 		},
+		"./community": {
+			"types": "./built/community.d.ts",
+			"import": "./built/community.js"
+		},
 		"./const": {
 			"types": "./built/const.d.ts",
 			"import": "./built/const.js"

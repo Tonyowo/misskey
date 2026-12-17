@@ -6,6 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { normalizeAccountEmail } from '@/misc/account-email.js';
 import ms from 'ms';
+import { MiPasswordResetRequest } from '@/models/PasswordResetRequest.js';
 import bcrypt from 'bcryptjs';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
@@ -16,7 +17,7 @@ import { DI } from '@/di-symbols.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { L_CHARS, secureRndstr } from '@/misc/secure-rndstr.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
-import { createEmailVerificationEmail } from '@/core/email/EmailTemplates.js';
+import { createEmailRemovedEmail, createEmailVerificationEmail } from '@/core/email/EmailTemplates.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -82,7 +83,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userAuthService: UserAuthService,
 		private globalEventService: GlobalEventService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, _token, _file, _cleanup, _ip, headers) => {
 			const emailAddress = ps.email == null ? null : normalizeAccountEmail(ps.email);
 			const token = ps.token;
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
@@ -114,11 +115,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const code = emailAddress == null ? null : secureRndstr(16, { chars: L_CHARS });
-			await this.userProfilesRepository.update(me.id, {
-				email: emailAddress,
-				emailVerified: false,
-				emailVerifyCode: code,
+			const previous = await this.userProfilesRepository.manager.transaction(async manager => {
+				const profiles = manager.getRepository(this.userProfilesRepository.target);
+				const current = await profiles.findOneOrFail({
+					where: { userId: me.id },
+					lock: { mode: 'pessimistic_write' },
+				});
+				if (current.password !== profile.password) throw new ApiError(meta.errors.incorrectPassword);
+				await manager.delete(MiPasswordResetRequest, { userId: me.id });
+				await profiles.update(me.id, {
+					email: emailAddress,
+					emailVerified: false,
+					emailVerifyCode: code,
+				});
+				return current.emailVerified ? current.email : null;
 			});
+			if (previous && normalizeAccountEmail(previous) !== emailAddress) {
+				this.emailService.sendAccountEmail(previous.trim(), createEmailRemovedEmail(await this.emailService.preferredLanguage(profile.userId, profile.lang ?? headers?.['accept-language'])));
+			}
 
 			const iObj = await this.userEntityService.pack(me.id, me, {
 				schema: 'MeDetailed',
@@ -130,9 +144,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (emailAddress != null) {
 				const link = `${this.config.url}/verify-email/${code}`;
-				const email = createEmailVerificationEmail(link);
+				const email = createEmailVerificationEmail(link, await this.emailService.preferredLanguage(profile.userId, profile.lang ?? headers?.['accept-language']));
 
-				this.emailService.sendEmail(emailAddress, email.subject, email.html, email.text);
+				this.emailService.sendAccountEmail(emailAddress, email);
 			}
 
 			return iObj;

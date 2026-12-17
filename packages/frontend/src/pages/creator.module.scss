@@ -1,0 +1,103 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+.form {
+	padding: 28px 26px 32px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	overflow-wrap: anywhere;
+
+	@container (max-width: 600px) {
+		padding: 25px 17px;
+	}
+}
+
+.field {
+	display: grid;
+	gap: 7px;
+	font-size: .94rem;
+	font-weight: 600;
+	min-width: 0;
+
+	input, textarea, select, .caption {
+		font: inherit;
+		font-size: 1rem;
+		font-weight: 400;
+		line-height: 1.6;
+		color: var(--MI_THEME-fg);
+		background: var(--MI_THEME-bg);
+		border: 1px solid var(--MI_THEME-divider);
+		border-radius: 14px;
+		width: 100%;
+		min-width: 0;
+		min-height: 50px;
+		box-sizing: border-box;
+		padding: 11px 14px;
+
+		&:focus-visible {
+			outline: 2px solid var(--MI_THEME-accent);
+		}
+	}
+
+	textarea {
+		min-height: 100px;
+		resize: vertical;
+	}
+}
+
+.caption {
+	text-align: start;
+	white-space: pre-wrap;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	font-weight: 600;
+	text-align: start;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	i:first-child {
+		color: var(--MI_THEME-accent);
+		font-size: 1.3em;
+	}
+
+	i:last-child { margin-inline-start: auto; }
+	&:hover { color: var(--MI_THEME-accent); }
+}
+
+.form .submit {
+	width: min(100%, 326px);
+	min-height: 46px;
+	margin-top: 2px;
+	font-size: 1rem;
+	font-weight: 600;
+	border-radius: 99px;
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+
+	&:disabled { opacity: .55; }
+	&:enabled:hover { background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent)); }
+	@container (max-width: 600px) { width: 100%; }
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 7px;
+}
+
+.tile {
+	position: relative;
+	aspect-ratio: 1;
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--MI_THEME-bg);
+	> * { position: absolute; inset: 0; width: 100%; height: 100%; }
+}

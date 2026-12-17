@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<div>
 			<button v-click-anime :aria-label="instance.name ?? i18n.ts.instance" :class="[$style.item, $style.instance]" class="_button" @click="openInstanceMenu">
-				<img :class="$style.instanceIcon" :src="instance.iconUrl ?? '/favicon.ico'" draggable="false"/>
+				<img :class="$style.instanceIcon" :src="instance.iconUrl || '/vite/wowcool.png'" draggable="false"/>
 			</button>
 			<MkA v-click-anime v-tooltip="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts._community.home" to="/" exact>
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw"></i>

@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { CacheService } from '@/core/CacheService.js';
+import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 
 export const meta = {
@@ -18,7 +19,7 @@ export const meta = {
 
 	requireCredential: false,
 	allowGet: true,
-	cacheSec: 3600,
+	cacheSec: 60,
 
 	res: {
 		type: 'array',
@@ -36,6 +37,7 @@ export const paramDef = {
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		untilId: { type: 'string', format: 'misskey:id' },
+		community: { type: 'boolean', default: false, description: 'Include a small pool of recent public posts from emerging local authors.' },
 		channelId: { type: 'string', nullable: true, format: 'misskey:id' },
 	},
 	required: [],
@@ -45,11 +47,36 @@ export const paramDef = {
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	private globalNotesRankingCache: string[] = [];
 	private globalNotesRankingCacheLastFetchedAt = 0;
+	private cachedWindow = -1;
+	private emergingIds: string[] | null = null;
+
+	private async emerging(): Promise<string[]> {
+		// Bound the scan and allow at most one recent work per author.
+		const rows = await this.notesRepository.createQueryBuilder('note')
+			.innerJoin('note.user', 'author')
+			.select(['note.id', 'note.userId'])
+			.where('note.id > :recent', { recent: this.idService.gen(Date.now() - 7 * 86400000) })
+			.andWhere("note.visibility = 'public' AND note.userHost IS NULL AND note.channelId IS NULL")
+			.andWhere('note.replyId IS NULL AND note.renoteId IS NULL AND note.cw IS NULL')
+			.andWhere('jsonb_array_length(note."replyVisibleContents") = 0')
+			.andWhere('(cardinality(note.tags) > 0 OR cardinality(note.fileIds) > 0)')
+			.andWhere('author.isExplorable = TRUE AND author.notesCount <= 20 AND author.isBot = FALSE')
+			.andWhere('author.isSuspended = FALSE AND author.isDeleted = FALSE')
+			.orderBy('note.id', 'DESC').limit(100).getMany();
+		const authors = new Map<string, string>();
+		for (const note of rows) {
+			if (this.globalNotesRankingCache.includes(note.id)) continue;
+			if (!authors.has(note.userId)) authors.set(note.userId, note.id);
+			if (authors.size === 3) break;
+		}
+		return [...authors.values()];
+	}
 
 	constructor(
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
+		private idService: IdService,
 		private cacheService: CacheService,
 		private noteEntityService: NoteEntityService,
 		private featuredService: FeaturedService,
@@ -60,16 +87,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (ps.channelId) {
 				noteIds = await this.featuredService.getInChannelNotesRanking(ps.channelId, 50);
 			} else {
-				if (this.globalNotesRankingCacheLastFetchedAt !== 0 && (Date.now() - this.globalNotesRankingCacheLastFetchedAt < 1000 * 60 * 30)) {
-					noteIds = this.globalNotesRankingCache;
-				} else {
-					noteIds = await this.featuredService.getGlobalNotesRanking(100);
-					this.globalNotesRankingCache = noteIds;
+				const windowId = this.featuredService.globalWindow();
+				if (this.cachedWindow !== windowId || Date.now() - this.globalNotesRankingCacheLastFetchedAt >= 5 * 60000) {
+					this.globalNotesRankingCache = await this.featuredService.getGlobalNotesRanking(100);
 					this.globalNotesRankingCacheLastFetchedAt = Date.now();
+					this.cachedWindow = windowId;
+					this.emergingIds = null;
+				}
+				noteIds = [...this.globalNotesRankingCache];
+				if (ps.community && me) {
+					this.emergingIds ??= await this.emerging();
+					noteIds.push(...this.emergingIds);
 				}
 			}
 
-			noteIds.sort((a, b) => a > b ? -1 : 1);
+			// Never change the shared ranking when applying a viewer's cursor.
+			noteIds = [...new Set(noteIds)];
 			if (ps.untilId) {
 				noteIds = noteIds.filter(id => id < ps.untilId!);
 			}
@@ -80,10 +113,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [
 				userIdsWhoMeMuting,
 				userIdsWhoBlockingMe,
+				userIdsMeBlocking,
 			] = me ? await Promise.all([
 				this.cacheService.userMutingsCache.fetch(me.id),
 				this.cacheService.userBlockedCache.fetch(me.id),
-			]) : [new Set<string>(), new Set<string>()];
+				this.cacheService.userBlockingCache.fetch(me.id),
+			]) : [new Set<string>(), new Set<string>(), new Set<string>()];
 
 			const query = this.notesRepository.createQueryBuilder('note')
 				.where('note.id IN (:...noteIds)', { noteIds: noteIds })
@@ -94,13 +129,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.leftJoinAndSelect('note.channel', 'channel');
 
+			this.queryService.generateVisibilityQuery(query, me);
+			query.andWhere('user.isDeleted = FALSE');
+			if (!ps.channelId) {
+				query.andWhere("note.visibility = 'public' AND note.channelId IS NULL AND note.replyId IS NULL AND note.userHost IS NULL");
+				if (ps.community) query.andWhere('user.isExplorable = TRUE AND user.isBot = FALSE');
+			}
+
 			this.queryService.generateBlockedHostQueryForNote(query);
 			this.queryService.generateSuspendedUserQueryForNote(query);
 			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 
 			const notes = (await query.getMany()).filter(note => {
-				if (me && isUserRelated(note, userIdsWhoBlockingMe)) return false;
-				if (me && isUserRelated(note, userIdsWhoMeMuting)) return false;
+				if (ps.community && !ps.channelId && !this.globalNotesRankingCache.includes(note.id)) {
+					if (note.cw != null || note.replyVisibleContents.length || note.renoteId || note.user!.notesCount > 20) return false;
+					if (!note.tags.length && !note.fileIds.length) return false;
+				}
+				for (const excluded of [userIdsMeBlocking, userIdsWhoBlockingMe, userIdsWhoMeMuting]) {
+					if (me && (isUserRelated(note, excluded) || isUserRelated(note.renote, excluded))) return false;
+				}
 
 				return true;
 			});

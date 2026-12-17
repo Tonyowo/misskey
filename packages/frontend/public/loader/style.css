@@ -76,3 +76,63 @@ html {
 		transform: rotate(360deg);
 	}
 }
+
+#splash.withNote {
+	--note-bg: #f5f8fa;
+	--note-fg: #20354b;
+	--note-panel: #fff;
+	color: var(--MI_THEME-fg, var(--note-fg));
+	background: var(--MI_THEME-bg, var(--note-bg));
+}
+
+@media (prefers-color-scheme: dark) {
+	#splash.withNote {
+		--note-bg: #101923;
+		--note-fg: #e7edf5;
+		--note-panel: #192633;
+	}
+}
+
+#splashNote {
+	box-sizing: border-box;
+	width: calc(100% - 20px);
+	max-width: 680px;
+	margin: min(130px, 16vh) auto 0;
+	padding: 16px;
+	font: 15px/1.65 system-ui, sans-serif;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	background: var(--MI_THEME-panel, var(--note-panel));
+	border-radius: 16px;
+	max-height: 55vh;
+	overflow: auto;
+}
+
+#splashNote > strong {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+	font-size: 14px;
+}
+
+#splashNote > strong::before {
+	content: '';
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: 50%;
+	background: var(--MI_THEME-bg, var(--note-bg));
+}
+
+#splashNote ~ #splashIcon {
+	display: none;
+}
+
+#splashNote ~ #splashSpinner {
+	position: relative;
+	color: var(--MI_THEME-accent, #1da1f2);
+	display: block;
+	transform: none;
+	margin: 24px auto;
+}

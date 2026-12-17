@@ -15,6 +15,7 @@ export const meta = {
 
 	requireCredential: true,
 	kind: 'write:report-abuse',
+	limit: { duration: 60 * 60 * 1000, max: 30, minInterval: 3000 },
 
 	description: 'File a report.',
 
@@ -43,7 +44,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
-		comment: { type: 'string', minLength: 1, maxLength: 2048 },
+		comment: { type: 'string', minLength: 1, maxLength: 2048, pattern: '\\S' },
 	},
 	required: ['userId', 'comment'],
 } as const;
@@ -75,7 +76,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				targetUserHost: targetUser.host,
 				reporterId: me.id,
 				reporterHost: null,
-				comment: ps.comment,
+				comment: ps.comment.trim(),
 			}]);
 		});
 	}

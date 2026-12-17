@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { caretScrollDelta, isChatDetail, nearLatest, viewportBounds } from '@/pages/chat/mobile-layout.js';
+import { caretScrollDelta, fromConversationList, isChatDetail, nearLatest, viewportBounds } from '@/pages/chat/mobile-layout.js';
 
 test('only conversation detail routes replace the mobile footer', () => {
 	for (const path of ['/chat/user/123', '/chat/room/a/']) expect(isChatDetail(path)).toBe(true);
@@ -28,4 +28,12 @@ test('reveals a clipped caret in both directions and leaves visible lines alone'
 test('reverse scrolling respects a reader browsing older messages', () => {
 	expect(nearLatest(-0.5)).toBe(true);
 	expect(nearLatest(-120)).toBe(false);
+});
+
+test('restores filters only for an in-app navigation from the conversation list', () => {
+	expect(fromConversationList('/my/messages?q=abc&filter=direct', '/chat/user/abc')).toBe(true);
+	expect(fromConversationList('/chat?tab=groups', '/chat/room/xyz?messageId=123')).toBe(true);
+	expect(fromConversationList('/chat/user/abc', '/chat/room/xyz')).toBe(false);
+	expect(fromConversationList('/my/messages', '/chat/messages/123')).toBe(false);
+	expect(fromConversationList('/@abc', '/chat/user/abc')).toBe(false);
 });

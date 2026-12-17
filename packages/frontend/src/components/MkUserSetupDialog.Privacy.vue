@@ -4,68 +4,59 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
-	<MkInfo>{{ i18n.ts._initialAccountSetting.theseSettingsCanEditLater }}</MkInfo>
+<div :class="$style.options">
+	<p>{{ i18n.ts._initialAccountSetting.theseSettingsCanEditLater }}</p>
 
-	<MkFolder>
-		<template #label>{{ i18n.ts.makeFollowManuallyApprove }}</template>
-		<template #icon><i class="ti ti-lock"></i></template>
-		<template #suffix>{{ isLocked ? i18n.ts.on : i18n.ts.off }}</template>
+	<MkSwitch :modelValue="account.isLocked" :disabled="saving" @update:modelValue="update('isLocked', $event)">{{ i18n.ts.makeFollowManuallyApprove }}<template #caption>{{ i18n.ts.lockedAccountInfo }}</template></MkSwitch>
 
-		<MkSwitch v-model="isLocked">{{ i18n.ts.makeFollowManuallyApprove }}<template #caption>{{ i18n.ts.lockedAccountInfo }}</template></MkSwitch>
-	</MkFolder>
+	<MkSwitch :modelValue="account.hideOnlineStatus" :disabled="saving" @update:modelValue="update('hideOnlineStatus', $event)">{{ i18n.ts.hideOnlineStatus }}<template #caption>{{ i18n.ts.hideOnlineStatusDescription }}</template></MkSwitch>
 
-	<MkFolder>
-		<template #label>{{ i18n.ts.hideOnlineStatus }}</template>
-		<template #icon><i class="ti ti-eye-off"></i></template>
-		<template #suffix>{{ hideOnlineStatus ? i18n.ts.on : i18n.ts.off }}</template>
+	<MkSwitch :modelValue="account.noCrawle" :disabled="saving" @update:modelValue="update('noCrawle', $event)">{{ i18n.ts.noCrawle }}<template #caption>{{ i18n.ts.noCrawleDescription }}</template></MkSwitch>
 
-		<MkSwitch v-model="hideOnlineStatus">{{ i18n.ts.hideOnlineStatus }}<template #caption>{{ i18n.ts.hideOnlineStatusDescription }}</template></MkSwitch>
-	</MkFolder>
+	<MkSwitch :modelValue="account.preventAiLearning" :disabled="saving" @update:modelValue="update('preventAiLearning', $event)">{{ i18n.ts.preventAiLearning }}<template #caption>{{ i18n.ts.preventAiLearningDescription }}</template></MkSwitch>
 
-	<MkFolder>
-		<template #label>{{ i18n.ts.noCrawle }}</template>
-		<template #icon><i class="ti ti-world-x"></i></template>
-		<template #suffix>{{ noCrawle ? i18n.ts.on : i18n.ts.off }}</template>
-
-		<MkSwitch v-model="noCrawle">{{ i18n.ts.noCrawle }}<template #caption>{{ i18n.ts.noCrawleDescription }}</template></MkSwitch>
-	</MkFolder>
-
-	<MkFolder>
-		<template #label>{{ i18n.ts.preventAiLearning }}</template>
-		<template #icon><i class="ti ti-photo-shield"></i></template>
-		<template #suffix>{{ preventAiLearning ? i18n.ts.on : i18n.ts.off }}</template>
-
-		<MkSwitch v-model="preventAiLearning">{{ i18n.ts.preventAiLearning }}<template #caption>{{ i18n.ts.preventAiLearningDescription }}</template></MkSwitch>
-	</MkFolder>
-
-	<MkInfo>{{ i18n.ts._initialAccountSetting.youCanEditMoreSettingsInSettingsPageLater }}</MkInfo>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import MkSwitch from '@/components/MkSwitch.vue';
-import MkInfo from '@/components/MkInfo.vue';
-import MkFolder from '@/components/MkFolder.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { ensureSignin } from '@/i.js';
+import { updateCurrentAccount } from '@/accounts.js';
+import { apiWithDialog } from '@/os.js';
 
-const isLocked = ref(false);
-const hideOnlineStatus = ref(false);
-const noCrawle = ref(false);
-const preventAiLearning = ref(true);
+const account = ensureSignin();
+const saving = ref(false);
 
-watch([isLocked, hideOnlineStatus, noCrawle, preventAiLearning], () => {
-	misskeyApi('i/update', {
-		isLocked: !!isLocked.value,
-		hideOnlineStatus: !!hideOnlineStatus.value,
-		noCrawle: !!noCrawle.value,
-		preventAiLearning: !!preventAiLearning.value,
-	});
-});
+defineExpose({ saving });
+
+async function update(key: 'isLocked' | 'hideOnlineStatus' | 'noCrawle' | 'preventAiLearning', value: boolean) {
+	if (saving.value) return;
+	saving.value = true;
+	try {
+		const updated = await apiWithDialog('i/update', { [key]: value });
+		updateCurrentAccount({ [key]: updated[key] });
+	} catch {
+		// apiWithDialog reports the failure. Keep the last confirmed setting.
+	} finally {
+		saving.value = false;
+	}
+}
 </script>
 
 <style lang="scss" module>
+.options {
+	> p {
+		text-align: center;
+		margin: 0;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-size: .93rem;
+	}
 
+	> div {
+		padding-block: 14px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+}
 </style>

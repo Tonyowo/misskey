@@ -224,6 +224,8 @@ async function deleteProfile() {
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.deleteAreYouSure({ x: prefer.s['deck.profile'] }),
 	});
 	if (canceled) return;

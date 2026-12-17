@@ -5,36 +5,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader>
-	<div class="_spacer _gaps" style="--MI_SPACER-w: 700px;">
-		<div :class="$style.shortcuts">
-			<button class="_button _panel" @click="openCloud(false)"><i class="ti ti-cloud" aria-hidden="true"></i>{{ i18n.ts._community.cloudDrafts }}</button>
-			<button class="_button _panel" @click="openCloud(true)"><i class="ti ti-calendar-time" aria-hidden="true"></i>{{ i18n.ts._drafts.listScheduledNotes }}</button>
+	<template #header>
+		<div :class="[feed.bar, layout.bar, $style.bar]">
+			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<strong>{{ i18n.ts._communityViewing.draftBox }}</strong>
+			<button class="_button" :disabled="opening" @click="drafts.length ? resume(drafts[0]) : newPost()">{{ drafts.length ? i18n.ts._community.resume : i18n.ts._community.newPost }}</button>
 		</div>
-		<section class="_panel" :class="$style.section">
-			<h2><i class="ti ti-device-mobile" aria-hidden="true"></i> {{ i18n.ts._community.localDrafts }} ({{ drafts.length }})</h2>
-			<p>{{ i18n.ts._community.localInfo }}</p>
-			<MkResult v-if="!drafts.length" type="empty" :text="i18n.ts._drafts.noDrafts">
-				<MkButton rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
-			</MkResult>
-			<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
-				<div :class="$style.meta">
-					<span>{{ draft.editId ? i18n.ts.edit : draft.replyId ? i18n.ts.reply : draft.renoteId ? i18n.ts.quote : draft.channelId ? i18n.ts.channel : i18n.ts.note }}</span>
-					<MkTime :time="draft.updatedAt"/>
-				</div>
-				<div :class="$style.preview">{{ draft.preview == null ? i18n.ts._community.privateDraft : draft.preview || i18n.ts.draft }}</div>
-				<div class="_buttons">
-					<MkButton small rounded :disabled="opening" @click="resume(draft)"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.resume }}</MkButton>
-					<MkButton small rounded transparent danger :disabled="opening" @click="remove(draft)">{{ i18n.ts.delete }}</MkButton>
-				</div>
-			</article>
-		</section>
+	</template>
+	<div :class="[layout.body, $style.section]">
+		<div :class="$style.shortcuts">
+			<strong>{{ i18n.ts._community.localDrafts }}</strong>
+			<button class="_button" @click="openCloud(false)">{{ i18n.ts._community.cloudDrafts }}</button>
+			<button class="_button" @click="openCloud(true)">{{ i18n.ts.scheduled }}</button>
+			<button class="_button" :class="$style.manage" :aria-label="i18n.ts.manage" :aria-pressed="manage" @click="manage = !manage"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		</div>
+		<MkResult v-if="!drafts.length" type="empty" :text="i18n.ts._drafts.noDrafts">
+			<MkButton rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
+		</MkResult>
+		<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
+			<button class="_button" :class="$style.resume" :disabled="opening" @click="resume(draft)">
+				<span :class="$style.copy">
+					<span :class="$style.meta">
+						<time v-if="Number.isFinite(Date.parse(draft.updatedAt)) && differentDay(draft.updatedAt, Date.now())">{{ dayLabel(draft.updatedAt) }} {{ timeLabel(draft.updatedAt) }}</time>
+						<MkTime v-else :time="draft.updatedAt"/>
+						· {{ draft.visibility === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[draft.visibility] }}
+						{{ draft.editId ? i18n.ts.edit : draft.replyId ? i18n.ts.reply : draft.renoteId ? i18n.ts.quote : draft.channelId ? i18n.ts.channel : '' }}
+					</span>
+					<strong :class="$style.preview">{{ draft.preview == null ? i18n.ts._community.privateDraft : draft.preview || i18n.ts.draft }}</strong>
+					<span v-if="draft.hashtags" class="_nowrap" :class="$style.tags">{{ appendTopics('', draft.hashtags) }}</span>
+				</span>
+				<MkDriveFileThumbnail v-if="draft.cover && !shouldHideFileByDefault(draft.cover)" :file="draft.cover" fit="cover" :class="$style.cover"/>
+			</button>
+			<button v-if="manage" class="_button" :class="$style.remove" :disabled="opening" :aria-label="i18n.ts.delete" @click="remove(draft)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+		</article>
+		<p>{{ i18n.ts._community.localInfo }}</p>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
 import { defineAsyncComponent, onActivated, onMounted, onUnmounted, ref } from 'vue';
+import { dayLabel, differentDay, timeLabel } from './library/dates.js';
+import layout from './library/library.module.scss';
+import feed from './community-feed.module.scss';
 import type { entities } from 'misskey-js';
+import { mainRouter, useRouter } from '@/router.js';
+import { appendTopics } from '@/utility/community-content.js';
+import { shouldHideFileByDefault } from '@/utility/sensitive-file.js';
+import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import MkButton from '@/components/MkButton.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -48,6 +66,14 @@ type Draft = ReturnType<typeof getDeviceDrafts>[number];
 const me = ensureSignin();
 const drafts = ref<Draft[]>([]);
 const opening = ref(false);
+const manage = ref(false);
+
+const router = useRouter();
+
+function back() {
+	if (router === mainRouter && window.history.length > 1) window.history.back();
+	else router.push('/my');
+}
 
 function refresh() {
 	drafts.value = getDeviceDrafts(readDrafts(), me.id);
@@ -66,7 +92,7 @@ async function newPost() {
 }
 
 async function remove(draft: Draft) {
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._drafts.deleteAreYouSure });
+	const { canceled } = await os.confirm({ type: 'warning', danger: true, okText: i18n.ts.delete, text: i18n.ts._drafts.deleteAreYouSure });
 	if (canceled) return;
 	const latest = readDrafts();
 	if (latest[draft.key]?.updatedAt === draft.updatedAt) {
@@ -118,69 +144,76 @@ function openCloud(scheduled: boolean) {
 }
 
 definePage(() => ({
-	title: i18n.ts.draftsAndScheduledNotes,
+	title: i18n.ts._communityViewing.draftBox,
 	icon: 'ti ti-file-text',
 }));
 </script>
 
 <style lang="scss" module>
-.shortcuts {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 12px;
-
-	button {
-		display: grid;
-		align-content: center;
-		justify-items: center;
-		padding: 18px 6px;
-		gap: 8px;
-		background: var(--MI_THEME-panel);
-		border-radius: var(--MI-radius);
-
-		i {
-			font-size: 1.5em;
-			color: var(--MI_THEME-accent);
-		}
-
-		&:hover {
-			background: var(--MI_THEME-panelHighlight);
-		}
-	}
+.bar {
+	--home-width: 770px;
+	grid-template-columns: 90px 1fr 90px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	> button:first-child { width: 54px; }
+	> button:last-child { font-size: 14px; color: var(--MI_THEME-accent); font-weight: 600; }
 }
 
 .section {
-	padding: 18px;
+	--home-width: 770px;
+	p { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+}
 
-	h2 {
-		margin: 0;
-		font-size: 1.05em;
-	}
+.shortcuts {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 5px;
+	font-size: 13px;
+	flex-wrap: wrap;
+	strong { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 18px; padding: 7px 12px; }
+	button { min-height: 44px; padding-inline: 8px; }
+}
 
-	p {
-		font-size: .9em;
-		opacity: .75;
-	}
+.shortcuts .manage {
+	margin-left: auto;
+	width: 44px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	&[aria-pressed=true] { color: var(--MI_THEME-accent); }
 }
 
 .draft {
-	border-top: 1px solid var(--MI_THEME-divider);
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	border-bottom: 1px solid var(--MI_THEME-divider);
 	padding: 16px 0;
 }
 
-.meta {
+.copy { flex: 1; min-width: 0; }
+.resume {
 	display: flex;
-	justify-content: space-between;
-	opacity: .75;
-	font-size: .9em;
+	align-items: center;
+	gap: 12px;
+	flex: 1;
+	min-width: 0;
+	text-align: start;
+	line-height: 1.6;
 }
 
+.meta, .tags { display: block; font-size: 13px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+.tags { color: var(--MI_THEME-accent); }
+.resume .cover { flex: none; width: 80px; height: 80px; border-radius: 10px; overflow: clip; }
+.remove { width: 36px; min-height: 44px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+.remove:hover { color: var(--MI_THEME-error); }
 .preview {
-	margin: 12px 0;
+	font-size: 1.07rem;
+	color: var(--MI_THEME-fg);
+	margin-top: 4px;
 	overflow-wrap: anywhere;
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 }
+
 </style>

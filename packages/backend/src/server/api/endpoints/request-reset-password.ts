@@ -13,7 +13,7 @@ import { DI } from '@/di-symbols.js';
 import { EmailService } from '@/core/EmailService.js';
 import { createPasswordResetEmail } from '@/core/email/EmailTemplates.js';
 import { L_CHARS, secureRndstr } from '@/misc/secure-rndstr.js';
-import { findVerifiedLocalEmailProfile, normalizeAccountEmail } from '@/misc/account-email.js';
+import { findVerifiedLocalEmailProfile, normalizeAccountEmail, resetLifetimeMs, resetTokenDigest } from '@/misc/account-email.js';
 
 export const meta = {
 	tags: ['reset password'],
@@ -55,7 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 		private emailService: EmailService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps) => {
 			const emailAddress = normalizeAccountEmail(ps.email);
 
 			if (emailAddress === '') {
@@ -69,16 +69,31 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const token = secureRndstr(64, { chars: L_CHARS });
 
-			await this.passwordResetRequestsRepository.insert({
-				id: this.idService.gen(),
-				userId: profile.userId,
-				token,
+			// Serialize issuance with credential changes. Do not invalidate a delivered link on a retry.
+			const issued = await this.userProfilesRepository.manager.transaction(async manager => {
+				const current = await manager.findOne(this.userProfilesRepository.target, {
+					where: { userId: user.id },
+					lock: { mode: 'pessimistic_write' },
+				});
+				if (!current?.emailVerified || current.email !== profile.email || current.password !== profile.password) return false;
+				const requests = manager.getRepository(this.passwordResetRequestsRepository.target);
+				const recent = await requests.find({
+					where: { userId: user.id },
+					select: { id: true },
+					order: { id: 'DESC' },
+					take: 3,
+				});
+				const ages = recent.map(row => Date.now() - this.idService.parse(row.id).date.getTime());
+				if (ages[0] < 60000 || ages[2] < resetLifetimeMs) return false;
+				await requests.insert({ id: this.idService.gen(), userId: user.id, token: resetTokenDigest(token) });
+				return true;
 			});
+			if (!issued) return;
 
 			const link = `${this.config.url}/reset-password/${token}`;
-			const email = createPasswordResetEmail(link, user.username);
+			const email = createPasswordResetEmail(link, user.username, await this.emailService.preferredLanguage(user.id, profile.lang));
 
-			this.emailService.sendEmail(profile.email.trim(), email.subject, email.html, email.text);
+			this.emailService.sendAccountEmail(profile.email.trim(), email);
 		});
 	}
 }

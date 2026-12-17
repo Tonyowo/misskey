@@ -11,7 +11,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<input
 			ref="inputEl"
 			v-model="v"
-			v-adaptive-border
 			:class="$style.inputCore"
 			:type="type"
 			:disabled="disabled"
@@ -111,8 +110,8 @@ const prefixEl = useTemplateRef('prefixEl');
 const suffixEl = useTemplateRef('suffixEl');
 const height =
 	props.small ? 33 :
-	props.large ? 39 :
-	36;
+	props.large ? 48 :
+	40;
 let autocompleteWorker: Autocomplete | null = null;
 
 const focus = () => inputEl.value?.focus();
@@ -209,13 +208,14 @@ onUnmounted(() => {
 
 defineExpose({
 	focus,
+	blur: () => inputEl.value?.blur(),
 });
 </script>
 
 <style lang="scss" module>
 .label {
-	font-size: 0.85em;
-	padding: 0 0 8px 0;
+	font-size: var(--MI-formLabelSize, .85em);
+	padding: 0 0 var(--MI-formLabelGap, 8px);
 	user-select: none;
 
 	&:empty {
@@ -244,7 +244,7 @@ defineExpose({
 	&.focused {
 		> .inputCore {
 			border-color: var(--MI_THEME-accent) !important;
-			//box-shadow: 0 0 0 4px var(--MI_THEME-focus);
+			box-shadow: 0 0 0 3px color-mix(in srgb, var(--MI_THEME-accent) 18%, transparent);
 		}
 	}
 
@@ -262,21 +262,30 @@ defineExpose({
 	appearance: none;
 	-webkit-appearance: none;
 	display: block;
-	height: v-bind("height + 'px'");
+	height: var(--MI-formHeight, v-bind("height + 'px'"));
 	width: 100%;
 	margin: 0;
 	padding: 0 12px;
 	font: inherit;
 	font-weight: normal;
-	font-size: 1em;
+	font-size: var(--MI-formFontSize, 1em);
 	color: var(--MI_THEME-fg);
-	background: var(--MI_THEME-panel);
-	border: solid 1px var(--MI_THEME-panel);
-	border-radius: 6px;
+	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
+	border: solid 1px var(--MI-formBorder, var(--MI_THEME-inputBorder));
+	border-radius: var(--MI-controlRadius);
 	outline: none;
 	box-shadow: none;
 	box-sizing: border-box;
 	transition: border-color 0.1s ease-out;
+
+	&::placeholder {
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		opacity: 1;
+	}
+
+	@media (pointer: coarse) {
+		font-size: max(16px, 1em);
+	}
 
 	&:hover {
 		border-color: var(--MI_THEME-inputBorderHover) !important;
@@ -292,7 +301,7 @@ defineExpose({
 	top: 0;
 	padding: 0 12px;
 	font-size: 1em;
-	height: v-bind("height + 'px'");
+	height: var(--MI-formHeight, v-bind("height + 'px'"));
 	min-width: 16px;
 	max-width: 150px;
 	overflow: hidden;

@@ -30,7 +30,7 @@
 		if (supportedLangs.includes(navigator.language)) {
 			lang = navigator.language;
 		} else {
-			lang = supportedLangs.find(x => x.split('-')[0] === navigator.language);
+			lang = /^zh-(TW|HK|MO|Hant)/i.test(navigator.language) ? 'zh-TW' : supportedLangs.find(x => x.split('-')[0] === navigator.language.split('-')[0]);
 
 			// Fallback
 			if (lang == null) lang = 'en-US';
@@ -46,8 +46,44 @@
 	localStorage.setItem('lang', lang);
 	//#endregion
 
+	// First-time anonymous readers can read simple public text while the app downloads.
+	// Reuse only the server-packed guest payload. Leave all filtering and MFM to Vue.
+	function showPublicNote() {
+		if (!/^\/notes\/[a-zA-Z0-9]+$/.test(location.pathname) || location.search || location.hash) return;
+		if (Object.keys(localStorage).some(key => key !== 'lang')) return;
+		const splash = document.getElementById('splash');
+		const context = document.getElementById('misskey_clientCtx');
+		if (!splash || !context) return;
+		let note;
+		try {
+			note = JSON.parse(context.textContent).note;
+		} catch {
+			return;
+		}
+		if (!note || location.pathname !== '/notes/' + note.id || note.visibility !== 'public' || note.user?.host !== null ||
+			note.cw != null || note.isHidden || note.deletedAt || note.replyId || note.renoteId || note.channelId ||
+			note.hasReplyVisibleContent || note.files?.some(file => file.isSensitive) || note.tags?.some(tag => /_ep\d+$/i.test(tag)) ||
+			!note.text || note.text.length > 500 || /[<>[\]`$*~]|https?:|:\w+:/.test(note.text)) return;
+
+		const panel = document.createElement('div');
+		panel.id = 'splashNote';
+		const author = document.createElement('strong');
+		author.textContent = note.user.name || note.user.username;
+		const body = document.createElement('div');
+		body.dataset.visitorNoteBody = note.id;
+		body.textContent = note.text;
+		panel.append(author, body);
+		splash.classList.add('withNote');
+		splash.prepend(panel);
+	}
+
 	//#region Script
 	async function importAppScript() {
+		try {
+			showPublicNote();
+		} catch {
+			// An unexpected payload or disabled storage must not prevent app startup.
+		}
 		await import(CLIENT_ENTRY ? `/vite/${CLIENT_ENTRY.replace('scripts', lang)}` : '/vite/src/_boot_.ts')
 			.catch(async e => {
 				console.error(e);
@@ -139,11 +175,15 @@
 			} catch {
 				// A damaged locale cache must not break recovery.
 			}
-			const zh = language.startsWith('zh');
+			const dictionaries = /*__RECOVERY__*/{};
+			const codeLang = /^zh-(TW|HK|MO|Hant)/i.test(language) ? 'zh-TW' : language.startsWith('zh') ? 'zh-CN' : language.startsWith('ja') ? 'ja-JP' : language.startsWith('en') ? 'en-US' : '';
+			const recovery = dictionaries[codeLang];
+			messages = recovery ?? messages;
 			const offline = !navigator.onLine;
-			const title = zh ? (offline ? '网络连接已断开' : '页面没能加载') : messages.title || 'Could not load this page';
-			const hint = zh ? (offline ? '请检查网络连接，联网后再试。' : '请重新加载页面。如果问题持续，可以尝试安全模式。') :
+			const title = (offline ? recovery?.offline : recovery?.failed) || messages.title || 'Could not load this page';
+			const hint = (offline ? recovery?.connection : recovery?.hint) ||
 				(offline ? 'Check your connection and try again.' : 'Try reloading the page or starting in safe mode.');
+			document.documentElement.lang = language;
 
 			document.title = title;
 			document.body.classList.add('wc-failure');
@@ -167,17 +207,17 @@
 			main.querySelector('h1').textContent = title;
 			main.querySelector('p').textContent = hint;
 			const retry = main.querySelector('button');
-			retry.textContent = zh ? '重新加载' : messages.reload || 'Reload';
+			retry.textContent = messages.reload || 'Reload';
 			retry.onclick = () => location.reload();
-			main.querySelector('summary').textContent = zh ? '查看详情与修复选项' : messages.otherOption || 'Details and recovery';
+			main.querySelector('summary').textContent = messages.otherOption || 'Details and recovery';
 			errors = document.getElementById('wc-error-log');
 			const safeMode = new URL(location.href);
 			safeMode.searchParams.set('safemode', 'true');
 			for (const [url, label] of [
-				[safeMode.href, zh ? '使用安全模式打开' : messages.otherOption4 || 'Safe mode'],
-				['/cli', zh ? '打开简易版' : messages.otherOption2 || 'Simple client'],
-				['/bios', zh ? '打开修复工具' : messages.otherOption3 || 'Repair tool'],
-				['/flush', zh ? '清除偏好设置和缓存' : messages.otherOption1 || 'Clear preferences and cache'],
+				[safeMode.href, messages.otherOption4 || 'Safe mode'],
+				['/cli', messages.otherOption2 || 'Simple client'],
+				['/bios', messages.otherOption3 || 'Repair tool'],
+				['/flush', messages.otherOption1 || 'Clear preferences and cache'],
 			]) {
 				const link = document.createElement('a');
 				link.href = url;

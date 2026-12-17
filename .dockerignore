@@ -31,3 +31,24 @@ fluent-emojis/
 .idea/
 packages/*/.vscode/
 packages/backend/test/compose.yml
+
+# Local credentials, repository history, test captures and database backups
+.git
+**/.env
+**/.env.*
+**/*.env
+**/.npmrc
+**/*.dump
+**/*.sql.gz
+**/*.key
+output/
+.playwright-cli/
+.corepack/
+**/node_modules/
+**/built/
+**/.DS_Store
+
+backups/
+**/*.dump.sha256
+**/*.rdb
+**/*.aof

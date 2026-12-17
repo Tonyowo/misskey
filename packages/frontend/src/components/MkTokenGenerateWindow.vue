@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:okButtonDisabled="false"
 	:canClose="false"
 	@close="dialog?.close()"
+	@esc="dialog?.close()"
 	@closed="emit('closed')"
 	@ok="ok()"
 >

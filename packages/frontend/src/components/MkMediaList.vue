@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:class="[
 				$style.medias,
 
-				count === 1 ? [$style.n1, {
+				useCover ? $style.cover : count === 1 ? [$style.n1, {
 					[$style.n116_9]: prefer.s.mediaListWithOneImageAppearance === '16_9',
 					[$style.n11_1]: prefer.s.mediaListWithOneImageAppearance === '1_1',
 					[$style.n12_3]: prefer.s.mediaListWithOneImageAppearance === '2_3',
@@ -48,6 +48,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:marker="`${markerId}:${media.id}`"
 					:disableImageLink="true"
 					:cover="count > 1"
+					:priority="prioritizeCover && index === 0"
+					:coverBadge="useCover"
 					:showControls="count === 1"
 					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
@@ -79,6 +81,8 @@ const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
+	previewCover?: boolean;
+	prioritizeCover?: boolean;
 }>();
 
 const gallery = useTemplateRef('gallery');
@@ -100,7 +104,9 @@ const medias = computed(() => {
 });
 const mediaComponents = new Map<string, MediaComponentExposes | null>();
 const count = computed(() => medias.value.previewable.length);
-const visibleMediaList = computed(() => medias.value.previewable.slice(0, 9));
+// Preserve the full gallery and the normal treatment of sensitive or mixed media.
+const useCover = computed(() => props.previewCover && count.value > 1 && medias.value.previewable.every(file => file.type.startsWith('image/') && !file.isSensitive));
+const visibleMediaList = computed(() => medias.value.previewable.slice(0, useCover.value ? 1 : 9));
 const overflowCount = computed(() => Math.max(0, count.value - visibleMediaList.value.length));
 const markerId = genId();
 
@@ -211,6 +217,21 @@ defineExpose({
 }
 
 .medias {
+	&.cover {
+		aspect-ratio: var(--detail-cover, 1.89);
+		border-radius: 12px;
+		overflow: clip;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+
+		@container (max-width: 380px) {
+			aspect-ratio: var(--detail-cover, 1.5);
+		}
+
+		@media (max-width: 600px) {
+			aspect-ratio: var(--detail-cover, 1.5);
+		}
+	}
+
 	display: grid;
 	grid-gap: 8px;
 

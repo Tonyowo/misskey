@@ -18,47 +18,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</button>
 		<div :class="$style.avatarMeta">
-			<div :class="$style.avatarTitle">群头像</div>
-			<div :class="$style.avatarHint">建议使用方形图片，显示时会以圆形裁切。</div>
+			<div :class="$style.avatarTitle">{{ i18n.ts._groupChat.avatar }}</div>
+			<div :class="$style.avatarHint">{{ i18n.ts._groupChat.square }}</div>
 			<div v-if="canEditAvatar" class="_buttons">
-				<MkButton rounded @click="openAvatarMenu">设置头像</MkButton>
-				<MkButton v-if="avatarFileId_ != null" rounded danger @click="removeAvatar">移除头像</MkButton>
-				<MkButton v-if="!isOwner" primary rounded @click="saveAvatar">保存头像</MkButton>
+				<MkButton rounded @click="openAvatarMenu">{{ i18n.ts._groupChat.setIcon }}</MkButton>
+				<MkButton v-if="avatarFileId_ != null" rounded danger @click="removeAvatar">{{ i18n.ts._groupChat.removeIcon }}</MkButton>
+				<MkButton v-if="!isOwner" primary rounded @click="saveAvatar">{{ i18n.ts._groupChat.saveIcon }}</MkButton>
 			</div>
 		</div>
 	</div>
 
-	<MkInput v-model="name_" :disabled="!isOwner">
+	<MkInput v-model="name_" :disabled="!canWrite || !isOwner">
 		<template #label>{{ i18n.ts.name }}</template>
 	</MkInput>
 
-	<MkTextarea v-model="description_" :disabled="!isOwner">
+	<MkTextarea v-model="description_" :disabled="!canWrite || !isOwner">
 		<template #label>{{ i18n.ts.description }}</template>
 	</MkTextarea>
 
-	<MkSelect v-model="joinPolicy_" :disabled="!isOwner" :items="joinPolicyItems">
-		<template #label>加入方式</template>
+	<MkSelect v-model="joinPolicy_" :disabled="!canWrite || !isOwner" :items="joinPolicyItems">
+		<template #label>{{ i18n.ts._groupChat.policy }}</template>
 	</MkSelect>
 
-	<MkSelect v-model="discoverability_" :disabled="!isOwner" :items="discoverabilityItems">
-		<template #label>可发现性</template>
+	<MkSelect v-model="discoverability_" :disabled="!canWrite || !isOwner" :items="discoverabilityItems">
+		<template #label>{{ i18n.ts._groupChat.visibility }}</template>
 	</MkSelect>
 
-	<MkInput v-model="maxMembers_" type="number" :disabled="!isOwner">
-		<template #label>成员上限</template>
+	<MkInput v-model="maxMembers_" type="number" :disabled="!canWrite || !isOwner">
+		<template #label>{{ i18n.ts._groupChat.limit }}</template>
 	</MkInput>
 
-	<MkSwitch v-model="memberCanInvite_" :disabled="!isOwner">
-		<template #label>允许成员邀请他人</template>
+	<MkSwitch v-model="memberCanInvite_" :disabled="!canWrite || !isOwner">
+		<template #label>{{ i18n.ts._groupChat.allowInvite }}</template>
 	</MkSwitch>
 
-	<MkSwitch v-model="allowJoinRequest_" :disabled="!isOwner">
-		<template #label>允许提交入群申请</template>
+	<MkSwitch v-model="allowJoinRequest_" :disabled="!canWrite || !isOwner">
+		<template #label>{{ i18n.ts._groupChat.allowRequest }}</template>
 	</MkSwitch>
 
-	<div v-if="isOwner" :class="$style.permissionGroup">
-		<div :class="$style.permissionTitle">管理员权限</div>
-		<div :class="$style.permissionHint">群主始终拥有全部权限，以下设置仅控制管理员可执行的操作。</div>
+	<div v-if="canWrite && isOwner" :class="$style.permissionGroup">
+		<div :class="$style.permissionTitle">{{ i18n.ts._groupChat.permissions }}</div>
+		<div :class="$style.permissionHint">{{ i18n.ts._groupChat.ownerRights }}</div>
 		<MkSwitch
 			v-for="permission in adminPermissionItems"
 			:key="permission.value"
@@ -69,54 +69,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkSwitch>
 	</div>
 
-	<MkButton v-if="isOwner" primary @click="save">保存设置</MkButton>
+	<MkButton v-if="canWrite && isOwner" primary @click="save">{{ i18n.ts._groupChat.save }}</MkButton>
 
 	<hr v-if="canManageAnnouncement">
 
 	<MkTextarea v-if="canManageAnnouncement" v-model="announcement_" :disabled="!canManageAnnouncement">
-		<template #label>群公告</template>
+		<template #label>{{ i18n.ts._groupChat.announcement }}</template>
 	</MkTextarea>
 
-	<MkButton v-if="canManageAnnouncement" primary @click="saveAnnouncement">保存群公告</MkButton>
+	<MkButton v-if="canManageAnnouncement" primary @click="saveAnnouncement">{{ i18n.ts._groupChat.saveAnnouncement }}</MkButton>
 
 	<hr v-if="canInvite">
 
 	<div v-if="canInvite" class="_gaps">
 		<div class="_buttons">
-			<MkButton primary @click="createInviteLink"><i class="ti ti-link-plus"></i> 创建邀请链接</MkButton>
+			<MkButton primary @click="createInviteLink"><i class="ti ti-link-plus"></i> {{ i18n.ts._groupChat.createLink }}</MkButton>
 		</div>
 
-		<div v-if="inviteLinks.length === 0" style="opacity: 0.7;">暂无邀请链接</div>
+		<div v-if="inviteLinks.length === 0" style="opacity: 0.7;">{{ i18n.ts._groupChat.noLinks }}</div>
 
 		<div v-for="inviteLink in inviteLinks" :key="inviteLink.id" :class="$style.inviteLink">
 			<div :class="$style.inviteLinkBody">
 				<div :class="$style.inviteLinkCode">{{ inviteLink.code }}</div>
 				<div :class="$style.inviteLinkMeta">
 					<span>{{ formatInviteLinkStatus(inviteLink) }}</span>
-					<span v-if="inviteLink.maxUses != null">已使用 {{ inviteLink.uses }}/{{ inviteLink.maxUses }}</span>
-					<span v-else>已使用 {{ inviteLink.uses }} 次</span>
-					<span v-if="inviteLink.expiresAt">到期时间 <MkTime :time="inviteLink.expiresAt" mode="detail"/></span>
+					<span v-if="inviteLink.maxUses != null">{{ i18n.ts._groupChat.used }} {{ inviteLink.uses }}/{{ inviteLink.maxUses }}</span>
+					<span v-else>{{ i18n.tsx._groupChat.usage({ n: inviteLink.uses }) }}</span>
+					<span v-if="inviteLink.expiresAt">{{ i18n.ts._groupChat.expires }} <MkTime :time="inviteLink.expiresAt" mode="detail"/></span>
 				</div>
 			</div>
 
 			<div :class="$style.inviteLinkActions">
-				<MkButton rounded small @click="copyInviteLink(inviteLink)"><i class="ti ti-copy"></i> 复制</MkButton>
+				<MkButton rounded small @click="copyInviteLink(inviteLink)"><i class="ti ti-copy"></i> {{ i18n.ts._groupChat.copy }}</MkButton>
 				<MkButton
 					v-if="inviteLink.revokedAt == null"
 					rounded
 					small
 					danger
 					@click="revokeInviteLink(inviteLink)"
-				><i class="ti ti-link-off"></i> 撤销</MkButton>
+				><i class="ti ti-link-off"></i> {{ i18n.ts._groupChat.revoke }}</MkButton>
 			</div>
 		</div>
 	</div>
 
 	<hr>
 
-	<MkButton v-if="isOwner || ($i.isAdmin || $i.isModerator)" danger @click="del">删除群聊</MkButton>
+	<MkButton v-if="canWrite && (isOwner || $i.isAdmin || $i.isModerator)" danger @click="del">{{ i18n.ts._groupChat.deleteGroup }}</MkButton>
 
-	<MkSwitch v-if="!isOwner && isJoined" v-model="isMuted">
+	<MkSwitch v-if="canWrite && !isOwner && isJoined" v-model="isMuted">
 		<template #label>{{ i18n.ts._chat.muteThisRoom }}</template>
 	</MkSwitch>
 </div>
@@ -157,13 +157,14 @@ const emit = defineEmits<{
 	(ev: 'updated', room: Misskey.entities.ChatRoom): void;
 }>();
 
+const canWrite = computed(() => $i.policies.chatAvailability === 'available');
 const isOwner = computed(() => {
 	return props.room.ownerId === $i.id;
 });
-const canEditAvatar = computed(() => isOwner.value || props.room.myRole === 'admin');
+const canEditAvatar = computed(() => canWrite.value && (isOwner.value || props.room.myRole === 'admin'));
 const isJoined = computed(() => props.room.isJoined ?? false);
-const canManageAnnouncement = computed(() => props.room.canManageAnnouncement ?? false);
-const canInvite = computed(() => props.room.canInvite ?? false);
+const canManageAnnouncement = computed(() => canWrite.value && !!props.room.canManageAnnouncement);
+const canInvite = computed(() => canWrite.value && !!props.room.canInvite);
 
 const name_ = ref('');
 const description_ = ref('');
@@ -182,24 +183,24 @@ let syncingRoomState = false;
 
 const joinPolicyItems: MkSelectItem<string>[] = [{
 	value: 'invite_only',
-	label: '仅邀请',
+	label: i18n.ts._groupChat.inviteOnly,
 }, {
 	value: 'request_required',
-	label: '需申请审核',
+	label: i18n.ts._groupChat.requestOnly,
 }, {
 	value: 'public',
-	label: '公开可加入',
+	label: i18n.ts._groupChat.publicJoin,
 }];
 
 const discoverabilityItems: MkSelectItem<string>[] = [{
 	value: 'private',
-	label: '私密',
+	label: i18n.ts._groupChat.privateGroup,
 }, {
 	value: 'unlisted',
-	label: '不公开（仅链接可见）',
+	label: i18n.ts._groupChat.linkOnly,
 }, {
 	value: 'public',
-	label: '公开可发现',
+	label: i18n.ts._groupChat.listed,
 }];
 
 const adminPermissionItems: {
@@ -207,25 +208,25 @@ const adminPermissionItems: {
 	label: string;
 }[] = [{
 	value: 'invite',
-	label: '邀请成员',
+	label: i18n.ts._groupChat.invite,
 }, {
 	value: 'approve',
-	label: '审批申请',
+	label: i18n.ts._groupChat.approveRequests,
 }, {
 	value: 'kick',
-	label: '移出成员',
+	label: i18n.ts._groupChat.kick,
 }, {
 	value: 'ban',
-	label: '封禁成员',
+	label: i18n.ts._groupChat.banMember,
 }, {
 	value: 'mute',
-	label: '禁言成员',
+	label: i18n.ts._groupChat.muteMember,
 }, {
 	value: 'announcement',
-	label: '管理群公告',
+	label: i18n.ts._groupChat.manageAnnouncement,
 }, {
 	value: 'pin',
-	label: '置顶消息',
+	label: i18n.ts._groupChat.pin,
 }];
 
 watch(() => props.room, (room) => {
@@ -319,13 +320,15 @@ async function chooseAvatarFromPc() {
 	});
 
 	if (!canceled) {
-		originalOrCropped = await os.cropImageFile(file, {
+		const cropped = await os.cropImageFile(file, {
 			aspectRatio: 1,
 		});
+		if (!cropped) return;
+		originalOrCropped = cropped;
 	}
 
 	const [driveFile] = await os.launchUploader([originalOrCropped], { multiple: false });
-	applyAvatar(driveFile);
+	if (driveFile) applyAvatar(driveFile);
 }
 
 async function chooseAvatarFromDrive() {
@@ -346,7 +349,7 @@ async function chooseAvatarFromDrive() {
 			aspectRatio: 1,
 		});
 
-	applyAvatar(driveFile);
+	if (driveFile) applyAvatar(driveFile);
 }
 
 function removeAvatar() {
@@ -358,7 +361,7 @@ function openAvatarMenu(ev: PointerEvent) {
 	if (!canEditAvatar.value) return;
 
 	os.popupMenu([{
-		text: '群头像',
+		text: i18n.ts._groupChat.avatar,
 		type: 'label',
 	}, {
 		text: i18n.ts.upload,
@@ -373,7 +376,7 @@ function openAvatarMenu(ev: PointerEvent) {
 			void chooseAvatarFromDrive();
 		},
 	}, ...(avatarFileId_.value != null ? [{
-		text: '移除头像',
+		text: i18n.ts._groupChat.removeIcon,
 		icon: 'ti ti-trash',
 		danger: true,
 		action: removeAvatar,
@@ -401,26 +404,30 @@ async function saveAnnouncement() {
 }
 
 async function del() {
+	const roomId = props.room.id;
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: `确定要删除“${name_.value}”吗？`,
+		danger: true,
+		plainText: true,
+		okText: i18n.ts.delete,
+		text: i18n.tsx.deleteAreYouSure({ x: props.room.name }),
 	});
-	if (canceled) return;
+	if (canceled || props.room.id !== roomId) return;
 
 	await os.apiWithDialog('chat/rooms/delete', {
-		roomId: props.room.id,
+		roomId,
 	});
-	emitChatRoomCollectionsInvalidated(props.room.id, ['ownedRooms', 'joiningRooms']);
+	emitChatRoomCollectionsInvalidated(roomId, ['ownedRooms', 'joiningRooms']);
 	emitChatHomeInvalidated({
 		reason: 'room-deleted',
-		roomId: props.room.id,
+		roomId,
 		scopes: ['ownedRooms', 'joiningRooms', 'counts'],
 	});
-	router.push('/chat');
+	if (props.room.id === roomId) router.push('/chat');
 }
 
 watch(isMuted, async () => {
-	if (syncingRoomState) return;
+	if (!canWrite.value || syncingRoomState) return;
 
 	await os.apiWithDialog('chat/rooms/mute', {
 		roomId: props.room.id,
@@ -432,24 +439,24 @@ watch(isMuted, async () => {
 });
 
 function formatInviteLinkStatus(inviteLink: Misskey.entities.ChatRoomInviteLink) {
-	if (inviteLink.revokedAt != null) return '已撤销';
-	if (inviteLink.expiresAt != null && new Date(inviteLink.expiresAt).getTime() <= Date.now()) return '已过期';
-	if (inviteLink.maxUses != null && inviteLink.uses >= inviteLink.maxUses) return '次数已用尽';
-	return '可用';
+	if (inviteLink.revokedAt != null) return i18n.ts._groupChat.revoked;
+	if (inviteLink.expiresAt != null && new Date(inviteLink.expiresAt).getTime() <= Date.now()) return i18n.ts._groupChat.expired;
+	if (inviteLink.maxUses != null && inviteLink.uses >= inviteLink.maxUses) return i18n.ts._groupChat.usedUp;
+	return i18n.ts._groupChat.available;
 }
 
 async function createInviteLink() {
 	const expiresInDays = await os.inputText({
-		title: '创建邀请链接',
-		text: '有效期天数（留空表示永不过期）',
-		placeholder: '例如 7',
+		title: i18n.ts._groupChat.createLink,
+		text: i18n.ts._groupChat.days,
+		placeholder: i18n.ts._groupChat.seven,
 	});
 	if (expiresInDays.canceled) return;
 
 	const maxUsesInput = await os.inputText({
-		title: '创建邀请链接',
-		text: '可使用次数（留空表示不限次数）',
-		placeholder: '例如 20',
+		title: i18n.ts._groupChat.createLink,
+		text: i18n.ts._groupChat.uses,
+		placeholder: i18n.ts._groupChat.twenty,
 	});
 	if (maxUsesInput.canceled) return;
 
@@ -459,7 +466,7 @@ async function createInviteLink() {
 	if ((expiresInDays.result && (expiresAtDays == null || !Number.isFinite(expiresAtDays) || expiresAtDays <= 0)) || (maxUsesInput.result && (maxUses == null || !Number.isFinite(maxUses) || maxUses <= 0))) {
 		await os.alert({
 			type: 'warning',
-			text: '请输入有效的正整数。',
+			text: i18n.ts._groupChat.positive,
 		});
 		return;
 	}

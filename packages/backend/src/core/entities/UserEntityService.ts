@@ -466,6 +466,8 @@ export class UserEntityService implements OnModuleInit {
 		const packed = {
 			id: user.id,
 			name: user.name,
+			isStaff: user.host == null && !user.isDeleted && this.roleService.isModerator(user),
+			verification: user.host == null && !user.isDeleted && user.verification?.kind ? { kind: user.verification.kind, description: user.verification.description } : null,
 			username: user.username,
 			host: user.host,
 			avatarUrl: (user.avatarId == null ? null : user.avatarUrl) ?? this.getIdenticonUrl(user),
@@ -493,18 +495,16 @@ export class UserEntityService implements OnModuleInit {
 			} : undefined) : undefined,
 			emojis: this.customEmojiService.populateEmojis(user.emojis, user.host),
 			onlineStatus: this.getOnlineStatus(user),
-			// パフォーマンス上の理由で、明示的に設定しない場合はローカルユーザーのみ取得
-			badgeRoles: (this.meta.showRoleBadgesOfRemoteUsers || user.host == null) ? this.roleService.getUserBadgeRoles(user.id).then((rs) => rs
-				.filter((r) => r.isPublic || iAmModerator)
-				.sort((a, b) => b.displayOrder - a.displayOrder)
-				.map((r) => ({
-					name: r.name,
-					iconUrl: r.iconUrl,
-					displayOrder: r.displayOrder,
-				})),
-			) : undefined,
+			// Keep the legacy field for clients without exposing role icons in feeds.
+			badgeRoles: [],
 
 			...(isDetailed ? {
+				displayedAchievements: user.host == null && !user.isDeleted
+					? (profile!.honorSettings?.worn ?? []).slice(0, 3).flatMap(name => {
+						if (profile!.honorSettings?.hidden.includes(name)) return [];
+						return profile!.achievements.find(item => item.name === name) ?? [];
+					})
+					: [],
 				url: profile!.url,
 				uri: user.uri,
 				movedTo: user.movedToUri ? this.apPersonService.resolvePerson(user.movedToUri).then(user => user.id).catch(() => null) : null,
@@ -548,9 +548,11 @@ export class UserEntityService implements OnModuleInit {
 					description: role.description,
 					isModerator: role.isModerator,
 					isAdministrator: role.isAdministrator,
+					...(role.asBadge ? { asBadge: true } : {}),
 					displayOrder: role.displayOrder,
 				}))),
 				memo: memo,
+				verificationRevision: iAmModerator ? user.verification?.revision ?? null : undefined,
 				moderationNote: iAmModerator ? (profile!.moderationNote ?? '') : undefined,
 			} : {}),
 
@@ -598,7 +600,12 @@ export class UserEntityService implements OnModuleInit {
 				mutingNotificationTypes: [], // 後方互換性のため
 				notificationRecieveConfig: profile!.notificationRecieveConfig,
 				emailNotificationTypes: profile!.emailNotificationTypes,
-				achievements: profile!.achievements,
+				honorSettings: opts.schema === 'MeDetailed' ? {
+					revision: profile!.honorSettings?.revision ?? null,
+					hidden: profile!.honorSettings?.hidden ?? [],
+				} : undefined,
+				achievements: opts.schema === 'MeDetailed' ? profile!.achievements
+					: profile!.achievements.filter(item => !profile!.honorSettings?.hidden.includes(item.name)),
 				loggedInDays: profile!.loggedInDates.length,
 				policies: this.roleService.getUserPolicies(user.id),
 			} : {}),

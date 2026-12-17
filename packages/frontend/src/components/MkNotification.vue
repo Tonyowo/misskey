@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.contentVisibilityAuto]: contentVisibilityAuto }]">
+<div :class="[$style.root, { [$style.inbox]: inbox, [$style.contentVisibilityAuto]: contentVisibilityAuto }]">
 	<div :class="$style.head">
 		<MkAvatar v-if="['pollEnded', 'note'].includes(notification.type) && 'note' in notification" :class="$style.icon" :user="notification.note.user" link preview/>
 		<MkAvatar v-else-if="['roleAssigned', 'achievementEarned', 'exportCompleted', 'login', 'createToken', 'scheduledNotePosted', 'scheduledNotePostFailed', 'abuseReportResolved'].includes(notification.type)" :class="$style.icon" :user="$i" link preview/>
@@ -19,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				[$style.t_followRequestAccepted]: notification.type === 'followRequestAccepted',
 				[$style.t_receiveFollowRequest]: notification.type === 'receiveFollowRequest',
 				[$style.t_renote]: notification.type === 'renote',
-				[$style.t_reply]: notification.type === 'reply',
+				[$style.t_reply]: notification.type === 'reply' || notification.type === 'workReply',
+				[$style.t_workLike]: notification.type === 'workLike',
 				[$style.t_mention]: notification.type === 'mention',
 				[$style.t_quote]: notification.type === 'quote',
 				[$style.t_pollEnded]: notification.type === 'pollEnded',
@@ -27,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				[$style.t_scheduledNotePostFailed]: notification.type === 'scheduledNotePostFailed',
 				[$style.t_achievementEarned]: notification.type === 'achievementEarned',
 				[$style.t_exportCompleted]: notification.type === 'exportCompleted',
+				[$style.t_abuseReportResolved]: notification.type === 'abuseReportResolved',
 				[$style.t_login]: notification.type === 'login',
 				[$style.t_createToken]: notification.type === 'createToken',
 				[$style.t_chatRoomInvitationReceived]: notification.type === 'chatRoomInvitationReceived',
@@ -37,6 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else-if="notification.type === 'receiveFollowRequest'" class="ti ti-clock"></i>
 			<i v-else-if="notification.type === 'followRequestAccepted'" class="ti ti-check"></i>
 			<i v-else-if="notification.type === 'renote'" class="ti ti-repeat"></i>
+			<i v-else-if="notification.type === 'workLike'" class="ti ti-heart-filled"></i>
+			<i v-else-if="notification.type === 'workReply'" class="ti ti-message-circle"></i>
 			<i v-else-if="notification.type === 'reply'" class="ti ti-arrow-back-up"></i>
 			<i v-else-if="notification.type === 'mention'" class="ti ti-at"></i>
 			<i v-else-if="notification.type === 'quote'" class="ti ti-quote"></i>
@@ -76,12 +80,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="notification.type === 'createToken'">{{ i18n.ts._notification.createToken }}</span>
 			<span v-else-if="notification.type === 'test'">{{ i18n.ts._notification.testNotification }}</span>
 			<span v-else-if="notification.type === 'exportCompleted'">{{ i18n.tsx._notification.exportOfXCompleted({ x: exportEntityName[notification.exportedEntity] }) }}</span>
-			<MkA v-else-if="notification.type === 'follow' || notification.type === 'mention' || notification.type === 'reply' || notification.type === 'renote' || notification.type === 'quote' || notification.type === 'reaction' || notification.type === 'receiveFollowRequest' || notification.type === 'followRequestAccepted'" v-user-preview="notification.user.id" :class="$style.headerName" :to="userPage(notification.user)"><MkUserName :user="notification.user"/></MkA>
+			<MkA v-else-if="notification.type === 'workLike' || notification.type === 'workReply' || notification.type === 'follow' || notification.type === 'mention' || notification.type === 'reply' || notification.type === 'renote' || notification.type === 'quote' || notification.type === 'reaction' || notification.type === 'receiveFollowRequest' || notification.type === 'followRequestAccepted'" v-user-preview="notification.user.id" :class="$style.headerName" :to="userPage(notification.user)"><MkUserName :user="notification.user"/></MkA>
 			<span v-else-if="notification.type === 'reaction:grouped' && notification.note.reactionAcceptance === 'likeOnly'">{{ i18n.tsx._notification.likedBySomeUsers({ n: getActualReactedUsersCount(notification) }) }}</span>
 			<span v-else-if="notification.type === 'reaction:grouped'">{{ i18n.tsx._notification.reactedBySomeUsers({ n: getActualReactedUsersCount(notification) }) }}</span>
 			<span v-else-if="notification.type === 'renote:grouped'">{{ i18n.tsx._notification.renotedBySomeUsers({ n: notification.users.length }) }}</span>
 			<span v-else-if="notification.type === 'app'">{{ notification.header }}</span>
-			<MkTime v-if="withTime" :time="notification.createdAt" :class="$style.headerTime"/>
+			<MkTime v-if="withTime && !inbox" :time="notification.createdAt" :class="$style.headerTime"/>
 		</header>
 		<div>
 			<MkA v-if="notification.type === 'reaction' || notification.type === 'reaction:grouped'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
@@ -94,7 +98,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<Mfm :text="getNoteSummary(notification.note.renote)" :plain="true" :nowrap="true" :author="notification.note.renote?.user"/>
 				<i class="ti ti-quote" :class="$style.quote"></i>
 			</MkA>
-			<MkA v-else-if="notification.type === 'reply'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
+			<MkA v-else-if="notification.type === 'reply'" :class="$style.text" :to="notification.note.replyId ? replyLocation(notification.note.replyId, notification.note.id) : notePage(notification.note)" :title="getNoteSummary(notification.note)">
 				<Mfm :text="getNoteSummary(notification.note)" :plain="true" :nowrap="true" :author="notification.note.user"/>
 			</MkA>
 			<MkA v-else-if="notification.type === 'mention'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
@@ -120,7 +124,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ notification.role.name }}
 			</div>
 			<div v-else-if="notification.type === 'chatRoomInvitationReceived'" :class="$style.text">
-				{{ notification.invitation.room.name }}
+				<MkA v-if="$i.policies.chatAvailability !== 'unavailable'" :to="`/chat/room/${notification.invitation.room.id}`">{{ notification.invitation.room.name }}</MkA>
+				<template v-else>{{ notification.invitation.room.name }}</template>
 			</div>
 			<MkA v-else-if="notification.type === 'achievementEarned'" :class="$style.text" to="/my/achievements">
 				{{ i18n.ts._achievements._types[`_${notification.achievement}`].title }}
@@ -150,6 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<span v-else-if="notification.type === 'test'" :class="$style.text">{{ i18n.ts._notification.notificationWillBeDisplayedLikeThis }}</span>
+			<MkA v-else-if="'workPath' in notification" class="_link" :class="$style.text" :to="notification.workPath">{{ notification.type === 'workReply' ? i18n.ts._kuping.replyNotice : i18n.ts._kuping.likeNotice }}</MkA>
 			<span v-else-if="notification.type === 'app'" :class="$style.text">
 				<Mfm :text="notification.body" :nowrap="false"/>
 			</span>
@@ -173,6 +179,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
+		<MkTime v-if="withTime && inbox" :time="notification.createdAt" :class="$style.headerTime"/>
 	</div>
 </div>
 </template>
@@ -183,6 +190,7 @@ import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { replyLocation } from '@/utility/community-content.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
@@ -193,6 +201,7 @@ const $i = ensureSignin();
 
 const props = withDefaults(defineProps<{
 	notification: Misskey.entities.Notification;
+	inbox?: boolean;
 	withTime?: boolean;
 	full?: boolean;
 	contentVisibilityAuto?: boolean;
@@ -250,15 +259,6 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 		content-visibility: auto;
 		contain-intrinsic-size: 0 100px;
 	}
-
-	--eventFollow: #36aed2;
-	--eventRenote: #36d298;
-	--eventReply: #007aff;
-	--eventReactionHeart: var(--MI_THEME-love);
-	--eventReaction: #e99a0b;
-	--eventAchievement: #cb9a11;
-	--eventLogin: #007aff;
-	--eventOther: #88a6b7;
 }
 
 .head {
@@ -286,19 +286,7 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 	height: 80%;
 	font-size: 15px;
 	border-radius: 100%;
-	color: #fff;
-}
-
-.icon_reactionGroup {
-	background: var(--eventReaction);
-}
-
-.icon_reactionGroupHeart {
-	background: var(--eventReactionHeart);
-}
-
-.icon_renoteGroup {
-	background: var(--eventRenote);
+	color: var(--MI_THEME-fgOnAccent);
 }
 
 .icon_app {
@@ -319,81 +307,44 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 	box-shadow: 0 0 0 3px var(--MI_THEME-panel);
 	font-size: 11px;
 	text-align: center;
-	color: #fff;
+	color: var(--MI_THEME-fgOnAccent);
 
 	&:empty {
 		display: none;
 	}
+
+	&:has(> i) {
+		pointer-events: none;
+	}
 }
 
-.t_follow, .t_followRequestAccepted, .t_receiveFollowRequest {
-	background: var(--eventFollow);
-	pointer-events: none;
+.t_follow, .t_followRequestAccepted, .t_receiveFollowRequest,
+.t_reply, .t_mention, .t_login, .t_chatRoomInvitationReceived {
+	background: var(--MI_THEME-accent);
 }
 
-.t_renote {
-	background: var(--eventRenote);
-	pointer-events: none;
+.icon_renoteGroup, .t_renote, .t_quote {
+	background: var(--MI_THEME-renote);
 }
 
-.t_quote {
-	background: var(--eventRenote);
-	pointer-events: none;
+.icon_reactionGroupHeart {
+	background: var(--MI_THEME-love);
 }
 
-.t_reply {
-	background: var(--eventReply);
-	pointer-events: none;
-}
-
-.t_mention {
-	background: var(--eventOther);
-	pointer-events: none;
-}
-
-.t_pollEnded {
-	background: var(--eventOther);
-	pointer-events: none;
-}
-
-.t_scheduledNotePosted {
-	background: var(--eventOther);
-	pointer-events: none;
+.icon_reactionGroup, .t_achievementEarned {
+	background: var(--MI_THEME-saved);
+	color: var(--MI_THEME-fgOnSaved, var(--MI_THEME-fgOnAccent));
 }
 
 .t_scheduledNotePostFailed {
-	background: var(--eventOther);
-	pointer-events: none;
+	color: var(--MI_THEME-fgOnError);
+	background: var(--MI_THEME-error);
 }
 
-.t_achievementEarned {
-	background: var(--eventAchievement);
-	pointer-events: none;
-}
-
-.t_exportCompleted {
-	background: var(--eventOther);
-	pointer-events: none;
-}
-
-.t_roleAssigned {
-	background: var(--eventOther);
-	pointer-events: none;
-}
-
-.t_login {
-	background: var(--eventLogin);
-	pointer-events: none;
-}
-
-.t_createToken {
-	background: var(--eventOther);
-	pointer-events: none;
-}
-
-.t_chatRoomInvitationReceived {
-	background: var(--eventOther);
-	pointer-events: none;
+.t_workLike { background: var(--MI_THEME-love); }
+.t_pollEnded, .t_scheduledNotePosted, .t_exportCompleted, .t_roleAssigned, .t_createToken, .t_abuseReportResolved {
+	background: var(--MI_THEME-muted);
+	color: var(--MI_THEME-panel);
 }
 
 .tail {
@@ -496,6 +447,19 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 	.root {
 		padding: 12px;
 		font-size: 0.85em;
+	}
+}
+.root.inbox {
+	padding: 18px 0;
+	gap: 12px;
+	font-size: .93rem;
+	.head { margin-right: 0; }
+	.headerName { font-weight: 600; }
+	.tail { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+	.headerTime { margin-left: 0; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	.quote { display: none; }
+	@container (max-width: 500px) {
+		.head { width: 36px; height: 36px; }
 	}
 }
 </style>

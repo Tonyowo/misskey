@@ -5,12 +5,12 @@
 
 body.wc-failure {
 	--paper: #fff;
-	--muted: #626c6a;
-	--tint: #edf6db;
-	--ink: #486800;
-	--line: #e7ece8;
-	color: #23322e;
-	background: radial-gradient(ellipse at top, #edf6df, transparent 65%), #f5f7f6;
+	--muted: #566b7c;
+	--tint: #e8f5fd;
+	--ink: #0672b5;
+	--line: #e0e9f0;
+	color: #243647;
+	background: radial-gradient(ellipse at top, #e8f5fd, transparent 65%), #f4f7fa;
 	margin: 0;
 	padding: 24px 16px;
 	display: flex;
@@ -24,13 +24,13 @@ body.wc-failure {
 
 @media (prefers-color-scheme: dark) {
 	body.wc-failure {
-		--paper: #202925;
-		--muted: #b1bfb9;
-		--tint: #35432d;
-		--ink: #c1e97a;
-		--line: #39453e;
-		color: #eef4ef;
-		background: radial-gradient(ellipse at top, #233223, transparent 65%), #121815;
+		--paper: #1e2b36;
+		--muted: #b0c4d3;
+		--tint: #173d57;
+		--ink: #74c8fc;
+		--line: #344653;
+		color: #dae6ee;
+		background: radial-gradient(ellipse at top, #173d57, transparent 65%), #151e26;
 	}
 }
 
@@ -41,7 +41,7 @@ body.wc-failure {
 	padding: 36px clamp(20px, 6vw, 36px) 26px;
 	border-radius: 26px;
 	background: var(--paper);
-	box-shadow: 0 12px 48px #183b2310;
+	box-shadow: 0 12px 48px #163b5810;
 	text-align: center;
 	overflow-wrap: anywhere;
 }
@@ -62,8 +62,8 @@ body.wc-failure {
 .wc-failure button {
 	border: 0;
 	border-radius: 24px;
-	background: #b4e651;
-	color: #203407;
+	background: #0672b5;
+	color: #ffffff;
 	font: inherit;
 	font-weight: 650;
 	padding: 10px 36px;
@@ -71,7 +71,8 @@ body.wc-failure {
 	cursor: pointer;
 }
 
-.wc-failure button:hover { filter: brightness(1.05); }
+.wc-failure button:hover { background: #055e96; }
+.wc-failure :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .wc-failure details {
 	margin-top: 24px;
 	padding-top: 8px;

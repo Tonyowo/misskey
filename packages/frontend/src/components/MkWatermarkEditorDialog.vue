@@ -6,10 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
+	editor
 	:width="1000"
 	:height="600"
 	:scroll="false"
 	:withOkButton="true"
+	@esc="cancel()"
 	@close="cancel()"
 	@ok="save()"
 	@closed="emit('closed')"
@@ -22,9 +24,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.previewContainer">
 				<div class="_acrylic" :class="$style.previewTitle">{{ i18n.ts.preview }}</div>
 				<div v-if="props.image == null" class="_acrylic" :class="$style.previewControls">
-					<button class="_button" :class="[$style.previewControlsButton, sampleImageType === '3_2' ? $style.active : null]" @click="sampleImageType = '3_2'"><i class="ti ti-crop-landscape"></i></button>
-					<button class="_button" :class="[$style.previewControlsButton, sampleImageType === '2_3' ? $style.active : null]" @click="sampleImageType = '2_3'"><i class="ti ti-crop-portrait"></i></button>
-					<button class="_button" :class="[$style.previewControlsButton]" @click="choiceImage"><i class="ti ti-upload"></i></button>
+					<button class="_button" :class="[$style.previewControlsButton, sampleImageType === '3_2' ? $style.active : null]" aria-label="3:2" :aria-pressed="sampleImageType === '3_2'" @click="sampleImageType = '3_2'"><i class="ti ti-crop-landscape"></i></button>
+					<button class="_button" :class="[$style.previewControlsButton, sampleImageType === '2_3' ? $style.active : null]" aria-label="2:3" :aria-pressed="sampleImageType === '2_3'" @click="sampleImageType = '2_3'"><i class="ti ti-crop-portrait"></i></button>
+					<button class="_button" :class="[$style.previewControlsButton]" :aria-label="i18n.ts.upload" @click="choiceImage"><i class="ti ti-upload"></i></button>
 				</div>
 			</div>
 		</template>
@@ -54,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						></XLayer>
 					</MkFolder>
 
-					<MkButton rounded primary style="margin: 0 auto;" @click="addLayer"><i class="ti ti-plus"></i></MkButton>
+					<MkButton rounded primary style="margin: 0 auto;" @click="addLayer"><i class="ti ti-plus"></i> {{ i18n.ts.add }} · {{ i18n.ts.watermark }}</MkButton>
 				</div>
 			</div>
 		</template>
@@ -188,7 +190,9 @@ const dialog = useTemplateRef('dialog');
 async function cancel() {
 	if (props.presetEditMode) {
 		const { canceled } = await os.confirm({
-			type: 'question',
+			type: 'warning',
+			danger: true,
+			okText: i18n.ts.discard,
 			text: i18n.ts._watermarkEditor.quitWithoutSaveConfirm,
 		});
 		if (canceled) return;
@@ -442,7 +446,11 @@ function removeLayer(layer: WatermarkPreset['layers'][number]) {
 }
 
 .previewControlsButton {
+	min-width: 40px;
+	min-height: 36px;
+	border-radius: 18px;
 	&.active {
+		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);
 	}
 }

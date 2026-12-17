@@ -29,6 +29,7 @@ export type StoredDrafts = {
 			scheduledAt: number | null;
 			publishUnknown?: boolean;
 			editRevision?: number;
+			cloudRevision?: number;
 		};
 	};
 };
@@ -42,10 +43,12 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 		if (typeof draft?.updatedAt !== 'string' || typeof draft.data?.text !== 'string' || (draft.ownerId != null && draft.ownerId !== userId)) return [];
 		// Legacy edit keys lack an owner. Never expose them in another account's draft list.
 		const edit = /^edit:([^:]+)$/.exec(key);
-		const match = /^(?:channel:([^:]+?))?(note|reply|renote|cloud|topic):(?:([^:]+):)?([^:]+)$/.exec(key);
+		const match = /^(?:channel:([^:]+?))?(note|reply|renote|cloud|topic|essay):(?:([^:]+):)?([^:]+)$/.exec(key);
 		if (edit ? draft.ownerId !== userId : !match || match[4] !== userId) return [];
 		if (match && (match[2] === 'note') !== (match[3] == null)) return [];
 		const { data } = draft;
+		const hidden = data.useCw || data.text.includes('$[replyVisible') || data.visibility === 'specified';
+		const first = data.files?.[0];
 		if (!data.text?.trim() && !data.hashtags?.trim() && !data.cw?.trim() && !data.files?.length && !data.poll && !data.quoteId && !data.publishUnknown) return [];
 		const replyId = draft.replyId ?? (match?.[2] === 'reply' ? match[3] : undefined);
 		const renoteId = draft.renoteId ?? (match?.[2] === 'renote' ? match[3] : undefined);
@@ -53,7 +56,10 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 			key, updatedAt: draft.updatedAt, editId: edit?.[1], replyId, renoteId,
 			cloudId: match?.[2] === 'cloud' ? match[3] : undefined,
 			channelId: draft.channelId ?? match?.[1],
-			preview: data.useCw || data.text?.includes('$[replyVisible') || data.visibility === 'specified' ? null : data.text?.trim(),
+			preview: hidden ? null : data.text.trim(),
+			visibility: data.visibility,
+			hashtags: hidden ? undefined : data.hashtags,
+			cover: !hidden && first?.type?.startsWith('image/') && !first.isSensitive ? first : undefined,
 		}];
 	}).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

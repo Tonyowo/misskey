@@ -5,26 +5,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
+	<div :class="tools.page">
 		<div class="_gaps_m">
+			<MkInfo>{{ labels.request }}</MkInfo>
 			<div class="_gaps_m">
 				<MkInput v-model="endpoint" :datalist="endpoints" @update:modelValue="onEndpointChange()">
-					<template #label>Endpoint</template>
+					<template #label>{{ labels.endpoint }}</template>
 				</MkInput>
 				<MkTextarea v-model="body" code>
-					<template #label>Params (JSON or JSON5)</template>
+					<template #label>{{ labels.params }} (JSON / JSON5)</template>
 				</MkTextarea>
 				<MkSwitch v-model="withCredential">
-					With credential
+					{{ labels.credentials }}
 				</MkSwitch>
-				<MkButton primary :disabled="sending" @click="send">
+				<MkButton primary rounded :class="tools.primary" :disabled="sending || !endpoint.trim()" @click="send">
 					<template v-if="sending"><MkEllipsis/></template>
-					<template v-else><i class="ti ti-send"></i> Send</template>
+					<template v-else><i class="ti ti-send"></i> {{ i18n.ts.send }}</template>
 				</MkButton>
 			</div>
-			<div v-if="res">
+			<div v-if="res" aria-live="polite">
 				<MkTextarea v-model="res" code readonly tall>
-					<template #label>Response</template>
+					<template #label>{{ labels.response }}</template>
 				</MkTextarea>
 			</div>
 		</div>
@@ -33,9 +34,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from './tools.module.scss';
 import { ref, computed } from 'vue';
 import JSON5 from 'json5';
 import type { Endpoints } from 'misskey-js';
+import { i18n } from '@/i18n.js';
+import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -43,6 +47,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 
+const labels = i18n.ts._toolbox;
 const body = ref('{}');
 const endpoint = ref('');
 const endpoints = ref<string[]>([]);
@@ -54,20 +59,34 @@ misskeyApi('endpoints').then(endpointResponse => {
 	endpoints.value = endpointResponse;
 });
 
-function send() {
+async function send() {
+	if (sending.value || !endpoint.value.trim()) return;
+	let requestBody;
+	try {
+		requestBody = JSON5.parse(body.value);
+		if (!requestBody || Array.isArray(requestBody) || typeof requestBody !== 'object') throw new Error();
+	} catch {
+		res.value = labels.badParams;
+		return;
+	}
+
 	sending.value = true;
-	const requestBody = JSON5.parse(body.value);
-	misskeyApi(endpoint.value as keyof Endpoints, requestBody, requestBody.i || (withCredential.value ? undefined : null)).then(resp => {
-		sending.value = false;
-		res.value = JSON5.stringify(resp, null, 2);
-	}, err => {
-		sending.value = false;
+	try {
+		const response = await misskeyApi(endpoint.value.trim() as keyof Endpoints, requestBody, requestBody.i || (withCredential.value ? undefined : null));
+		res.value = JSON5.stringify(response ?? null, null, 2);
+	} catch (err) {
 		res.value = JSON5.stringify(err, null, 2);
-	});
+	} finally {
+		sending.value = false;
+	}
 }
 
 function onEndpointChange() {
-	misskeyApi('endpoint', { endpoint: endpoint.value }, withCredential.value ? undefined : null).then(resp => {
+	const selected = endpoint.value;
+	const original = body.value;
+	if (!endpoints.value.includes(selected)) return;
+	misskeyApi('endpoint', { endpoint: selected }, withCredential.value ? undefined : null).then(resp => {
+		if (selected !== endpoint.value || original !== body.value) return;
 		if (resp == null) {
 			body.value = '{}';
 			return;
@@ -84,7 +103,7 @@ function onEndpointChange() {
 				null;
 		}
 		body.value = JSON5.stringify(endpointBody, null, 2);
-	});
+	}).catch(() => { /* Manual parameter entry remains available. */ });
 }
 
 const headerActions = computed(() => []);
@@ -92,7 +111,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: 'API console',
+	title: labels.api,
 	icon: 'ti ti-terminal-2',
 }));
 </script>

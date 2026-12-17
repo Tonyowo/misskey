@@ -18,6 +18,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireModerator: true,
+	requiredRolePolicy: 'canInvite',
 	kind: 'write:admin:invite-codes',
 
 	errors: {

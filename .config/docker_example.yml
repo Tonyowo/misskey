@@ -31,6 +31,10 @@ url: https://example.tld/
 # The port that your Misskey server should listen on.
 port: 3000
 
+# Before the first start, set a unique secret for creating the initial administrator.
+# Keep the setup page private until the administrator account exists.
+# setupPassword: replace_with_a_random_secret
+
 #   ┌──────────────────────────┐
 #───┘ PostgreSQL configuration └────────────────────────────────
 

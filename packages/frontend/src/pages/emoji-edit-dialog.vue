@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkWindow
+<component
+	:is="compact ? MkModalWindow : MkWindow"
 	ref="windowEl"
-	:initialWidth="400"
-	:initialHeight="500"
-	:canResize="true"
+	v-bind="compact ? {} : { initialWidth: 400, initialHeight: 500, canResize: true }"
+	@esc="windowEl?.close()"
 	@close="windowEl?.close()"
 	@closed="emit('closed')"
 >
 	<template v-if="emoji" #header>:{{ emoji.name }}:</template>
-	<template v-else #header>New emoji</template>
+	<template v-else #header>{{ i18n.ts._communityPanel.emoji }}</template>
 
 	<div style="display: flex; flex-direction: column; min-height: 100%;">
 		<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px; flex-grow: 1;">
@@ -72,15 +72,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div :class="$style.footer">
-			<MkButton primary rounded style="margin: 0 auto;" @click="done"><i class="ti ti-check"></i> {{ props.emoji ? i18n.ts.update : i18n.ts.create }}</MkButton>
+			<MkButton primary rounded :full="compact" style="margin: 0 auto;" @click="done"><i class="ti ti-check"></i> {{ props.emoji ? i18n.ts.update : i18n.ts.create }}</MkButton>
 		</div>
 	</div>
-</MkWindow>
+</component>
 </template>
 
 <script lang="ts" setup>
 import { computed, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkWindow from '@/components/MkWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -103,7 +104,8 @@ const emit = defineEmits<{
 	(ev: 'closed'): void
 }>();
 
-const windowEl = useTemplateRef('windowEl');
+const compact = window.matchMedia('(max-width: 600px)').matches;
+const windowEl = useTemplateRef<{ close: () => void }>('windowEl');
 const name = ref<string>(props.emoji ? props.emoji.name : '');
 const category = ref<string>(props.emoji?.category ? props.emoji.category : '');
 const aliases = ref<string>(props.emoji ? props.emoji.aliases.join(' ') : '');
@@ -203,6 +205,8 @@ async function del() {
 	if (!props.emoji) return;
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: name.value }),
 	});
 	if (canceled) return;
@@ -260,7 +264,8 @@ async function del() {
 	left: 0;
 	padding: 12px;
 	border-top: solid 0.5px var(--MI_THEME-divider);
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
+	background: var(--MI_THEME-panel);
+	padding-bottom: max(12px, env(safe-area-inset-bottom));
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 }

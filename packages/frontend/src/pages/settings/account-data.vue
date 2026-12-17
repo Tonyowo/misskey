@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/account-data" :label="i18n.ts._settings.accountData" :keywords="['import', 'export', 'data', 'archive']" icon="ti ti-package">
 	<div class="_gaps_m">
-		<MkFeatureBanner icon="/fluent-emoji/1f4e6.png" color="#ff9100">
+		<p class="_caption">
 			<SearchText>{{ i18n.ts._settings.accountDataBanner }}</SearchText>
-		</MkFeatureBanner>
+		</p>
 
 		<div class="_gaps_s">
 			<SearchMarker :keywords="['notes']">
@@ -164,11 +164,10 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { selectFile } from '@/utility/drive.js';
+import { chooseDriveFile } from '@/utility/drive.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
-import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import { prefer } from '@/preferences.js';
 
 const excludeMutingUsers = ref(false);
@@ -232,47 +231,67 @@ const exportAntennas = () => {
 	misskeyApi('i/export-antennas', {}).then(onExportSuccess).catch(onError);
 };
 
-const importFollowing = async (ev: PointerEvent) => {
-	const file = await selectFile({
-		anchorElement: ev.currentTarget ?? ev.target,
-		multiple: false,
+function chooseImport(ev: PointerEvent, json = false): Promise<{ fileId?: string; contents?: string } | null> {
+	const labels = i18n.ts._mediaManager;
+	return new Promise(resolve => {
+		os.popupMenu([{
+			text: labels.device, icon: 'ti ti-device-mobile',
+			action: () => {
+				const input = window.document.createElement('input');
+				input.type = 'file';
+				input.accept = json ? '.json' : '.csv';
+				input.onchange = async () => {
+					try {
+						const file = input.files?.[0];
+						if (!file || file.size > 65536 || !file.name.toLowerCase().endsWith(input.accept)) throw new Error();
+						const contents = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim();
+						if (!contents || contents.includes('\0') || (json && !Array.isArray(JSON.parse(contents)))) throw new Error();
+						resolve({ contents });
+					} catch {
+						os.alert({ type: 'error', text: labels.badImport });
+						resolve(null);
+					}
+				};
+				input.click();
+			},
+		}, {
+			text: labels.existing, icon: 'ti ti-folder',
+			action: async () => {
+				const [file] = await chooseDriveFile({ multiple: false });
+				resolve(file ? { fileId: file.id } : null);
+			},
+		}], ev.currentTarget as HTMLElement);
 	});
-	misskeyApi('i/import-following', {
-		fileId: file.id,
-		withReplies: withReplies.value,
-	}).then(onImportSuccess).catch(onError);
+}
+
+const importFollowing = async (ev: PointerEvent) => {
+	const source = await chooseImport(ev);
+	if (!source) return;
+	misskeyApi('i/import-following', { ...source, withReplies: withReplies.value }).then(onImportSuccess).catch(onError);
 };
 
 const importUserLists = async (ev: PointerEvent) => {
-	const file = await selectFile({
-		anchorElement: ev.currentTarget ?? ev.target,
-		multiple: false,
-	});
-	misskeyApi('i/import-user-lists', { fileId: file.id }).then(onImportSuccess).catch(onError);
+	const source = await chooseImport(ev);
+	if (!source) return;
+	misskeyApi('i/import-user-lists', source).then(onImportSuccess).catch(onError);
 };
 
 const importMuting = async (ev: PointerEvent) => {
-	const file = await selectFile({
-		anchorElement: ev.currentTarget ?? ev.target,
-		multiple: false,
-	});
-	misskeyApi('i/import-muting', { fileId: file.id }).then(onImportSuccess).catch(onError);
+	const source = await chooseImport(ev);
+	if (!source) return;
+	misskeyApi('i/import-muting', source).then(onImportSuccess).catch(onError);
 };
 
 const importBlocking = async (ev: PointerEvent) => {
-	const file = await selectFile({
-		anchorElement: ev.currentTarget ?? ev.target,
-		multiple: false,
-	});
-	misskeyApi('i/import-blocking', { fileId: file.id }).then(onImportSuccess).catch(onError);
+	const source = await chooseImport(ev);
+	if (!source) return;
+	misskeyApi('i/import-blocking', source).then(onImportSuccess).catch(onError);
 };
 
 const importAntennas = async (ev: PointerEvent) => {
-	const file = await selectFile({
-		anchorElement: ev.currentTarget ?? ev.target,
-		multiple: false,
-	});
-	misskeyApi('i/import-antennas', { fileId: file.id }).then(onImportSuccess).catch(onError);
+	const source = await chooseImport(ev, true);
+	if (!source) return;
+	misskeyApi('i/import-antennas', source).then(onImportSuccess).catch(onError);
 };
 
 const headerActions = computed(() => []);

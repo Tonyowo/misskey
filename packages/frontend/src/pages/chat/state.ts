@@ -18,6 +18,16 @@ type WithId = {
 	id: string;
 };
 
+// The HTTP receipt and the stream can arrive in either order. Preserve existing
+// reactions and leave older, unloaded pages to the pagination cursor.
+export function insertChatMessage<T extends WithId & { createdAt: string }>(items: T[], message: T, hasOlder: boolean): boolean {
+	if (items.some(item => item.id === message.id)) return false;
+	const index = items.findIndex(item => item.createdAt <= message.createdAt);
+	if (index < 0 && hasOlder && items.length > 0) return false;
+	items.splice(index < 0 ? items.length : index, 0, message);
+	return true;
+}
+
 export function emitChatRoomUpdated(roomId: string, patch: Partial<Misskey.entities.ChatRoom>): void {
 	globalEvents.emit('chatRoomUpdated', {
 		roomId,

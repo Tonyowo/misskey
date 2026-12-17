@@ -11,7 +11,13 @@ import My from '@/pages/my.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 
-vi.mock('@/i.js', () => ({ ensureSignin: vi.fn(), iAmModerator: false }));
+const access = vi.hoisted(() => ({ admin: false, moderator: false }));
+vi.mock('@/i.js', () => ({
+	ensureSignin: vi.fn(),
+	get iAmModerator() { return access.moderator; },
+	get iAmAdmin() { return access.admin; },
+}));
+vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({}) }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/media-proxy.js', () => ({ getStaticImageUrl: (url: string) => url + '?static=1' }));
 
@@ -23,7 +29,7 @@ function renderProfile() {
 	});
 	vi.mocked(ensureSignin).mockReturnValue(account as unknown as ReturnType<typeof ensureSignin>);
 	const view = render(My, { global: { stubs: {
-		PageWithHeader: { template: '<main><slot/></main>' },
+		PageWithHeader: { template: '<main><slot name="header"/><slot/></main>' },
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 		MkAvatar: { props: ['user'], template: '<span>{{ user.avatarDecorations[0].id }}</span>' },
 		MkUserName: true, MkAcct: true,
@@ -34,20 +40,38 @@ function renderProfile() {
 
 afterEach(() => {
 	cleanup();
+	access.admin = access.moderator = false;
 	delete preferState.disableShowingAnimatedImages;
 });
 
 describe('my profile header', () => {
 	test('uses the signed-in account and keeps profile, edit and navigation links separate', () => {
 		const { view } = renderProfile();
+		expect(view.container.querySelector('a[href="/settings"]')?.getAttribute('aria-label')).toBe(i18n.ts.settings);
 		expect(view.getByText('frame').closest('a')?.getAttribute('href')).toBe('/@linxi');
 		expect(view.getByText(i18n.ts._community.myPage).getAttribute('href')).toBe('/@linxi');
 		expect(view.getByText(i18n.ts._community.editProfile).getAttribute('href')).toBe('/settings/profile');
 		expect(view.getByText('My signature')).toBeTruthy();
-		expect(view.getByAltText('Artist').getAttribute('src')).toBe('/badge.png');
+		expect(view.queryByAltText('Artist')).toBeNull();
+		expect(view.container.querySelector('a[href="/my/achievements"]')).toBeTruthy();
 		expect(view.queryByAltText('Other')).toBeNull();
 		expect(view.container.querySelector('a[href="/@linxi/followers"]')).toBeTruthy();
 		expect(view.container.querySelector('a[href="/admin/abuses"]')).toBeNull();
+	});
+
+	test.each([
+		[false, false],
+		[true, false],
+		[true, true],
+	])('shows the correct management and media links for moderator %s and administrator %s', (moderator, admin) => {
+		access.moderator = moderator;
+		access.admin = admin;
+		const { view } = renderProfile();
+		const visible = (url: string) => !!view.container.querySelector(`a[href="${url}"]`);
+		expect(visible('/admin')).toBe(moderator);
+		expect(visible('/admin/abuses')).toBe(moderator);
+		expect(visible('/my/drive')).toBe(admin);
+		expect(visible('/settings/drive/cleaner')).toBe(!admin);
 	});
 
 	test('uses the static image preference and falls back when a banner fails or is removed', async () => {

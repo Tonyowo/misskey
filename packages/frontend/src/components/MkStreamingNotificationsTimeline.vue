@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-else ref="rootEl">
+		<slot name="beforeItems"/>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'" :class="[$style.notifications]"
 			:enterActiveClass="$style.transition_x_enterActive"
@@ -29,8 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 					<span>{{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
 				</div>
-				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true"/>
-				<XNotification v-else :class="$style.content" :notification="group.notification" :withTime="true" :full="true"/>
+				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" :locateReply="group.notification.type === 'reply'"/>
+				<XNotification v-else :class="$style.content" :notification="group.notification" :withTime="true" :full="true" :inbox="inbox"/>
 			</div>
 		</component>
 		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll ? paginator.fetchOlder : null" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
@@ -63,6 +64,7 @@ import { updateCurrentAccount } from '@/accounts.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
+	inbox?: boolean;
 	previewOnly?: boolean;
 	excludeTypes?: typeof notificationTypes[number][] | null;
 }>();
@@ -81,6 +83,13 @@ const visibleIds = new Map<Element, string[]>();
 const intersecting = new Set<Element>();
 let readTimer: number | null = null;
 let marking = false;
+let readGeneration = 0;
+
+function markAllRead() {
+	readGeneration++;
+	for (const item of paginator.items.value) item.isRead = true;
+}
+
 const observer = new IntersectionObserver(entries => {
 	for (const entry of entries) {
 		if (entry.isIntersecting && visibleIds.has(entry.target)) {
@@ -121,8 +130,10 @@ async function markVisibleRead() {
 	const ids = unread.slice(0, 100).map(item => item.id);
 	if (!ids.length) return;
 	marking = true;
+	const generation = readGeneration;
 	try {
 		const { unreadCount } = await misskeyApi('notifications/read', { notificationIds: ids });
+		if (generation !== readGeneration) return;
 		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
 	} catch {
@@ -232,7 +243,7 @@ onMounted(() => {
 		for (const item of paginator.items.value) if (notificationIds.includes(item.id)) item.isRead = true;
 	});
 	connection.on('readAllNotifications', () => {
-		for (const item of paginator.items.value) item.isRead = true;
+		markAllRead();
 		updateCurrentAccount({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 	});
 });
@@ -249,6 +260,7 @@ onUnmounted(() => {
 });
 
 defineExpose({
+	markAllRead,
 	reload,
 });
 </script>

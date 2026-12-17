@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<li v-for="(choice, i) in choices" :key="i">
 			<MkInput class="input" small :modelValue="choice" :disabled="readonly" :placeholder="i18n.tsx._poll.choiceN({ n: i + 1 })" @update:modelValue="onInput(i, $event)">
 			</MkInput>
-			<button class="_button" :disabled="readonly" @click="remove(i)">
+			<button class="_button" :aria-label="i18n.ts.remove + ' ' + i18n.tsx._poll.choiceN({ n: i + 1 })" :disabled="readonly" @click="remove(i)">
 				<i class="ti ti-x"></i>
 			</button>
 		</li>
@@ -162,12 +162,16 @@ watch([choices, multiple, expiration, atDate, atTime, after, unit], () => emit('
 
 <style lang="scss" scoped>
 .zmdxowus {
-	padding: 8px 16px;
+	margin: 14px var(--compose-pad, 16px);
+	padding: 10px;
+	border-radius: 12px;
+	background: var(--MI_THEME-bg);
+	overflow-wrap: anywhere;
 
 	> .caution {
 		margin: 0 0 8px 0;
 		font-size: 0.8em;
-		color: #f00;
+		color: var(--MI_THEME-error);
 
 		> i {
 			margin-right: 4px;
@@ -175,7 +179,9 @@ watch([choices, multiple, expiration, atDate, atTime, after, unit], () => emit('
 	}
 
 	> ul {
-		display: block;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+		gap: 8px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -187,6 +193,7 @@ watch([choices, multiple, expiration, atDate, atTime, after, unit], () => emit('
 			width: 100%;
 
 			> .input {
+				min-width: 0;
 				flex: 1;
 			}
 
@@ -220,6 +227,8 @@ watch([choices, multiple, expiration, atDate, atTime, after, unit], () => emit('
 				}
 
 				> section {
+					min-width: 0;
+					flex-wrap: wrap;
 					// MAGIC: Prevent div above from growing unless wrapped to its own line
 					flex-grow: 9999;
 					align-items: end;

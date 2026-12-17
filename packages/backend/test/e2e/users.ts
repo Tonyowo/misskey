@@ -45,6 +45,8 @@ describe('ユーザー', () => {
 			emojis: user.emojis,
 			onlineStatus: user.onlineStatus,
 			badgeRoles: user.badgeRoles,
+			verification: user.verification,
+			isStaff: user.isStaff,
 
 			// BUG isAdmin/isModeratorはUserLiteではなくMeDetailedOnlyに含まれる。
 			isAdmin: undefined,
@@ -56,6 +58,7 @@ describe('ユーザー', () => {
 	const userDetailedNotMe = (user: misskey.entities.SignupResponse): Partial<misskey.entities.UserDetailedNotMe> => {
 		return stripUndefined({
 			...userLite(user),
+			displayedAchievements: user.displayedAchievements,
 			url: user.url,
 			uri: user.uri,
 			movedTo: user.movedTo,
@@ -150,6 +153,7 @@ describe('ユーザー', () => {
 			notificationRecieveConfig: user.notificationRecieveConfig,
 			emailNotificationTypes: user.emailNotificationTypes,
 			achievements: user.achievements,
+			honorSettings: user.honorSettings,
 			loggedInDays: user.loggedInDays,
 			policies: user.policies,
 			twoFactorEnabled: user.twoFactorEnabled,
@@ -630,7 +634,7 @@ describe('ユーザー', () => {
 		{ label: '@指定かつ未認証', parameters: () => ({ username: alice.username }), user: undefined, type: userDetailedNotMe },
 	] as const)('を取得することができる（$label）', async ({ parameters, user, type }) => {
 		const response = await successfulApiCall({ endpoint: 'users/show', parameters: parameters(), user: user?.() });
-		const expected = type(alice);
+		const expected = type({ ...alice, honorSettings: undefined });
 		assert.deepStrictEqual(response, expected);
 	});
 	test.each([
@@ -678,15 +682,13 @@ describe('ユーザー', () => {
 			displayOrder: rolePublic.displayOrder,
 		}]);
 	});
-	test('を取得することができ、バッヂロールがセットされていること', async () => {
+	test('を取得することができ、ロールが実績として表示されないこと', async () => {
 		const response = await successfulApiCall({ endpoint: 'users/show', parameters: { userId: userRoleBadge.id }, user: alice });
-		assert.deepStrictEqual(response.badgeRoles, [{
-			name: roleBadge.name,
-			iconUrl: roleBadge.iconUrl,
-			displayOrder: roleBadge.displayOrder,
-		}]);
+		assert.deepStrictEqual(response.badgeRoles, []);
+		assert.deepStrictEqual(response.displayedAchievements, []);
 		assert.deepStrictEqual(response.roles, [{
 			id: roleBadge.id,
+			asBadge: true,
 			name: roleBadge.name,
 			color: roleBadge.color,
 			iconUrl: roleBadge.iconUrl,

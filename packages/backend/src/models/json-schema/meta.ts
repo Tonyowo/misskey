@@ -3,6 +3,47 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export const interestCategoriesSchema = {
+	type: 'array',
+	optional: true, nullable: true,
+	items: {
+		type: 'object',
+		optional: false, nullable: false,
+		properties: {
+			id: { type: 'string', optional: false, nullable: false },
+			parent: { type: 'string', optional: false, nullable: false },
+			name: { type: 'string', optional: false, nullable: false },
+			icon: { type: 'string', optional: false, nullable: false },
+			cover: { type: 'string', optional: false, nullable: false },
+			works: {
+				type: 'array', optional: true, nullable: false,
+				items: {
+					type: 'object', optional: false, nullable: false,
+					properties: {
+						tag: { type: 'string', optional: false, nullable: false },
+						title: { type: 'string', optional: true, nullable: false },
+						aliases: { type: 'string', optional: true, nullable: false },
+						cover: { type: 'string', optional: true, nullable: false },
+						year: { type: 'number', optional: true, nullable: false },
+						total: { type: 'number', optional: true, nullable: false },
+						featured: { type: 'boolean', optional: true, nullable: false },
+						releaseDate: { type: 'string', optional: true, nullable: false },
+						nextEpisodeDate: { type: 'string', optional: true, nullable: false },
+						episodes: { type: 'number', optional: true, nullable: false },
+						characters: { type: 'array', optional: false, nullable: false, items: { type: 'string' } },
+						description: { type: 'string', optional: false, nullable: false },
+					},
+				},
+			},
+			topics: { type: 'array', optional: false, nullable: false, items: { type: 'string' } },
+			keywords: { type: 'array', optional: false, nullable: false, items: { type: 'string' } },
+			hidden: { type: 'boolean', optional: false, nullable: false },
+			featured: { type: 'boolean', optional: false, nullable: false },
+			home: { type: 'boolean', optional: false, nullable: false },
+		},
+	},
+} as const;
+
 export const packedMetaLiteSchema = {
 	type: 'object',
 	optional: false, nullable: false,
@@ -278,6 +319,7 @@ export const packedMetaLiteSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
+		interestCategories: interestCategoriesSchema,
 		serverRules: {
 			type: 'array',
 			optional: false, nullable: false,

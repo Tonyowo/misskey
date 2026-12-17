@@ -15,6 +15,34 @@ import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
 import type { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
 
+function createClient(html: string | null) {
+	const meta = { description: html, name: 'Test', bannerUrl: null } as MiMeta;
+	const htmlTemplateService = mockDeep<HtmlTemplateService>();
+	const clientLoggerService = mockDeep<ClientLoggerService>();
+	htmlTemplateService.getCommonData.mockResolvedValue({
+		config: { url: 'https://example.test' } as Config,
+		version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
+		icon: null, appleTouchIcon: null, themeColor: null,
+		serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
+		now: 0, federationEnabled: true, frontendViteFiles: null,
+		frontendBootloaderJs: null, frontendBootloaderCss: null,
+		frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
+	});
+	const service = new ClientServerService(
+		{ url: 'https://example.test', rootDir: process.cwd() } as Config,
+		meta,
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		htmlTemplateService,
+		clientLoggerService,
+	);
+	const server = Fastify();
+	server.register(service.createServer);
+	return { server, htmlTemplateService, clientLoggerService };
+}
+
 describe('HTML descriptions as plain text', () => {
 	it.each([
 		['Misskey server', 'Misskey server'],
@@ -51,31 +79,8 @@ describe('HTML descriptions as plain text', () => {
 		['<div><br></div>', defaultDescription],
 		[null, undefined],
 	])('renders instance metadata through ClientServerService for %s', async (html, expected) => {
-		const meta = { description: html, name: 'Test', bannerUrl: null } as MiMeta;
-		const htmlTemplateService = mockDeep<HtmlTemplateService>();
-		const clientLoggerService = mockDeep<ClientLoggerService>();
-		htmlTemplateService.getCommonData.mockResolvedValue({
-			config: { url: 'https://example.test' } as Config,
-			version: 'test', langs: [], instanceName: 'Test', instanceUrl: 'https://example.test',
-			icon: null, appleTouchIcon: null, themeColor: null,
-			serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
-			now: 0, federationEnabled: true, frontendViteFiles: null,
-			frontendBootloaderJs: null, frontendBootloaderCss: null,
-			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
-		});
-		const service = new ClientServerService(
-			{ url: 'https://example.test', rootDir: process.cwd() } as Config,
-			meta,
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-			htmlTemplateService,
-			clientLoggerService,
-		);
-		const server = Fastify();
+		const { server, clientLoggerService } = createClient(html);
 		try {
-			server.register(service.createServer);
 			const response = await server.inject({ method: 'GET', url: '/' });
 			expect(response.statusCode, JSON.stringify(clientLoggerService.logger.error.mock.calls)).toBe(200);
 			const document = parse(response.body);
@@ -87,4 +92,23 @@ describe('HTML descriptions as plain text', () => {
 			await server.close();
 		}
 	});
+});
+
+it('serves a self-contained recovery page when the client cannot load', async () => {
+	const { server, htmlTemplateService } = createClient(null);
+	htmlTemplateService.errorPageCss = '.wc-failure { color: blue; }';
+	htmlTemplateService.errorPageJs = 'document.title = "Retry";';
+	htmlTemplateService.getCommonData.mockRejectedValue(new Error('metadata unavailable'));
+	try {
+		const response = await server.inject({ method: 'GET', url: '/' });
+		expect(response.statusCode).toBe(500);
+		expect(response.headers['cache-control']).toBe('no-store');
+		expect(response.headers['x-misskey-error-page']).toBe('1');
+		const document = parse(response.body);
+		expect(document.querySelector('style')?.text).toContain(htmlTemplateService.errorPageCss);
+		expect(document.querySelector('script')?.text).toContain(htmlTemplateService.errorPageJs);
+		expect(document.querySelector('script[src], link[rel="stylesheet"]')).toBeNull();
+	} finally {
+		await server.close();
+	}
 });

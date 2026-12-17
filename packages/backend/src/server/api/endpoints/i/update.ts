@@ -235,6 +235,8 @@ export const paramDef = {
 				achievementEarned: notificationRecieveConfig,
 				app: notificationRecieveConfig,
 				test: notificationRecieveConfig,
+				workLike: notificationRecieveConfig,
+				workReply: notificationRecieveConfig,
 				abuseReportResolved: notificationRecieveConfig,
 			},
 		},

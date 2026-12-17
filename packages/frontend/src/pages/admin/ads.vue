@@ -179,6 +179,8 @@ function add() {
 function remove(ad: Misskey.entities.Ad) {
 	os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: ad.url }),
 	}).then(({ canceled }) => {
 		if (canceled) return;

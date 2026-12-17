@@ -4,6 +4,7 @@
  */
 
 import * as Misskey from 'misskey-js';
+import { parseEpisode } from './watchlist.js';
 import { i18n } from '@/i18n.js';
 
 /**
@@ -46,6 +47,11 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	if ('isHidden' in note && note.isHidden) {
 		return `(${i18n.ts.invisibleNote})`;
 	}
+
+	// Summaries may be rendered outside the active account (e.g. notification previews).
+	if (('tags' in note && note.tags?.some(tag => parseEpisode(tag))) ||
+		('reply' in note && note.reply?.tags?.some(tag => parseEpisode(tag))) ||
+		('renote' in note && note.renote?.tags?.some(tag => parseEpisode(tag)))) return i18n.ts._portfolio.spoiler;
 
 	let summary = '';
 

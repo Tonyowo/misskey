@@ -4,6 +4,8 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { EmailService } from '@/core/EmailService.js';
+import { createEmailVerifiedEmail } from '@/core/email/EmailTemplates.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { UserProfilesRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -47,8 +49,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private userEntityService: UserEntityService,
 		private globalEventService: GlobalEventService,
+		private emailService: EmailService,
 	) {
-		super(meta, paramDef, async (ps) => {
+		super(meta, paramDef, async (ps, _me, _token, _file, _cleanup, _ip, headers) => {
 			const profile = await this.userProfilesRepository.findOneBy({
 				emailVerifyCode: ps.code,
 			});
@@ -78,6 +81,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 			});
 
+			this.emailService.sendAccountEmail(email, createEmailVerifiedEmail(await this.emailService.preferredLanguage(profile.userId, profile.lang ?? headers?.['accept-language'])));
 			this.globalEventService.publishMainStream(profile.userId, 'meUpdated', await this.userEntityService.pack(profile.userId, { id: profile.userId }, {
 				schema: 'MeDetailed',
 				includeSecrets: true,

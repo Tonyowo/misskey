@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
@@ -11,6 +11,8 @@ import type { Sharp } from 'sharp';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
 import { DeleteObjectCommandInput, PutObjectCommandInput, NoSuchKey } from '@aws-sdk/client-s3';
+import { mediaTypes } from '@/misc/media-storage.js';
+import { claimMedia, leaseMediaJobs } from '@/misc/media-cleanup.js';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository, DriveFoldersRepository, UserProfilesRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -41,6 +43,7 @@ import { FileInfoService } from '@/core/FileInfoService.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { correctFilename } from '@/misc/correct-filename.js';
+import { imageBounds } from '@/misc/image-bounds.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UtilityService } from '@/core/UtilityService.js';
@@ -57,6 +60,8 @@ type AddFileArgs = {
 	/** Folder ID */
 	folderId?: any;
 	/** If set to true, forcibly upload the file even if there is a file with the same hash. */
+	mediaOnly?: boolean;
+	postMedia?: boolean;
 	force?: boolean;
 	/** Do not save file to local */
 	isLink?: boolean;
@@ -76,6 +81,7 @@ type AddFileArgs = {
 };
 
 type UploadFromUrlArgs = {
+	mediaOnly?: boolean;
 	url: string;
 	user: { id: MiUser['id']; host: MiUser['host'] } | null;
 	folderId?: MiDriveFolder['id'] | null;
@@ -307,10 +313,12 @@ export class DriveService {
 		let img: Sharp | null = null;
 		let satisfyWebpublic: boolean;
 		let isAnimated: boolean;
+		let dimensions: { width: number; height: number };
 
 		try {
 			img = await sharpBmp(path, type);
 			const metadata = await img.metadata();
+			dimensions = metadata.autoOrient ?? metadata;
 			isAnimated = !!(metadata.pages && metadata.pages > 1);
 
 			satisfyWebpublic = !!(
@@ -335,10 +343,11 @@ export class DriveService {
 			this.registerLogger.info('creating web image');
 
 			try {
+				const bounds = imageBounds(dimensions.width, dimensions.height);
 				if (['image/jpeg', 'image/webp', 'image/avif'].includes(type)) {
-					webpublic = await this.imageProcessingService.convertSharpToWebp(img, 2048, 2048);
+					webpublic = await this.imageProcessingService.convertSharpToWebp(img, ...bounds);
 				} else if (['image/png', 'image/bmp', 'image/svg+xml'].includes(type)) {
-					webpublic = await this.imageProcessingService.convertSharpToPng(img, 2048, 2048);
+					webpublic = await this.imageProcessingService.convertSharpToPng(img, ...bounds);
 				} else {
 					this.registerLogger.debug('web image not created (not an required image)');
 				}
@@ -359,7 +368,7 @@ export class DriveService {
 			if (isAnimated) {
 				thumbnail = await this.imageProcessingService.convertSharpToWebp(sharp(path, { animated: true }), 374, 317, { alphaQuality: 70 });
 			} else {
-				thumbnail = await this.imageProcessingService.convertSharpToWebp(img, 498, 422);
+				thumbnail = await this.imageProcessingService.convertSharpToWebp(img, ...imageBounds(dimensions.width, dimensions.height, true));
 			}
 		} catch (err) {
 			this.registerLogger.warn('thumbnail not created (an error occurred)', err as Error);
@@ -452,6 +461,8 @@ export class DriveService {
 		name = null,
 		comment = null,
 		folderId = null,
+		mediaOnly = false,
+		postMedia = false,
 		force = false,
 		isLink = false,
 		url = null,
@@ -486,6 +497,11 @@ export class DriveService {
 			enableSensitiveMediaDetectionForVideos: this.meta.enableSensitiveMediaDetectionForVideos,
 		});
 		this.registerLogger.info(`${JSON.stringify(info)}`);
+
+		// Check detected content before deduplication, including URL imports and staff uploads.
+		if (mediaOnly && user && !await this.roleService.isAdministrator(user) && !mediaTypes.includes(info.type.mime)) {
+			throw new IdentifiableError('bd71c601-f9b0-4808-9137-a330647ced9b', 'Only images and videos are allowed.');
+		}
 
 		// 現状 false positive が多すぎて実用に耐えない
 		//if (info.porn && this.meta.disallowUploadWhenPredictedAsPorn) {
@@ -522,6 +538,16 @@ export class DriveService {
 			});
 
 			if (matched) {
+				if (matched.mediaCleanupAt) {
+					// Reusing a detached upload must cancel its deadline before the composer gets the ID.
+					const retain = !postMedia || await this.roleService.isModerator(user);
+					const saved = await this.driveFilesRepository.createQueryBuilder().update()
+						.set({ mediaCleanupAt: retain ? null : new Date('9999-01-01T00:00:00Z') })
+						.where('id = :id AND "mediaCleanupAt" IS NOT NULL', { id: matched.id }).execute();
+					if (!saved.affected && !await this.driveFilesRepository.existsBy({ id: matched.id })) {
+						throw new Error('The previous upload is no longer available. Please retry.');
+					}
+				}
 				this.registerLogger.info(`file with same hash is found: ${matched.id}`);
 				if (sensitive && !matched.isSensitive) {
 					// The file is federated as sensitive for this time, but was federated as non-sensitive before.
@@ -538,8 +564,8 @@ export class DriveService {
 		//#region Check drive usage and mime type
 		if (user != null && !isLink) {
 			const isLocalUser = this.userEntityService.isLocalUser(user);
-			const isModerator = isLocalUser ? await this.roleService.isModerator(user) : false;
-			if (!isModerator) {
+			const exempt = isLocalUser && (mediaOnly ? await this.roleService.isAdministrator(user) : await this.roleService.isModerator(user));
+			if (!exempt) {
 				const policies = await this.roleService.getUserPolicies(user.id);
 
 				const allowedMimeTypes = policies.uploadableFileTypes;
@@ -602,6 +628,12 @@ export class DriveService {
 		file.properties = properties;
 		file.blurhash = info.blurhash ?? null;
 		file.isLink = isLink;
+		if (postMedia && user?.host === null && !isLink && !url && !uri && !folder &&
+			/^(image|video)\//.test(info.type.mime) && !await this.roleService.isModerator(user)) {
+			// A detach event starts the countdown. Never expire an upload solely by age.
+			file.mediaStorage = this.mediaStorageId();
+			file.mediaCleanupAt = new Date('9999-01-01T00:00:00Z');
+		}
 		file.requestIp = requestIp;
 		file.requestHeaders = requestHeaders;
 		file.maybeSensitive = info.sensitive;
@@ -753,6 +785,78 @@ export class DriveService {
 		});
 	}
 
+	private notifyFileDeleted(file: MiDriveFile) {
+		this.driveChart.update(file, false);
+		if (file.userHost == null) {
+			// ローカルユーザーのみ
+			this.perUserDriveChart.update(file, false);
+		} else {
+			if (this.meta.enableChartsForFederatedInstances) {
+				this.instanceChart.updateDrive(file, false);
+			}
+		}
+
+		if (file.userId) {
+			this.globalEventService.publishDriveStream(file.userId, 'fileDeleted', file.id);
+		}
+	}
+
+	private mediaStorageId() {
+		if (!this.meta.useObjectStorage) return 'local';
+		return createHash('sha256').update(JSON.stringify([this.meta.objectStorageEndpoint, this.meta.objectStorageBucket,
+			this.meta.objectStorageRegion, this.meta.objectStorageBaseUrl, this.meta.objectStoragePort])).digest('hex');
+	}
+
+	@bindThis
+	public async cleanupPostMedia() {
+		const db = this.driveFilesRepository.manager;
+		const storage = this.mediaStorageId();
+		await db.query("DELETE FROM media_cleanup_history WHERE completed < now() - interval '90 days'");
+		const pending = await this.driveFilesRepository.createQueryBuilder('f')
+			.where('f.mediaCleanupAt <= now() AND f.mediaStorage = :storage AND f.folderId IS NULL', { storage })
+			.orderBy('f.mediaCleanupAt', 'ASC').limit(20).getMany();
+		const ids: string[] = [];
+		for (const file of pending) {
+			if (!file.userId || await this.roleService.isModerator({ id: file.userId })) {
+				await this.driveFilesRepository.update(file.id, { mediaCleanupAt: null });
+			} else {
+				ids.push(file.id);
+			}
+		}
+		if (ids.length) {
+			const files = await claimMedia(db, ids, storage).catch(err => {
+				this.deleteLogger.warn('Media reference check deferred', err);
+				return [];
+			});
+			for (const file of files) this.notifyFileDeleted(file);
+		}
+
+		// Durable outbox. Never delete an object before the reference check commits.
+		const checkedAt = performance.now();
+		const jobs = await leaseMediaJobs(db, storage).catch(err => {
+			this.deleteLogger.warn('Media deletion deferred', err);
+			return [];
+		});
+		for (const job of jobs) {
+			// Slow storage may leave the rest of the batch waiting. Recheck those jobs on the next lease.
+			if (performance.now() - checkedAt > 30000) break;
+			try {
+				for (const key of job.keys) {
+					if (storage !== this.mediaStorageId()) return;
+					if (storage === 'local') {
+						await fs.promises.rm(this.internalStorageService.resolvePath(key), { force: true });
+					} else {
+						await this.deleteObjectStorageFile(key);
+					}
+				}
+				await db.query(`WITH removed AS (DELETE FROM media_cleanup_job WHERE id = $1 AND storage = $2 AND keys = $3 RETURNING id, keys)
+					INSERT INTO media_cleanup_history(id, objects) SELECT id, cardinality(keys) FROM removed`, [job.id, storage, job.keys]);
+			} catch (err) {
+				this.deleteLogger.warn('Media cleanup will retry', err as Error);
+			}
+		}
+	}
+
 	@bindThis
 	public async deleteFile(file: MiDriveFile, isExpired = false, deleter?: MiUser) {
 		if (file.storedInternal) {
@@ -830,19 +934,7 @@ export class DriveService {
 			await this.driveFilesRepository.delete(file.id);
 		}
 
-		this.driveChart.update(file, false);
-		if (file.userHost == null) {
-			// ローカルユーザーのみ
-			this.perUserDriveChart.update(file, false);
-		} else {
-			if (this.meta.enableChartsForFederatedInstances) {
-				this.instanceChart.updateDrive(file, false);
-			}
-		}
-
-		if (file.userId) {
-			this.globalEventService.publishDriveStream(file.userId, 'fileDeleted', file.id);
-		}
+		this.notifyFileDeleted(file);
 
 		if (deleter && await this.roleService.isModerator(deleter) && (file.userId !== deleter.id)) {
 			const user = file.userId ? await this.usersRepository.findOneByOrFail({ id: file.userId }) : null;
@@ -878,6 +970,7 @@ export class DriveService {
 
 	@bindThis
 	public async uploadFromUrl({
+		mediaOnly = false,
 		url,
 		user,
 		folderId = null,
@@ -903,7 +996,7 @@ export class DriveService {
 				comment = null;
 			}
 
-			const driveFile = await this.addFile({ user, path, name, comment, folderId, force, isLink, url, uri, sensitive, anonymizeImageName, requestIp, requestHeaders });
+			const driveFile = await this.addFile({ mediaOnly, user, path, name, comment, folderId, force, isLink, url, uri, sensitive, anonymizeImageName, requestIp, requestHeaders });
 			this.downloaderLogger.succ(`Got: ${driveFile.id}`);
 			return driveFile!;
 		} catch (err) {

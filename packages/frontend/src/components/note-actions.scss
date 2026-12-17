@@ -7,26 +7,27 @@
 	.footer {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
 		container-type: inline-size;
-		row-gap: 2px;
+		flex-wrap: wrap;
+		margin-top: 6px;
 	}
 
 	.footerButton {
 		display: inline-flex;
+		flex: 1 0 44px;
 		justify-content: center;
 		align-items: center;
 		gap: 4px;
-		min-width: min(40px, 14%);
+		min-width: 44px;
 		box-sizing: border-box;
 		min-height: 44px;
-		padding: 0 4px;
-		color: color-mix(in srgb, var(--MI_THEME-panel), var(--MI_THEME-fg) 78%);
+		padding: 0 2px;
+		color: color-mix(in srgb, var(--MI_THEME-panel), var(--MI_THEME-fg) 82%);
 		border-radius: 10px;
 		white-space: nowrap;
+		touch-action: manipulation;
 
-		&:hover {
+		&:hover, &:focus-visible {
 			background: var(--MI_THEME-panelHighlight);
 		}
 
@@ -35,7 +36,7 @@
 		}
 
 		&.saved {
-			color: var(--MI_THEME-warn);
+			color: var(--MI_THEME-saved, var(--MI_THEME-warn));
 		}
 
 		&.reacted {
@@ -47,30 +48,65 @@
 		}
 	}
 
+	.currentEmoji {
+		max-width: 1.5em;
+		max-height: 1.5em;
+		pointer-events: none;
+	}
+
+	.actionLabel {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
 	.footerButtonCount {
 		margin: 0;
+		font-size: .89em;
 		font-variant-numeric: tabular-nums;
 	}
 
-	@container (min-width: 268px) and (max-width: 344px) {
-		.footer:lang(zh):not(:has(.footerButtonCount, > :nth-child(7))) > .footerButton {
-			min-width: 34px;
-			font-size: .92em;
+	@container (max-width: 499px) {
+		.clipShortcut, .actionLabel {
+			display: none;
+		}
 
-			> span:not(.footerButtonCount) {
+		.footerButton {
+			gap: 3px;
+		}
+	}
+
+	@container (min-width: 295px) and (max-width: 499px) {
+		.reacted:lang(zh) {
+			flex-basis: 80px;
+
+			.actionLabel {
 				display: inline;
+				font-size: .86em;
 			}
 		}
 	}
 
-	@container (max-width: 344px) {
-		.footerButton {
-			padding: 0 2px;
+	@container (min-width: 250px) and (max-width: 294px) {
+		.footer > .footerButton:has(.footerButtonCount) {
+			padding-inline: 0;
 			gap: 2px;
+			font-size: 1rem;
+		}
 
-			> span:not(.footerButtonCount) {
-				display: none;
-			}
+		.footer > .footerButton .footerButtonCount {
+			font-size: .78rem;
+		}
+	}
+
+	@container (width < 250px) {
+		.footerButton {
+			flex-direction: column;
+			gap: 1px;
+		}
+
+		.footerButtonCount {
+			font-size: .78em;
+			line-height: 1;
 		}
 	}
 }

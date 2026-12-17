@@ -247,6 +247,7 @@ export const galleryPost = async (user: UserToken, galleryPost: Partial<misskey.
 		isSensitive: false,
 		title: 'test',
 		...galleryPost,
+		creation: galleryPost.creation ?? undefined,
 	}, user);
 	return res.body;
 };
@@ -302,13 +303,14 @@ interface UploadOptions {
 	folderId?: string;
 	/** Whether to force upload even if a duplicate file hash exists */
 	force?: boolean;
+	postMedia?: boolean;
 }
 
 /**
  * Upload file
  * @param user User
  */
-export const uploadFile = async (user?: UserToken, { path, name, blob, folderId, force }: UploadOptions = {}): Promise<{
+export const uploadFile = async (user?: UserToken, { path, name, blob, folderId, force, postMedia }: UploadOptions = {}): Promise<{
 	status: number,
 	headers: Headers,
 	body: misskey.entities.DriveFile | null
@@ -326,6 +328,7 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 		basename(absPath.toString()),
 	);
 
+	if (postMedia) formData.append('postMedia', 'true');
 	formData.append('force', (force ?? true) ? 'true' : 'false');
 	if (name) {
 		formData.append('name', name);
@@ -620,6 +623,10 @@ export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 		// synchronize creates entity tables but not the production counter triggers.
 		const { LocalFollowingCounts1797276047872 } = await import('../migration/1797276047872-LocalFollowingCounts.js');
 		await new LocalFollowingCounts1797276047872().up(db);
+		const { MediaCleanup1797429908551 } = await import('../migration/1797429908551-MediaCleanup.js');
+		await new MediaCleanup1797429908551().installTriggers(db);
+		const { MediaHistory1797431622903 } = await import('../migration/1797431622903-MediaHistory.js');
+		await new MediaHistory1797431622903().up(db);
 	}
 
 	return db;

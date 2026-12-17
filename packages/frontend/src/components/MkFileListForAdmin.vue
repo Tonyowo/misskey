@@ -117,8 +117,8 @@ defineProps<{
 	top: 8px;
 	left: 8px;
 	padding: 2px 4px;
-	background: #ff0000bf;
-	color: #fff;
+	background: var(--MI_THEME-error);
+	color: var(--MI_THEME-fgOnError);
 	border-radius: 4px;
 	font-size: 85%;
 	animation: sensitive-blink 1s infinite;

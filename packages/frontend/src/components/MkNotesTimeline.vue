@@ -10,30 +10,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 
 	<template #default="{ items: notes }">
-		<div :class="[$style.root, { [$style.noGap]: noGap, '_gaps': !noGap }]">
+		<div :class="[$style.root, { [$style.home]: homeCard, [$style.noGap]: noGap, '_gaps': !noGap }]">
 			<template v-for="(note, i) in notes" :key="note.id">
 				<div
-					v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i - 1].createdAt, note.createdAt)"
+					v-if="dateSeparators && i > 0 && isSeparatorNeeded(paginator.items.value[i - 1].createdAt, note.createdAt)"
 					:data-scroll-anchor="note.id"
 					:class="{ '_gaps': !noGap }"
 				>
 					<div :class="[$style.date, { [$style.noGap]: noGap }]">
-						<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(paginator.items.value[i - 1].createdAt, note.createdAt)?.prevText }}</span>
-						<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
-						<span>{{ getSeparatorInfo(paginator.items.value[i - 1].createdAt, note.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
+						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
+					<MkTimelineItem :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard"/>
 					<div v-if="note._shouldInsertAd_" :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :class="{ '_gaps': !noGap }" :data-scroll-anchor="note.id">
-					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
+					<MkTimelineItem :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkNote v-else :class="$style.note" :note="note" :withHardMute="true" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard" :data-scroll-anchor="note.id"/>
 			</template>
 		</div>
 	</template>
@@ -44,16 +42,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 import * as Misskey from 'misskey-js';
 import type { MkPaginationOptions } from '@/components/MkPagination.vue';
 import type { IPaginator } from '@/utility/paginator.js';
-import MkNote from '@/components/MkNote.vue';
+import MkTimelineItem from '@/components/MkTimelineItem.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
 import { useGlobalEvent } from '@/events.js';
-import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
+import { isSeparatorNeeded, getDateText } from '@/utility/timeline-date-separate.js';
 
 const props = withDefaults(defineProps<MkPaginationOptions & {
 	paginator: T;
 	noGap?: boolean;
+	homeCard?: boolean;
+	dateSeparators?: boolean;
 }>(), {
+	dateSeparators: true,
 	autoLoad: true,
 	direction: 'down',
 	pullToRefresh: true,
@@ -120,5 +121,13 @@ defineExpose({
 
 .ad:empty {
 	display: none;
+}
+
+.home {
+	gap: var(--home-gap, 16px);
+
+	.note:not(:empty) {
+		box-shadow: var(--home-shadow);
+	}
 }
 </style>

@@ -8,31 +8,46 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkSelect v-model="selectedThemeId" :items="selectedThemeIdDef">
 		<template #label>{{ i18n.ts.theme }}</template>
 	</MkSelect>
-	<template v-if="selectedTheme != null">
-		<MkInput readonly :modelValue="selectedTheme.author">
-			<template #label>{{ i18n.ts.author }}</template>
-		</MkInput>
-		<MkTextarea v-if="selectedTheme.desc" readonly :modelValue="selectedTheme.desc">
-			<template #label>{{ i18n.ts._theme.description }}</template>
-		</MkTextarea>
-		<MkTextarea readonly tall :modelValue="selectedThemeCode">
-			<template #label>{{ i18n.ts._theme.code }}</template>
-			<template #caption><button class="_textButton" @click="copyThemeCode()">{{ i18n.ts.copy }}</button></template>
-		</MkTextarea>
+	<template v-if="selectedTheme">
+		<div :class="ui.summary">
+			<span>{{ i18n.ts.author }} · {{ selectedTheme.author }}</span>
+			<strong v-if="selectedTheme.id === activeThemeId">{{ i18n.ts._toolbox.active }}</strong>
+		</div>
+		<div>
+			<MkA :to="`/theme-editor?theme=${encodeURIComponent(selectedTheme.id)}`" :class="ui.row"><i class="ti ti-palette"></i>{{ i18n.ts._toolbox.edit }}<i class="ti ti-chevron-right"></i></MkA>
+			<MkA to="/settings/theme/install" :class="ui.row"><i class="ti ti-download"></i>{{ i18n.ts._toolbox.import }}<i class="ti ti-chevron-right"></i></MkA>
+		</div>
+		<details :class="ui.details">
+			<summary>{{ i18n.ts._theme.code }}</summary>
+			<MkInput readonly :modelValue="selectedTheme.author">
+				<template #label>{{ i18n.ts.author }}</template>
+			</MkInput>
+			<MkTextarea v-if="selectedTheme.desc" readonly :modelValue="selectedTheme.desc">
+				<template #label>{{ i18n.ts._theme.description }}</template>
+			</MkTextarea>
+			<MkTextarea readonly tall :modelValue="selectedThemeCode">
+				<template #label>{{ i18n.ts._theme.code }}</template>
+				<template #caption><button class="_textButton" @click="copyThemeCode()">{{ i18n.ts.copy }}</button></template>
+			</MkTextarea>
+		</details>
 		<MkButton v-if="!builtinThemes.some(t => t.id == selectedTheme!.id)" danger @click="uninstall()"><i class="ti ti-trash"></i> {{ i18n.ts.uninstall }}</MkButton>
 	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
+import ui from '../tools.module.scss';
 import { computed, ref } from 'vue';
 import JSON5 from 'json5';
 import type { Theme } from '@@/js/theme.js';
+import { store } from '@/store.js';
+import defaultLightTheme from '@@/themes/l-wowcool.json5';
+import defaultDarkTheme from '@@/themes/d-wowcool.json5';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
-import { removeTheme } from '@/theme.js';
+import { removeTheme, themeName } from '@/theme.js';
 import { getBuiltinThemes } from '@@/js/theme.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
@@ -44,9 +59,8 @@ import { prefer } from '@/preferences';
 
 const installedThemes = prefer.r.themes;
 const builtinThemes = ref<Theme[]>([]);
-getBuiltinThemes().then(themes => {
-	builtinThemes.value = themes;
-});
+const defaultThemeId = computed(() => store.r.darkMode.value ? defaultDarkTheme.id : defaultLightTheme.id);
+const activeThemeId = computed(() => (store.r.darkMode.value ? prefer.r.darkTheme.value : prefer.r.lightTheme.value)?.id ?? defaultThemeId.value);
 
 const {
 	model: selectedThemeId,
@@ -55,16 +69,23 @@ const {
 	items: computed<MkSelectItem<string | null>[]>(() => [{
 		type: 'group',
 		label: i18n.ts._theme.installedThemes,
-		items: installedThemes.value.map(x => ({ label: x.name, value: x.id })),
+		items: installedThemes.value.map(x => ({ label: themeName(x), value: x.id })),
 	}, {
 		type: 'group',
 		label: i18n.ts._theme.builtinThemes,
-		items: builtinThemes.value.map(x => ({ label: x.name, value: x.id })),
+		items: builtinThemes.value.map(x => ({ label: themeName(x), value: x.id })),
 	}]),
 	initialValue: null,
 });
 
 const themes = computed(() => [...installedThemes.value, ...builtinThemes.value]);
+
+getBuiltinThemes().then(items => {
+	builtinThemes.value = items;
+	if (selectedThemeId.value == null) {
+		selectedThemeId.value = themes.value.some(t => t.id === activeThemeId.value) ? activeThemeId.value : defaultThemeId.value;
+	}
+});
 
 const selectedTheme = computed(() => {
 	if (selectedThemeId.value == null) return null;
@@ -80,10 +101,10 @@ function copyThemeCode() {
 	copyToClipboard(selectedThemeCode.value);
 }
 
-function uninstall() {
-	removeTheme(selectedTheme.value as Theme);
-	installedThemes.value = installedThemes.value.filter(t => t.id !== selectedThemeId.value);
-	selectedThemeId.value = null;
+async function uninstall() {
+	const theme = selectedTheme.value;
+	if (!theme || !await removeTheme(theme)) return;
+	if (selectedThemeId.value === theme.id) selectedThemeId.value = defaultThemeId.value;
 	os.success();
 }
 

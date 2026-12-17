@@ -164,11 +164,13 @@ export class CheckModeratorsActivityProcessorService {
 			.findBy({ userId: In(moderators.map(it => it.id)) })
 			.then(it => new Map(it.map(it => [it.userId, it])));
 
-		const mail = createModeratorInactivityWarningEmail(remainingTime);
 		for (const moderator of moderators) {
 			const profile = moderatorProfiles.get(moderator.id);
 			if (profile && profile.email && profile.emailVerified) {
-				this.emailService.sendEmail(profile.email, mail.subject, mail.html, mail.text);
+				const mail = createModeratorInactivityWarningEmail(remainingTime, await this.emailService.preferredLanguage(moderator.id, profile.lang));
+				await this.emailService.sendEmail(profile.email, mail.subject, mail.html, mail.text, mail.lang).catch(() => {
+					this.logger.warn('Moderator email delivery failed');
+				});
 			}
 		}
 
@@ -189,8 +191,8 @@ export class CheckModeratorsActivityProcessorService {
 			.findBy({ userId: In(moderators.map(it => it.id)) })
 			.then(it => new Map(it.map(it => [it.userId, it])));
 
-		const mail = createInvitationOnlyChangedEmail(MODERATOR_INACTIVITY_LIMIT_DAYS);
 		for (const moderator of moderators) {
+			const mail = createInvitationOnlyChangedEmail(MODERATOR_INACTIVITY_LIMIT_DAYS, await this.emailService.preferredLanguage(moderator.id, moderatorProfiles.get(moderator.id)?.lang));
 			this.announcementService.create({
 				title: mail.subject,
 				text: mail.text,
@@ -201,7 +203,9 @@ export class CheckModeratorsActivityProcessorService {
 
 			const profile = moderatorProfiles.get(moderator.id);
 			if (profile && profile.email && profile.emailVerified) {
-				this.emailService.sendEmail(profile.email, mail.subject, mail.html, mail.text);
+				await this.emailService.sendEmail(profile.email, mail.subject, mail.html, mail.text, mail.lang).catch(() => {
+					this.logger.warn('Moderator email delivery failed');
+				});
 			}
 		}
 

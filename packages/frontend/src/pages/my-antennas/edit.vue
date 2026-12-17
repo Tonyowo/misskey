@@ -5,13 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<MkAntennaEditor v-if="antenna" :antenna="antenna" @updated="onAntennaUpdated"/>
+	<MkAntennaEditor v-if="antenna" :antenna="antenna" @updated="onAntennaUpdated" @deleted="onAntennaUpdated"/>
+	<MkResult v-else-if="failed" type="error">
+		<MkButton rounded @click="load">{{ i18n.ts.retry }}</MkButton>
+	</MkResult>
+	<MkLoading v-else/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
+import MkButton from '@/components/MkButton.vue';
 import MkAntennaEditor from '@/components/MkAntennaEditor.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -32,9 +37,18 @@ function onAntennaUpdated() {
 	router.push('/my/antennas');
 }
 
-misskeyApi('antennas/show', { antennaId: props.antennaId }).then((antennaResponse) => {
-	antenna.value = antennaResponse;
-});
+const failed = ref(false);
+
+async function load() {
+	failed.value = false;
+	try {
+		antenna.value = await misskeyApi('antennas/show', { antennaId: props.antennaId });
+	} catch {
+		failed.value = true;
+	}
+}
+
+load();
 
 const headerActions = computed(() => antenna.value ? [{
 	icon: 'ti ti-timeline',
@@ -50,7 +64,7 @@ const headerActions = computed(() => antenna.value ? [{
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.editAntenna,
+	title: i18n.ts._toolbox.subscriptionEdit,
 	icon: 'ti ti-antenna',
 }));
 </script>

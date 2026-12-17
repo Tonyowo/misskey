@@ -4,18 +4,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkContainer>
+<MkContainer v-if="fetching || notes.length">
 	<template #icon><i class="ti ti-photo"></i></template>
-	<template #header>{{ i18n.ts.files }}</template>
+	<template #header>{{ i18n.ts._communityLayout.works }}</template>
 	<div :class="$style.root">
 		<MkLoading v-if="fetching"/>
 		<div v-if="!fetching && notes.length > 0" class="_gaps_s">
 			<div :class="$style.stream">
-				<MkNoteMediaGrid v-for="note in notes" :note="note"/>
+				<MkNoteMediaGrid v-for="note in notes" :key="note.id" :note="note"/>
 			</div>
 			<MkButton rounded full @click="emit('showMore')">{{ i18n.ts.showMore }} <i class="ti ti-arrow-right"></i></MkButton>
 		</div>
-		<p v-if="!fetching && notes.length == 0">{{ i18n.ts.nothing }}</p>
 	</div>
 </MkContainer>
 </template>
@@ -35,6 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'showMore'): void;
+	(ev: 'loaded', hasMedia: boolean): void;
 }>();
 
 const fetching = ref(true);
@@ -47,6 +47,10 @@ onMounted(() => {
 		limit: 10,
 	}).then(_notes => {
 		notes.value = _notes;
+		emit('loaded', _notes.length > 0);
+	}).catch(() => {
+		// Keep the full media tab available for retry.
+	}).finally(() => {
 		fetching.value = false;
 	});
 });

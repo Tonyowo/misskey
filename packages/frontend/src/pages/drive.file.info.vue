@@ -4,74 +4,66 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
-	<MkInfo>{{ i18n.ts._fileViewer.thisPageCanBeSeenFromTheAuthor }}</MkInfo>
-	<MkLoading v-if="fetching"/>
-	<div v-else-if="file" class="_gaps">
-		<div :class="$style.filePreviewRoot">
-			<MkMediaList :mediaList="[file]" :user="file.user"></MkMediaList>
+<MkLoading v-if="fetching"/>
+<div v-else-if="file" :class="ui.form">
+	<div :class="[$style.hero, { [$style.image]: isImage }]">
+		<MkMediaList :mediaList="[file]" :user="file.user"/>
+		<div :class="$style.info">
+			<small>{{ file.type.split('/').pop()?.toUpperCase() }} · {{ bytes(file.size) }}</small>
+			<button class="_button" :aria-label="i18n.ts.renameFile" @click="rename">{{ file.name }} <i class="ti ti-pencil"></i></button>
+			<MkTime :time="file.createdAt" mode="absolute"/>
 		</div>
-		<div :class="$style.fileQuickActionsRoot">
-			<button class="_button" :class="$style.fileNameEditBtn" @click="rename()">
-				<h2 class="_nowrap" :class="$style.fileName">{{ file.name }}</h2>
-				<i class="ti ti-pencil" :class="$style.fileNameEditIcon"></i>
-			</button>
-			<div :class="$style.fileQuickActionsOthers">
-				<button v-tooltip="i18n.ts.createNoteFromTheFile" class="_button" :class="$style.fileQuickActionsOthersButton" @click="postThis()">
-					<i class="ti ti-pencil"></i>
-				</button>
-				<button v-if="file.isSensitive" v-tooltip="i18n.ts.unmarkAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" @click="toggleSensitive()">
-					<i class="ti ti-eye"></i>
-				</button>
-				<button v-else v-tooltip="i18n.ts.markAsSensitive" class="_button" :class="$style.fileQuickActionsOthersButton" @click="toggleSensitive()">
-					<i class="ti ti-eye-exclamation"></i>
-				</button>
-				<a v-tooltip="i18n.ts.download" :href="file.url" :download="file.name" class="_button" :class="$style.fileQuickActionsOthersButton">
-					<i class="ti ti-download"></i>
-				</a>
-				<button v-tooltip="i18n.ts.delete" class="_button" :class="[$style.fileQuickActionsOthersButton, $style.danger]" @click="deleteFile()">
-					<i class="ti ti-trash"></i>
-				</button>
-			</div>
+	</div>
+	<div :class="ui.field">
+		{{ isImage ? i18n.ts._creator.caption : i18n.ts.description }}
+		<button class="_button" :class="ui.caption" :aria-label="i18n.ts.describeFile" @click="describe">{{ file.comment || i18n.ts.describeFile }}</button>
+	</div>
+	<div>
+		<div :class="ui.row">
+			<MkSwitch trailing :ariaLabel="i18n.ts.markAsSensitive" :modelValue="file.isSensitive" :disabled="updating" @update:modelValue="toggleSensitive">{{ i18n.ts.markAsSensitive }}</MkSwitch>
 		</div>
+		<button v-if="canEditImage(file)" class="_button" :class="ui.row" @click="editDriveImage(file, openCopy)">
+			<i class="ti ti-photo"></i>{{ i18n.ts._creator.edit }}<i class="ti ti-chevron-right"></i>
+		</button>
+		<button class="_button" :class="ui.row" :title="folderHierarchy.join(' / ')" @click="move">
+			<i class="ti ti-folder"></i>{{ i18n.ts._creator.move }}<i class="ti ti-chevron-right"></i>
+		</button>
+		<button class="_button" :class="ui.row" @click="emit('notes')">
+			<i class="ti ti-file-text"></i>{{ i18n.ts._creator.attached }}<i class="ti ti-chevron-right"></i>
+		</button>
+	</div>
+	<button class="_button" :class="ui.submit" @click="finish">{{ i18n.ts.done }}</button>
+	<details>
+		<summary>{{ i18n.ts.more }}</summary>
 		<div class="_gaps_s">
-			<button class="_button" :class="$style.kvEditBtn" @click="move()">
-				<MkKeyValue>
-					<template #key>{{ i18n.ts.folder }}</template>
-					<template #value>{{ folderHierarchy.join(' > ') }}<i class="ti ti-pencil" :class="$style.kvEditIcon"></i></template>
-				</MkKeyValue>
-			</button>
-			<button class="_button" :class="$style.kvEditBtn" @click="describe()">
-				<MkKeyValue :class="$style.multiline">
-					<template #key>{{ i18n.ts.description }}</template>
-					<template #value>{{ file.comment ? file.comment : `(${i18n.ts.none})` }}<i class="ti ti-pencil" :class="$style.kvEditIcon"></i></template>
-				</MkKeyValue>
-			</button>
-			<MkKeyValue :class="$style.fileMetaDataChildren">
-				<template #key>{{ i18n.ts._fileViewer.uploadedAt }}</template>
-				<template #value><MkTime :time="file.createdAt" mode="detail"/></template>
+			<MkInfo>{{ i18n.ts._fileViewer.thisPageCanBeSeenFromTheAuthor }}</MkInfo>
+			<MkKeyValue>
+				<template #key>{{ i18n.ts.folder }}</template>
+				<template #value>{{ folderHierarchy.join(' / ') }}</template>
 			</MkKeyValue>
-			<MkKeyValue :class="$style.fileMetaDataChildren">
+			<MkKeyValue>
 				<template #key>{{ i18n.ts._fileViewer.type }}</template>
 				<template #value>{{ file.type }}</template>
 			</MkKeyValue>
-			<MkKeyValue :class="$style.fileMetaDataChildren">
-				<template #key>{{ i18n.ts._fileViewer.size }}</template>
-				<template #value>{{ bytes(file.size) }}</template>
-			</MkKeyValue>
-			<MkKeyValue :class="$style.fileMetaDataChildren" :copy="file.url">
+			<MkKeyValue :copy="file.url">
 				<template #key>URL</template>
 				<template #value>{{ file.url }}</template>
 			</MkKeyValue>
+			<button class="_button" :class="ui.row" @click="postThis"><i class="ti ti-pencil"></i>{{ i18n.ts.createNoteFromTheFile }}</button>
+			<a :class="ui.row" :href="file.url" :download="file.name"><i class="ti ti-download"></i>{{ i18n.ts.download }}</a>
+			<button class="_button" :class="ui.row" @click="deleteFile"><i class="ti ti-trash"></i>{{ i18n.ts.delete }}</button>
 		</div>
-	</div>
-	<MkResult v-else type="empty"/>
+	</details>
 </div>
+<MkResult v-else type="empty"/>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import * as Misskey from 'misskey-js';
+import ui from './creator.module.scss';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { canEditImage, editDriveImage } from '@/utility/edit-drive-image.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
@@ -89,7 +81,22 @@ const props = defineProps<{
 	fileId: string;
 }>();
 
+const emit = defineEmits<{ (ev: 'notes'): void }>();
 const fetching = ref(true);
+const updating = ref(false);
+
+function openCopy(copy: Misskey.entities.DriveFile) {
+	router.push('/my/drive/file/:fileId', { params: { fileId: copy.id } });
+}
+
+function finish() {
+	if (file.value?.folderId) {
+		router.replace('/my/drive/folder/:folder', { params: { folder: file.value.folderId } });
+	} else {
+		router.replace('/my/drive');
+	}
+}
+
 const file = ref<Misskey.entities.DriveFile>();
 const folderHierarchy = computed(() => {
 	if (!file.value) return [i18n.ts.drive];
@@ -134,30 +141,29 @@ function move() {
 
 	selectDriveFolder(null).then(({ canceled, folders }) => {
 		if (canceled) return;
-		misskeyApi('drive/files/update', {
+		os.apiWithDialog('drive/files/update', {
 			fileId: f.id,
 			folderId: folders[0] ? folders[0].id : null,
 		}).then(async () => {
 			await _fetch_();
+			if (file.value) globalEvents.emit('driveFilesUpdated', [file.value]);
 		});
 	});
 }
 
-function toggleSensitive() {
-	if (file.value == null) return;
-
-	os.apiWithDialog('drive/files/update', {
-		fileId: file.value.id,
-		isSensitive: !file.value.isSensitive,
-	}).then(async () => {
-		await _fetch_();
-	}).catch(err => {
-		os.alert({
-			type: 'error',
-			title: i18n.ts.error,
-			text: err.message,
+async function toggleSensitive() {
+	if (!file.value || updating.value) return;
+	updating.value = true;
+	try {
+		const updated = await os.apiWithDialog('drive/files/update', {
+			fileId: file.value.id,
+			isSensitive: !file.value.isSensitive,
 		});
-	});
+		file.value = updated;
+		globalEvents.emit('driveFilesUpdated', [updated]);
+	} finally {
+		updating.value = false;
+	}
 }
 
 function rename() {
@@ -176,6 +182,7 @@ function rename() {
 			name: name,
 		}).then(async () => {
 			await _fetch_();
+			if (file.value) globalEvents.emit('driveFilesUpdated', [file.value]);
 		});
 	});
 }
@@ -195,6 +202,7 @@ async function describe() {
 				comment: caption.length === 0 ? null : caption,
 			}).then(async () => {
 				await _fetch_();
+				if (file.value) globalEvents.emit('driveFilesUpdated', [file.value]);
 			});
 		},
 		closed: () => dispose(),
@@ -206,6 +214,8 @@ async function deleteFile() {
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.driveFileDeleteConfirm({ name: file.value.name }),
 	});
 	if (canceled) return;
@@ -219,122 +229,33 @@ async function deleteFile() {
 	router.replace('/my/drive');
 }
 
-onMounted(async () => {
-	await _fetch_();
-});
+onMounted(_fetch_);
 </script>
 
 <style lang="scss" module>
-
-.filePreviewRoot {
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
-	// MkMediaList 内の上部マージン 4px
-	padding: calc(1rem - 4px) 1rem 1rem;
+.hero {
+	border-radius: 16px;
+	overflow: hidden;
+	background: var(--MI_THEME-bg);
 }
 
-.fileQuickActionsRoot {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
+.image [data-media-layout="single"] {
+	height: auto;
+	grid-template-rows: minmax(0, 1fr) !important;
+	aspect-ratio: 1.96 !important;
+	border-radius: 0;
+
+	> * { border-radius: 0; }
+	img, canvas { object-fit: cover; }
 }
 
-@container (min-width: 500px) {
-	.fileQuickActionsRoot {
-		flex-direction: row;
-		align-items: center;
-	}
-}
+.info {
+	display: grid;
+	gap: 7px;
+	padding: 15px;
 
-.fileQuickActionsOthers {
-	margin-left: auto;
-	margin-right: 1rem;
-	display: flex;
-	gap: 8px;
-
-	.fileQuickActionsOthersButton {
-		padding: .5rem;
-		border-radius: 99rem;
-
-		&:hover,
-		&:focus-visible {
-			background-color: var(--MI_THEME-accentedBg);
-			color: var(--MI_THEME-accent);
-			text-decoration: none;
-			outline: none;
-		}
-
-		&.danger {
-			color: #ff2a2a;
-		}
-
-		&.danger:hover,
-		&.danger:focus-visible {
-			background-color: rgba(255, 42, 42, .15);
-		}
-	}
-}
-
-.fileNameEditBtn {
-	padding: .5rem 1rem;
-	display: flex;
-	align-items: center;
-	min-width: 0;
-	font-weight: 700;
-	border-radius: var(--MI-radius);
-	font-size: .8rem;
-
-	>.fileNameEditIcon {
-		color: transparent;
-		visibility: hidden;
-		padding-left: .5rem;
-	}
-
-	>.fileName {
-		margin: 0;
-	}
-
-	&:hover {
-		background-color: var(--MI_THEME-accentedBg);
-
-		>.fileName,
-		>.fileNameEditIcon {
-			visibility: visible;
-			color: var(--MI_THEME-accent);
-		}
-	}
-}
-
-.fileMetaDataChildren {
-	padding: .5rem 1rem;
-}
-
-.multiline {
-	white-space: pre-wrap;
-}
-
-.kvEditBtn {
-	text-align: start;
-	display: block;
-	width: 100%;
-	padding: .5rem 1rem;
-	border-radius: var(--MI-radius);
-
-	.kvEditIcon {
-		display: inline-block;
-		color: transparent;
-		visibility: hidden;
-		padding-left: .5rem;
-	}
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-		background-color: var(--MI_THEME-accentedBg);
-
-		.kvEditIcon {
-			color: var(--MI_THEME-accent);
-			visibility: visible;
-		}
-	}
+	small { color: var(--MI_THEME-accent); }
+	button { font-size: 1.17rem; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+	button i { font-size: .8em; }
 }
 </style>

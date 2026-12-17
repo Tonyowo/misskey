@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkWindow
+<component
+	:is="compact ? MkModalWindow : MkWindow"
 	ref="windowEl"
-	:initialWidth="400"
-	:initialHeight="500"
-	:canResize="true"
+	v-bind="compact ? {} : { initialWidth: 400, initialHeight: 500, canResize: true }"
+	@esc="windowEl?.close()"
 	@close="windowEl?.close()"
 	@closed="emit('closed')"
 >
@@ -47,12 +47,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div :class="$style.footer">
-			<MkButton primary rounded style="margin: 0 auto;" @click="done">
+			<MkButton primary rounded :full="compact" style="margin: 0 auto;" @click="done">
 				<i class="ti ti-plus"></i> {{ i18n.ts.import }}
 			</MkButton>
 		</div>
 	</div>
-</MkWindow>
+</component>
 </template>
 
 <script lang="ts" setup>
@@ -61,6 +61,7 @@ import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkWindow from '@/components/MkWindow.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -82,7 +83,8 @@ const emit = defineEmits<{
 	(ev: 'closed'): void
 }>();
 
-const windowEl = useTemplateRef('windowEl');
+const compact = window.matchMedia('(max-width: 600px)').matches;
+const windowEl = useTemplateRef<{ close: () => void }>('windowEl');
 
 const name = computed(() => props.emoji.name);
 const host = computed(() => props.emoji.host);
@@ -127,7 +129,8 @@ async function done() {
 	left: 0;
 	padding: 12px;
 	border-top: solid 0.5px var(--MI_THEME-divider);
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
+	background: var(--MI_THEME-panel);
+	padding-bottom: max(12px, env(safe-area-inset-bottom));
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 }

@@ -5,128 +5,99 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker path="/settings/email" :label="i18n.ts.email" :keywords="['email']" icon="ti ti-mail">
-	<div class="_gaps_m">
+	<AccountPanel :title="i18n.ts.email">
 		<MkInfo v-if="!instance.enableEmail">{{ i18n.ts.emailNotSupported }}</MkInfo>
-
-		<MkDisableSection :disabled="!instance.enableEmail">
-			<div class="_gaps_m">
-				<SearchMarker :keywords="['email', 'address']">
-					<FormSection first>
-						<template #label><SearchLabel>{{ i18n.ts.emailAddress }}</SearchLabel></template>
-						<MkInput v-model="emailAddress" type="email" manualSave>
-							<template #prefix><i class="ti ti-mail"></i></template>
-							<template v-if="$i.email && !$i.emailVerified" #caption>{{ i18n.ts.verificationEmailSent }}</template>
-							<template v-else-if="emailAddress === $i.email && $i.emailVerified" #caption><i class="ti ti-check" style="color: var(--MI_THEME-success);"></i> {{ i18n.ts.emailVerified }}</template>
-						</MkInput>
-					</FormSection>
+		<form @submit.prevent="save">
+			<fieldset :disabled="!instance.enableEmail || busy" :class="$style.fields">
+				<SearchMarker :keywords="['email', 'address', i18n.ts.emailAddress]">
+					<label :class="ui.field">
+						<SearchLabel>{{ i18n.ts._communityAccount.address }}</SearchLabel>
+						<input v-model="address" type="email" autocomplete="email" :required="instance.emailRequiredForSignup"/>
+						<small v-if="address && address === $i.email">{{ $i.emailVerified ? i18n.ts.emailVerified : i18n.ts.verificationEmailSent }}</small>
+					</label>
 				</SearchMarker>
-
-				<FormSection>
-					<SearchMarker :keywords="['announcement', 'email']">
-						<MkSwitch :modelValue="$i.receiveAnnouncementEmail" @update:modelValue="onChangeReceiveAnnouncementEmail">
-							<template #label><SearchLabel>{{ i18n.ts.receiveAnnouncementFromInstance }}</SearchLabel></template>
-						</MkSwitch>
-					</SearchMarker>
-				</FormSection>
-
-				<SearchMarker :keywords="['notification', 'email']">
-					<FormSection>
-						<template #label><SearchLabel>{{ i18n.ts.emailNotification }}</SearchLabel></template>
-
-						<div class="_gaps_s">
-							<MkSwitch v-model="emailNotification_mention">
-								{{ i18n.ts._notification._types.mention }}
-							</MkSwitch>
-							<MkSwitch v-model="emailNotification_reply">
-								{{ i18n.ts._notification._types.reply }}
-							</MkSwitch>
-							<MkSwitch v-model="emailNotification_quote">
-								{{ i18n.ts._notification._types.quote }}
-							</MkSwitch>
-							<MkSwitch v-model="emailNotification_follow">
-								{{ i18n.ts._notification._types.follow }}
-							</MkSwitch>
-							<MkSwitch v-model="emailNotification_receiveFollowRequest">
-								{{ i18n.ts._notification._types.receiveFollowRequest }}
-							</MkSwitch>
-						</div>
-					</FormSection>
-				</SearchMarker>
-			</div>
-		</MkDisableSection>
-	</div>
+				<button type="submit" :disabled="!changed" :class="ui.save" class="_buttonPrimary">{{ labels.save }}</button>
+			</fieldset>
+		</form>
+		<SearchMarker :label="i18n.ts.emailNotification" :keywords="['notification', 'email', 'login']">
+			<section :class="$style.policy">
+				<h3><i class="ti ti-shield-check" aria-hidden="true"></i>{{ labels.securityMail }}</h3>
+				<p v-if="instance.enableEmail">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>
+				<p>{{ labels.socialMailHint }}</p>
+			</section>
+			<MkA to="/settings/security" :class="ui.row">
+				<i class="ti ti-lock" aria-hidden="true"></i><span>{{ labels.security }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+			<MkA to="/settings/notifications" :class="ui.row">
+				<i class="ti ti-bell" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.notify }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+		</SearchMarker>
+	</AccountPanel>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, watch, computed } from 'vue';
-import FormSection from '@/components/form/section.vue';
+import { computed, ref, watch } from 'vue';
+import AccountPanel from './account-panel.vue';
+import ui from './account.module.scss';
 import MkInfo from '@/components/MkInfo.vue';
-import MkInput from '@/components/MkInput.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
-import MkDisableSection from '@/components/MkDisableSection.vue';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { instance } from '@/instance.js';
 
 const $i = ensureSignin();
+const labels = i18n.ts._communityAccount;
+const address = ref($i.email ?? '');
+const busy = ref(false);
+const changed = computed(() => address.value.trim().toLowerCase() !== ($i.email ?? '').trim().toLowerCase());
 
-const emailAddress = ref($i.email ?? '');
-
-function onChangeReceiveAnnouncementEmail(v: boolean) {
-	misskeyApi('i/update', {
-		receiveAnnouncementEmail: v,
-	});
-}
-
-async function saveEmailAddress() {
-	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
-
-	os.apiWithDialog('i/update-email', {
-		password: auth.result.password,
-		token: auth.result.token,
-		email: emailAddress.value,
-	});
-}
-
-const emailNotification_mention = ref($i.emailNotificationTypes.includes('mention'));
-const emailNotification_reply = ref($i.emailNotificationTypes.includes('reply'));
-const emailNotification_quote = ref($i.emailNotificationTypes.includes('quote'));
-const emailNotification_follow = ref($i.emailNotificationTypes.includes('follow'));
-const emailNotification_receiveFollowRequest = ref($i.emailNotificationTypes.includes('receiveFollowRequest'));
-
-const saveNotificationSettings = () => {
-	misskeyApi('i/update', {
-		emailNotificationTypes: [
-			...[emailNotification_mention.value ? 'mention' : null],
-			...[emailNotification_reply.value ? 'reply' : null],
-			...[emailNotification_quote.value ? 'quote' : null],
-			...[emailNotification_follow.value ? 'follow' : null],
-			...[emailNotification_receiveFollowRequest.value ? 'receiveFollowRequest' : null],
-		].filter(x => x != null),
-	});
-};
-
-watch([emailNotification_mention, emailNotification_reply, emailNotification_quote, emailNotification_follow, emailNotification_receiveFollowRequest], () => {
-	saveNotificationSettings();
+watch(() => $i.email, (email, previous) => {
+	if (address.value === (previous ?? '')) address.value = email ?? '';
 });
 
-onMounted(() => {
-	watch(emailAddress, () => {
-		saveEmailAddress();
-	});
-});
+async function save() {
+	if (busy.value || !instance.enableEmail || !changed.value) return;
+	busy.value = true;
+	try {
+		const auth = await os.authenticateDialog();
+		if (auth.canceled) return;
+		const updated = await os.apiWithDialog('i/update-email', {
+			password: auth.result.password,
+			token: auth.result.token,
+			email: address.value.trim() || null,
+		});
+		$i.email = updated.email;
+		$i.emailVerified = updated.emailVerified;
+		address.value = updated.email ?? '';
+	} finally {
+		busy.value = false;
+	}
+}
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
-definePage(() => ({
-	title: i18n.ts.email,
-	icon: 'ti ti-mail',
-}));
+definePage(() => ({ title: i18n.ts.email, icon: 'ti ti-mail' }));
 </script>
+
+<style lang="scss" module>
+.fields {
+	min-width: 0;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	&:disabled { opacity: .65; }
+	button:disabled { opacity: .55; cursor: default; }
+}
+
+.policy {
+	margin-top: 24px;
+	padding: 16px;
+	border-radius: 16px;
+	background: var(--MI_THEME-accentedBg);
+	line-height: 1.65;
+
+	h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+	i { color: var(--MI_THEME-accent); }
+	p { margin: 6px 0 0; font-size: .94rem; }
+}
+</style>

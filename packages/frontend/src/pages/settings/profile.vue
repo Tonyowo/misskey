@@ -6,51 +6,46 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user">
 	<div class="_gaps_m">
-		<div class="_panel">
-			<div :class="$style.banner" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }">
-				<div :class="$style.bannerEdit">
-					<SearchMarker :keywords="['banner', 'change']">
-						<MkButton primary rounded @click="changeBanner"><SearchLabel>{{ i18n.ts._profile.changeBanner }}</SearchLabel></MkButton>
-					</SearchMarker>
-				</div>
-			</div>
+		<div class="_panel" :class="$style.editor">
+			<h2>{{ i18n.ts.profile }}</h2>
+			<button class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
 			<div :class="$style.avatarContainer">
-				<MkAvatar :class="$style.avatar" :user="$i" forceShowDecoration @click="changeAvatar"/>
-				<div class="_buttonsCenter">
-					<SearchMarker :keywords="['avatar', 'icon', 'change']">
-						<MkButton primary rounded @click="changeAvatar"><SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></MkButton>
-					</SearchMarker>
-					<MkButton primary rounded type="routerLink" to="/settings/avatar-decoration">{{ i18n.ts.decorate }} <i class="ti ti-sparkles"></i></MkButton>
-				</div>
+				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
+					<MkAvatar :class="$style.avatar" :user="$i" forceShowDecoration/>
+				</button>
+				<SearchMarker :keywords="['avatar', 'icon', 'change']">
+					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
+				</SearchMarker>
+				<SearchMarker :keywords="['banner', 'change']">
+					<button class="_textButton" :class="$style.changeBanner" @click="changeBanner"><SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
+				</SearchMarker>
 			</div>
+			<SearchMarker :keywords="['name']">
+				<MkInput v-model="basic.name" :ariaLabel="i18n.ts._profile.name" :disabled="saving" :mfmAutocomplete="['emoji']">
+					<template #label><SearchLabel>{{ i18n.ts._profile.name }}</SearchLabel></template>
+				</MkInput>
+			</SearchMarker>
+			<SearchMarker :keywords="['description', 'bio']">
+				<MkTextarea v-model="basic.description" :ariaLabel="i18n.ts._profile.description" :disabled="saving" mfmAutocomplete mfmPreview>
+					<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
+					<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
+				</MkTextarea>
+			</SearchMarker>
+			<div :class="$style.details">
+				<SearchMarker :keywords="['location', 'locale']">
+					<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
+						<template #label><SearchLabel>{{ i18n.ts._communityProfile.location }}</SearchLabel></template>
+					</MkInput>
+				</SearchMarker>
+				<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
+					<MkInput v-model="basic.birthday" :ariaLabel="i18n.ts.birthday" :disabled="saving" type="date">
+						<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
+					</MkInput>
+				</SearchMarker>
+			</div>
+			<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ labels.save }}</button>
 		</div>
-
-		<SearchMarker :keywords="['name']">
-			<MkInput v-model="profile.name" :max="30" manualSave :mfmAutocomplete="['emoji']">
-				<template #label><SearchLabel>{{ i18n.ts._profile.name }}</SearchLabel></template>
-			</MkInput>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['description', 'bio']">
-			<MkTextarea v-model="profile.description" :max="500" tall manualSave mfmAutocomplete :mfmPreview="true">
-				<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
-				<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
-			</MkTextarea>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['location', 'locale']">
-			<MkInput v-model="profile.location" manualSave>
-				<template #label><SearchLabel>{{ i18n.ts.location }}</SearchLabel></template>
-				<template #prefix><i class="ti ti-map-pin"></i></template>
-			</MkInput>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
-			<MkInput v-model="profile.birthday" type="date" manualSave>
-				<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
-				<template #prefix><i class="ti ti-cake"></i></template>
-			</MkInput>
-		</SearchMarker>
+		<MkButton rounded type="routerLink" to="/settings/avatar-decoration">{{ i18n.ts.decorate }} <i class="ti ti-sparkles"></i></MkButton>
 
 		<SearchMarker :keywords="['language', 'locale']">
 			<MkSelect v-model="profile.lang" :items="Object.entries(langmap).map(([code, def]) => ({ label: def.nativeName, value: code }))">
@@ -161,8 +156,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </SearchMarker>
 </template>
 
+<script lang="ts">
+type ProfileFields = Record<'name' | 'description' | 'location' | 'birthday', string | null>;
+
+// Never persist unpublished profile information to disk or share it between accounts.
+const drafts = new WeakMap<object, Partial<ProfileFields>>();
+</script>
+
 <script lang="ts" setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -194,12 +196,36 @@ function assertVaildLang(lang: string | null): lang is keyof typeof langmap {
 	return lang != null && lang in langmap;
 }
 
-const profile = reactive({
+const labels = i18n.ts._communityProfile;
+const saving = ref(false);
+const original = reactive<ProfileFields>({
 	name: $i.name,
 	description: $i.description,
-	followedMessage: $i.followedMessage,
 	location: $i.location,
 	birthday: $i.birthday,
+});
+const basic = reactive({ ...original, ...drafts.get($i) });
+const changes = computed(() => {
+	const patch: Partial<ProfileFields> = {};
+	for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
+		const value = basic[key] === '' ? null : basic[key];
+		if (value !== original[key]) patch[key] = value;
+	}
+	return patch;
+});
+
+function beforeUnload(event: BeforeUnloadEvent) {
+	if (Object.keys(changes.value).length === 0) return;
+	event.preventDefault();
+	event.returnValue = '';
+}
+
+watch(changes, patch => drafts.set($i, patch));
+window.addEventListener('beforeunload', beforeUnload);
+onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload));
+
+const profile = reactive({
+	followedMessage: $i.followedMessage,
 	lang: assertVaildLang($i.lang) ? $i.lang : null,
 	isBot: $i.isBot ?? false,
 	isCat: $i.isCat ?? false,
@@ -238,38 +264,48 @@ function saveFields() {
 
 function save() {
 	os.apiWithDialog('i/update', {
-		// 空文字列をnullにしたいので??は使うな
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		name: profile.name || null,
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		description: profile.description || null,
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		followedMessage: profile.followedMessage || null,
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		location: profile.location || null,
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		birthday: profile.birthday || null,
+		followedMessage: profile.followedMessage === '' ? null : profile.followedMessage,
 		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
 		lang: profile.lang || null,
 		isBot: !!profile.isBot,
 		isCat: !!profile.isCat,
-	}, undefined, {
-		'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
-			title: i18n.ts.yourNameContainsProhibitedWords,
-			text: i18n.ts.yourNameContainsProhibitedWordsDescription,
-		},
-	}).then((res) => {
-		replaceCurrentAccountData(res);
-	}).catch(() => {
-		// エラーダイアログは apiWithDialog 側で表示済み
-	});
 
-	claimAchievement('profileFilled');
-	if (profile.name === 'syuilo' || profile.name === 'しゅいろ') {
-		claimAchievement('setNameToSyuilo');
+	}).then(replaceCurrentAccountData).catch(() => {
+		// apiWithDialog displays errors.
+	});
+	if (profile.isCat) claimAchievement('markedAsCat');
+}
+
+async function saveBasic() {
+	if (saving.value) return;
+	for (const [value, max, label] of [
+		[basic.name, 50, i18n.ts._profile.name],
+		[basic.description, 1500, i18n.ts._profile.description],
+		[basic.location, 50, labels.location],
+	] as const) {
+		if (value && Array.from(value).length > max) {
+			await os.alert({ type: 'error', title: i18n.ts.tooLong, text: `${label} (${Array.from(value).length}/${max})` });
+			return;
+		}
 	}
-	if (profile.isCat) {
-		claimAchievement('markedAsCat');
+	if (Object.keys(changes.value).length === 0) return;
+	saving.value = true;
+	try {
+		const account = await os.apiWithDialog('i/update', changes.value, undefined, {
+			'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
+				title: i18n.ts.yourNameContainsProhibitedWords,
+				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
+			},
+		});
+		Object.assign(original, changes.value);
+		drafts.delete($i);
+		replaceCurrentAccountData(account);
+		claimAchievement('profileFilled');
+		if (basic.name === 'syuilo' || basic.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
+	} catch {
+		// Keep the draft on failure. apiWithDialog displays errors.
+	} finally {
+		saving.value = false;
 	}
 }
 
@@ -313,9 +349,11 @@ function changeAvatar(ev: PointerEvent) {
 			});
 
 			if (!canceled) {
-				originalOrCropped = await os.cropImageFile(file, {
+				const cropped = await os.cropImageFile(file, {
 					aspectRatio: 1,
 				});
+				if (!cropped) return;
+				originalOrCropped = cropped;
 			}
 
 			const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
@@ -389,9 +427,11 @@ function changeBanner(ev: PointerEvent) {
 			});
 
 			if (!canceled) {
-				originalOrCropped = await os.cropImageFile(file, {
+				const cropped = await os.cropImageFile(file, {
 					aspectRatio: 2,
 				});
+				if (!cropped) return;
+				originalOrCropped = cropped;
 			}
 
 			const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
@@ -427,10 +467,6 @@ function changeBanner(ev: PointerEvent) {
 		] : [])], ev.currentTarget ?? ev.target);
 }
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts.profile,
 	icon: 'ti ti-user',
@@ -438,32 +474,110 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 22px;
+	box-shadow: var(--home-shadow);
+	color: var(--home-ink, var(--MI_THEME-fg));
+	--MI-formHeight: 50px;
+	--MI-controlRadius: 11px;
+	--MI-formBorder: var(--MI_THEME-divider);
+
+	h2 { font-size: 1.14rem; margin: 0; }
+	:global(._selectable) > :first-child { font-size: 1rem; margin-bottom: 1px; }
+	textarea {
+		min-height: 118px;
+		border-radius: 11px;
+		border-color: var(--MI_THEME-divider) !important;
+		&:focus { border-color: var(--MI_THEME-accent) !important; }
+	}
+}
+
 .banner {
-	position: relative;
-	height: 130px;
-	background-size: cover;
-	background-position: center;
-	border-bottom: solid 1px var(--MI_THEME-divider);
-	overflow: clip;
+	display: block;
+	width: 100%;
+	aspect-ratio: 4.45;
+	background: var(--MI_THEME-accentedBg) center / cover;
+	border-radius: 11px;
 }
 
 .avatarContainer {
-	margin-top: -50px;
-	padding-bottom: 16px;
-	text-align: center;
+	display: flex;
+	align-items: center;
+	> button { margin-right: auto; }
 }
 
 .avatar {
-	display: inline-block;
-	width: 72px;
-	height: 72px;
-	margin: 0 auto 16px auto;
+	display: block;
+	width: 66px;
+	height: 66px;
 }
 
-.bannerEdit {
-	position: absolute;
-	top: 16px;
-	right: 16px;
+.changeAvatar {
+	border-radius: 99px;
+	padding: 10px 18px;
+	background: var(--MI_THEME-bg);
+	font-weight: 600;
+}
+
+.changeBanner { display: none; }
+
+.details {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 18px;
+}
+
+.save {
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	padding: 0 24px;
+	min-height: 38px;
+	border-radius: 99px;
+	align-self: flex-end;
+	font-weight: bold;
+
+	&:not(:disabled):hover { background: var(--MI_THEME-accentDarken); }
+}
+
+@container (max-width: 540px) {
+	.editor {
+		--MI-formFieldBg: var(--MI_THEME-bg);
+		padding: 0 17px 20px;
+		border-radius: 0;
+		h2 { display: none; }
+		gap: 13px;
+		input, textarea { font-size: 16px; }
+		textarea { min-height: 100px; background: var(--MI_THEME-bg); }
+	}
+
+	.editor .banner {
+		max-width: none;
+		aspect-ratio: 2.1;
+		width: calc(100% + 34px);
+		margin-inline: -17px;
+		border-radius: 0;
+	}
+
+	.avatarContainer {
+		position: relative;
+		margin-top: -58px;
+		align-items: flex-end;
+	}
+
+	.avatar {
+		width: 74px;
+		height: 74px;
+		border: 4px solid var(--MI_THEME-panel);
+		border-radius: 50%;
+	}
+
+	.changeAvatar { display: none; }
+	.changeBanner { display: block; padding: 10px; }
+	.details { grid-template-columns: minmax(0, 1fr); }
+	.save { width: 100%; min-height: 45px; }
 }
 
 .metadataRoot {
@@ -498,7 +612,7 @@ definePage(() => ({
 .dragItemRemove {
 	@extend .dragItemHandle;
 
-	color: #ff2a2a;
+	color: var(--MI_THEME-error);
 	opacity: 1;
 	cursor: pointer;
 

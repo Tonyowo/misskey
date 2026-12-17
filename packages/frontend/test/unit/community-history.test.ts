@@ -49,3 +49,12 @@ test('only public, non-sensitive posts can be remembered', () => {
 		{ renoteId: 'a', renote: { visibility: 'followers' } },
 	]) expect(canRemember({ ...post, ...change } as entities.Note)).toBe(false);
 });
+
+test('invalid timestamps cannot break the history list', () => {
+	const views = localHistory('a', 'views');
+	window.localStorage.setItem(views.key, JSON.stringify({ items: [
+		{ value: 'bad', time: Number.MAX_SAFE_INTEGER },
+		{ value: 'good', time: 1234 },
+	] }));
+	expect(views.read().items).toEqual([{ value: 'good', time: 1234 }]);
+});

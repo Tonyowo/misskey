@@ -19,6 +19,9 @@ export interface PostFormProps {
 	mention?: Misskey.entities.User;
 	specified?: Misskey.entities.UserLite;
 	initialText?: string;
+	initialHashtags?: string;
+	workEssay?: { title: string; footer: string; onPublished: () => void };
+	initialAction?: 'media' | 'emoji' | 'topic';
 	initialCw?: string;
 	initialVisibility?: (typeof Misskey.noteVisibilities)[number];
 	initialFiles?: Misskey.entities.DriveFile[];

@@ -4,6 +4,7 @@
  */
 
 import * as Misskey from 'misskey-js';
+import { imageCompression, videoDimensions } from '@/utility/media-compression.js';
 import { readAndCompressImage } from '@misskey-dev/browser-image-resizer';
 import isAnimated from 'is-file-animated';
 import { EventEmitter } from 'eventemitter3';
@@ -104,28 +105,8 @@ export function getUploadName({ name, suffix }: { name: string; suffix?: string 
 	return !suffix || name.endsWith(suffix) ? name : name + suffix;
 }
 
-function getCompressionSettings(level: 0 | 1 | 2 | 3) {
-	if (level === 1) {
-		return {
-			maxWidth: 2000,
-			maxHeight: 2000,
-		};
-	} else if (level === 2) {
-		return {
-			maxWidth: 2000 * 0.75, // =1500
-			maxHeight: 2000 * 0.75, // =1500
-		};
-	} else if (level === 3) {
-		return {
-			maxWidth: 2000 * 0.75 * 0.75, // =1125
-			maxHeight: 2000 * 0.75 * 0.75, // =1125
-		};
-	} else {
-		return null;
-	}
-}
-
 export function useUploader(options: {
+	postMedia?: boolean;
 	folderId?: string | null;
 	multiple?: boolean;
 	features?: UploaderFeatures;
@@ -209,8 +190,10 @@ export function useUploader(options: {
 	}
 
 	function removeItem(item: UploaderItem) {
+		const index = items.value.indexOf(item);
+		if (index === -1) return;
 		revokeItemObjectUrls(item);
-		items.value.splice(items.value.indexOf(item), 1);
+		items.value.splice(index, 1);
 	}
 
 	function getMenu(item: UploaderItem): MenuItem[] {
@@ -255,6 +238,7 @@ export function useUploader(options: {
 				action: async () => {
 					const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkFileCaptionEditWindow.vue').then(x => x.default), {
 						default: item.caption ?? null,
+						previewUrl: item.thumbnail,
 					}, {
 						done: caption => {
 							if (caption != null) {
@@ -313,6 +297,7 @@ export function useUploader(options: {
 					text: i18n.ts.cropImage,
 					action: async () => {
 						const cropped = await os.cropImageFile(item.file, { aspectRatio: null });
+						if (!cropped || !items.value.includes(item)) return;
 						const newObjectUrl = createItemObjectUrl(item, cropped);
 						items.value.splice(items.value.indexOf(item), 1, {
 							...item,
@@ -588,8 +573,9 @@ export function useUploader(options: {
 		item.uploading = true;
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
+			postMedia: options.postMedia,
 			name: getUploadName(item),
-			folderId: options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
+			folderId: options.folderId === undefined ? ($i.isAdmin ? prefer.s.uploadFolder : null) : options.folderId,
 			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
 			onProgress: (progress) => {
@@ -634,11 +620,11 @@ export function useUploader(options: {
 
 		for (const item of items.value.filter(item => item.uploaded == null)) {
 			// アップロード処理途中で値が変わる場合（途中で全キャンセルされたりなど）もあるので、Array filterではなくここでチェック
-			if (item.aborted) {
-				continue;
-			}
+			if (item.aborted) break;
+			if (!items.value.includes(item)) continue;
 
 			await uploadOne(item);
+			if (!item.uploaded) break;
 		}
 	}
 
@@ -747,22 +733,21 @@ export function useUploader(options: {
 		item.compressedSize = null;
 		item.suffix = '';
 
-		const compressionSettings = getCompressionSettings(item.compressionLevel);
+		const compressionSettings = imageCompression(item.compressionLevel, imageBitmap.width, imageBitmap.height);
 		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
 		if (needsCompress) {
 			const config = {
-				mimeType: (isWebpSupported() ? 'image/webp' : 'image/jpeg') as 'image/webp' | 'image/jpeg',
+				mimeType: isWebpSupported() ? 'image/webp' as const : preprocessedFile.type === 'image/jpeg' ? 'image/jpeg' as const : 'image/png' as const,
 				maxWidth: compressionSettings.maxWidth,
 				maxHeight: compressionSettings.maxHeight,
-				quality: isWebpSupported() ? 0.85 : 0.8,
+				quality: compressionSettings.quality,
 			};
 
 			try {
 				const result = await readAndCompressImage(preprocessedFile, config);
-				if (result.size < preprocessedFile.size || preprocessedFile.type === 'image/webp') {
-					// The compression may not always reduce the file size
-					// (and WebP is not browser safe yet)
+				if (result.size > 0 && result.size < preprocessedFile.size) {
+					// Keep the original when encoding does not save space.
 					preprocessedFile = result;
 					item.compressedSize = result.size;
 					const extension = mimeTypeMap[result.type as keyof typeof mimeTypeMap];
@@ -800,11 +785,14 @@ export function useUploader(options: {
 				format: new mediabunny.Mp4OutputFormat(),
 			});
 
+			const track = await input.getPrimaryVideoTrack();
+			if (!track) return;
+			const dimensions = videoDimensions(item.compressionLevel, await track.getDisplayWidth(), await track.getDisplayHeight());
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
-					//width: 320, // Height will be deduced automatically to retain aspect ratio
+					...dimensions,
 					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
 				},
 				audio: {
@@ -823,16 +811,25 @@ export function useUploader(options: {
 				item.preprocessProgress = null;
 			};
 
-			await currentConversion.execute();
+			try {
+				await currentConversion.execute();
+			} finally {
+				item.abortPreprocess = null;
+			}
 
-			item.abortPreprocess = null;
-
+			if (!output.target.buffer?.byteLength || output.target.buffer.byteLength >= item.file.size) {
+				item.preprocessedFile = markRaw(item.file);
+				item.compressedSize = null;
+				item.uploadName = item.name;
+				updateItemObjectUrls(item, item.file);
+				return;
+			}
 			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
 			item.compressedSize = output.target.buffer!.byteLength;
 			item.uploadName = replaceFileExtension(item.uploadName ?? item.name, '.mp4');
 		} else {
 			item.compressedSize = null;
-			item.uploadName = item.uploadName ?? item.name;
+			item.uploadName = item.name;
 		}
 
 		updateItemObjectUrls(item, preprocessedFile);

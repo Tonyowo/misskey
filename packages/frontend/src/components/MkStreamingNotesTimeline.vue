@@ -5,11 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <component :is="prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
-	<MkLoading v-if="paginator.fetching.value"/>
+	<MkLoading v-if="paginator.fetching.value" :class="{ [$style.status]: visitorPreview }"/>
 
-	<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
+	<MkError v-else-if="paginator.error.value" :class="{ [$style.status]: visitorPreview }" @retry="paginator.init()"/>
 
-	<div v-else-if="paginator.items.value.length === 0 && paginator.queuedAheadItemsCount.value === 0" key="_empty_">
+	<div v-else-if="paginator.items.value.length === 0 && paginator.queuedAheadItemsCount.value === 0" key="_empty_" :class="{ [$style.status]: visitorPreview }">
 		<slot name="empty"><MkResult type="empty" :text="i18n.ts.noNotes"/></slot>
 	</div>
 
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
-			:class="$style.notes"
+			:class="[$style.notes, { [$style.preview]: visitorPreview || homeCard, [$style.home]: homeCard }]"
 			:enterActiveClass="$style.transition_x_enterActive"
 			:leaveActiveClass="$style.transition_x_leaveActive"
 			:enterFromClass="$style.transition_x_enterFrom"
@@ -32,19 +32,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-for="(note, i) in paginator.items.value" :key="note.id">
 				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
 					<div :class="$style.date">
-						<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(paginator.items.value[i -1].createdAt, note.createdAt)?.prevText }}</span>
-						<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
-						<span>{{ getSeparatorInfo(paginator.items.value[i -1].createdAt, note.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
+						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)"/>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
-					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkNote v-else :class="$style.note" :note="note" :withHardMute="true" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
 			</template>
 		</component>
 		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll ? paginator.fetchOlder : null" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
@@ -56,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, onUnmounted, provide, useTemplateRef, TransitionGroup, onMounted, shallowRef, ref, markRaw } from 'vue';
+import { computed, watch, onUnmounted, onActivated, onDeactivated, provide, useTemplateRef, TransitionGroup, onMounted, shallowRef, ref, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { scrollToTop } from '@@/js/scroll.js';
@@ -70,12 +68,12 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
-import MkNote from '@/components/MkNote.vue';
+import MkTimelineItem from '@/components/MkTimelineItem.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
-import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
+import { isSeparatorNeeded, getDateText } from '@/utility/timeline-date-separate.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
@@ -88,6 +86,9 @@ const props = withDefaults(defineProps<{
 	customSound?: SoundStore | null;
 	withRenotes?: boolean;
 	withReplies?: boolean;
+	groupReplies?: boolean;
+	visitorPreview?: boolean;
+	homeCard?: boolean;
 	withSensitive?: boolean;
 	onlyFiles?: boolean;
 }>(), {
@@ -123,6 +124,7 @@ if (props.src === 'antenna') {
 } else if (props.src === 'local') {
 	paginator = markRaw(new Paginator('notes/local-timeline', {
 		computedParams: computed(() => ({
+			groupReplies: props.groupReplies,
 			withRenotes: props.withRenotes,
 			withReplies: props.withReplies,
 			withFiles: props.onlyFiles ? true : undefined,
@@ -196,6 +198,24 @@ onMounted(() => {
 
 const rootEl = useTemplateRef('rootEl');
 
+// Only remember recent replies to posts already loaded in this plaza.
+// They update a single link, never the timeline cursor or new-post queue.
+const recentReplies = ref(new Map<string, string>());
+const discussions = computed(() => {
+	const grouped = new Map<string, { count: number; latest: string }>();
+	for (const [id, parentId] of recentReplies.value) {
+		grouped.set(parentId, { count: (grouped.get(parentId)?.count ?? 0) + 1, latest: id });
+	}
+	return grouped;
+});
+
+function onDiscussion({ id, parentId }: { id: string; parentId: string }) {
+	if (!paginator.items.value.some(note => note.id === parentId)) return;
+	const recent = recentReplies.value;
+	recent.set(id, parentId);
+	if (recent.size > 100) recent.delete(recent.keys().next().value!);
+}
+
 let adInsertionCounter = 0;
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -223,7 +243,24 @@ if (!store.s.realtimeMode) {
 	});
 }
 
+if (props.src === 'home') {
+	const active = ref(true);
+	const followChanged = ref(false);
+	onDeactivated(() => { active.value = false; });
+	onActivated(() => {
+		if (!active.value && !store.s.realtimeMode) followChanged.value = true;
+		active.value = true;
+	});
+	useGlobalEvent('followConfirmed', () => { followChanged.value = true; });
+	watch([active, followChanged, paginator.fetching], () => {
+		if (!active.value || !followChanged.value || paginator.fetching.value) return;
+		followChanged.value = false;
+		if (!paginator.items.value.length && !paginator.queuedAheadItemsCount.value) void reloadTimeline();
+	});
+}
+
 useGlobalEvent('noteDeleted', (noteId) => {
+	recentReplies.value.delete(noteId);
 	paginator.removeItem(noteId);
 });
 
@@ -287,11 +324,13 @@ function connectChannel() {
 		connections.homeTimeline.on('note', prepend);
 	} else if (props.src === 'local') {
 		connections.localTimeline = stream.useChannel('localTimeline', {
+			groupReplies: props.groupReplies,
 			withRenotes: props.withRenotes,
 			withReplies: props.withReplies,
 			withFiles: props.onlyFiles ? true : undefined,
 		});
 		connections.localTimeline.on('note', prepend);
+		if (props.groupReplies) connections.localTimeline.on('discussion', onDiscussion);
 	} else if (props.src === 'social') {
 		connections.hybridTimeline = stream.useChannel('hybridTimeline', {
 			withRenotes: props.withRenotes,
@@ -352,7 +391,7 @@ if (store.s.realtimeMode) {
 	connectChannel();
 }
 
-watch(() => [props.list, props.antenna, props.channel, props.role, props.withRenotes], () => {
+watch(() => [props.list, props.antenna, props.channel, props.role, props.withRenotes, props.withReplies, props.groupReplies, props.onlyFiles], () => {
 	if (store.s.realtimeMode) {
 		disconnectChannel();
 		connectChannel();
@@ -366,6 +405,7 @@ onUnmounted(() => {
 
 function reloadTimeline() {
 	return new Promise<void>((res) => {
+		recentReplies.value.clear();
 		adInsertionCounter = 0;
 
 		paginator.reload().then(() => {
@@ -376,6 +416,15 @@ function reloadTimeline() {
 
 defineExpose({
 	reloadTimeline,
+	loadOlder(distance = 0) {
+		if (paginator.canFetchOlder.value && !paginator.fetchingOlder.value && !paginator.fetchOlderFailed.value) {
+			if (distance > 30 && (props.src === 'local' || props.src === 'home')) {
+				return paginator.fetchOlderBatch(Math.min(100, distance + 15));
+			}
+			return paginator.fetchOlder();
+		}
+		return undefined;
+	},
 });
 </script>
 
@@ -421,6 +470,36 @@ defineExpose({
 
 .note:not(:empty) {
 	border-bottom: solid 0.5px var(--MI_THEME-divider);
+}
+
+.status {
+	background: var(--MI_THEME-panel);
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+	padding: 20px;
+}
+
+.preview {
+	background: transparent;
+
+	> :not(:first-child) {
+		margin-top: var(--home-gap, 16px);
+	}
+
+	.note:not(:empty), .date, .ad, & + .more {
+		background: var(--MI_THEME-panel);
+		border: 0;
+		border-radius: var(--MI-radius);
+		box-shadow: var(--home-shadow, 0 5px 20px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 12%, transparent));
+	}
+
+	&:not(.home) > .note:first-child, &:not(.home) > :first-child > .note {
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
+	}
+
+	.date, .ad, & + .more {
+		margin-block: 12px;
+	}
 }
 
 .new {
@@ -484,16 +563,12 @@ defineExpose({
 	border-radius: 999px;
 	width: max-content;
 	margin: auto;
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 	font-size: 90%;
 
-	&:hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
-	}
-
-	&:active {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l - 5));
+	&:is(:hover, :active) {
+		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 	}
 }
 

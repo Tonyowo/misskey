@@ -4,11 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
+<MkContentHidden v-if="hidden && !isDeleted && !hideByPlugin" :rule="hidden" @reveal="reveal"/>
 <div
-	v-if="!muted && !hideByPlugin && !isDeleted"
+	v-else-if="!muted && !hideByPlugin && !isDeleted"
 	ref="rootEl"
 	v-hotkey="keymap"
-	:class="$style.root"
+	:class="[$style.root, { [$style.reading]: standalone }]"
 	tabindex="0"
 >
 	<div v-if="appearNote.reply && appearNote.reply.replyId">
@@ -17,10 +18,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<MkNoteSub v-for="note in conversation" :key="note.id" :class="$style.replyToMore" :note="note"/>
 	</div>
+	<div v-if="appearNote.replyId" :class="$style.context">
+		<span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts._communityContent.replyContext }}</span>
+		<MkA class="_link" :to="replyLocation(appearNote.replyId, appearNote.id)">{{ i18n.ts._communityContent.viewParent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	</div>
 	<MkNoteSub v-if="appearNote.replyId" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
 	<div v-if="isRenote" :class="$style.renote">
-		<MkAvatar :class="$style.renoteAvatar" :user="note.user" link preview/>
-		<i class="ti ti-repeat" style="margin-right: 4px;"></i>
+		<i class="ti ti-repeat" :class="$style.renoteIcon" aria-hidden="true"></i>
 		<span :class="$style.renoteText">
 			<I18n :src="i18n.ts.renotedBy" tag="span">
 				<template #user>
@@ -31,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</I18n>
 		</span>
 		<div :class="$style.renoteInfo">
-			<button ref="renoteTime" class="_button" :class="$style.renoteTime" @mousedown.prevent="showRenoteMenu()">
+			<button ref="renoteTime" class="_button" :class="$style.renoteTime" :aria-label="i18n.ts.renoteDetails" @click.stop="showRenoteMenu()">
 				<i v-if="isMyRenote" class="ti ti-dots" style="margin-right: 4px;"></i>
 				<MkTime :time="note.createdAt"/>
 			</button>
@@ -40,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
 				<i v-else-if="note.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
 			</span>
-			<span v-if="note.localOnly" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+			<span v-if="note.localOnly && instance.federation !== 'none'" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 		</div>
 	</div>
 	<div v-if="isRenote && note.renote == null" :class="$style.deleted">
@@ -62,24 +66,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<i v-else-if="appearNote.visibility === 'followers'" class="ti ti-lock"></i>
 								<i v-else-if="appearNote.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
 							</span>
-							<span v-if="appearNote.localOnly" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+							<span v-if="appearNote.localOnly && instance.federation !== 'none'" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 						</div>
 					</div>
-					<div :class="$style.noteHeaderUsernameAndBadgeRoles">
+					<div :class="$style.noteHeaderAccount">
 						<div :class="$style.noteHeaderUsername">
 							<MkAcct :user="appearNote.user"/>
-						</div>
-						<div v-if="appearNote.user.badgeRoles" :class="$style.noteHeaderBadgeRoles">
-							<img v-for="(role, i) in appearNote.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.noteHeaderBadgeRole" :src="role.iconUrl!"/>
 						</div>
 					</div>
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 				</div>
+				<template v-if="standalone">
+					<div :class="$style.noteFooterInfo">
+						<MkA :to="notePage(appearNote)">
+							<MkTime :time="appearNote.createdAt"/>
+						</MkA>
+						<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">{{ i18n.ts.edited }}</span>
+					</div>
+					<button ref="menuButton" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+							<i class="ti ti-dots"></i>
+						</button>
+				</template>
 			</header>
-			<div :class="$style.noteContent" :data-visitor-note-body="visitorPage ? note.id : undefined" :tabindex="visitorPage ? -1 : undefined">
+			<div :class="$style.noteContent" data-note-body :data-visitor-note-body="visitorPage ? note.id : undefined" :tabindex="visitorPage ? -1 : undefined">
 				<div v-if="hasCw" :class="$style.cw">
+					<span v-if="episodeWarning">{{ i18n.ts._watchlist.ahead }} </span>
 					<Mfm
-						v-if="appearNote.cw != ''"
+						v-else-if="appearNote.cw != ''"
 						:text="appearNote.cw ?? ''"
 						:author="appearNote.user"
 						:nyaize="'respect'"
@@ -88,7 +101,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll"/>
 				</div>
-				<div v-show="!hasCw || showContent">
+				<div v-show="!hasCw || showContent" data-reading-body>
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 					<MkA v-if="appearNote.replyId" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 					<Mfm
@@ -102,7 +115,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:enableEmojiMenuReaction="true"
 						class="_selectable"
 					/>
-					<a v-if="appearNote.renote != null" :class="$style.rn">RN:</a>
 					<div v-if="translating || translation" :class="$style.translation">
 						<MkLoading v-if="translating" mini/>
 						<div v-else-if="translation">
@@ -110,8 +122,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 						</div>
 					</div>
-					<div v-if="appearNote.files && appearNote.files.length > 0">
-						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
+					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0">
+						<MkMediaList ref="galleryEl" :previewCover="standalone" :prioritizeCover="standalone" :class="$style.gallery" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
@@ -123,15 +135,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
-					<div v-if="isEnabledUrlPreview">
-						<MkUrlPreview v-for="url in urls" :key="url" :url="url" :compact="true" :detail="true" style="margin-top: 6px;"/>
+					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview">
+						<template v-for="(link, index) in urls" :key="link">
+							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)"/>
+							<MkUrlPreview v-else-if="isEnabledUrlPreview && !workPath(link)" :url="link" :compact="true" :detail="true" style="margin-top: 6px;"/>
+						</template>
 					</div>
-					<div v-if="appearNote.renoteId" :class="$style.quote"><MkNoteSimple :note="appearNote?.renote ?? null" :class="$style.quoteNote"/></div>
+					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote"><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
 				</div>
 				<MkA v-if="appearNote.channel && !inChannel" :class="$style.channel" :to="`/channels/${appearNote.channel.id}`"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</MkA>
 			</div>
 			<footer>
-				<div :class="$style.noteFooterInfo">
+				<div v-if="!standalone" :class="$style.noteFooterInfo">
 					<MkA :to="notePage(appearNote)">
 						<MkTime :time="appearNote.createdAt" mode="detail" colored/>
 					</MkA>
@@ -139,22 +154,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkReactionsViewer
 					v-if="appearNote.reactionAcceptance !== 'likeOnly'"
-					style="margin-top: 6px;"
+					:class="[$style.chips, { [$style.standard]: prefer.s.reactionsDisplaySize === 'medium' }]"
 					:reactions="extraReactions"
 					:reactionEmojis="$appearNote.reactionEmojis"
 					:myReaction="$appearNote.myReaction"
 					:noteId="appearNote.id"
-				/>
+				>
+					<template v-if="standalone" #add>
+						<button class="_button" :class="$style.addReaction" :aria-label="i18n.ts.reaction" @click="react()"><i class="ti ti-mood-plus" aria-hidden="true"></i></button>
+					</template>
+				</MkReactionsViewer>
 
 				<div :class="$style.footer">
-					<button ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked }]" :aria-label="liked ? i18n.ts._community.unlike : i18n.ts._community.like" :aria-pressed="liked" :disabled="likePending" @pointerdown="startHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold" @contextmenu.stop.prevent @click="clickLike($event)">
-						<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
-						<span>{{ i18n.ts._community.like }}</span>
-						<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ number(likeCount) }}</span>
+					<button
+						ref="likeButton" class="_button" :class="[$style.footerButton, $style.like, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
+						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
+						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
+						@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event)"
+					>
+						<template v-if="selectedEmoji">
+							<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
+							<span :class="$style.actionLabel">{{ i18n.ts._communityContent.changeReaction }}</span>
+						</template>
+						<template v-else>
+							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
+							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
+							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+						</template>
 					</button>
 					<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
-						<i class="ti ti-message-circle"></i><span>{{ i18n.ts._community.comment }}</span>
-						<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.repliesCount) }}</p>
+						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
+						<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 					</button>
 					<button
 						v-if="canRenote"
@@ -163,84 +193,100 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.footerButton"
 						:aria-label="i18n.ts._community.reposts" @click="renote()"
 					>
-						<i class="ti ti-repeat"></i><span>{{ i18n.ts._community.reposts }}</span>
-						<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.renoteCount) }}</p>
+						<i class="ti ti-repeat"></i><span :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
+						<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
 					</button>
 					<button v-else class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.reposts" disabled>
 						<i class="ti ti-ban"></i>
 					</button>
 					<button
 						v-if="$i"
-						:class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
-						:aria-label="saved == null ? i18n.ts._community.manageFavorite : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
+						v-observe-favorite="appearNote.id" :class="[$style.footerButton, $style.favorite, { [$style.saved]: saved }]" class="_button" type="button"
+						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
 						:disabled="saving" @click.stop="saveNote"
 					>
-						<svg aria-hidden="true" width="1.2em" height="1.2em" viewBox="0 0 24 24" :fill="saved ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l3 6 6.5 1-4.8 4.7 1.1 6.3-5.8-3-5.8 3 1.1-6.3L2.5 10 9 9Z"/></svg>
+						<MkFavoriteIcon :saved="saved"/>
 					</button>
-					<button v-if="appearNote.reactionAcceptance !== 'likeOnly'" ref="emojiButton" class="_button" :class="[$style.footerButton, { [$style.reacted]: $appearNote.myReaction && !liked }]" :aria-label="i18n.ts._community.react" :disabled="likePending" @click="react()">
-						<i class="ti ti-mood-happy" aria-hidden="true"></i>
-						<span v-if="prefer.s.showReactionsCount && $appearNote.reactionCount > likeCount" :class="$style.footerButtonCount">{{ number($appearNote.reactionCount - likeCount) }}</span>
-					</button>
-					<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.clip" @click.stop="clip()">
+					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
 						<i class="ti ti-paperclip"></i>
 					</button>
-					<button ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+					<button v-if="standalone" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.share" @click="shareNote(appearNote.id)">
+						<i class="ti ti-share" aria-hidden="true"></i>
+					</button>
+					<button v-else ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" @click.stop="showMenu()">
 						<i class="ti ti-dots"></i>
 					</button>
 				</div>
 			</footer>
 		</article>
-		<div :class="$style.tabs">
-			<button class="_button" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts._community.comment }}</button>
-			<button class="_button" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ i18n.ts._community.reposts }}</button>
-			<button class="_button" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}</button>
-		</div>
-		<div>
-			<div v-if="tab === 'replies'">
-				<div :class="$style.commentFilters">
-					<button v-for="order in commentOrders" :key="order" class="_button" :aria-pressed="commentOrder === order" @click="commentOrder = order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</button>
-					<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
-				</div>
-				<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
-				<MkCommentThread v-if="authorOnly" :key="commentOrder" :popular="commentOrder === 'hot'" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
-				<MkPagination v-else :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
-					<template #default="{ items }">
-						<MkCommentThread v-for="comment in orderComments(items, commentOrder === 'hot')" :key="comment.id" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
-					</template>
-				</MkPagination>
-				<div :class="$style.quickComment">
-					<button class="_button" @click="reply()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
-				</div>
+		<p v-if="hasCw && !showContent && appearNote.tags?.some(tag => parseEpisode(tag))" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
+		<template v-else>
+			<div :class="$style.tabs">
+				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-arrow-back-up"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}</button>
+				<button class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}</button>
+				<button class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}</button>
 			</div>
-			<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
-				<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
-					<template #default="{ items }">
-						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
-							<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
-								<MkUserCardMini :user="item.user" :withChart="false"/>
-							</MkA>
+			<div>
+				<div v-if="tab === 'replies'">
+					<div ref="commentFilters" :class="$style.commentFilters" @click="loadComments = true">
+						<button v-for="order in commentOrders" :key="order" class="_button" :aria-pressed="commentOrder === order" @click="commentOrder = order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</button>
+						<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
+					</div>
+					<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
+					<section v-if="commentId && !authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
+						<div :class="$style.context">
+							<strong>{{ i18n.ts._communityContent.locatedReply }}</strong>
+							<MkA v-if="located" class="_link" :to="notePage(located)">{{ i18n.ts._communityContent.viewComment }}</MkA>
 						</div>
-					</template>
-				</MkPagination>
-			</div>
-			<div v-else-if="tab === 'reactions'" :class="$style.tab_reactions">
-				<div :class="$style.reactionTabs">
-					<button v-for="reaction in Object.keys($appearNote.reactions)" :key="reaction" :class="[$style.reactionTab, { [$style.reactionTabActive]: reactionTabType === reaction }]" class="_button" @click="reactionTabType = reaction">
-						<MkReactionIcon :reaction="reaction"/>
-						<span style="margin-left: 4px;">{{ $appearNote.reactions[reaction] }}</span>
-					</button>
+						<MkError v-if="targetError" @retry="loadTarget()"/>
+						<MkLoading v-else-if="located === undefined"/>
+						<MkCommentThread v-else-if="located" :key="located.id + ':' + commentOrder" :note="located" :resumeReplyId="resumeReplyId" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
+						<div v-else :class="$style.context">{{ i18n.ts._communityContent.replyMissing }}</div>
+					</section>
+					<MkCommentThread v-if="authorOnly" :key="commentOrder" :excludedId="located === null ? commentId : undefined" :resumeReplyId="resumeReplyId" :popular="commentOrder === 'hot'" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
+					<MkPagination v-else-if="loadComments" :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
+						<template #empty>
+							<span v-if="commentId" hidden></span>
+							<button v-else class="_button" :class="$style.startDiscussion" @click="reply()">{{ i18n.ts._communityContent.firstComment }}</button>
+						</template>
+						<template #default="{ items }">
+							<MkCommentThread v-for="(comment, index) in orderComments(otherComments(items, commentId), commentOrder === 'hot')" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
+						</template>
+					</MkPagination>
+					<div v-if="!standalone" :class="$style.quickComment">
+						<button class="_button" @click="reply()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
+					</div>
 				</div>
-				<MkPagination v-if="reactionTabType" :key="reactionTabType" :paginator="reactionsPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
-					<template #default="{ items }">
-						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
-							<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
-								<MkUserCardMini :user="item.user" :withChart="false"/>
-							</MkA>
-						</div>
-					</template>
-				</MkPagination>
+				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
+					<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
+						<template #default="{ items }">
+							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
+								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
+									<MkUserCardMini :user="item.user" :withChart="false"/>
+								</MkA>
+							</div>
+						</template>
+					</MkPagination>
+				</div>
+				<div v-else-if="tab === 'reactions'" :class="$style.tab_reactions">
+					<div :class="$style.reactionTabs">
+						<button v-for="reaction in Object.keys($appearNote.reactions)" :key="reaction" :class="[$style.reactionTab, { [$style.reactionTabActive]: reactionTabType === reaction }]" class="_button" @click="reactionTabType = reaction">
+							<MkReactionIcon :reaction="reaction"/>
+							<span style="margin-left: 4px;">{{ $appearNote.reactions[reaction] }}</span>
+						</button>
+					</div>
+					<MkPagination v-if="reactionTabType" :key="reactionTabType" :paginator="reactionsPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
+						<template #default="{ items }">
+							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
+								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
+									<MkUserCardMini :user="item.user" :withChart="false"/>
+								</MkA>
+							</div>
+						</template>
+					</MkPagination>
+				</div>
 			</div>
-		</div>
+		</template>
 	</template>
 </div>
 <div v-else-if="muted" class="_panel" :class="$style.muted" @click="muted = false">
@@ -255,25 +301,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { inject, provide, ref, useTemplateRef, markRaw, computed } from 'vue';
+import { useEpisodeWarning } from '@/composables/use-watchlist.js';
+import { inject, provide, ref, useTemplateRef, markRaw, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
+import { useStream } from '@/stream.js';
 import { useGlobalEvent } from '@/events.js';
+import MkContentHidden from '@/components/MkContentHidden.vue';
+import { useTemporaryHide } from '@/utility/temporary-hide.js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+import { parseEpisode } from '@/utility/watchlist.js';
 import { userPage } from '@@/js/user.js';
+import { shareNote } from '@/utility/share-url.js';
 import { notePage } from '@@/js/note.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
 import { $i } from '@/i.js';
-import { useNoteFavorite } from '@/composables/use-note-favorite.js';
+import MkFavoriteIcon from '@/components/MkFavoriteIcon.vue';
+import { useNoteFavorite, vObserveFavorite } from '@/composables/use-note-favorite.js';
 import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
-import { orderComments } from '@/utility/community-content.js';
+import { orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
@@ -281,6 +335,8 @@ import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
+import MkWorkCard from '@/components/MkWorkCard.vue';
+import { workPath } from '@/utility/work-path.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -291,6 +347,9 @@ import MkButton from '@/components/MkButton.vue';
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
 	visitorPage?: boolean;
+	standalone?: boolean;
+	commentId?: string;
+	resumeReplyId?: string;
 	initialTab?: 'replies' | 'renotes' | 'reactions';
 }>(), {
 	initialTab: 'replies',
@@ -305,8 +364,6 @@ const menuButton = useTemplateRef('menuButton');
 const renoteButton = useTemplateRef('renoteButton');
 const renoteTime = useTemplateRef('renoteTime');
 const likeButton = useTemplateRef('likeButton');
-const emojiButton = useTemplateRef('emojiButton');
-const reactButton = computed(() => emojiButton.value ?? likeButton.value);
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
 
@@ -333,7 +390,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, startHold, cancelHold, clickLike,
+	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -344,22 +401,32 @@ const {
 	menuButton,
 	renoteButton,
 	renoteTime,
-	reactButton,
+	reactButton: likeButton,
 	clipButton,
 }, {
 	inChannel,
 	forceCapture: true,
 });
+const { hidden, reveal } = useTemporaryHide(() => note);
+
+const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin && !isDeleted.value && !(isRenote && !note.renote));
 
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
-const { saved, saving, saveNote } = useNoteFavorite(appearNote.id);
-const hasCw = computed(() => appearNote.cw != null);
+const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
+const reactionLabel = computed(() => selectedEmoji.value
+	? i18n.ts._communityContent.changeReaction + ' ' + selectedEmoji.value
+	: liked.value ? i18n.ts._community.unlike : i18n.ts._community.like);
+const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, false, clip);
+const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
+const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
+const readable = computed(() => visible.value && !appearNote.isHidden && (!hasCw.value || showContent.value));
+defineExpose({ reply, visible, readable });
 
 // provide
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
 
 // MkNoteDetailed固有
-const tab = ref(props.initialTab);
+const tab = ref(props.resumeReplyId ? 'replies' : props.initialTab);
 const reactionTabType = ref<string | null>(null);
 
 const renotesPaginator = markRaw(new Paginator('notes/renotes', {
@@ -377,9 +444,91 @@ const reactionsPaginator = markRaw(new Paginator('notes/reactions', {
 	})),
 }));
 
+const commentFilters = useTemplateRef('commentFilters');
+const loadComments = ref(!props.visitorPage || !!props.commentId || !!props.resumeReplyId || typeof IntersectionObserver === 'undefined');
+watch(commentFilters, (element, _, cleanup) => {
+	if (!element || loadComments.value) return;
+	const observer = new IntersectionObserver(entries => {
+		if (entries.some(entry => entry.isIntersecting)) {
+			loadComments.value = true;
+			observer.disconnect();
+		}
+	}, { rootMargin: '320px' });
+	observer.observe(element);
+	cleanup(() => observer.disconnect());
+});
+
 const commentOrders = ['newest', 'hot', 'oldest'] as const;
 const commentOrder = ref<typeof commentOrders[number]>('newest');
-const authorOnly = ref(false);
+// In the author's view the thread is rooted at the post itself.
+const authorOnly = ref(!!props.resumeReplyId && !props.commentId);
+const targetEl = useTemplateRef('targetEl');
+const located = ref<Misskey.entities.Note | null>();
+const targetError = ref(false);
+let targetVersion = 0;
+
+async function loadTarget(background = false) {
+	const version = ++targetVersion;
+	const targetId = props.commentId;
+	if (!background) located.value = undefined;
+	targetError.value = false;
+	if (!targetId) return;
+	try {
+		const [item] = await misskeyApi('notes/replies', { noteId: appearNote.id, targetId, limit: 1 });
+		if (version !== targetVersion) return;
+		located.value = item?.id === targetId && item.replyId === appearNote.id && !item.isHidden ? item : null;
+		if (!located.value) repliesPaginator.value.removeItem(targetId);
+	} catch {
+		if (version === targetVersion && !located.value) targetError.value = true;
+	}
+}
+
+watch(() => props.commentId, id => {
+	if (id) {
+		tab.value = 'replies';
+		authorOnly.value = false;
+	}
+	void loadTarget();
+}, { immediate: true });
+
+// Scroll to the reserved slot once. A late API result must not drag the reader back.
+watch([targetEl, () => props.commentId], ([el]) => {
+	if (el?.isConnected) el.scrollIntoView({ block: 'nearest' });
+}, { flush: 'post' });
+// A reconnect can skip a deletion or a change in visibility. Only recheck
+// the selected reply. Do not reload the thread or move the reader's position.
+let inactive = false;
+
+function recheckTarget() {
+	if (inactive || window.document.hidden || !props.commentId) return;
+	void loadTarget(true);
+}
+
+onDeactivated(() => { inactive = true; });
+onActivated(() => {
+	if (!inactive) return;
+	inactive = false;
+	recheckTarget();
+});
+watch(() => props.commentId, (id, _, cleanup) => {
+	if (!id) return;
+	const stream = $i ? useStream() : null;
+	stream?.on('_connected_', recheckTarget);
+	window.document.addEventListener('visibilitychange', recheckTarget);
+	cleanup(() => {
+		stream?.off('_connected_', recheckTarget);
+		window.document.removeEventListener('visibilitychange', recheckTarget);
+	});
+}, { immediate: true });
+onBeforeUnmount(() => { targetVersion++; });
+useGlobalEvent('noteDeleted', id => {
+	repliesPaginator.value.removeItem(id);
+	if (id === props.commentId) {
+		targetVersion++;
+		located.value = null;
+		targetError.value = false;
+	}
+});
 const repliesPaginator = computed(() => markRaw(new Paginator('notes/replies', {
 	limit: 20,
 	params: { noteId: appearNote.id },
@@ -472,40 +621,58 @@ const keymap = {
 .renote {
 	display: flex;
 	align-items: center;
-	padding: 16px 32px 8px 32px;
-	line-height: 28px;
-	white-space: pre;
+	padding: 10px 22px 0;
+	font-size: .88em;
+	line-height: 1.4;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
+.renoteIcon {
+	flex: none;
+	width: 36px;
+	margin-inline-end: 10px;
+	text-align: end;
+	font-size: 1.3em;
 	color: var(--MI_THEME-renote);
 }
 
-.renoteAvatar {
-	flex-shrink: 0;
-	display: inline-block;
-	width: 28px;
-	height: 28px;
-	margin: 0 8px 0 0;
-	border-radius: 6px;
-}
-
 .renoteText {
+	min-width: 0;
 	overflow: hidden;
-	flex-shrink: 1;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.renoteText > span {
+	display: flex;
+	align-items: baseline;
+	gap: .3em;
+}
+
 .renoteName {
+	overflow: hidden;
+	text-overflow: ellipsis;
 	font-weight: bold;
 }
 
 .renoteInfo {
-	margin-left: auto;
+	display: flex;
+	align-items: center;
+	flex: none;
+	margin-inline-start: auto;
 	font-size: 0.9em;
 }
 
 .renoteTime {
-	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	min-height: 36px;
+	padding-inline: 8px;
+	border-radius: 18px;
 	color: inherit;
+	&:hover, &:focus-visible {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+	}
 }
 
 .renote + .note {
@@ -563,7 +730,7 @@ const keymap = {
 	float: right;
 }
 
-.noteHeaderUsernameAndBadgeRoles {
+.noteHeaderAccount {
 	display: flex;
 }
 
@@ -572,19 +739,6 @@ const keymap = {
 	margin-right: 0.5em;
 	line-height: 1.3;
 	word-wrap: anywhere;
-}
-
-.noteHeaderBadgeRoles {
-	margin: 0 .5em 0 0;
-}
-
-.noteHeaderBadgeRole {
-	height: 1.3em;
-	vertical-align: -20%;
-
-	& + .noteHeaderBadgeRole {
-		margin-left: 0.2em;
-	}
 }
 
 .noteContent {
@@ -614,12 +768,6 @@ const keymap = {
 	margin-right: 0.5em;
 }
 
-.rn {
-	margin-left: 4px;
-	font-style: oblique;
-	color: var(--MI_THEME-renote);
-}
-
 .translation {
 	border: solid 0.5px var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
@@ -632,20 +780,16 @@ const keymap = {
 }
 
 .quote {
-	padding: 8px 0;
-}
-
-.quoteNote {
-	padding: 16px;
-	border: dashed 1px var(--MI_THEME-renote);
-	border-radius: 8px;
-	overflow: clip;
+	margin: 10px 0 4px;
+	min-width: 0;
 }
 
 .channel {
 	opacity: 0.7;
 	font-size: 80%;
 }
+
+.chips { margin-top: 6px; }
 
 .noteFooterInfo {
 	margin: 16px 0;
@@ -669,6 +813,37 @@ const keymap = {
 	opacity: .8;
 }
 
+.context {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 0 16px;
+	min-height: 44px;
+	font-size: .9em;
+
+	a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+}
+
+.located {
+	scroll-margin-block: 80px 180px;
+	margin: 8px 12px;
+	border-radius: var(--MI-radius);
+	border-inline-start: 3px solid var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel));
+}
+
+.startDiscussion {
+	display: block;
+	padding: 20px 16px;
+	margin-inline: auto;
+}
+
 .commentFilters {
 	flex-wrap: wrap;
 	display: flex;
@@ -677,8 +852,10 @@ const keymap = {
 	font-size: 0.9em;
 
 	button {
+		min-width: 44px;
+		min-height: 44px;
 		padding: 8px 12px;
-		border-radius: 18px;
+		border-radius: 22px;
 
 		&:last-child {
 			margin-inline-start: auto;
@@ -706,6 +883,7 @@ const keymap = {
 
 		button {
 			width: 100%;
+			min-height: 44px;
 			text-align: start;
 			padding: 10px 16px;
 			background: var(--MI_THEME-bg);
@@ -803,5 +981,130 @@ const keymap = {
 	background-size: auto auto;
 	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
 	border-radius: 8px;
+}
+
+.reading {
+	--inset: 22px;
+	--avatar: 48px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-bg);
+	box-shadow: var(--home-shadow);
+	font-size: 1rem;
+
+	.note {
+		padding: var(--inset) var(--inset) 10px;
+		font-size: 1.14rem;
+	}
+	.noteHeader { margin-bottom: 12px; }
+	.noteHeaderAvatar { width: var(--avatar); height: var(--avatar); }
+	.noteHeaderBody {
+		min-width: 0;
+		flex-flow: row wrap;
+		justify-content: start;
+		align-items: center;
+		gap: 2px 6px;
+		padding-left: 12px;
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+		> * { min-width: 0; }
+	}
+	.noteHeaderAccount { flex-wrap: wrap; }
+	.noteHeaderUsername, .noteFooterInfo {
+		margin: 0;
+		font-size: .88rem;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		opacity: 1;
+	}
+	.noteFooterInfo { margin-inline-start: 5px; max-width: 36%; }
+	.menu {
+		flex: none;
+		width: 44px;
+		height: 44px;
+		margin: -4px -12px -4px 0;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	}
+	.noteContent { line-height: 1.7; color: var(--home-ink, var(--MI_THEME-fg)); }
+	.gallery {
+		margin-top: 12px;
+		--detail-cover: 2.08;
+	}
+	@container (min-width: 541px) {
+		.chips { margin-top: 13px; }
+	}
+	.chips.standard > button, .chips > .addReaction {
+		height: 30px;
+		border-radius: 7px;
+		padding-inline: 7px;
+		font-size: 17px;
+		> span { font-size: 13px; line-height: 30px; }
+	}
+	.addReaction {
+		background: var(--MI_THEME-bg);
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	}
+	.footer { margin: 6px -6px 0; justify-content: space-between; }
+	.footerButton {
+		flex: 0 1 auto;
+		font-size: 1.1rem;
+		padding-inline: 6px;
+		.actionLabel { display: none; }
+	}
+	.like { order: 1; }
+	.favorite, .clipShortcut, .footerButton:last-child { order: 2; }
+
+	.tabs {
+		margin-top: var(--home-gap, 16px);
+		border-top: 0;
+		padding-inline: 8px;
+		overflow-x: auto;
+		border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+	}
+	.note, .tabs, .tabs + div {
+		background: var(--MI_THEME-panel);
+	}
+	.note { border-radius: var(--MI-radius); }
+	.tab {
+		position: relative;
+		flex: none;
+		padding-inline: 16px;
+		min-height: 58px;
+		border: 0;
+		> i { display: none; }
+	}
+	.tabActive {
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+		&::after {
+			content: '';
+			position: absolute;
+			inset: auto 12px 0;
+			height: 3px;
+			border-radius: 3px;
+			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+		}
+	}
+	.commentFilters {
+		padding: calc(var(--inset) - 6px) var(--inset) 0;
+		button {
+			background: var(--MI_THEME-bg);
+			&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); }
+			border-block: 5px solid var(--MI_THEME-panel);
+			min-width: 52px;
+			padding-inline: 12px;
+			background-clip: padding-box;
+		}
+	}
+
+	@container (max-width: 540px) {
+		--inset: 16px;
+		--avatar: 39px;
+		.note { font-size: 1.06rem; padding-bottom: 6px; }
+		.noteHeaderBody { padding-left: 10px; }
+		.footer { margin-top: 2px; }
+		.gallery { --detail-cover: 1.65; margin-top: 9px; }
+		.tab { min-height: 54px; padding-inline: 12px; }
+		.footerButton { font-size: 1rem; }
+		.commentFilters button { min-width: 46px; padding-inline: 10px; }
+	}
 }
 </style>

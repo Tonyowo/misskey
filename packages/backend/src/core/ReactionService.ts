@@ -103,7 +103,7 @@ export class ReactionService {
 	}
 
 	@bindThis
-	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null) {
+	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null, rejectFallback = false) {
 		// Check blocking
 		if (note.userId !== user.id) {
 			const blocked = await this.userBlockingService.checkBlocked(note.userId, user.id);
@@ -164,6 +164,11 @@ export class ReactionService {
 			} else {
 				reaction = this.normalize(reaction);
 			}
+		}
+
+		// A picker action must not silently replace a previous reaction with a heart.
+		if (rejectFallback && reaction === FALLBACK && _reaction !== 'love' && _reaction?.replace(/[\ufe0e\ufe0f]/g, '') !== FALLBACK) {
+			throw new IdentifiableError('ff98bc4b-ca73-455d-9bea-7561e4568770', 'Reaction unavailable.');
 		}
 
 		const record: MiNoteReaction = {

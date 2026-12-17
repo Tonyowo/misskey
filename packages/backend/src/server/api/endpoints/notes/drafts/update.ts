@@ -118,6 +118,11 @@ export const meta = {
 			id: '4de0363a-3046-481b-9b0f-feff3e211025',
 		},
 
+		draftChanged: {
+			message: 'This draft has changed. Reopen the latest version.',
+			code: 'DRAFT_CHANGED',
+			id: 'f3549696-7da4-4624-b294-a69e09eb2303',
+		},
 		noSuchNoteDraft: {
 			message: 'No such note draft.',
 			code: 'NO_SUCH_NOTE_DRAFT',
@@ -188,6 +193,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		ifRevision: { type: 'integer', minimum: 1, maximum: 2147483647 },
 		draftId: { type: 'string', nullable: false, format: 'misskey:id' },
 		visibility: { type: 'string', enum: ['public', 'home', 'followers', 'specified'] },
 		visibleUserIds: { type: 'array', uniqueItems: true, items: {
@@ -264,9 +270,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				channelId: ps.channelId,
 				scheduledAt: ps.scheduledAt ? new Date(ps.scheduledAt) : null,
 				isActuallyScheduled: ps.isActuallyScheduled,
-			}).catch((err) => {
+			}, ps.ifRevision).catch((err) => {
 				if (err instanceof IdentifiableError) {
 					switch (err.id) {
+						case 'f3549696-7da4-4624-b294-a69e09eb2303':
+							throw new ApiError(meta.errors.draftChanged);
 						case '49cd6b9d-848e-41ee-b0b9-adaca711a6b1':
 							throw new ApiError(meta.errors.noSuchNoteDraft);
 						case '04da457d-b083-4055-9082-955525eda5a5':

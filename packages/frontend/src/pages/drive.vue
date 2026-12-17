@@ -4,31 +4,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="scrollContainer" class="_pageScrollable">
-	<MkDrive @cd="x => folder = x"/>
-</div>
+<PageWithHeader v-if="!iAmAdmin"><XMedia/></PageWithHeader>
+<PageWithHeader v-else :actions="[{ icon: 'ti ti-dots', text: i18n.ts.more, handler: ev => drive?.showMenu(ev), disabled: !drive?.menuReady }]">
+	<MkDrive ref="drive" :key="props.folder" standalone :initialFolder="props.folder" @navigate="navigate"/>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef } from 'vue';
-import * as Misskey from 'misskey-js';
+import { useTemplateRef } from 'vue';
+import { iAmAdmin } from '@/i.js';
+import XMedia from './settings/drive-cleaner.vue';
 import MkDrive from '@/components/MkDrive.vue';
 import { i18n } from '@/i18n.js';
+import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
-import { useScrollPositionKeeper } from '@/composables/use-scroll-position-keeper.js';
 
-const scrollContainer = useTemplateRef('scrollContainer');
-useScrollPositionKeeper(scrollContainer);
+const props = defineProps<{ folder?: string }>();
 
-const folder = ref<Misskey.entities.DriveFolder | null>(null);
+const drive = useTemplateRef('drive');
+const router = useRouter();
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
+function navigate(folder: string | null) {
+	if (folder == null) {
+		router.push('/my/drive');
+	} else {
+		router.push('/my/drive/folder/:folder', { params: { folder } });
+	}
+}
 
 definePage(() => ({
-	title: folder.value ? folder.value.name : i18n.ts.drive,
+	title: !iAmAdmin ? i18n.ts._mediaManager.media : props.folder ? i18n.ts.folder : i18n.ts._communityTools.drive,
 	icon: 'ti ti-cloud',
-	hideHeader: true,
 }));
 </script>

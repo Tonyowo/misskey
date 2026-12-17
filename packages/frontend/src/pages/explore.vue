@@ -4,17 +4,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<XFeatured v-if="tab === 'featured'"/>
-	<XTopics v-else-if="tab === 'topics' || tab === 'subscriptions'" :subscriptions="tab === 'subscriptions'" @browse="tab = 'topics'"/>
-	<XEvents v-else-if="tab === 'events'"/>
-	<XUsers v-else-if="tab === 'users'"/>
-	<XRoles v-else-if="tab === 'roles'"/>
+<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="!peers && !events" :communityHome="communityHome" :displayMyAvatar="communityHome && !!mobileMenu" :canOmitTitle="communityHome">
+	<template v-if="events" #header>
+		<div :class="[feed.bar, frame.bar]">
+			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'featured'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<strong>{{ layout.eventLabel }}</strong>
+			<button class="_button" :aria-label="i18n.ts.more" @click="eventMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		</div>
+	</template>
+	<template v-else-if="peers" #header>
+		<div :class="feed.bar">
+			<button class="_button" :aria-label="i18n.ts.goBack" @click="backFromPeers"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<strong>{{ layout.peers }}</strong>
+			<button class="_button" :aria-label="i18n.ts.more" @click="peerMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		</div>
+	</template>
+	<div v-if="tab === 'users'" :class="feed.feed">
+		<div class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
+			<button v-for="item in people" :key="item.key" type="button" class="_button" :aria-pressed="section === item.key" @click="tab = item.key">
+				{{ item.title }}
+			</button>
+		</div>
+		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded discovering :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
+	</div>
+	<XTopics v-if="section === 'topics' || section === 'subscriptions'" :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'"/>
+	<XEvents v-else-if="section === 'events'"/>
+	<template v-else-if="section === 'users'">
+		<XUsers v-if="!peers || expanded"/>
+	</template>
+	<XRoles v-else-if="section === 'roles'"/>
+	<XFeatured v-else :key="tab" :initialSection="section" :interest="initialTab"/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent } from 'vue';
+import { computed, defineAsyncComponent, inject, ref } from 'vue';
+import frame from './library/library.module.scss';
+import feed from './community-feed.module.scss';
+import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
 import XFeatured from './explore.featured.vue';
 import XTopics from './explore.topics.vue';
 import XUsers from './explore.users.vue';
@@ -34,17 +61,30 @@ const headerActions = computed(() => [{
 	handler: () => router.push('/search'),
 }]);
 
-const allTabs = computed(() => [
-	{ key: 'featured', title: i18n.ts._community.picks },
-	{ key: 'events', title: i18n.ts._communityGrowth.events },
-	{ key: 'topics', title: i18n.ts._community.topic },
-	...($i ? [{ key: 'subscriptions', title: i18n.ts._community.subscriptions }] : []),
-	{ key: 'users', title: i18n.ts._community.explorePeople },
-	{ key: 'roles', title: i18n.ts.roles },
+const communityHome = inject('communityHome', ref(false));
+const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const layout = i18n.ts._communityLayout;
+const people = computed(() => [
+	{ key: 'users', title: i18n.ts._community.explorePeople, icon: 'ti ti-user-search' },
+	{ key: 'channels', title: i18n.ts.channel, icon: 'ti ti-device-tv' },
+	...($i?.policies.chatAvailability === 'available' ? [{ key: 'groups', title: i18n.ts._community.publicRooms, icon: 'ti ti-users-group' }] : []),
+]);
+const extra = computed(() => [
+	{ key: 'hot', title: i18n.ts._communitySearch.popular },
+	...($i ? [
+		{ key: 'subscriptions', title: i18n.ts._community.subscriptions },
+		{ key: 'polls', title: i18n.ts.poll },
+	] : []),
 ]);
 
+const section = computed(() => {
+	const key = props.initialTab;
+	if (key === 'groups' && !people.value.some(t => t.key === key)) return 'users';
+	if (key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
+	return [...people.value, ...extra.value].find(t => t.key === key)?.key ?? 'featured';
+});
 const tab = computed({
-	get: () => allTabs.value.find(t => t.key === props.initialTab)?.key ?? 'featured',
+	get: () => people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
 	set: (value: string) => {
 		if (value && router.currentRoute.value.path === '/explore') {
 			router.replace('/explore', { hash: value === 'featured' ? undefined : value });
@@ -52,27 +92,62 @@ const tab = computed({
 	},
 });
 
+const events = computed(() => section.value === 'events');
+
+function eventMenu(ev: MouseEvent) {
+	os.popupMenu([
+		{ type: 'link', text: i18n.ts.announcements, to: '/announcements' },
+		{ type: 'link', text: i18n.ts.search, to: '/search' },
+	], ev.currentTarget as HTMLElement);
+}
+
+const peers = computed(() => communityHome.value && tab.value === 'users');
+const expanded = ref(false);
+
+function backFromPeers() {
+	if (expanded.value && section.value === 'users') expanded.value = false;
+	else tab.value = 'featured';
+}
+
+function peerMenu(ev: PointerEvent) {
+	os.popupMenu([
+		{ text: expanded.value ? i18n.ts._communityGrowth.people : i18n.ts._community.explorePeople, icon: 'ti ti-users', action: () => {
+			expanded.value = !expanded.value;
+			tab.value = 'users';
+		} },
+		{ type: 'link', text: i18n.ts.search, to: '/search' },
+		{ text: i18n.ts._community.topic, action: () => { tab.value = 'topics'; } },
+	], ev.currentTarget ?? ev.target);
+}
+
 const headerTabs = computed(() => {
-	const primary = allTabs.value.filter(item => ['featured', 'topics', 'users'].includes(item.key));
-	const extra = allTabs.value.filter(item => !primary.includes(item));
-	const selected = extra.find(item => item.key === tab.value);
-	return [...primary, {
-		key: selected?.key ?? '',
-		title: selected?.title ?? i18n.ts.more,
-		onClick: (ev: PointerEvent) => {
-			os.popupMenu([
-				...extra.map(item => ({
-					text: item.title,
-					action: () => { tab.value = item.key; },
-				})),
-				{ type: 'link', text: i18n.ts.channel, to: '/channels' },
-			], ev.currentTarget ?? ev.target);
+	const selected = extra.value.find(item => item.key === tab.value);
+	const title = tab.value === 'events' ? i18n.ts._communityGrowth.events : tab.value === 'roles' ? layout.roles : selected?.title;
+	return [
+		{ key: 'featured', title: layout.browseTopics },
+		{ key: 'topics', title: i18n.ts._community.topic },
+		{ key: 'users', title: layout.peers },
+		{
+			key: title ? tab.value : '',
+			title: title ?? i18n.ts.more,
+			dropdown: true,
+			onClick: (ev: PointerEvent) => {
+				os.popupMenu([
+					{ text: layout.eventLabel, action: () => { tab.value = 'events'; } },
+					...extra.value.map(item => ({
+						text: item.title,
+						action: () => { tab.value = item.key; },
+					})),
+					{ type: 'link', text: layout.about, to: '/about' },
+				], ev.currentTarget ?? ev.target);
+			},
 		},
-	}];
+	];
 });
 
 definePage(() => ({
-	title: i18n.ts._community.discover,
+	needWideArea: peers.value || events.value,
+	title: events.value ? layout.eventLabel : peers.value ? layout.peers : i18n.ts._community.discover,
 	icon: 'ti ti-compass',
 }));
 </script>

@@ -1,0 +1,273 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<template>
+<PageWithHeader>
+	<template #header>
+		<div :class="feed.bar">
+			<MkA to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
+			<strong>{{ kp.library }}</strong>
+			<MkA to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
+		</div>
+	</template>
+	<div :class="feed.feed">
+		<section v-if="$i" class="_panel" :class="$style.card">
+			<div :class="$style.owner">
+				<MkAvatar :user="$i" :class="$style.avatar"/>
+				<div>
+					<strong><MkUserName :user="$i"/></strong>
+					<small><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.privateShelf }}</small>
+				</div>
+				<button class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
+			</div>
+			<div v-if="result" :class="$style.stats">
+				<button v-for="key in keys" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = filter === key ? 'all' : key">
+					<strong>{{ result[key] }}</strong>
+					<small>{{ labels[key] }}</small>
+				</button>
+			</div>
+		</section>
+		<section class="_panel" :class="$style.card">
+			<div :class="[feed.tabs, $style.tabs]">
+				<button v-for="key in filters" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = key">{{ labels[key] }}</button>
+			</div>
+			<div v-if="!managing" :class="$style.tools">
+				<input v-model="query" type="search" maxlength="120" :aria-label="kp.journalSearch" :placeholder="kp.journalSearch"/>
+				<select v-model="category" :aria-label="i18n.ts.category">
+					<option value="">{{ kp.journalCategory }}</option>
+					<option v-for="c in result?.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+				</select>
+				<select v-model="sort" :aria-label="i18n.ts.sort">
+					<option v-for="(label, value) in sorts" :key="value" :value="value">{{ label }}</option>
+				</select>
+			</div>
+			<div v-else :class="$style.batch">
+				<div :class="$style.line">
+					<button class="_textButton" :disabled="busy" @click="selectPage">{{ selected.length ? i18n.ts.reset : kp.journalPickPage }}</button>
+					<strong>{{ i18n.tsx._kuping.journalPicked({ n: selected.length }) }}</strong>
+					<select v-model="target" :aria-label="kp.journalState" :disabled="busy">
+						<option disabled value="">{{ kp.journalBatchStatus }}</option>
+						<option v-for="state in shelfStates" :key="state" :value="state">{{ labels[state] }}</option>
+					</select>
+					<button class="_textButton" :disabled="busy || !selected.length || !target" @click="apply">{{ i18n.ts.apply }}</button>
+				</div>
+				<small>{{ target === 'paused' || target === 'dropped' ? kp.journalPauseHint : target === 'doing' || target === 'done' ? kp.journalDateHint : kp.journalSelect }}</small>
+			</div>
+			<small v-if="filter === 'showcase'">{{ kp.journalProfileHint }}</small>
+			<MkLoading v-if="loading && !result?.items.length"/>
+			<div v-else-if="result?.items.length" :class="$style.grid">
+				<article v-for="item in result.items" :key="item.work.id">
+					<label v-if="managing" :class="$style.pick">
+						<input v-model="selected" type="checkbox" :disabled="busy || (selected.length >= 24 && !selected.includes(item.work.id))" :value="item.work.id"/>
+						<XCover :work="item.work"/>
+						<strong class="_nowrap">{{ item.work.title }}</strong>
+					</label>
+					<MkA v-else :to="'/works/' + item.work.id">
+						<XCover :work="item.work"/>
+						<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
+					</MkA>
+					<small class="_nowrap">{{ item.work.categoryName }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
+					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
+					<small v-else-if="item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
+					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
+						<i class="ti ti-pencil" aria-hidden="true"></i> {{ labels[item.status] }}
+					</button>
+					<small v-else>{{ labels[item.status] }}</small>
+				</article>
+			</div>
+			<p v-else-if="!failed && (query || category || filter !== 'all')">{{ kp.journalEmpty }} · <button class="_textButton" @click="reset">{{ i18n.ts.reset }}</button></p>
+			<p v-else-if="!failed">{{ kp.emptyShelf }} · <MkA class="_link" to="/works">{{ kp.explore }}</MkA></p>
+			<MkError v-if="failed" @retry="load(!!result?.items.length)"/>
+			<MkButton v-else-if="result?.more" rounded full :disabled="loading" @click="load(true)">{{ i18n.ts.showMore }}</MkButton>
+		</section>
+	</div>
+</PageWithHeader>
+</template>
+
+<script lang="ts" setup>
+import * as os from '@/os.js';
+import { shelfStates } from '@/utility/work-journal.js';
+import { refreshProgress, watchlist } from '@/composables/use-watchlist.js';
+import { openJournal } from './kuping-journal.js';
+import { onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import type { entities } from 'misskey-js';
+import { $i } from '@/i.js';
+import { i18n } from '@/i18n.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { definePage } from '@/page.js';
+import MkButton from '@/components/MkButton.vue';
+import XCover from './kuping-cover.vue';
+import feed from './community-feed.module.scss';
+
+const kp = i18n.ts._kuping;
+const keys = ['want', 'doing', 'done', 'rated'] as const;
+const filters = ['all', ...shelfStates, 'rated', 'showcase'] as const;
+const category = ref('');
+const query = ref('');
+const search = ref('');
+const sorts = { recent: kp.journalRecent, score: kp.journalScore, finished: kp.journalFinish, started: kp.journalStart };
+const sort = ref<keyof typeof sorts>('recent');
+const managing = ref(false);
+const selected = ref<string[]>([]);
+const target = ref<typeof shelfStates[number] | ''>('');
+const busy = ref(false);
+const labels = { all: i18n.ts.all, want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated,
+	paused: kp.paused, dropped: kp.dropped, showcase: kp.journalProfile, none: kp.noState };
+const filter = ref<typeof filters[number]>('all');
+const result = shallowRef<entities.WorksLibraryResponse>();
+const failed = ref(false);
+const loading = ref(false);
+let current: AbortController | undefined;
+
+async function load(append = false) {
+	current?.abort();
+	const request = current = new AbortController();
+	loading.value = true;
+	failed.value = false;
+	const items = append && result.value ? result.value.items : [];
+	if (!append && result.value) result.value = { ...result.value, items, more: false };
+	try {
+		const page = await misskeyApi('works/library', { query: search.value, category: category.value, sort: sort.value, filter: filter.value, offset: items.length }, undefined, request.signal);
+		if (!request.signal.aborted) result.value = { ...page, items: [...items, ...page.items] };
+	} catch {
+		if (!request.signal.aborted) failed.value = true;
+	} finally {
+		if (!request.signal.aborted) loading.value = false;
+	}
+}
+
+function manage(active: boolean) {
+	managing.value = active;
+	selected.value = [];
+	target.value = '';
+}
+
+function selectPage() {
+	selected.value = selected.value.length ? [] : (result.value?.items ?? []).slice(0, 24).map(item => item.work.id);
+}
+
+function reset() {
+	manage(false);
+	category.value = query.value = search.value = '';
+	filter.value = 'all';
+}
+
+async function apply() {
+	const status = target.value;
+	if (busy.value || !status || !result.value) return;
+	const items = result.value.items.filter(item => selected.value.includes(item.work.id)).map(item => ({
+		workId: item.work.id, version: item.version, status,
+	}));
+	if (!items.length || items.length !== selected.value.length) return;
+	busy.value = true;
+	try {
+		if ((await os.confirm({ type: 'question', text: i18n.tsx._kuping.journalBatchAsk({ n: items.length, state: labels[status] }) })).canceled) return;
+		await misskeyApi('works/update-library', { items });
+		manage(false);
+		os.success();
+		await load();
+	} catch (err) {
+		if (err && typeof err === 'object' && 'code' in err && err.code === 'LIBRARY_CHANGED') {
+			await os.alert({ type: 'warning', text: kp.ratingStale });
+			manage(false);
+			await load();
+		} else os.alert({ type: 'error', text: i18n.ts.tryAgain });
+	} finally {
+		busy.value = false;
+	}
+}
+
+watch(query, (value, _, cleanup) => {
+	const timer = window.setTimeout(() => { search.value = value.trim(); }, 250);
+	cleanup(() => window.clearTimeout(timer));
+});
+watch([filter, sort, category, search], () => {
+	manage(false);
+	void load();
+}, { immediate: true });
+void refreshProgress();
+onActivated(() => {
+	void refreshProgress();
+	if (result.value && !loading.value && !managing.value) void load();
+});
+onUnmounted(() => current?.abort());
+definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
+</script>
+
+<style lang="scss" module>
+.card {
+	padding: clamp(14px, 3vw, 22px);
+	small { display: block; color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; margin-top: 4px; }
+}
+.owner { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.owner {
+	> div { min-width: 0; }
+	button { margin-left: auto; flex: none; min-height: 44px; font-size: 14px; }
+}
+.tools, .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-block: 8px; }
+.tools input, .card select {
+	background: var(--MI_THEME-bg);
+	border-radius: 12px;
+	border: 1px solid transparent;
+	color: inherit;
+	font-size: 14px;
+	min-height: 40px;
+	padding-inline: 10px;
+	min-width: 0;
+}
+.tools input { flex: 1 1 180px; }
+.tools select { flex: 1; }
+.batch {
+	position: sticky;
+	top: 60px;
+	z-index: 2;
+	background: var(--MI_THEME-panel);
+	padding-block: 4px 10px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	font-size: 14px;
+}
+.line { justify-content: space-between; button { min-height: 40px; } }
+.pick {
+	position: relative;
+	display: block;
+	cursor: pointer;
+	input { position: absolute; z-index: 1; right: 4px; top: 4px; width: 22px; height: 22px; accent-color: var(--MI_THEME-accent); }
+	&:has(:checked) > div { outline: 3px solid var(--MI_THEME-accent); }
+}
+.edit { display: block; width: 100%; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 20px; margin-top: auto; min-height: 38px; font-size: 13px; }
+.grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type { margin-bottom: 7px; } }
+.avatar { width: 44px; height: 44px; flex: none; }
+.stats {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	border-top: 1px solid var(--MI_THEME-divider);
+	margin-top: 16px;
+	padding-top: 14px;
+	strong { font-size: 21px; }
+	button { min-height: 44px; }
+	button + button { border-left: 1px solid var(--MI_THEME-divider); }
+	[aria-pressed=true] { color: var(--MI_THEME-accent); }
+}
+.tabs {
+	justify-content: flex-start;
+	min-height: 44px;
+	margin-top: -8px;
+	flex-wrap: wrap;
+	button { padding-inline: 10px; font-size: 14px; min-height: 44px; }
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 18px 12px;
+	margin-block: 16px;
+	strong { display: block; font-size: 14px; margin-top: 7px; }
+	b { color: var(--MI_THEME-warn); }
+}
+@media (max-width: 620px) {
+	.tools input { flex-basis: 100%; }
+	.line { gap: 4px; font-size: 13px; }
+	.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 9px; }
+}
+</style>

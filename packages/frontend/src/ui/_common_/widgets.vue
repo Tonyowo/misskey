@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="community" class="_gaps">
+<XHomeSidebar v-if="community && home" :searching="searching" :discovering="discovering" :roomsEnabled="!hideRooms && $i?.policies.chatAvailability === 'available'"/>
+<div v-else-if="community" class="_gaps">
 	<XSearch/>
-	<XTrends/>
+	<XTrends v-if="!discovering"/>
 	<section v-if="authors.length" class="_panel" :class="$style.authors">
 		<MkA to="/explore#users"><strong>{{ i18n.ts._communityGrowth.people }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-for="author in authors" :key="author.id" :to="userPage(author)">
@@ -42,10 +43,12 @@ import { userPage } from '@@/js/user.js';
 import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import type { DefaultStoredWidget, Widget } from '@/components/MkWidgets.vue';
+import XHomeSidebar from './home-sidebar.vue';
 import XSearch from '@/widgets/WidgetCommunitySearch.vue';
 import XTrends from '@/widgets/WidgetTrends.vue';
 import XWidgets from '@/components/MkWidgets.vue';
 import { i18n } from '@/i18n.js';
+import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
@@ -53,13 +56,17 @@ const props = withDefaults(defineProps<{
 	// left = place: leftだけを表示
 	// right = rightとnullを表示
 	community?: boolean;
+	home?: boolean;
+	discovering?: boolean;
+	searching?: boolean;
+	hideRooms?: boolean;
 	place?: 'left' | null | 'right';
 }>(), {
 	place: null,
 });
 
 const authors = shallowRef<entities.UserDetailed[]>([]);
-watch(() => props.community, async (enabled, _, onCleanup) => {
+watch(() => props.community && !props.home, async (enabled, _, onCleanup) => {
 	if (!enabled) return;
 	let stale = false;
 	onCleanup(() => { stale = true; });

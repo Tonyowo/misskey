@@ -126,7 +126,8 @@ async function renderChart() {
 				borderWidth: 0,
 				borderRadius: 3,
 				backgroundColor(c: any) {
-					const value = c.dataset.data[c.dataIndex].v as number;
+					const value = c.dataset.data[c.dataIndex]?.v as number | undefined;
+					if (value == null || max <= 0) return alpha(color, 0);
 					let a = (value - min) / max;
 					if (value !== 0) { // 0でない限りは完全に不可視にはしない
 						a = Math.max(a, 0.05);

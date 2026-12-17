@@ -9,7 +9,6 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { In } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
-import type { UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
 import { bindThis } from '@/decorators.js';
@@ -23,7 +22,12 @@ import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
-// import { escapeHtml } from '@/misc/escape-html.js';
+
+// These events stay in the inbox and the live in-app stream.
+const inAppOnly = new Set<MiNotification['type']>([
+	'follow', 'receiveFollowRequest', 'followRequestAccepted', 'reply', 'mention',
+	'renote', 'quote', 'reaction', 'workLike', 'workReply', 'pollEnded',
+]);
 
 @Injectable()
 export class NotificationService implements OnApplicationShutdown {
@@ -35,9 +39,6 @@ export class NotificationService implements OnApplicationShutdown {
 
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
-
-		@Inject(DI.usersRepository)
-		private usersRepository: UsersRepository,
 
 		private notificationReadService: NotificationReadService,
 		private notificationEntityService: NotificationEntityService,
@@ -190,44 +191,12 @@ export class NotificationService implements OnApplicationShutdown {
 			if (readState.states[notification.id] !== false) return;
 
 			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
-			this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);
-
-			if (type === 'follow') await this.emailNotificationFollow(notifieeId, await this.usersRepository.findOneByOrFail({ id: notifierId! }));
-			if (type === 'receiveFollowRequest') await this.emailNotificationReceiveFollowRequest(notifieeId, await this.usersRepository.findOneByOrFail({ id: notifierId! }));
+			if (!inAppOnly.has(type)) {
+				this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);
+			}
 		}, () => { /* aborted, ignore it */ }));
 
 		return notification;
-	}
-
-	// TODO
-	//const locales = await import('i18n');
-
-	// TODO: locale ファイルをクライアント用とサーバー用で分けたい
-
-	@bindThis
-	private async emailNotificationFollow(userId: MiUser['id'], follower: MiUser) {
-		/*
-		const userProfile = await UserProfiles.findOneByOrFail({ userId: userId });
-		if (!userProfile.email || !userProfile.emailNotificationTypes.includes('follow')) return;
-		const locale = locales[userProfile.lang ?? 'ja-JP'];
-		const i18n = new I18n(locale);
-		// TODO: render user information html
-		const body = `${follower.name} (@${Acct.toString(follower)})`;
-		sendEmail(userProfile.email, i18n.t('_email._follow.title'), escapeHtml(body), body);
-		*/
-	}
-
-	@bindThis
-	private async emailNotificationReceiveFollowRequest(userId: MiUser['id'], follower: MiUser) {
-		/*
-		const userProfile = await UserProfiles.findOneByOrFail({ userId: userId });
-		if (!userProfile.email || !userProfile.emailNotificationTypes.includes('receiveFollowRequest')) return;
-		const locale = locales[userProfile.lang ?? 'ja-JP'];
-		const i18n = new I18n(locale);
-		// TODO: render user information html
-		const body = `${follower.name} (@${Acct.toString(follower)})`;
-		sendEmail(userProfile.email, i18n.t('_email._receiveFollowRequest.title'), escapeHtml(body), body);
-		*/
 	}
 
 	@bindThis

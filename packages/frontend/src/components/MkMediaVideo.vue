@@ -26,6 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-if="video.thumbnailUrl"
 			:class="$style.video"
 			:src="video.thumbnailUrl"
+			loading="lazy"
+			decoding="async"
 			:alt="video.comment ?? undefined"
 		/>
 		<video

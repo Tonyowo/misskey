@@ -12,6 +12,10 @@ import {
 } from '@/logging/LogNormalizer.js';
 
 describe('LogNormalizer', () => {
+	test('redacts nested private journal text', () => {
+		expect(normalizeLogAttributes({ items: [{ memo: 'private' }] })).toEqual({ items: [{ memo: '[REDACTED]' }] });
+	});
+
 	test('normalizes common non-JSON values', () => {
 		expect(normalizeLogAttributes({
 			date: new Date('2025-01-02T03:04:05.678Z'),

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<ChatHome :tab="tab" :filter="filter" :q="q" :focus="focus"/>
+<ChatHome :tab="tab" :filter="filter" :q="q" :focus="focus" :category="category"/>
 </template>
 
 <script lang="ts" setup>
@@ -17,6 +17,7 @@ defineProps<{
 	tab?: ChatHomeTab;
 	filter?: ChatConversationFilter;
 	q?: string;
+	category?: string;
 	focus?: ChatHomeFocusTarget;
 }>();
 </script>

@@ -7,24 +7,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.preview">
 	<div>
 		<MkInput v-model="text">
-			<template #label>Text</template>
+			<template #label>{{ i18n.ts.text }}</template>
 		</MkInput>
 		<MkSwitch v-model="flag" :class="$style.preview__content1__switch_button">
-			<span>Switch is now {{ flag ? 'on' : 'off' }}</span>
+			<span>{{ flag ? i18n.ts.enabled : i18n.ts.disabled }}</span>
 		</MkSwitch>
 		<div :class="$style.preview__content1__button">
-			<MkButton inline>This is</MkButton>
-			<MkButton inline primary>the button</MkButton>
+			<MkButton inline>{{ i18n.ts.sample }}</MkButton>
+			<MkButton inline primary>{{ i18n.ts._communityPanel.buttons }}</MkButton>
 		</div>
 	</div>
 	<div :class="$style.preview__content2" style="pointer-events: none;">
 		<Mfm :text="mfm"/>
 	</div>
 	<div :class="$style.preview__content3">
-		<MkButton inline primary @click="openMenu">Open menu</MkButton>
-		<MkButton inline primary @click="openDialog">Open dialog</MkButton>
-		<MkButton inline primary @click="openForm">Open form</MkButton>
-		<MkButton inline primary @click="openDrive">Open drive</MkButton>
+		<MkButton inline primary @click="openMenu">{{ i18n.ts.menu }}</MkButton>
+		<MkButton inline primary @click="openDialog">{{ i18n.ts.dialog }}</MkButton>
+		<MkButton inline primary @click="openForm">{{ i18n.ts._communityPanel.form }}</MkButton>
+		<MkButton v-if="$i" inline primary @click="openDrive">{{ i18n.ts.drive }}</MkButton>
 	</div>
 </div>
 </template>
@@ -32,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref } from 'vue';
 import * as config from '@@/js/config.js';
+import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -41,32 +42,32 @@ import { chooseDriveFile } from '@/utility/drive.js';
 
 const text = ref('');
 const flag = ref(true);
-const mfm = ref(`Hello world! This is an @example mention. BTW you are @${$i ? $i.username : 'guest'}.\nAlso, here is ${config.url} and [example link](${config.url}). for more details, see https://example.com.\nAs you know #misskey is open-source software.`);
+const mfm = ref(`@${$i ? $i.username : 'guest'} ${i18n.ts._toolbox.sampleText}\n[${i18n.ts.home}](${config.url}) #Misskey`);
 
 const openDialog = async () => {
 	await os.alert({
 		type: 'warning',
-		title: 'Oh my Aichan',
-		text: 'Lorem ipsum dolor sit amet, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+		title: i18n.ts.sample,
+		text: text.value || i18n.ts.preview,
 	});
 };
 
 const openForm = async () => {
-	await os.form('Example form', {
+	await os.form(i18n.ts._communityPanel.form, {
 		foo: {
 			type: 'boolean',
 			default: true,
-			label: 'This is a boolean property',
+			label: i18n.ts.enabled,
 		},
 		bar: {
 			type: 'number',
 			default: 300,
-			label: 'This is a number property',
+			label: i18n.ts.sample,
 		},
 		baz: {
 			type: 'string',
-			default: 'Misskey makes you happy.',
-			label: 'This is a string property',
+			default: text.value,
+			label: i18n.ts.text,
 		},
 	});
 };
@@ -84,18 +85,18 @@ const selectUser = async () => {
 const openMenu = async (ev: PointerEvent) => {
 	os.popupMenu([{
 		type: 'label',
-		text: 'Fruits',
+		text: i18n.ts.sample,
 	}, {
-		text: 'Create some apples',
+		text: i18n.ts.create,
 		action: () => {},
 	}, {
-		text: 'Read some oranges',
+		text: i18n.ts.preview,
 		action: () => {},
 	}, {
-		text: 'Update some melons',
+		text: i18n.ts.update,
 		action: () => {},
 	}, {
-		text: 'Delete some bananas',
+		text: i18n.ts.delete,
 		danger: true,
 		action: () => {},
 	}], ev.currentTarget ?? ev.target);

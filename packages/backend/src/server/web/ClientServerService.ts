@@ -213,45 +213,33 @@ export class ClientServerService {
 		});
 
 		//#region vite assets
-		if (this.config.frontendEmbedManifestExists) {
-			this.clientLoggerService.logger.info(`[ClientServerService] Using built frontend vite assets. ${this.frontendViteOut}`);
-			fastify.register((fastify, options, done) => {
-				fastify.register(fastifyStatic, {
-					root: this.frontendViteOut,
-					prefix: '/vite/',
-					maxAge: ms('30 days'),
-					immutable: true,
-					decorateReply: false,
+		const viteTargets = [
+			{ prefix: '/vite', built: this.config.frontendManifestExists, root: this.frontendViteOut, port: process.env.VITE_PORT ?? '5173' },
+			{ prefix: '/embed_vite', built: this.config.frontendEmbedManifestExists, root: this.frontendEmbedViteOut, port: process.env.EMBED_VITE_PORT ?? '5174' },
+		];
+		for (const { prefix, built, root, port } of viteTargets) {
+			if (built) {
+				this.clientLoggerService.logger.info(`[ClientServerService] Using built assets: ${root}`);
+				fastify.register((instance, options, done) => {
+					instance.addHook('onRequest', handleRequestRedirectToOmitSearch);
+					instance.register(fastifyStatic, {
+						root,
+						prefix: prefix + '/',
+						maxAge: ms('30 days'),
+						immutable: true,
+						preCompressed: true,
+						decorateReply: false,
+					});
+					done();
 				});
-				fastify.register(fastifyStatic, {
-					root: this.frontendEmbedViteOut,
-					prefix: '/embed_vite/',
-					maxAge: ms('30 days'),
-					immutable: true,
-					decorateReply: false,
+			} else {
+				this.clientLoggerService.logger.info(`[ClientServerService] Proxying ${prefix} to Vite dev server.`);
+				fastify.register(import('@fastify/http-proxy'), {
+					upstream: configUrl.origin.replace(/:\d+$/, '') + ':' + port,
+					prefix,
+					rewritePrefix: prefix,
 				});
-				fastify.addHook('onRequest', handleRequestRedirectToOmitSearch);
-				done();
-			});
-		} else {
-			this.clientLoggerService.logger.info('[ClientServerService] Proxying to Vite dev server.');
-			const fastifyProxy = import('@fastify/http-proxy');
-
-			const urlOriginWithoutPort = configUrl.origin.replace(/:\d+$/, '');
-
-			const port = (process.env.VITE_PORT ?? '5173');
-			fastify.register(fastifyProxy, {
-				upstream: urlOriginWithoutPort + ':' + port,
-				prefix: '/vite',
-				rewritePrefix: '/vite',
-			});
-
-			const embedPort = (process.env.EMBED_VITE_PORT ?? '5174');
-			fastify.register(fastifyProxy, {
-				upstream: urlOriginWithoutPort + ':' + embedPort,
-				prefix: '/embed_vite',
-				rewritePrefix: '/embed_vite',
-			});
+			}
 		}
 		//#endregion
 
@@ -969,6 +957,8 @@ export class ClientServerService {
 			return await HtmlTemplateService.replyHtml(reply, ErrorPage({
 				code: error.code,
 				id: errId,
+				css: this.htmlTemplateService.errorPageCss,
+				js: this.htmlTemplateService.errorPageJs,
 			}));
 		});
 

@@ -10,6 +10,9 @@ import ChatHome from '@/pages/chat/home.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import * as os from '@/os.js';
+import { emitChatHomeInvalidated } from '@/pages/chat/state.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { useRouter } from '@/router.js';
 
 vi.mock('@/i.js', async () => {
@@ -20,6 +23,8 @@ vi.mock('@/router.js', () => {
 	const router = { currentRoute: { value: { path: '/my/messages' } }, replace: vi.fn() };
 	return { useRouter: () => router };
 });
+vi.mock('@/os.js', () => ({ confirm: vi.fn(), apiWithDialog: vi.fn() }));
+vi.mock('@/pages/chat/state.js', () => ({ emitChatHomeInvalidated: vi.fn() }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn() }));
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
@@ -28,7 +33,7 @@ vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
-vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"/>' } }));
+vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot/></div>' } }));
 vi.mock('@/pages/chat/home.groups.vue', () => ({ default: { template: '<div data-testid="groups"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { props: ['paginator'], template: '<div data-testid="private-notes" :data-visibility="paginator.options.params.visibility"/>' } }));
 
@@ -36,24 +41,28 @@ const PageHeader = defineComponent({
 	props: ['tab', 'tabs', 'actions'], emits: ['update:tab'],
 	setup(props, { emit, slots }) {
 		return () => h('section', [
+			...props.actions.map((item: { text: string; handler: () => void }) => h('button', { onClick: item.handler }, item.text)),
 			...props.tabs.map((tab: { key: string; title: string }) => h('button', { onClick: () => emit('update:tab', tab.key) }, tab.title)),
 			slots.default?.(),
 		]);
 	},
 });
-const options = { global: { stubs: { PageWithHeader: PageHeader, MkInfo: true, MkA: true } } };
-afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.policies.chatAvailability = 'available'; });
+const options = { global: { stubs: { XSeriesUpdates: true, XWorkAlerts: true, PageWithHeader: PageHeader, MkInfo: true, MkA: true } } };
+afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
 	test('separates notifications and interactions and retains group and direct post shortcuts', async () => {
 		const view = render(ChatHome, options);
 		expect(view.getByTestId('conversations')).toBeTruthy();
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.groups }));
+		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._messageCenter.groupHub }));
 		expect(view.getByTestId('groups')).toBeTruthy();
 		expect(useRouter().replace).toHaveBeenCalledWith('/my/messages', { query: { tab: 'groups' } });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).toContain('reaction');
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
+		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes').getAttribute('data-visibility')).toBe('specified');
 		expect(view.queryByTestId('activity')).toBeNull();
@@ -71,10 +80,89 @@ describe('message destination', () => {
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).toContain('reaction');
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
+		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes')).toBeTruthy();
 		expect(view.queryByTestId('conversations')).toBeNull();
 		expect(view.queryByTestId('groups')).toBeNull();
 		expect(misskeyApi).not.toHaveBeenCalled();
+	});
+
+	test('links directly to a real pending queue and returns without losing the conversation filter', async () => {
+		vi.mocked(misskeyApi).mockResolvedValueOnce({ pendingRequests: 2, invitations: 0, myRequests: 0 } as never);
+		const view = render(ChatHome, { ...options, props: { filter: 'unread' } });
+		await fireEvent.click(await view.findByText(i18n.ts._community.approvals));
+		expect(useRouter().replace).toHaveBeenLastCalledWith('/my/messages', { query: { tab: 'groups', focus: 'approvals', filter: 'unread' } });
+		await fireEvent.click(view.getByText(i18n.ts._messageCenter.backToChats));
+		expect(view.getByTestId('conversations')).toBeTruthy();
+	});
+
+	test('keeps the comments category in the activity URL, not in a chat task', async () => {
+		const view = render(ChatHome, { ...options, props: { tab: 'interactions', category: 'comments' } });
+		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('reply');
+		await fireEvent.click(view.getByText(i18n.ts._community.likes));
+		expect(useRouter().replace).toHaveBeenLastCalledWith('/my/messages', { query: { tab: 'interactions', category: 'likes' } });
+	});
+
+	test('read-only chat permits a confirmed chat read without starting a conversation or clearing activity', async () => {
+		$i!.policies.chatAvailability = 'readonly';
+		vi.mocked(misskeyApi).mockResolvedValueOnce({ unreadConversations: 1 } as never);
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: false });
+		const view = render(ChatHome, options);
+		expect(view.queryByText(i18n.ts._community.startChat)).toBeNull();
+		expect(view.queryByText(i18n.ts._community.approvals)).toBeNull();
+		const read = await view.findByText(i18n.ts._community.readChats);
+		read.click();
+		read.click();
+		await vi.waitFor(() => expect(emitChatHomeInvalidated).toHaveBeenCalledTimes(1));
+		expect(os.confirm).toHaveBeenCalledWith(expect.objectContaining({ text: i18n.ts._messageCenter.chatReadScope }));
+		expect(os.apiWithDialog).toHaveBeenCalledExactlyOnceWith('chat/read-all', {});
+	});
+
+	test('work reminders use a separate receipt and do not clear chat messages', async () => {
+		$i!.policies.chatAvailability = 'unavailable';
+		const receipt = 'release:2026-12-16';
+		vi.mocked(misskeyApi).mockResolvedValueOnce({ items: [{ title: '星空', id: 'work', unread: receipt, receipt, enabled: true }] } as never)
+			.mockResolvedValueOnce(undefined as never).mockResolvedValueOnce({ items: [] } as never);
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: false });
+		const view = render(ChatHome, {
+			global: { stubs: { ...options.global.stubs, XWorkAlerts: false } },
+			props: { tab: 'notifications' },
+		});
+		await fireEvent.click(await view.findByText(i18n.ts._communityContent.readAll));
+		await vi.waitFor(() => expect(misskeyApi).toHaveBeenCalledWith('i/registry/set', {
+			scope: ['client', 'community', 'work_calendar'], key: '*', value: { work: receipt },
+		}, undefined, expect.anything()));
+		expect(emitChatHomeInvalidated).not.toHaveBeenCalled();
+	});
+
+	test('series-only unread state can be cleared without touching chats', async () => {
+		$i!.policies.chatAvailability = 'unavailable';
+		vi.mocked(misskeyApi).mockResolvedValueOnce([{ postId: 'p1', userId: 'u1', username: 'artist', series: '夜行' }] as never);
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: false });
+		const view = render(ChatHome, {
+			global: { stubs: { ...options.global.stubs, XSeriesUpdates: false } },
+			props: { tab: 'notifications' },
+		});
+		await fireEvent.click(await view.findByText(i18n.ts._communityContent.readAll));
+		await vi.waitFor(() => expect(view.queryByText(i18n.ts._watchlist.read)).toBeNull());
+		expect(misskeyApi).toHaveBeenCalledWith('i/registry/set', {
+			scope: ['client', 'community', 'gallery_seen'], key: '*', value: { postId: 'p1' },
+		}, undefined, expect.anything());
+		expect(emitChatHomeInvalidated).not.toHaveBeenCalled();
+	});
+
+	test('cancel leaves all scopes unchanged and a confirmed activity read excludes chat', async () => {
+		$i!.hasUnreadNotification = true;
+		vi.mocked(os.confirm).mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false });
+		const view = render(ChatHome, { ...options, props: { tab: 'notifications' } });
+		await fireEvent.click(view.getByText(i18n.ts._communityContent.readAll));
+		expect(os.apiWithDialog).not.toHaveBeenCalled();
+		await fireEvent.click(view.getByText(i18n.ts._communityContent.readAll));
+		expect(os.confirm).toHaveBeenCalledWith(expect.objectContaining({ text: i18n.ts._messageCenter.activityReadScope }));
+		expect(os.apiWithDialog).toHaveBeenCalledExactlyOnceWith('notifications/mark-all-as-read', {});
+		expect(updateCurrentAccount).toHaveBeenCalledWith({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+		expect(emitChatHomeInvalidated).not.toHaveBeenCalled();
 	});
 });

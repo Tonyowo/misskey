@@ -7,6 +7,7 @@ import { onActivated, onBeforeUnmount, ref } from 'vue';
 import { localHistory } from '@/utility/community-history.js';
 import type { HistoryEntry, HistoryKind } from '@/utility/community-history.js';
 import * as os from '@/os.js';
+import { i18n } from '@/i18n.js';
 
 export function useCommunityHistory(userId: string | undefined, kind: HistoryKind) {
 	const items = ref<HistoryEntry[]>([]);
@@ -45,7 +46,7 @@ export function useCommunityHistory(userId: string | undefined, kind: HistoryKin
 		remove: (value: string) => sync(store => store.remove(value)),
 		toggle: () => sync(store => store.toggle()),
 		async clear(text: string) {
-			if (!(await os.confirm({ type: 'warning', text })).canceled) sync(store => store.clear());
+			if (!(await os.confirm({ type: 'warning', danger: true, okText: i18n.ts.clear, text })).canceled) sync(store => store.clear());
 		},
 	};
 }

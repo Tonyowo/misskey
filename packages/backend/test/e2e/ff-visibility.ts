@@ -608,6 +608,26 @@ describe('FF visibility', () => {
 		}
 	});
 
+	test('mutualOnly is private and filters before applying the limit and cursor', async () => {
+		const owner = await signup({ username: 'relationowner' });
+		const first = await signup({ username: 'firstfriend' });
+		const second = await signup({ username: 'secondfriend' });
+		for (const friend of [first, second]) {
+			await api('following/create', { userId: owner.id }, friend);
+			await api('following/create', { userId: friend.id }, owner);
+		}
+		await api('following/create', { userId: bob.id }, owner);
+
+		const params = { userId: owner.id, mutualOnly: true, limit: 1 };
+		const page = await api('users/following', params, owner);
+		assert.strictEqual(page.status, 200);
+		assert.deepStrictEqual(page.body.map(item => item.followeeId), [second.id]);
+		const older = await api('users/following', { ...params, untilId: page.body[0].id }, owner);
+		assert.deepStrictEqual(older.body.map(item => item.followeeId), [first.id]);
+		assert.strictEqual((await api('users/following', params, bob)).status, 400);
+		assert.strictEqual((await api('users/following', params)).status, 400);
+	});
+
 	describe('AP', () => {
 		test('followingVisibility が public 以外ならばAPからはフォローを取得できない', async () => {
 			{

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithAnimBg>
-	<div class="_spacer" style="--MI_SPACER-w: 550px; --MI_SPACER-max: 50px;">
+	<div :class="tools.page">
 		<MkLoading v-if="uiPhase === 'fetching'"/>
 		<MkExtensionInstaller v-else-if="uiPhase === 'confirm' && data" :extension="data" @confirm="install()" @cancel="close_()">
 			<template #additionalInfo>
@@ -41,6 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from './tools.module.scss';
 import { ref, computed, nextTick } from 'vue';
 import type { Extension } from '@/components/MkExtensionInstaller.vue';
 import type { AiScriptPluginMeta } from '@/plugin.js';
@@ -264,8 +265,8 @@ definePage(() => ({
 }
 
 .error .extInstallerIconWrapper {
-	background-color: rgba(255, 42, 42, .15);
-	color: #ff2a2a;
+	background-color: color-mix(in srgb, var(--MI_THEME-error) 15%, transparent);
+	color: var(--MI_THEME-error);
 }
 
 .extInstallerTitle {

@@ -27,12 +27,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 	<div :class="$style.caption"><slot name="caption"></slot></div>
-	<MkButton v-if="manualSave && changed" primary :class="$style.save" @click="updated"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+	<MkButton v-if="manualSave" :disabled="!changed || disabled || readonly" full rounded primary :class="$style.save" @click="updated"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch, toRefs, useTemplateRef, nextTick } from 'vue';
+import { computed, ref, watch, toRefs, useTemplateRef, nextTick } from 'vue';
 import { debounce } from 'throttle-debounce';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
@@ -60,7 +60,7 @@ const emit = defineEmits<{
 const { modelValue } = toRefs(props);
 const v = ref<string>(modelValue.value ?? '');
 const focused = ref(false);
-const changed = ref(false);
+const changed = computed(() => v.value !== (modelValue.value ?? ''));
 const inputEl = useTemplateRef('inputEl');
 
 function focus() {
@@ -69,7 +69,6 @@ function focus() {
 
 function onInput(ev: InputEvent) {
 	v.value = (inputEl.value?.value) ?? '';
-	changed.value = true;
 	emit('change', ev);
 }
 
@@ -107,7 +106,6 @@ function onKeydown(ev: KeyboardEvent) {
 }
 
 function updated() {
-	changed.value = false;
 	emit('update:modelValue', v.value);
 }
 
@@ -160,10 +158,11 @@ watch(v, newValue => {
 	overflow-y: hidden;
 	box-sizing: border-box;
 	margin: 0;
-	border-radius: 6px;
+	border-radius: var(--MI-radius);
 	padding: 0;
 	color: var(--MI_THEME-fg);
-	border: solid 1px var(--MI_THEME-panel);
+	background: var(--MI_THEME-bg);
+	border: solid 1px var(--MI_THEME-divider);
 	transition: border-color 0.1s ease-out;
 	font-family: Consolas, Monaco, Andale Mono, Ubuntu Mono, monospace;
 	&:hover {
@@ -173,14 +172,14 @@ watch(v, newValue => {
 
 .focused.codeEditorRoot {
 	border-color: var(--MI_THEME-accent) !important;
-	border-radius: 6px;
+	border-radius: var(--MI-radius);
 }
 
 .codeEditorScroller {
 	position: relative;
 	display: inline-block;
 	min-width: 100%;
-	height: 100%;
+	min-height: 132px;
 }
 
 .textarea, .codeEditorHighlighter {
@@ -201,7 +200,7 @@ watch(v, newValue => {
 	caret-color: var(--MI_THEME-fg);
 	background-color: transparent;
 	border: 0;
-	border-radius: 6px;
+	border-radius: var(--MI-radius);
 	box-sizing: border-box;
 	outline: 0;
 	min-width: calc(100% - 24px);

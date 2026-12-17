@@ -4,11 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" class="rrevdjwu" :class="{ grid }">
+<div ref="rootEl" class="rrevdjwu" :class="{ grid, settings: settingsList, mobile: settingsList === 'mobile' }">
 	<MkInput
 		v-if="searchIndex && searchIndex.length > 0"
 		v-model="searchQuery"
-		:placeholder="i18n.ts.search"
+		:placeholder="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
+		:ariaLabel="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
 		type="search"
 		style="margin-bottom: 16px;"
 		@input.passive="searchOnInput"
@@ -40,9 +41,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<template v-else>
-		<div v-for="item, index in searchResult">
+		<MkResult v-if="!searchResult.length" type="empty" :text="i18n.ts._communityPanel.none"/>
+		<div v-for="item, index in searchResult" :key="resultPath(item)">
 			<MkA
-				:to="item.path + '#' + item.id"
+				:to="resultPath(item)"
 				class="_button searchResultItem"
 				:class="{ selected: searchSelectedIndex !== null && searchSelectedIndex === index }"
 			>
@@ -52,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						{{ item.label }}
 					</template>
 					<template v-else>
-						<span style="opacity: 0.7; font-size: 90%; word-break: break-word;">{{ item.parentLabels.join(' > ') }}</span>
+						<span style="color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: 90%; word-break: break-word;">{{ item.parentLabels.join(' > ') }}</span>
 						<br>
 						<span style="word-break: break-word;">{{ item.label }}</span>
 					</template>
@@ -107,11 +109,12 @@ import { initIntlString, compareStringIncludes } from '@/utility/intl-string.js'
 const props = defineProps<{
 	def: SuperMenuDef[];
 	grid?: boolean;
+	settingsList?: 'desktop' | 'mobile';
 	searchIndex?: SearchIndexItem[];
 }>();
 
 type SearchResultItem = {
-	id: string;
+	id?: string;
 	path: string;
 	label: string;
 	icon?: string;
@@ -137,8 +140,23 @@ watch(searchQuery, (value) => {
 	rawSearchQuery.value = value;
 });
 
+function resultPath(item: SearchResultItem): string {
+	return item.id ? item.path + '#' + item.id : item.path;
+}
+
 function execSearch(value: string) {
 	const newResult: SearchResultItem[] = [];
+
+	// Some control panel pages do not contain searchable fields.
+	const menuPaths = new Set<string>();
+	for (const group of props.def) {
+		for (const item of group.items) {
+			if (newResult.length >= maxSearchResult) break;
+			if (!('to' in item) || menuPaths.has(item.to) || !compareStringIncludes(item.text, value)) continue;
+			menuPaths.add(item.to);
+			newResult.push({ path: item.to, label: item.text, icon: item.icon, parentLabels: [], isRoot: true });
+		}
+	}
 
 	const searchIndexItemById = searchIndexItemByIdComputed.value;
 	if (searchIndexItemById != null) {
@@ -157,6 +175,7 @@ function execSearch(value: string) {
 
 			if (_DEV_ && path == null) throw new Error('path is null for ' + item.id);
 
+			if (path && item.parentId == null && menuPaths.has(path)) return;
 			newResult.push({
 				id: item.id,
 				path: path ?? '/', // never gets `/`
@@ -173,7 +192,7 @@ function execSearch(value: string) {
 		const matchedIds = new Set<string>();
 
 		for (const item of items) {
-			if (matchedIds.size >= maxSearchResult) break;
+			if (newResult.length >= maxSearchResult) break;
 			if (matchedIds.has(item.id)) continue;
 			if (compareStringIncludes(item.label, value)) {
 				addSearchResult(item);
@@ -182,7 +201,7 @@ function execSearch(value: string) {
 		}
 
 		for (const item of items) {
-			if (matchedIds.size >= maxSearchResult) break;
+			if (newResult.length >= maxSearchResult) break;
 			if (matchedIds.has(item.id)) continue;
 			if (item.keywords.some((x) => compareStringIncludes(x, value))) {
 				addSearchResult(item);
@@ -191,7 +210,7 @@ function execSearch(value: string) {
 		}
 
 		for (const item of items) {
-			if (matchedIds.size >= maxSearchResult) break;
+			if (newResult.length >= maxSearchResult) break;
 			if (matchedIds.has(item.id)) continue;
 			if (item.texts.some((x) => compareStringIncludes(x, value))) {
 				addSearchResult(item);
@@ -200,6 +219,7 @@ function execSearch(value: string) {
 		}
 	}
 
+	searchSelectedIndex.value = null;
 	searchResult.value = newResult;
 }
 
@@ -228,11 +248,11 @@ function searchOnInput(ev: InputEvent) {
 }
 
 function searchOnKeyDown(ev: KeyboardEvent) {
-	if (ev.isComposing) return;
+	if (ev.isComposing || ev.keyCode === 229 || searchResult.value.length === 0) return;
 
 	if (ev.key === 'Enter' && searchSelectedIndex.value != null) {
 		ev.preventDefault();
-		router.pushByPath(searchResult.value[searchSelectedIndex.value].path + '#' + searchResult.value[searchSelectedIndex.value].id);
+		router.pushByPath(resultPath(searchResult.value[searchSelectedIndex.value]));
 	} else if (ev.key === 'ArrowDown') {
 		ev.preventDefault();
 		const current = searchSelectedIndex.value ?? -1;
@@ -270,9 +290,9 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		}
 
 		> .title {
-			opacity: 0.7;
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 			margin: 0 0 8px 0;
-			font-size: 0.9em;
+			font-size: 1em;
 		}
 
 		> .items {
@@ -281,9 +301,10 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 				align-items: center;
 				width: 100%;
 				box-sizing: border-box;
+				min-height: 44px;
 				padding: 9px 16px 9px 8px;
 				border-radius: 9px;
-				font-size: 0.9em;
+				font-size: 1em;
 
 				&:hover {
 					text-decoration: none;
@@ -332,16 +353,17 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 			}
 
 			> .title {
-				font-size: 1em;
-				opacity: 0.7;
+				font-size: 1.07em;
+				font-weight: 600;
+				color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 				margin: 0 0 8px 16px;
 			}
 
 			> .items {
 				display: grid;
-				grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
-				grid-gap: 16px;
-				padding: 0 16px;
+				grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+				gap: 16px 8px;
+				padding: 0 4px;
 
 				> .item {
 					flex-direction: column;
@@ -364,8 +386,8 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 						margin-right: 0;
 						margin-bottom: 6px;
 						font-size: 1.5em;
-						width: 60px;
-						height: 60px;
+						width: 48px;
+						height: 48px;
 						aspect-ratio: 1;
 						background: var(--MI_THEME-panel);
 						border-radius: 100%;
@@ -374,7 +396,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 					> .text {
 						padding-right: 0;
 						width: 100%;
-						font-size: 0.8em;
+						font-size: .93em;
 					}
 				}
 			}
@@ -386,9 +408,10 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		align-items: center;
 		width: 100%;
 		box-sizing: border-box;
-		padding: 9px 16px 9px 8px;
+		min-height: 44px;
+				padding: 9px 16px 9px 8px;
 		border-radius: 9px;
-		font-size: 0.9em;
+		font-size: 1em;
 
 		&:hover {
 			text-decoration: none;
@@ -425,6 +448,55 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 			white-space: normal;
 			padding-right: 12px;
 			flex-shrink: 1;
+		}
+	}
+}
+.rrevdjwu.settings {
+	--MI-formHeight: 40px;
+	--MI-controlRadius: 99px;
+	--MI-formBorder: transparent;
+	--MI-formFieldBg: var(--MI_THEME-bg);
+	color: var(--home-ink, var(--MI_THEME-fg));
+
+	> .group {
+		& + .group { margin-top: 18px; padding-top: 0; border: 0; }
+		> .title { font-size: .93rem; line-height: 20px; margin-bottom: 10px; }
+		> .items {
+			background: var(--MI_THEME-panel);
+			border-radius: 11px;
+			overflow: clip;
+
+			> .item {
+				border-radius: 0;
+				padding-inline: 8px 16px;
+				> .icon { font-size: 18px; }
+				> .text { overflow-wrap: anywhere; }
+
+				&::after {
+					content: '';
+					margin-left: auto;
+					width: 6px;
+					height: 6px;
+					border: solid currentColor;
+					border-width: 1.5px 1.5px 0 0;
+					transform: rotate(45deg);
+					flex: none;
+					opacity: .8;
+				}
+			}
+		}
+	}
+
+	&.mobile {
+		--MI-formHeight: 42px;
+		--MI-formFieldBg: var(--MI_THEME-panel);
+		> .group {
+			> .title { margin-left: 8px; font-size: 1rem; }
+			> .items > .item {
+				min-height: 48px;
+				padding-inline: 14px 22px;
+				& + .item { border-top: 1px solid var(--MI_THEME-divider); }
+			}
 		}
 	}
 }

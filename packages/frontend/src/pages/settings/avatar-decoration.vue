@@ -4,31 +4,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/avatar-decoration" :label="i18n.ts.avatarDecorations" :keywords="['avatar', 'icon', 'decoration']" icon="ti ti-sparkles">
+<SearchMarker path="/settings/avatar-decoration" :label="i18n.ts._communityPreferences.decorate" :keywords="['avatar', 'icon', 'decoration']" icon="ti ti-sparkles">
 	<div>
-		<div v-if="!loading" class="_gaps">
-			<MkInfo>{{ i18n.tsx._profile.avatarDecorationMax({ max: $i.policies.avatarDecorationLimit }) }} ({{ i18n.tsx.remainingN({ n: $i.policies.avatarDecorationLimit - $i.avatarDecorations.length }) }})</MkInfo>
-
-			<MkAvatar :class="$style.avatar" :user="$i" forceShowDecoration/>
-
-			<div v-if="$i.avatarDecorations.length > 0" v-panel :class="$style.current" class="_gaps_s">
-				<div>{{ i18n.ts.inUse }}</div>
-
-				<div :class="$style.decorations">
-					<XDecoration
-						v-for="(avatarDecoration, i) in $i.avatarDecorations"
-						:decoration="avatarDecorations.find(d => d.id === avatarDecoration.id) ?? { id: '', url: '', name: '?', roleIdsThatCanBeUsedThisDecoration: [] }"
-						:angle="avatarDecoration.angle"
-						:flipH="avatarDecoration.flipH"
-						:offsetX="avatarDecoration.offsetX"
-						:offsetY="avatarDecoration.offsetY"
-						:active="true"
-						@click="openAttachedDecoration(i)"
-					/>
-				</div>
-
-				<MkButton danger @click="detachAllDecorations">{{ i18n.ts.detachAll }}</MkButton>
+		<div v-if="!loading && !failed" class="_gaps">
+			<MkAvatar :class="$style.avatar" :user="$i" :link="false" :preview="false" forceShowDecoration/>
+			<div v-for="(item, index) in $i.avatarDecorations" :key="index" :class="ui.field">
+				{{ i18n.ts._communityPreferences.wearing }}
+				<button class="_button" :class="ui.row" @click="openAttachedDecoration(index)">
+					<span>{{ avatarDecorations.find(d => d.id === item.id)?.name ?? i18n.ts.noName }}</span>
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</button>
+				{{ i18n.ts._communityPreferences.angle }}
+				<div>{{ Math.round((item.angle ?? 0) * 360) }}°</div>
+				{{ i18n.ts._communityPreferences.offset }}
+				<div>{{ Math.round((item.offsetX ?? 0) * 100) }}%</div>
 			</div>
+			<MkInfo v-if="!avatarDecorations.length">{{ i18n.ts._communityPreferences.empty }}</MkInfo>
+			<MkInfo v-else>{{ i18n.tsx._profile.avatarDecorationMax({ max: $i.policies.avatarDecorationLimit }) }} ({{ i18n.tsx.remainingN({ n: $i.policies.avatarDecorationLimit - $i.avatarDecorations.length }) }})</MkInfo>
+
+			<MkButton v-if="$i.avatarDecorations.length" danger @click="detachAllDecorations">{{ i18n.ts.detachAll }}</MkButton>
 			<MkFoldableSection v-for="category in Object.keys(groupedDecorations)" :key="category" :expanded="true">
 				<template #header>{{ category || i18n.ts.other }}</template>
 				<div :class="$style.decorations">
@@ -41,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</MkFoldableSection>
 		</div>
+		<MkButton v-else-if="failed" @click="load">{{ i18n.ts.retry }}</MkButton>
 		<div v-else>
 			<MkLoading/>
 		</div>
@@ -51,6 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, defineAsyncComponent, computed } from 'vue';
 import * as Misskey from 'misskey-js';
+import ui from './account.module.scss';
 import XDecoration from './avatar-decoration.decoration.vue';
 import XDialog from './avatar-decoration.dialog.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -69,10 +65,21 @@ const loading = ref(true);
 const avatarDecorations = ref<Misskey.entities.GetAvatarDecorationsResponse>([]);
 const groupedDecorations = computed(() => groupAvatarDecorations(avatarDecorations.value));
 
-misskeyApi('get-avatar-decorations').then(_avatarDecorations => {
-	avatarDecorations.value = _avatarDecorations;
-	loading.value = false;
-});
+const failed = ref(false);
+
+async function load() {
+	loading.value = true;
+	failed.value = false;
+	try {
+		avatarDecorations.value = await misskeyApi('get-avatar-decorations');
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = false;
+	}
+}
+
+void load();
 
 function openAttachedDecoration(index: number) {
 	openDecoration(avatarDecorations.value.find(d => d.id === $i.avatarDecorations[index].id) ?? { id: '', url: '', name: '?', roleIdsThatCanBeUsedThisDecoration: [] }, index);
@@ -149,7 +156,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.avatarDecorations,
+	title: i18n.ts._communityPreferences.decorate,
 	icon: 'ti ti-sparkles',
 }));
 </script>
@@ -157,14 +164,9 @@ definePage(() => ({
 <style lang="scss" module>
 .avatar {
 	display: inline-block;
-	width: 72px;
-	height: 72px;
-	margin: 16px auto;
-}
-
-.current {
-	padding: 16px;
-	border-radius: var(--MI-radius);
+	width: 92px;
+	height: 92px;
+	margin: 26px auto;
 }
 
 .decorations {

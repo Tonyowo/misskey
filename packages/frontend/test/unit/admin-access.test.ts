@@ -1,0 +1,34 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { describe, expect, test } from 'vitest';
+import { filterSearchIndexes } from '@/utility/inapp-search.js';
+import { canOpenPanel } from '@/utility/admin-access.js';
+
+describe('control panel navigation for staff', () => {
+	test.each([
+		'settings', 'moderation', 'email-settings', 'security', 'branding', 'database', 'modlog',
+		'performance', 'object-storage', 'storage', 'external-services', 'team', 'verification',
+		'interests', 'work-links', 'work-scores', 'roles/new', 'roles/123/edit',
+	])('limits %s to administrators including search deep links', section => {
+		const path = '/admin/' + section + '?q=test#options';
+		expect(canOpenPanel(path, false)).toBe(false);
+		expect(canOpenPanel(path, true)).toBe(true);
+	});
+	test.each(['abuses', 'files', 'announcements', 'users', 'roles', 'roles/123', 'job-queue', 'community-pulse', 'overview', 'system-webhook'])('keeps %s for moderators', section => {
+		expect(canOpenPanel('/admin/' + section, false)).toBe(true);
+	});
+});
+
+test('search excludes descendants of unavailable settings', () => {
+	const fields = { label: '', keywords: [], texts: [] };
+	const items = [
+		{ ...fields, id: 'nested', parentId: 'general' },
+		{ ...fields, id: 'general', parentId: 'settings' },
+		{ ...fields, id: 'settings', path: '/admin/settings' },
+		{ ...fields, id: 'files', path: '/admin/files' },
+	];
+	expect(filterSearchIndexes(items, item => !item.path || canOpenPanel(item.path, false))).toEqual([items[3]]);
+});

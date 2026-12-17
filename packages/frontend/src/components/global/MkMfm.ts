@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { discussionLabel } from '@/utility/discussion-post.js';
 import { i18n } from '@/i18n.js';
 import { createMfmRenderer } from '@@/js/mfm-renderer.js';
 import type { MfmBaseProps } from '@@/js/mfm-renderer.js';
@@ -28,6 +29,7 @@ type MfmProps = MfmBaseProps & {
 
 // eslint-disable-next-line import/no-default-export
 export default createMfmRenderer<MfmProps>({
+	hashtagLabel: discussionLabel,
 	replyVisibleLabel: () => String(i18n.ts.replyToSeeReplyVisible),
 	components: () => ({
 		Url: MkUrl,

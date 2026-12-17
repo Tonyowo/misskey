@@ -7,21 +7,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_gaps">
 	<MkInput
 		v-model="searchQuery"
-		placeholder="搜索消息"
+		:placeholder="i18n.ts._groupChat.find"
 		type="search"
 		@enter="search()"
 	>
 		<template #prefix><i class="ti ti-search"></i></template>
 	</MkInput>
 
-	<MkButton primary rounded @click="search">搜索</MkButton>
+	<MkButton primary rounded @click="search">{{ i18n.ts._groupChat.search }}</MkButton>
 
 	<MkFoldableSection v-if="searched">
-		<template #header>搜索结果</template>
+		<template #header>{{ i18n.ts._groupChat.results }}</template>
 
 		<div v-if="searchResults.length > 0" class="_gaps_s">
 			<div v-for="message in searchResults" :key="message.id" :class="$style.searchResultItem">
-				<XMessage :message="message" :isSearchResult="true"/>
+				<XMessage :message="message" :isSearchResult="true" @deleted="emit('deleted', $event)"/>
 			</div>
 		</div>
 		<MkResult v-else type="notFound"/>
@@ -30,7 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { i18n } from '@/i18n.js';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -41,11 +42,16 @@ import MkFoldableSection from '@/components/MkFoldableSection.vue';
 const props = defineProps<{
 	userId?: string;
 	roomId?: string;
+	deletedIds?: ReadonlySet<string>;
 }>();
+
+const emit = defineEmits<{ (ev: 'deleted', id: string): void }>();
 
 const searchQuery = ref('');
 const searched = ref(false);
-const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
+const results = ref<Misskey.entities.ChatMessage[]>([]);
+const searchResults = computed(() => results.value.filter(m => !props.deletedIds?.has(m.id)).map(m =>
+	m.replyId && props.deletedIds?.has(m.replyId) ? { ...m, replyPreview: null } : m));
 
 async function search() {
 	const res = await misskeyApi('chat/messages/search', {
@@ -55,7 +61,7 @@ async function search() {
 		limit: 20,
 	});
 
-	searchResults.value = res;
+	results.value = res;
 	searched.value = true;
 }
 </script>

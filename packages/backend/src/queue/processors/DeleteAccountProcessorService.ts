@@ -151,8 +151,8 @@ export class DeleteAccountProcessorService {
 		{ // Send email notification
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 			if (profile.email && profile.emailVerified) {
-				const email = createAccountDeletedEmail();
-				this.emailService.sendEmail(profile.email, email.subject, email.html, email.text);
+				const email = createAccountDeletedEmail(await this.emailService.preferredLanguage(user.id, profile.lang));
+				this.emailService.sendAccountEmail(profile.email, email);
 			}
 		}
 

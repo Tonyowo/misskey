@@ -126,7 +126,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: 'Play',
+	title: i18n.ts._communityTools.play,
 	icon: 'ti ti-player-play',
 }));
 </script>

@@ -22,6 +22,7 @@ export class LocalTimelineChannel extends Channel {
 	public static requireCredential = false as const;
 	private withRenotes: boolean;
 	private withReplies: boolean;
+	private groupReplies: boolean;
 	private withFiles: boolean;
 
 	constructor(
@@ -44,6 +45,7 @@ export class LocalTimelineChannel extends Channel {
 
 		this.withRenotes = !!(params.withRenotes ?? true);
 		this.withReplies = !!(params.withReplies ?? false);
+		this.groupReplies = !this.withReplies && params.groupReplies === true;
 		this.withFiles = !!(params.withFiles ?? false);
 
 		// Subscribe events
@@ -62,13 +64,13 @@ export class LocalTimelineChannel extends Channel {
 		if (note.reply && note.reply.user.requireSigninToViewContents && this.user == null) return;
 
 		// 関係ない返信は除外
-		if (note.reply && !this.withReplies) {
+		if (note.reply && !this.withReplies && !this.groupReplies) {
 			const reply = note.reply;
 			// 「チャンネル接続主への返信」でもなければ、「チャンネル接続主が行った返信」でもなければ、「投稿者の投稿者自身への返信」でもない場合
 			if (reply.userId !== this.user?.id && note.userId !== this.user?.id && reply.userId !== note.userId) return;
 		}
 
-		if (isRenotePacked(note) && !isQuotePacked(note) && !this.withRenotes) return;
+		if (isRenotePacked(note) && !isQuotePacked(note) && !note.hasReplyVisibleContent && !this.withRenotes) return;
 
 		if (this.isNoteMutedOrBlocked(note)) return;
 
@@ -76,6 +78,13 @@ export class LocalTimelineChannel extends Channel {
 		if (!filtered) return;
 		// eslint-disable-next-line no-param-reassign -- これ以降元の Note オブジェクトは見てはいけないので、いっそ再代入した方が安全
 		note = filtered;
+
+		if (this.groupReplies && note.replyId != null && (note.reply?.userId !== note.userId || note.reply.replyId != null)) {
+			if (!this.withFiles && !note.isHidden && note.reply && !note.reply.isHidden) {
+				this.send('discussion', { id: note.id, parentId: note.replyId });
+			}
+			return;
+		}
 
 		this.send('note', await this.noteEntityService.withMyRenoteReaction(note, this.user?.id ?? null));
 	}

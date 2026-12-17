@@ -7,8 +7,12 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, beforeEach, afterEach, test, vi } from 'vitest';
+import { loadConfig } from '@/config.js';
+import { IdService } from '@/core/IdService.js';
+import { MiNote } from '@/models/Note.js';
+import { MiClipNote } from '@/models/ClipNote.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
-import { api, ApiRequest, failedApiCall, hiddenNote, post, signup, successfulApiCall } from '../utils.js';
+import { api, ApiRequest, failedApiCall, hiddenNote, initTestDb, post, signup, successfulApiCall } from '../utils.js';
 import type * as Misskey from 'misskey-js';
 
 type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
@@ -136,7 +140,7 @@ describe('クリップ', () => {
 	afterEach(async () => {
 		// テスト間で影響し合わないように毎回全部消す。
 		for (const user of [alice, bob]) {
-			const list = await api('clips/list', { limit: 11 }, user);
+			const list = await api('clips/list', { limit: DEFAULT_POLICIES.clipLimit }, user);
 			for (const clip of list.body) {
 				await api('clips/delete', { clipId: clip.id }, user);
 			}
@@ -740,13 +744,22 @@ describe('クリップ', () => {
 			});
 		});
 
-		// TODO: 17000msくらいかかる...
-		test('をポリシーで定められた上限いっぱい(200)を超えて追加はできない。', async () => {
-			const noteLimit = DEFAULT_POLICIES.noteEachClipsLimit;
-			const noteList = await Promise.all([...Array(noteLimit)].map((_, i) => post(alice, {
-				text: `test ${i}`,
-			}) as unknown)) as Misskey.entities.Note[];
-			await Promise.all(noteList.map(s => addNote({ clipId: aliceClip.id, noteId: s.id })));
+		test('をポリシーで定められた上限を超えて追加はできない。', async () => {
+			// Seed the first N-1 rows in bulk and exercise both sides of the limit via the API.
+			const db = await initTestDb(true);
+			try {
+				const ids = new IdService(loadConfig());
+				const notes = Array.from({ length: DEFAULT_POLICIES.noteEachClipsLimit - 1 }, () => ({
+					id: ids.gen(), userId: alice.id, visibility: 'public' as const, text: 'clip fixture',
+				}));
+				await db.getRepository(MiNote).insert(notes);
+				await db.getRepository(MiClipNote).insert(notes.map(note => ({
+					id: ids.gen(), clipId: aliceClip.id, noteId: note.id,
+				})));
+			} finally {
+				await db.destroy();
+			}
+			await addNote({ clipId: aliceClip.id, noteId: bobNote.id });
 
 			await failedApiCall({
 				endpoint: 'clips/add-note',
@@ -965,7 +978,22 @@ describe('クリップ', () => {
 				expects.sort(compareBy(s => s.id)).map(x => x.id));
 		});
 
-		test.todo('ブロック、ミュートされたユーザーからの設定＆取得etc.');
+		test.each(['mute', 'block', 'blocked-by'] as const)('public clip respects %s before pagination', async relation => {
+			const viewer = await signup();
+			const { id: clipId } = await create({ isPublic: true });
+			await addNote({ clipId, noteId: aliceNote.id });
+			await addNote({ clipId, noteId: bobNote.id });
+			const quote = await post(alice, { text: '收藏夹引用', renoteId: bobNote.id });
+			await addNote({ clipId, noteId: quote.id });
+			assert.deepStrictEqual((await notes({ clipId, limit: 1 }, { user: viewer })).map(note => note.id), [quote.id]);
+			const actor = relation === 'blocked-by' ? bob : viewer;
+			const target = relation === 'blocked-by' ? viewer : bob;
+			const endpoint = relation === 'mute' ? 'mute/create' : 'blocking/create';
+			assert.strictEqual((await api(endpoint, { userId: target.id }, actor)).status, relation === 'mute' ? 204 : 200);
+			const visible = await notes({ clipId, limit: 1 }, { user: viewer });
+			assert.deepStrictEqual(visible.map(note => note.id), [aliceNote.id]);
+			assert.strictEqual((await notes({ clipId })).length, 3);
+		});
 
 		test.each([
 			{ label: 'clipId未指定', parameters: { clipId: undefined } },

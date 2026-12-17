@@ -28,7 +28,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.createAntenna,
+	title: i18n.ts._communityTools.addSubscription,
 	icon: 'ti ti-antenna',
 }));
 </script>

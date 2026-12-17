@@ -8,6 +8,19 @@ import type { ChatConversationFilter } from './history-items.js';
 export const chatHomeTabs = ['conversation', 'interactions', 'notifications', 'groups', 'directNotes'] as const;
 export type ChatHomeTab = typeof chatHomeTabs[number];
 
+export const interactionCategories = ['interactions', 'comments', 'mentions', 'likes', 'reposts', 'followers'] as const;
+export type InteractionCategory = typeof interactionCategories[number];
+
+export function parseCategory(value?: string): InteractionCategory {
+	return value && includes(interactionCategories, value) ? value : 'interactions';
+}
+
+export function primaryChatTab(tab: ChatHomeTab) {
+	if (tab === 'directNotes') return 'interactions';
+	if (tab === 'groups') return 'conversation';
+	return tab;
+}
+
 export const chatHomeFocusTargets = ['invitations', 'requests', 'approvals'] as const;
 export type ChatHomeFocusTarget = typeof chatHomeFocusTargets[number];
 
@@ -42,17 +55,20 @@ export function parseChatHomeFocus(value: string | null | undefined): ChatHomeFo
 
 export function buildChatHomeQuery(state: {
 	tab: ChatHomeTab;
+	category?: InteractionCategory;
 	filter: ChatConversationFilter;
 	q: string;
 	focus: ChatHomeFocusTarget | null;
 }): Partial<{
 	tab: ChatHomeTab;
+	category?: InteractionCategory;
 	filter: ChatConversationFilter;
 	q: string;
 	focus: ChatHomeFocusTarget;
 }> {
 	const query: Partial<{
 		tab: ChatHomeTab;
+		category?: InteractionCategory;
 		filter: ChatConversationFilter;
 		q: string;
 		focus: ChatHomeFocusTarget;
@@ -60,6 +76,10 @@ export function buildChatHomeQuery(state: {
 
 	if (state.tab !== 'conversation') {
 		query.tab = state.tab;
+	}
+
+	if (state.tab === 'interactions' && state.category && state.category !== 'interactions') {
+		query.category = state.category;
 	}
 
 	if (state.filter !== 'all') {

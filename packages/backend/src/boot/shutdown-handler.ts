@@ -91,7 +91,7 @@ export function installShutdownSignalHandlers(options: ShutdownHandlerOptions): 
 	processLike.once('SIGINT', handleSignal);
 
 	// app.enableShutdownHooks()未配線の現状、SIGTERM/SIGINT時には登録済み終了処理のみを行う。
-	options.onRegistered?.('Registered SIGTERM/SIGINT shutdown handler (this process does not perform NestJS graceful shutdown on these signals).');
+	options.onRegistered?.('Registered SIGTERM/SIGINT shutdown handler (explicit service drain, telemetry and logging).');
 }
 
 export function isShutdownInProgress(): boolean {

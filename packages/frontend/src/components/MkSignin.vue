@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			key="input"
 			:message="message"
 			:openOnRemote="openOnRemote"
-			:initialUsername="initialUsername"
+			:initialUsername="signinId"
 
 			@identifierSubmitted="onIdentifierSubmitted"
 			@passkeyClick="onPasskeyLogin"
@@ -103,6 +103,7 @@ const props = withDefaults(defineProps<{
 
 const page = ref<'input' | 'password' | 'totp' | 'passkey'>('input');
 const waiting = ref(false);
+defineExpose({ waiting });
 
 const passwordPageEl = useTemplateRef('passwordPageEl');
 const needCaptcha = ref(false);
@@ -162,7 +163,9 @@ function onUseTotp(): void {
 }
 //#endregion
 
-async function onIdentifierSubmitted({ identifier, mode }: { identifier: string; mode: SigninInputMode }) {
+async function onIdentifierSubmitted({ identifier, mode, password: enteredPassword }: { identifier: string; mode: SigninInputMode; password?: string }) {
+	if (waiting.value) return;
+	password.value = enteredPassword ?? '';
 	waiting.value = true;
 	signinId.value = identifier;
 	signinMode.value = mode;
@@ -170,6 +173,7 @@ async function onIdentifierSubmitted({ identifier, mode }: { identifier: string;
 
 	await tryLogin({
 		username: identifier,
+		password: enteredPassword,
 	});
 }
 
@@ -316,10 +320,14 @@ function onSigninApiError(err?: any): void {
 			break;
 		}
 		case '22d05606-fbcf-421a-a2db-b32610dcfd1b': {
+			password.value = '';
+			page.value = 'input';
 			os.alert({
 				type: 'error',
 				title: i18n.ts.loginFailed,
-				text: i18n.ts.rateLimitExceeded,
+				text: Number.isFinite(err.retryAfter) && err.retryAfter > 0
+					? i18n.tsx._communityContent.loginRetry({ seconds: err.retryAfter })
+					: i18n.ts.rateLimitExceeded,
 			});
 			break;
 		}

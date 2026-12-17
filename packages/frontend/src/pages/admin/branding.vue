@@ -8,12 +8,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<SearchMarker path="/admin/branding" :label="i18n.ts.branding" :keywords="['branding']" icon="ti ti-paint">
 			<div class="_gaps_m">
+				<section :class="$style.visitor">
+					<img v-if="previewUrl" :src="previewUrl" alt="" referrerpolicy="no-referrer" @error="failedPreview = previewUrl"/>
+					<img v-else src="/client-assets/wowcool-cover.jpg" alt=""/>
+					<div>
+						<small>{{ i18n.ts._communityEditor.preview }}</small>
+						<strong>{{ instance.name }}</strong>
+						<span>{{ i18n.ts._communityLayout.tagline }}</span>
+					</div>
+				</section>
 				<SearchMarker :keywords="['entrance', 'welcome', 'landing', 'front', 'home', 'page', 'style']">
 					<MkRadios
 						v-model="entrancePageStyle"
 						:options="[
-							{ value: 'classic' },
-							{ value: 'simple' },
+							{ value: 'classic', label: i18n.ts._communityPreferences.classic },
+							{ value: 'simple', label: i18n.ts._communityEditor.simple },
 						]"
 					>
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.entrancePageStyle }}</SearchLabel></template>
@@ -82,21 +91,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<SearchMarker :keywords="['image']">
 					<MkInput v-model="notFoundImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts.notFoundDescription }}</SearchLabel></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.notFoundImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['image']">
 					<MkInput v-model="infoImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts.nothing }}</SearchLabel></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.emptyImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['image']">
 					<MkInput v-model="serverErrorImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts.somethingHappened }}</SearchLabel></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.errorImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
@@ -145,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-				<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+				<MkButton primary rounded full @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 		</div>
 	</template>
@@ -183,6 +192,12 @@ const app192IconUrl = ref(meta.app192IconUrl);
 const app512IconUrl = ref(meta.app512IconUrl);
 const bannerUrl = ref(meta.bannerUrl);
 const backgroundImageUrl = ref(meta.backgroundImageUrl);
+const failedPreview = ref<string | null>(null);
+const previewUrl = computed(() => {
+	const source = backgroundImageUrl.value?.trim();
+	if (!source || source === failedPreview.value || !URL.canParse(source)) return null;
+	return ['http:', 'https:'].includes(new URL(source).protocol) ? source : null;
+});
 const themeColor = ref(meta.themeColor);
 const defaultLightTheme = ref(meta.defaultLightTheme);
 const defaultDarkTheme = ref(meta.defaultDarkTheme);
@@ -191,9 +206,23 @@ const infoImageUrl = ref(meta.infoImageUrl);
 const notFoundImageUrl = ref(meta.notFoundImageUrl);
 const repositoryUrl = ref(meta.repositoryUrl);
 const feedbackUrl = ref(meta.feedbackUrl);
-const manifestJsonOverride = ref(meta.manifestJsonOverride === '' ? '{}' : JSON.stringify(JSON.parse(meta.manifestJsonOverride), null, '\t'));
+const manifestJsonOverride = ref(meta.manifestJsonOverride || '{}');
+try {
+	manifestJsonOverride.value = JSON.stringify(JSON5.parse(manifestJsonOverride.value), null, '\t');
+} catch {
+	// Keep an invalid saved value editable without blocking the rest of the page.
+}
 
 function save() {
+	let manifest: string;
+	try {
+		const parsed: unknown = JSON5.parse(manifestJsonOverride.value.trim() || '{}');
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+		manifest = JSON.stringify(parsed);
+	} catch {
+		os.alert({ type: 'error', title: i18n.ts._serverSettings.manifestJsonOverride, text: i18n.ts.invalidValue });
+		return;
+	}
 	os.apiWithDialog('admin/update-meta', {
 		clientOptions: {
 			entrancePageStyle: entrancePageStyle.value,
@@ -204,7 +233,7 @@ function save() {
 		app192IconUrl: app192IconUrl.value,
 		app512IconUrl: app512IconUrl.value,
 		bannerUrl: bannerUrl.value,
-		backgroundImageUrl: backgroundImageUrl.value,
+		backgroundImageUrl: backgroundImageUrl.value?.trim() || null,
 		themeColor: themeColor.value === '' ? null : themeColor.value,
 		defaultLightTheme: defaultLightTheme.value === '' ? null : defaultLightTheme.value,
 		defaultDarkTheme: defaultDarkTheme.value === '' ? null : defaultDarkTheme.value,
@@ -213,7 +242,7 @@ function save() {
 		serverErrorImageUrl: serverErrorImageUrl.value === '' ? null : serverErrorImageUrl.value,
 		repositoryUrl: repositoryUrl.value === '' ? null : repositoryUrl.value,
 		feedbackUrl: feedbackUrl.value === '' ? null : feedbackUrl.value,
-		manifestJsonOverride: manifestJsonOverride.value === '' ? '{}' : JSON.stringify(JSON5.parse(manifestJsonOverride.value)),
+		manifestJsonOverride: manifest,
 	}).then(() => {
 		fetchInstance(true);
 	});
@@ -228,7 +257,19 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.visitor {
+	overflow: hidden;
+	background: var(--MI_THEME-bg);
+	border-radius: 14px;
+	img { display: block; width: 100%; height: clamp(140px, 48cqw, 235px); object-fit: cover; }
+	div { display: grid; padding: 16px; gap: 7px; }
+	strong { font-size: 1.2rem; }
+}
+
 .footer {
+	background: var(--MI_THEME-panel);
+	border-top: 1px solid var(--MI_THEME-divider);
+	padding-bottom: env(safe-area-inset-bottom);
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 }

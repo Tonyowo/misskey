@@ -46,9 +46,9 @@ describe('topic discovery', () => {
 		}));
 		await waitFor(() => expect(state.topics.value).toEqual(['读书']));
 		const scope = ['client', 'community', 'topics'];
-		expect(api).toHaveBeenCalledWith('i/registry/get-all', { scope });
+		expect(api).toHaveBeenCalledWith('i/registry/get-all', { scope }, undefined, expect.any(AbortSignal));
 		await state.toggle('摄影');
-		expect(api).toHaveBeenLastCalledWith('i/registry/set', { scope, key: 'tag:摄影', value: '摄影' });
+		expect(api).toHaveBeenLastCalledWith('i/registry/set', { scope, key: 'tag:摄影', value: '摄影' }, undefined, expect.any(AbortSignal));
 		expect(state.topics.value).toEqual(['摄影', '读书']);
 		api.mockRejectedValueOnce(new Error('offline'));
 		await state.toggle('摄影');
@@ -57,7 +57,7 @@ describe('topic discovery', () => {
 		api.mockResolvedValueOnce({ 'tag:摄影': '摄影', 'tag:读书': '读书' });
 		await state.refresh();
 		await state.toggle('摄影');
-		expect(api).toHaveBeenLastCalledWith('i/registry/remove', { scope, key: 'tag:摄影' });
+		expect(api).toHaveBeenLastCalledWith('i/registry/remove', { scope, key: 'tag:摄影' }, undefined, expect.any(AbortSignal));
 		expect(state.topics.value).toEqual(['读书']);
 	});
 });

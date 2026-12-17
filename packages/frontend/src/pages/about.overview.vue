@@ -4,20 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps_m">
+<div class="_gaps_m" :class="tools.fields">
 	<div :class="$style.banner" :style="{ backgroundImage: instance.bannerUrl ? `url(${ instance.bannerUrl })` : undefined }">
 		<div style="overflow: clip;">
-			<img :src="instance.iconUrl ?? '/favicon.ico'" alt="" :class="$style.bannerIcon"/>
+			<img v-if="instance.iconUrl" :src="instance.iconUrl" alt="" :class="$style.bannerIcon"/>
+			<span v-else class="_communityMark" :class="$style.bannerIcon" aria-hidden="true"><i class="ti ti-sparkles"></i></span>
 			<div :class="$style.bannerName">
 				<b>{{ instance.name ?? host }}</b>
 			</div>
 		</div>
 	</div>
 
-	<MkKeyValue>
+	<MkKeyValue :class="$style.description">
 		<template #key>{{ i18n.ts.description }}</template>
-		<template #value><div v-html="instance.description"></div></template>
+		<template #value><div v-if="instance.description" v-html="instance.description"></div><span v-else>{{ i18n.ts._communityLayout.tagline }}</span></template>
 	</MkKeyValue>
+
+	<FormLink to="/announcements">
+		<template #icon><i class="ti ti-bell" aria-hidden="true"></i></template>
+		{{ i18n.ts.announcements }}
+	</FormLink>
+	<FormLink to="/contact">
+		<template #icon><i class="ti ti-mail" aria-hidden="true"></i></template>
+		{{ i18n.ts.contact }}
+	</FormLink>
+
+	<MkInfo v-if="instance.federation === 'none'">{{ i18n.ts._communityLayout.localOnly }}</MkInfo>
+	<MkInfo v-else-if="instance.federation === 'specified'">{{ i18n.ts.federationSpecified }}</MkInfo>
+	<FormLink to="/explore#roles">
+		<template #icon><i class="ti ti-badge" aria-hidden="true"></i></template>
+		{{ i18n.ts._communityLayout.roles }}
+	</FormLink>
 
 	<FormSection>
 		<div class="_gaps_m">
@@ -43,26 +60,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<FormSection>
 		<div class="_gaps_m">
-			<FormSplit>
-				<MkKeyValue :copy="instance.maintainerName">
+			<FormSplit v-if="instance.maintainerName || instance.maintainerEmail || instance.inquiryUrl">
+				<MkKeyValue v-if="instance.maintainerName" :copy="instance.maintainerName">
 					<template #key>{{ i18n.ts.administrator }}</template>
 					<template #value>
-						<template v-if="instance.maintainerName">{{ instance.maintainerName }}</template>
-						<span v-else style="opacity: 0.7;">({{ i18n.ts.none }})</span>
+						{{ instance.maintainerName }}
 					</template>
 				</MkKeyValue>
-				<MkKeyValue :copy="instance.maintainerEmail">
+				<MkKeyValue v-if="instance.maintainerEmail" :copy="instance.maintainerEmail">
 					<template #key>{{ i18n.ts.contact }}</template>
 					<template #value>
-						<template v-if="instance.maintainerEmail">{{ instance.maintainerEmail }}</template>
-						<span v-else style="opacity: 0.7;">({{ i18n.ts.none }})</span>
+						{{ instance.maintainerEmail }}
 					</template>
 				</MkKeyValue>
-				<MkKeyValue>
+				<MkKeyValue v-if="instance.inquiryUrl">
 					<template #key>{{ i18n.ts.inquiry }}</template>
 					<template #value>
-						<MkLink v-if="instance.inquiryUrl" :url="instance.inquiryUrl" target="_blank">{{ instance.inquiryUrl }}</MkLink>
-						<span v-else style="opacity: 0.7;">({{ i18n.ts.none }})</span>
+						<MkLink :url="instance.inquiryUrl" target="_blank">{{ instance.inquiryUrl }}</MkLink>
 					</template>
 				</MkKeyValue>
 			</FormSplit>
@@ -131,6 +145,7 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import number from '@/filters/number.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import tools from './tools.module.scss';
 import FormLink from '@/components/form/link.vue';
 import FormSection from '@/components/form/section.vue';
 import FormSplit from '@/components/form/split.vue';
@@ -143,11 +158,19 @@ const initStats = () => misskeyApi('stats', {});
 </script>
 
 <style lang="scss" module>
+.description {
+	padding: 16px;
+	background: var(--MI_THEME-bg);
+	border-radius: 14px;
+	line-height: 1.6;
+}
+
 .banner {
 	text-align: center;
-	border-radius: 10px;
+	border-radius: 14px;
 	overflow: clip;
-	background-color: var(--MI_THEME-panel);
+	background-color: var(--MI_THEME-accentedBg);
+	background-image: url("/client-assets/wowcool-cover.jpg");
 	background-size: cover;
 	background-position: center center;
 }

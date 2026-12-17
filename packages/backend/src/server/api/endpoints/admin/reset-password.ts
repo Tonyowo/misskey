@@ -4,7 +4,9 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { MiPasswordResetRequest } from '@/models/PasswordResetRequest.js';
 import bcrypt from 'bcryptjs';
+import { EmailService } from '@/core/EmailService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { UsersRepository, UserProfilesRepository, MiMeta } from '@/models/_.js';
@@ -17,8 +19,10 @@ export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
-	requireModerator: true,
-	kind: 'write:admin:reset-password',
+	requireAdmin: true,
+	secure: true,
+	limit: { duration: 60 * 60 * 1000, max: 20 },
+	description: 'Requires a first-party administrator session. Third-party access tokens are not accepted.',
 
 	errors: {
 		noSuchUser: {
@@ -40,8 +44,8 @@ export const meta = {
 			password: {
 				type: 'string',
 				optional: false, nullable: false,
-				minLength: 8,
-				maxLength: 8,
+				minLength: 20,
+				maxLength: 20,
 			},
 		},
 	},
@@ -69,11 +73,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private roleService: RoleService,
 		private moderationLogService: ModerationLogService,
+		private emailService: EmailService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
 
-			if (user == null) {
+			if (user == null || user.host != null) {
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 
@@ -81,22 +86,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
-			const passwd = secureRndstr(8);
+			const passwd = secureRndstr(20);
 
 			// Generate hash of password
-			const hash = bcrypt.hashSync(passwd);
+			const hash = await bcrypt.hash(passwd, 10);
 
-			await this.userProfilesRepository.update({
-				userId: user.id,
-			}, {
-				password: hash,
+			const updated = await this.userProfilesRepository.manager.transaction(async manager => {
+				const result = await manager.update(this.userProfilesRepository.target, user.id, {
+					password: hash,
+				}, { returning: ['userId', 'email', 'emailVerified', 'lang'] });
+				await manager.delete(MiPasswordResetRequest, { userId: user.id });
+				await this.moderationLogService.log(me, 'resetPassword', {
+					userId: user.id,
+					userUsername: user.username,
+					userHost: user.host,
+				}, manager);
+				return result;
 			});
-
-			this.moderationLogService.log(me, 'resetPassword', {
-				userId: user.id,
-				userUsername: user.username,
-				userHost: user.host,
-			});
+			await this.emailService.notifyPasswordChanged(updated.raw[0], true);
 
 			return {
 				password: passwd,

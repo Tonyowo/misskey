@@ -4,69 +4,70 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
+<PageWithHeader>
 <div class="_spacer" style="--MI_SPACER-w: 1000px;">
-	<div ref="rootEl" :class="$style.root">
-		<MkFoldableSection class="item">
-			<template #header>Stats</template>
+	<div :class="$style.root">
+		<MkFoldableSection :class="[$style.section, $style.full]">
+			<template #header>{{ i18n.ts.statistics }}</template>
 			<XStats/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
-			<template #header>Active users</template>
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts._communityTools.active }}</template>
 			<XActiveUsers/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
-			<template #header>Heatmap</template>
-			<XHeatmap/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>Retention rate</template>
-			<XRetention/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>Moderators</template>
-			<XModerators/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>Federation</template>
-			<XFederation/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>Instances</template>
-			<XInstances/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>Ap requests</template>
-			<XApRequests/>
-		</MkFoldableSection>
-
-		<MkFoldableSection class="item">
-			<template #header>New users</template>
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts.recentlyRegisteredUsers }}</template>
 			<XUsers/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
-			<template #header>Deliver queue</template>
+		<MkFoldableSection :class="[$style.section, $style.full]">
+			<template #header>{{ i18n.ts._communityTools.heatmap }}</template>
+			<XHeatmap/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="[$style.section, $style.full]">
+			<template #header>{{ i18n.ts._communityTools.retention }}</template>
+			<MkA class="_link" to="/admin/community-pulse"><i class="ti ti-chart-line"></i> {{ i18n.ts._communityPulse.title }}</MkA>
+			<XRetention/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts._communityTools.moderators }}</template>
+			<XModerators/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts.federation }}</template>
+			<XFederation/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="[$style.section, $style.full]">
+			<template #header>{{ i18n.ts._communityTools.servers }}</template>
+			<XInstances/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="[$style.section, $style.full]">
+			<template #header>{{ i18n.ts._communityTools.requests }}</template>
+			<XApRequests/>
+		</MkFoldableSection>
+
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts._communityPanel.deliver }}</template>
 			<XQueue domain="deliver"/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
-			<template #header>Inbox queue</template>
+		<MkFoldableSection :class="$style.section">
+			<template #header>{{ i18n.ts._communityPanel.inbox }}</template>
 			<XQueue domain="inbox"/>
 		</MkFoldableSection>
 	</div>
 </div>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { markRaw, onMounted, onBeforeUnmount, nextTick, shallowRef, ref, computed, useTemplateRef } from 'vue';
-import * as Misskey from 'misskey-js';
 import XFederation from './overview.federation.vue';
 import XInstances from './overview.instances.vue';
 import XQueue from './overview.queue.vue';
@@ -77,116 +78,12 @@ import XStats from './overview.stats.vue';
 import XRetention from './overview.retention.vue';
 import XModerators from './overview.moderators.vue';
 import XHeatmap from './overview.heatmap.vue';
-import type { InstanceForPie } from './overview.pie.vue';
-import * as os from '@/os.js';
-import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
-import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
-import { genId } from '@/utility/id.js';
-
-const rootEl = useTemplateRef('rootEl');
-const serverInfo = ref<Misskey.entities.ServerInfoResponse | null>(null);
-const topSubInstancesForPie = ref<InstanceForPie[] | null>(null);
-const topPubInstancesForPie = ref<InstanceForPie[] | null>(null);
-const federationPubActive = ref<number | null>(null);
-const federationPubActiveDiff = ref<number | null>(null);
-const federationSubActive = ref<number | null>(null);
-const federationSubActiveDiff = ref<number | null>(null);
-const newUsers = ref<Misskey.entities.UserDetailed[] | null>(null);
-const activeInstances = shallowRef<Misskey.entities.FederationInstancesResponse | null>(null);
-const queueStatsConnection = markRaw(useStream().useChannel('queueStats'));
-const now = new Date();
-const filesPagination = {
-	endpoint: 'admin/drive/files' as const,
-	limit: 9,
-	noPaging: true,
-};
-
-function onInstanceClick(i: Misskey.entities.FederationInstance) {
-	os.pageWindow(`/instance-info/${i.host}`);
-}
-
-onMounted(async () => {
-	/*
-	const magicGrid = new MagicGrid({
-		container: rootEl,
-		static: true,
-		animate: true,
-	});
-
-	magicGrid.listen();
-	*/
-
-	misskeyApiGet('charts/federation', { limit: 2, span: 'day' }).then(chart => {
-		federationPubActive.value = chart.pubActive[0];
-		federationPubActiveDiff.value = chart.pubActive[0] - chart.pubActive[1];
-		federationSubActive.value = chart.subActive[0];
-		federationSubActiveDiff.value = chart.subActive[0] - chart.subActive[1];
-	});
-
-	misskeyApiGet('federation/stats', { limit: 10 }).then(res => {
-		topSubInstancesForPie.value = [
-			...res.topSubInstances.map(x => ({
-				name: x.host,
-				color: x.themeColor,
-				value: x.followersCount,
-				onClick: () => {
-					os.pageWindow(`/instance-info/${x.host}`);
-				},
-			})),
-			{ name: '(other)', color: '#80808080', value: res.otherFollowersCount },
-		];
-		topPubInstancesForPie.value = [
-			...res.topPubInstances.map(x => ({
-				name: x.host,
-				color: x.themeColor,
-				value: x.followingCount,
-				onClick: () => {
-					os.pageWindow(`/instance-info/${x.host}`);
-				},
-			})),
-			{ name: '(other)', color: '#80808080', value: res.otherFollowingCount },
-		];
-	});
-
-	misskeyApi('admin/server-info').then(serverInfoResponse => {
-		serverInfo.value = serverInfoResponse;
-	});
-
-	misskeyApi('admin/show-users', {
-		limit: 5,
-		sort: '+createdAt',
-	}).then(res => {
-		newUsers.value = res;
-	});
-
-	misskeyApi('federation/instances', {
-		sort: '+latestRequestReceivedAt',
-		limit: 25,
-	}).then(res => {
-		activeInstances.value = res;
-	});
-
-	nextTick(() => {
-		queueStatsConnection.send('requestLog', {
-			id: genId(),
-			length: 100,
-		});
-	});
-});
-
-onBeforeUnmount(() => {
-	queueStatsConnection.dispose();
-});
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.dashboard,
+	title: i18n.ts._communityTools.overview,
 	icon: 'ti ti-dashboard',
 }));
 </script>
@@ -194,7 +91,21 @@ definePage(() => ({
 <style lang="scss" module>
 .root {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-	grid-gap: 16px;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 16px;
+}
+
+.section {
+	min-width: 0;
+	padding: clamp(12px, 2cqi, 18px);
+	border: 1px solid var(--MI_THEME-divider);
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
+}
+
+@container adminForm (min-width: 780px) {
+	.root { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.full { grid-column: 1 / -1; }
 }
 </style>

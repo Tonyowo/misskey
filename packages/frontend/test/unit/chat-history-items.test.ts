@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
+import { collectChatHistory, filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
 
 const baseItems = [{
 	id: 'direct-unread',
@@ -68,10 +68,38 @@ describe('chat history filters', () => {
 		]);
 	});
 
-	test('returns only unread conversations from other users for the unread filter', () => {
+	test('uses the server marker even if the latest message is mine', () => {
 		expect(filterChatHistoryItems(baseItems, 'unread').map(item => item.id)).toEqual([
 			'direct-unread',
 			'group-unread',
+			'mine',
 		]);
 	});
+});
+
+test.each([false, true])('loads the 101st conversation and ignores repeated older messages (room %s)', async room => {
+	const item = (i: number) => ({
+		id: String(999 - i), fromUserId: 'user' + i, toRoomId: room ? 'room' + i : null, isRead: i !== 100,
+	}) as ChatHistoryItem['message'];
+	const first = Array.from({ length: 100 }, (_, i) => item(i));
+	const pages = await collectChatHistory(async cursor => {
+		if (!cursor) return first;
+		expect(cursor).toBe('900');
+		return [item(100), { ...item(1), id: '800' }];
+	}, 'me', () => true);
+	expect(pages).toHaveLength(101);
+	expect(pages.at(-1)?.isRead).toBe(false);
+	expect(pages[1].id).toBe('998');
+});
+
+test('a legacy server ignoring the history cursor cannot cause a loop', async () => {
+	let calls = 0;
+	const rows = Array.from({ length: 100 }, (_, i) => ({
+		id: String(999 - i), fromUserId: 'user' + i,
+	}) as ChatHistoryItem['message']);
+	await collectChatHistory(async () => {
+		calls++;
+		return rows;
+	}, 'me', () => calls < 4);
+	expect(calls).toBe(2);
 });

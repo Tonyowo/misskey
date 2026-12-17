@@ -38,12 +38,21 @@ export type ChatHomeInvalidationPayload = {
 };
 
 type Events = {
+	authorExcluded: (id: string) => void;
+	communityTopicsChanged: (tags: string[]) => void;
+	followConfirmed: () => void;
+	chatJoinRequestResolved: (payload: { roomId: string; accepted: boolean }) => void;
+	abuseReportSubmitted: () => void;
 	abuseReportCount: (count: number) => void;
 	clientNotification: (notification: Misskey.entities.Notification) => void;
+	galleryUpdated: (post: Misskey.entities.GalleryPost) => void;
+	gallerySeriesSaved: (key: string, saved: boolean) => void;
 	notePosted: (note: Misskey.entities.Note) => void;
 	noteUpdated: (note: Misskey.entities.Note) => void;
+	myReactionChanged: (noteId: string, reaction: string | null) => void;
 	favoriteChanged: (noteId: string, saved: boolean) => void;
 	noteDeleted: (noteId: Misskey.entities.Note['id']) => void;
+	noteRemovedFromClip: (clipId: string, noteId: string) => void;
 	noteRemovedFromAntenna: (antennaId: Misskey.entities.Antenna['id'], noteId: Misskey.entities.Note['id']) => void;
 	driveFileCreated: (file: Misskey.entities.DriveFile) => void;
 	driveFilesUpdated: (files: Misskey.entities.DriveFile[]) => void;

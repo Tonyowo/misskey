@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
+import { syncCommunityWorks } from '@/misc/community-works.js';
 import { MiMeta } from '@/models/Meta.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
@@ -99,7 +101,12 @@ export class MetaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async update(data: Partial<MiMeta>): Promise<MiMeta> {
+	public interestRevision(meta: MiMeta): string {
+		return createHash('sha256').update(JSON.stringify(meta.interestCategories ?? null)).digest('hex');
+	}
+
+	@bindThis
+	public async update(data: Partial<MiMeta>, check?: (current: MiMeta) => void): Promise<MiMeta> {
 		let before: MiMeta | undefined;
 
 		const updated = await this.db.transaction(async transactionalEntityManager => {
@@ -107,17 +114,23 @@ export class MetaService implements OnApplicationShutdown {
 				order: {
 					id: 'DESC',
 				},
+				lock: check ? { mode: 'pessimistic_write' } : undefined,
 			});
 
 			before = metas[0];
 
 			if (before) {
+				check?.(before);
 				await transactionalEntityManager.update(MiMeta, before.id, data);
 			} else {
 				await transactionalEntityManager.save(MiMeta, {
 					...data,
 					id: 'x',
 				});
+			}
+
+			if (data.interestCategories !== undefined) {
+				await syncCommunityWorks(transactionalEntityManager, data.interestCategories ?? []);
 			}
 
 			const afters = await transactionalEntityManager.find(MiMeta, {

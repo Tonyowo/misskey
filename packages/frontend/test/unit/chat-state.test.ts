@@ -9,6 +9,7 @@ import { globalEvents } from '@/events.js';
 import {
 	applyChatRoomPatch,
 	emitChatHomeInvalidated,
+	insertChatMessage,
 	emitChatRoomCollectionsInvalidated,
 	emitChatRoomUpdated,
 	removeById,
@@ -19,6 +20,17 @@ import {
 describe('chat state helpers', () => {
 	afterEach(() => {
 		globalEvents.removeAllListeners();
+	});
+
+	test.each(['stream', 'receipt'])('merges duplicate message deliveries when %s arrives first', source => {
+		const first = { id: 'a', createdAt: '2026-12-15T00:00:01Z', source };
+		const list = [{ ...first, id: 'b', createdAt: '2026-12-15T00:00:02Z' }];
+		expect(insertChatMessage(list, first, false)).toBe(true);
+		expect(insertChatMessage(list, { ...first, source: 'duplicate' }, false)).toBe(false);
+		expect(list.map(m => m.id)).toEqual(['b', 'a']);
+		expect(list[1].source).toBe(source);
+		expect(insertChatMessage(list, { ...first, id: 'older', createdAt: '2026-12-14T00:00:00Z' }, true)).toBe(false);
+		expect(list).toHaveLength(2);
 	});
 
 	test('chat invalidation scopes only match subscribed collections', () => {

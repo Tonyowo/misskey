@@ -5,259 +5,252 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker path="/settings/privacy" :label="i18n.ts.privacy" :keywords="['privacy']" icon="ti ti-lock-open">
-	<div class="_gaps_m">
-		<MkFeatureBanner icon="/fluent-emoji/1f513.png" color="#aeff00">
-			<SearchText>{{ i18n.ts._settings.privacyBanner }}</SearchText>
-		</MkFeatureBanner>
-
-		<FormSection first>
-			<template #label><SearchLabel>{{ i18n.ts._followApproval.groupTitle }}</SearchLabel></template>
-			<div class="_gaps_m">
-				<SearchMarker :keywords="['follow', 'lock']">
-					<MkSwitch v-model="isLocked" @update:modelValue="save()">
-						<template #label><SearchLabel>{{ i18n.ts.makeFollowManuallyApprove }}</SearchLabel></template>
-						<template #caption><SearchText>{{ i18n.ts.lockedAccountInfo }}</SearchText></template>
-					</MkSwitch>
-				</SearchMarker>
-
-				<SearchMarker
-					:keywords="[
-						'follow', 'request', 'approval', 'age',
-						i18n.ts._followApproval.local,
-						i18n.ts._followApproval.localDescription,
-						i18n.ts._followApproval.remote,
-						i18n.ts._followApproval.remoteDescription,
-					]"
-				>
-					<FormSlot>
-						<template #label><SearchLabel>{{ i18n.ts._followApproval.title }}</SearchLabel></template>
-						<div class="_gaps_m">
-							<div><SearchText>{{ i18n.ts._followApproval.description }}</SearchText></div>
-							<MkInfo v-if="isLocked"><SearchText>{{ i18n.ts._followApproval.inactiveDescription }}</SearchText></MkInfo>
-							<MkDisableSection :disabled="isLocked">
-								<div class="_gaps_m">
-									<div v-for="setting in followApprovalSettings" :key="setting.key" class="_gaps_s">
-										<MkSelect v-model="setting.mode" :items="followApprovalModes" @update:modelValue="saveFollowApproval(setting)">
-											<template #label>{{ setting.label }}</template>
-											<template #caption>{{ setting.caption }}</template>
-										</MkSelect>
-										<MkInput v-if="setting.mode === 'custom'" v-model="setting.amount" type="number" :min="1 / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" :max="FOLLOW_APPROVAL_MAX_SECONDS / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" step="any" @update:modelValue="scheduleFollowApprovalSave(setting)">
-											<template #label>{{ i18n.ts._followApproval.period }}</template>
-											<template #suffix>{{ setting.unit === 'day' ? i18n.ts._time.day : i18n.ts._time.hour }}</template>
-											<template v-if="followApprovalPeriodToSeconds(setting.amount, setting.unit) == null" #caption>{{ i18n.ts._followApproval.invalidPeriod }}</template>
-										</MkInput>
-										<MkSelect v-if="setting.mode === 'custom'" v-model="setting.unit" :items="followApprovalUnits" @update:modelValue="saveFollowApproval(setting)">
-											<template #label>{{ i18n.ts._followApproval.unit }}</template>
-										</MkSelect>
-									</div>
-								</div>
-							</MkDisableSection>
-						</div>
-					</FormSlot>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['follow', 'auto', 'accept']">
-					<MkSwitch v-model="autoAcceptFollowed" @update:modelValue="save()">
-						<template #label><SearchLabel>{{ i18n.ts.autoAcceptFollowed }}</SearchLabel></template>
-						<template #caption><SearchText>{{ i18n.ts._followApproval.autoAcceptDescription }}</SearchText></template>
-					</MkSwitch>
-				</SearchMarker>
-			</div>
-		</FormSection>
-
-		<SearchMarker :keywords="['reaction', 'public']">
-			<MkSwitch v-model="publicReactions" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.makeReactionsPublic }}</SearchLabel></template>
-				<template #caption><SearchText>{{ i18n.ts.makeReactionsPublicDescription }}</SearchText></template>
-			</MkSwitch>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['following', 'visibility']">
-			<MkSelect v-model="followingVisibility" :items="followingVisibilityDef" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.followingVisibility }}</SearchLabel></template>
-			</MkSelect>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['follower', 'visibility']">
-			<MkSelect v-model="followersVisibility" :items="followersVisibilityDef" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel></template>
-			</MkSelect>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['online', 'status']">
-			<MkSwitch v-model="hideOnlineStatus" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel></template>
-				<template #caption><SearchText>{{ i18n.ts.hideOnlineStatusDescription }}</SearchText></template>
-			</MkSwitch>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['crawle', 'index', 'search']">
-			<MkSwitch v-model="noCrawle" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.noCrawle }}</SearchLabel></template>
-				<template #caption><SearchText>{{ i18n.ts.noCrawleDescription }}</SearchText></template>
-			</MkSwitch>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['crawle', 'ai']">
-			<MkSwitch v-model="preventAiLearning" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.preventAiLearning }}</SearchLabel></template>
-				<template #caption><SearchText>{{ i18n.ts.preventAiLearningDescription }}</SearchText></template>
-			</MkSwitch>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['explore']">
-			<MkSwitch v-model="isExplorable" @update:modelValue="save()">
-				<template #label><SearchLabel>{{ i18n.ts.makeExplorable }}</SearchLabel></template>
-				<template #caption><SearchText>{{ i18n.ts.makeExplorableDescription }}</SearchText></template>
-			</MkSwitch>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['chat']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.directMessage }}</SearchLabel></template>
-
+	<AccountPanel :title="i18n.ts.privacy">
+		<form @submit.prevent="saveMain">
+			<SearchMarker :keywords="['follow', 'lock', i18n.ts.makeFollowManuallyApprove]">
+				<label :class="ui.toggle" :title="i18n.ts.lockedAccountInfo">
+					<SearchLabel>{{ i18n.ts._communityAccount.approve }}</SearchLabel>
+					<input v-model="isLocked" type="checkbox" role="switch" :disabled="busy"/>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['follow', 'auto', 'accept', i18n.ts.autoAcceptFollowed]">
+				<label :class="ui.toggle" :title="i18n.ts._followApproval.autoAcceptDescription">
+					<SearchLabel>{{ i18n.ts._communityAccount.auto }}</SearchLabel>
+					<input v-model="autoAcceptFollowed" type="checkbox" role="switch" :disabled="busy"/>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['following', 'visibility', i18n.ts.followingVisibility]">
+				<label :class="ui.field">
+					<SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel>
+					<select v-model="followingVisibility" :disabled="busy">
+						<option v-for="option in followingVisibilityDef" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['chat', i18n.ts._chat.chatAllowedUsers]">
+				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
+				<label v-else :class="ui.field">
+					<SearchLabel>{{ i18n.ts._communityAccount.chat }}</SearchLabel>
+					<select v-model="chatScope" :disabled="busy">
+						<option v-for="option in chatScopeDef" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['crawle', 'index', 'search', i18n.ts.noCrawle]">
+				<label :class="ui.toggle" :title="i18n.ts.noCrawleDescription">
+					<SearchLabel>{{ i18n.ts._communityAccount.allowSearch }}</SearchLabel>
+					<input v-model="allowSearch" type="checkbox" role="switch" :disabled="busy"/>
+				</label>
+			</SearchMarker>
+			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy">{{ i18n.ts._communityAccount.save }}</button>
+		</form>
+		<SearchMarker v-slot="{ isParentOfTarget }" :label="i18n.ts.advancedSettings" :keywords="['advanced']">
+			<details :class="ui.details" :open="isParentOfTarget">
+				<summary>{{ i18n.ts.advancedSettings }}</summary>
 				<div class="_gaps_m">
-					<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
-					<SearchMarker :keywords="['chat']">
-						<MkSelect v-model="chatScope" :items="chatScopeDef" @update:modelValue="save()">
-							<template #label><SearchLabel>{{ i18n.ts._chat.chatAllowedUsers }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts._chat.chatAllowedUsers_note }}</template>
+					<MkInfo>{{ i18n.ts._communityAccount.immediate }}</MkInfo>
+					<SearchMarker
+						:keywords="[
+							'follow', 'request', 'approval', 'age',
+							i18n.ts._followApproval.local,
+							i18n.ts._followApproval.localDescription,
+							i18n.ts._followApproval.remote,
+							i18n.ts._followApproval.remoteDescription,
+						]"
+					>
+						<FormSlot>
+							<template #label><SearchLabel>{{ i18n.ts._followApproval.title }}</SearchLabel></template>
+							<div class="_gaps_m">
+								<div><SearchText>{{ i18n.ts._followApproval.description }}</SearchText></div>
+								<MkInfo v-if="$i.isLocked"><SearchText>{{ i18n.ts._followApproval.inactiveDescription }}</SearchText></MkInfo>
+								<MkDisableSection :disabled="$i.isLocked">
+									<div class="_gaps_m">
+										<div v-for="setting in followApprovalSettings" :key="setting.key" class="_gaps_s">
+											<MkSelect v-model="setting.mode" :items="followApprovalModes" @update:modelValue="saveFollowApproval(setting)">
+												<template #label>{{ setting.label }}</template>
+												<template #caption>{{ setting.caption }}</template>
+											</MkSelect>
+											<MkInput v-if="setting.mode === 'custom'" v-model="setting.amount" type="number" :min="1 / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" :max="FOLLOW_APPROVAL_MAX_SECONDS / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" step="any" @update:modelValue="scheduleFollowApprovalSave(setting)">
+												<template #label>{{ i18n.ts._followApproval.period }}</template>
+												<template #suffix>{{ setting.unit === 'day' ? i18n.ts._time.day : i18n.ts._time.hour }}</template>
+												<template v-if="followApprovalPeriodToSeconds(setting.amount, setting.unit) == null" #caption>{{ i18n.ts._followApproval.invalidPeriod }}</template>
+											</MkInput>
+											<MkSelect v-if="setting.mode === 'custom'" v-model="setting.unit" :items="followApprovalUnits" @update:modelValue="saveFollowApproval(setting)">
+												<template #label>{{ i18n.ts._followApproval.unit }}</template>
+											</MkSelect>
+										</div>
+									</div>
+								</MkDisableSection>
+							</div>
+						</FormSlot>
+					</SearchMarker>
+					<SearchMarker :keywords="['reaction', 'public']">
+						<MkSwitch v-model="publicReactions" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts.makeReactionsPublic }}</SearchLabel></template>
+							<template #caption><SearchText>{{ i18n.ts.makeReactionsPublicDescription }}</SearchText></template>
+						</MkSwitch>
+					</SearchMarker>
+					<SearchMarker :keywords="['follower', 'visibility']">
+						<MkSelect v-model="followersVisibility" :items="followersVisibilityDef" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel></template>
 						</MkSelect>
 					</SearchMarker>
-				</div>
-			</FormSection>
-		</SearchMarker>
 
-		<SearchMarker :keywords="['lockdown']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.lockdown }}</SearchLabel></template>
-
-				<div class="_gaps_m">
-					<SearchMarker :keywords="['login', 'signin']">
-						<MkSwitch :modelValue="requireSigninToViewContents" @update:modelValue="update_requireSigninToViewContents">
-							<template #label><SearchLabel>{{ i18n.ts._accountSettings.requireSigninToViewContents }}</SearchLabel></template>
-							<template #caption>
-								<div>{{ i18n.ts._accountSettings.requireSigninToViewContentsDescription1 }}</div>
-								<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> {{ i18n.ts._accountSettings.requireSigninToViewContentsDescription2 }}</div>
-							</template>
+					<SearchMarker :keywords="['online', 'status']">
+						<MkSwitch v-model="hideOnlineStatus" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel></template>
+							<template #caption><SearchText>{{ i18n.ts.hideOnlineStatusDescription }}</SearchText></template>
+						</MkSwitch>
+					</SearchMarker>
+					<SearchMarker :keywords="['crawle', 'ai']">
+						<MkSwitch v-model="preventAiLearning" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts.preventAiLearning }}</SearchLabel></template>
+							<template #caption><SearchText>{{ i18n.ts.preventAiLearningDescription }}</SearchText></template>
 						</MkSwitch>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['follower']">
-						<FormSlot>
-							<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBefore }}</SearchLabel></template>
-
-							<div class="_gaps_s">
-								<MkSelect
-									v-model="makeNotesFollowersOnlyBefore_type"
-									:items="[
-										{ label: i18n.ts.none, value: null },
-										{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
-										{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
-									]"
-								>
-								</MkSelect>
-
-								<MkSelect
-									v-if="makeNotesFollowersOnlyBefore_type === 'relative'"
-									v-model="makeNotesFollowersOnlyBefore_selection"
-									:items="[
-										...makeNotesFollowersOnlyBefore_presets,
-										{ label: i18n.ts.custom, value: 'custom' },
-									]"
-								>
-								</MkSelect>
-
-								<MkInput
-									v-if="makeNotesFollowersOnlyBefore_type === 'relative' && makeNotesFollowersOnlyBefore_isCustomMode"
-									v-model="makeNotesFollowersOnlyBefore_customMonths"
-									type="number"
-									:min="1"
-								>
-									<template #suffix>{{ i18n.ts._time.month }}</template>
-								</MkInput>
-
-								<MkInput
-									v-if="makeNotesFollowersOnlyBefore_type === 'absolute' && makeNotesFollowersOnlyBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesFollowersOnlyBefore * 1000), 'yyyy-MM-dd')"
-									type="date"
-									:manualSave="true"
-									@update:modelValue="makeNotesFollowersOnlyBefore = Math.floor(new Date($event).getTime() / 1000)"
-								>
-								</MkInput>
-							</div>
-
-							<template #caption>
-								<div><SearchText>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBeforeDescription }}</SearchText></div>
-							</template>
-						</FormSlot>
+					<SearchMarker :keywords="['explore']">
+						<MkSwitch v-model="isExplorable" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts.makeExplorable }}</SearchLabel></template>
+							<template #caption><SearchText>{{ i18n.ts.makeExplorableDescription }}</SearchText></template>
+						</MkSwitch>
 					</SearchMarker>
+					<SearchMarker :keywords="['lockdown']">
+						<FormSection>
+							<template #label><SearchLabel>{{ i18n.ts.lockdown }}</SearchLabel></template>
 
-					<SearchMarker :keywords="['hidden']">
-						<FormSlot>
-							<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesHiddenBefore }}</SearchLabel></template>
+							<div class="_gaps_m">
+								<SearchMarker :keywords="['login', 'signin']">
+									<MkSwitch :modelValue="requireSigninToViewContents" @update:modelValue="update_requireSigninToViewContents">
+										<template #label><SearchLabel>{{ i18n.ts._accountSettings.requireSigninToViewContents }}</SearchLabel></template>
+										<template #caption>
+											<div>{{ i18n.ts._accountSettings.requireSigninToViewContentsDescription1 }}</div>
+											<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> {{ i18n.ts._accountSettings.requireSigninToViewContentsDescription2 }}</div>
+										</template>
+									</MkSwitch>
+								</SearchMarker>
 
-							<div class="_gaps_s">
-								<MkSelect
-									v-model="makeNotesHiddenBefore_type"
-									:items="[
-										{ label: i18n.ts.none, value: null },
-										{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
-										{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
-									]"
-								>
-								</MkSelect>
+								<SearchMarker :keywords="['follower']">
+									<FormSlot>
+										<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBefore }}</SearchLabel></template>
 
-								<MkSelect
-									v-if="makeNotesHiddenBefore_type === 'relative'"
-									v-model="makeNotesHiddenBefore_selection"
-									:items="[
-										...makeNotesHiddenBefore_presets,
-										{ label: i18n.ts.custom, value: 'custom' },
-									]"
-								>
-								</MkSelect>
+										<div class="_gaps_s">
+											<MkSelect
+												v-model="makeNotesFollowersOnlyBefore_type"
+												:items="[
+													{ label: i18n.ts.none, value: null },
+													{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
+													{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
+												]"
+											>
+											</MkSelect>
 
-								<MkInput
-									v-if="makeNotesHiddenBefore_type === 'relative' && makeNotesHiddenBefore_isCustomMode"
-									v-model="makeNotesHiddenBefore_customMonths"
-									type="number"
-									:min="1"
-								>
-									<template #suffix>{{ i18n.ts._time.month }}</template>
-								</MkInput>
+											<MkSelect
+												v-if="makeNotesFollowersOnlyBefore_type === 'relative'"
+												v-model="makeNotesFollowersOnlyBefore_selection"
+												:items="[
+													...makeNotesFollowersOnlyBefore_presets,
+													{ label: i18n.ts.custom, value: 'custom' },
+												]"
+											>
+											</MkSelect>
 
-								<MkInput
-									v-if="makeNotesHiddenBefore_type === 'absolute' && makeNotesHiddenBefore != null"
-									:modelValue="formatDateTimeString(new Date(makeNotesHiddenBefore * 1000), 'yyyy-MM-dd')"
-									type="date"
-									:manualSave="true"
-									@update:modelValue="makeNotesHiddenBefore = Math.floor(new Date($event).getTime() / 1000)"
-								>
-								</MkInput>
+											<MkInput
+												v-if="makeNotesFollowersOnlyBefore_type === 'relative' && makeNotesFollowersOnlyBefore_isCustomMode"
+												v-model="makeNotesFollowersOnlyBefore_customMonths"
+												type="number"
+												:min="1"
+											>
+												<template #suffix>{{ i18n.ts._time.month }}</template>
+											</MkInput>
+
+											<MkInput
+												v-if="makeNotesFollowersOnlyBefore_type === 'absolute' && makeNotesFollowersOnlyBefore != null"
+												:modelValue="formatDateTimeString(new Date(makeNotesFollowersOnlyBefore * 1000), 'yyyy-MM-dd')"
+												type="date"
+												:manualSave="true"
+												@update:modelValue="makeNotesFollowersOnlyBefore = Math.floor(new Date($event).getTime() / 1000)"
+											>
+											</MkInput>
+										</div>
+
+										<template #caption>
+											<div><SearchText>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBeforeDescription }}</SearchText></div>
+										</template>
+									</FormSlot>
+								</SearchMarker>
+
+								<SearchMarker :keywords="['hidden']">
+									<FormSlot>
+										<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesHiddenBefore }}</SearchLabel></template>
+
+										<div class="_gaps_s">
+											<MkSelect
+												v-model="makeNotesHiddenBefore_type"
+												:items="[
+													{ label: i18n.ts.none, value: null },
+													{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
+													{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
+												]"
+											>
+											</MkSelect>
+
+											<MkSelect
+												v-if="makeNotesHiddenBefore_type === 'relative'"
+												v-model="makeNotesHiddenBefore_selection"
+												:items="[
+													...makeNotesHiddenBefore_presets,
+													{ label: i18n.ts.custom, value: 'custom' },
+												]"
+											>
+											</MkSelect>
+
+											<MkInput
+												v-if="makeNotesHiddenBefore_type === 'relative' && makeNotesHiddenBefore_isCustomMode"
+												v-model="makeNotesHiddenBefore_customMonths"
+												type="number"
+												:min="1"
+											>
+												<template #suffix>{{ i18n.ts._time.month }}</template>
+											</MkInput>
+
+											<MkInput
+												v-if="makeNotesHiddenBefore_type === 'absolute' && makeNotesHiddenBefore != null"
+												:modelValue="formatDateTimeString(new Date(makeNotesHiddenBefore * 1000), 'yyyy-MM-dd')"
+												type="date"
+												:manualSave="true"
+												@update:modelValue="makeNotesHiddenBefore = Math.floor(new Date($event).getTime() / 1000)"
+											>
+											</MkInput>
+										</div>
+
+										<template #caption>
+											<div><SearchText>{{ i18n.ts._accountSettings.makeNotesHiddenBeforeDescription }}</SearchText></div>
+										</template>
+									</FormSlot>
+								</SearchMarker>
+
+								<MkInfo warn>{{ i18n.ts._accountSettings.mayNotEffectSomeSituations }}</MkInfo>
 							</div>
-
-							<template #caption>
-								<div><SearchText>{{ i18n.ts._accountSettings.makeNotesHiddenBeforeDescription }}</SearchText></div>
-							</template>
-						</FormSlot>
+						</FormSection>
 					</SearchMarker>
-
-					<MkInfo warn>{{ i18n.ts._accountSettings.mayNotEffectSomeSituations }}</MkInfo>
 				</div>
-			</FormSection>
+			</details>
 		</SearchMarker>
-	</div>
+	</AccountPanel>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue';
+import AccountPanel from './account-panel.vue';
+import ui from './account.module.scss';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { FollowApprovalPeriodUnit } from '@/utility/follow-approval.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import FormSection from '@/components/form/section.vue';
+import { changedSettings } from '@/utility/changed-settings.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -271,7 +264,6 @@ import MkDisableSection from '@/components/MkDisableSection.vue';
 import { FOLLOW_APPROVAL_MAX_SECONDS, FOLLOW_APPROVAL_UNIT_SECONDS, followApprovalPeriodFromSeconds, followApprovalPeriodToSeconds } from '@/utility/follow-approval.js';
 import * as os from '@/os.js';
 import MkInfo from '@/components/MkInfo.vue';
-import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 
 const $i = ensureSignin();
 
@@ -346,7 +338,7 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	});
 }
 
-const noCrawle = ref($i.noCrawle);
+const allowSearch = ref(!$i.noCrawle);
 const preventAiLearning = ref($i.preventAiLearning);
 const isExplorable = ref($i.isExplorable);
 const requireSigninToViewContents = ref($i.requireSigninToViewContents ?? false);
@@ -361,7 +353,7 @@ const {
 	items: [
 		{ label: i18n.ts.public, value: 'public' },
 		{ label: i18n.ts.followers, value: 'followers' },
-		{ label: i18n.ts.private, value: 'private' },
+		{ label: i18n.ts._communityAccount.onlyMe, value: 'private' },
 	],
 	initialValue: $i.followingVisibility,
 });
@@ -372,7 +364,7 @@ const {
 	items: [
 		{ label: i18n.ts.public, value: 'public' },
 		{ label: i18n.ts.followers, value: 'followers' },
-		{ label: i18n.ts.private, value: 'private' },
+		{ label: i18n.ts._communityAccount.onlyMe, value: 'private' },
 	],
 	initialValue: $i.followersVisibility,
 });
@@ -511,27 +503,66 @@ async function update_requireSigninToViewContents(value: boolean) {
 	save();
 }
 
-function save() {
-	misskeyApi('i/update', {
-		isLocked: !!isLocked.value,
-		autoAcceptFollowed: !!autoAcceptFollowed.value,
-		noCrawle: !!noCrawle.value,
-		preventAiLearning: !!preventAiLearning.value,
-		isExplorable: !!isExplorable.value,
-		requireSigninToViewContents: !!requireSigninToViewContents.value,
-		makeNotesFollowersOnlyBefore: makeNotesFollowersOnlyBefore.value,
-		makeNotesHiddenBefore: makeNotesHiddenBefore.value,
-		hideOnlineStatus: !!hideOnlineStatus.value,
-		publicReactions: !!publicReactions.value,
+const busy = ref(false);
+
+function mainValues() {
+	return {
+		isLocked: isLocked.value,
+		autoAcceptFollowed: autoAcceptFollowed.value,
+		noCrawle: !allowSearch.value,
 		followingVisibility: followingVisibility.value,
-		followersVisibility: followersVisibility.value,
-		chatScope: chatScope.value,
-	});
+		...($i.policies.chatAvailability !== 'unavailable' ? { chatScope: chatScope.value } : {}),
+	};
 }
 
-const headerActions = computed(() => []);
+let savedMain = mainValues();
 
-const headerTabs = computed(() => []);
+async function saveMain() {
+	if (busy.value) return;
+	const next = mainValues();
+	const changes = changedSettings(savedMain, next);
+	if (!Object.keys(changes).length) return os.success();
+	busy.value = true;
+	try {
+		if (changes.isLocked === false) {
+			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityAccount.unlock });
+			if (canceled) return;
+		}
+		await os.apiWithDialog('i/update', changes);
+		savedMain = next;
+		Object.assign($i, changes);
+	} finally {
+		busy.value = false;
+	}
+}
+
+const advanced = reactive({
+	preventAiLearning, isExplorable, requireSigninToViewContents,
+	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
+	hideOnlineStatus, publicReactions, followersVisibility,
+});
+let savedAdvanced = { ...advanced };
+let saving = false;
+
+async function save() {
+	if (saving) return;
+	saving = true;
+	try {
+		// Serialize edits made while an earlier change is still in flight.
+		while (true) {
+			const next = { ...advanced };
+			const changes = changedSettings(savedAdvanced, next);
+			if (!Object.keys(changes).length) break;
+			await misskeyApi('i/update', changes);
+			savedAdvanced = next;
+		}
+	} catch {
+		Object.assign(advanced, savedAdvanced);
+		void os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+	} finally {
+		saving = false;
+	}
+}
 
 definePage(() => ({
 	title: i18n.ts.privacy,

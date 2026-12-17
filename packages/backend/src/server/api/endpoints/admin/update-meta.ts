@@ -3,11 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { releaseDay } from '@/misc/work-source.js';
 import { Injectable, Inject } from '@nestjs/common';
+import { parse } from 'mfm-js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { ApiError } from '@/server/api/error.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ProtectedWorkError } from '@/misc/community-works.js';
 import { MetaService } from '@/core/MetaService.js';
 
 export const meta = {
@@ -16,12 +21,69 @@ export const meta = {
 	requireCredential: true,
 	requireAdmin: true,
 	kind: 'write:admin:meta',
+	errors: {
+		interestConflict: {
+			message: 'Interest categories have changed.',
+			code: 'INTEREST_CONFLICT',
+			id: '9b313706-f914-4706-a274-c17c3b0b1d36',
+		},
+		invalidInterests: {
+			message: 'Invalid interest categories.',
+			code: 'INVALID_INTEREST_CATEGORIES',
+			id: '048d6af4-de0b-4278-8f08-c550dfe01f33',
+		},
+	},
 } as const;
+
+const interestId = '^[a-z][a-z0-9-]{0,39}$';
+const terms = { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 64 } } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
 		disableRegistration: { type: 'boolean', nullable: true },
+		interestRevision: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+		interestCategories: {
+			type: 'array', maxItems: 96,
+			items: {
+				type: 'object',
+				additionalProperties: false,
+				properties: {
+					id: { type: 'string', pattern: interestId },
+					parent: { type: 'string', maxLength: 40 },
+					name: { type: 'string', minLength: 1, maxLength: 24 },
+					icon: { type: 'string', pattern: '^[a-z0-9-]{1,48}$' },
+					cover: { type: 'string', maxLength: 1024, pattern: '^(https?://.+|)$' },
+					topics: terms,
+					works: {
+						type: 'array', maxItems: 12,
+						items: {
+							type: 'object', additionalProperties: false,
+							properties: {
+								tag: { type: 'string', minLength: 1, maxLength: 48 },
+								title: { type: 'string', maxLength: 120 },
+								aliases: { type: 'string', maxLength: 240 },
+								cover: { type: 'string', maxLength: 1024, pattern: '^(https?://.+|)$' },
+								year: { type: 'integer', minimum: 0, maximum: 9999 },
+								total: { type: 'integer', minimum: 0, maximum: 9999 },
+								featured: { type: 'boolean' },
+								description: { type: 'string', maxLength: 160 },
+								releaseDate: { type: 'string', maxLength: 10 },
+								nextEpisodeDate: { type: 'string', maxLength: 10 },
+								episodes: { type: 'integer', minimum: 0, maximum: 9999 },
+								characters: { type: 'array', maxItems: 12, items: { type: 'string', minLength: 1, maxLength: 40 } },
+							},
+							required: ['tag', 'description', 'characters'],
+						},
+					},
+					keywords: terms,
+					hidden: { type: 'boolean' },
+					featured: { type: 'boolean' },
+					home: { type: 'boolean' },
+				},
+				required: ['id', 'parent', 'name', 'icon', 'cover', 'topics', 'keywords', 'hidden', 'featured', 'home'],
+			},
+		},
 		pinnedUsers: {
 			type: 'array', nullable: true, items: {
 				type: 'string',
@@ -246,6 +308,43 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (typeof ps.disableRegistration === 'boolean') {
 				set.disableRegistration = ps.disableRegistration;
+			}
+
+			if (ps.interestCategories !== undefined) {
+				const categories = ps.interestCategories;
+				const roots = new Set(categories.filter(c => !c.parent).map(c => c.id));
+				if (new Set(categories.map(c => c.id)).size !== categories.length ||
+					new Set(categories.map(c => c.parent + ':' + c.name.trim())).size !== categories.length ||
+					categories.some(c => !c.name.trim() || (c.parent && !roots.has(c.parent)) ||
+						(c.cover && !URL.canParse(c.cover)) || [c.name, c.cover, ...c.topics, ...c.keywords].some(value => value.includes('\0')) ||
+						[...c.topics, ...c.keywords].some(value => !value.trim()))) {
+					throw new ApiError(meta.errors.invalidInterests);
+				}
+				const tags = new Set<string>();
+				const works = categories.flatMap(category => category.works ?? []);
+				const serials = new Set(works.filter(work => work.episodes).map(work => normalizeTag(work.tag)));
+				for (const work of works) {
+					if ([work.description, work.title, work.cover, work.aliases].some(value => value?.includes('\0')) ||
+						(work.cover && !URL.canParse(work.cover)) ||
+						(work.releaseDate && !releaseDay(work.releaseDate)) ||
+						(work.nextEpisodeDate && (!releaseDay(work.nextEpisodeDate) || (work.episodes ?? 0) >= (work.total || 9999) ||
+							(work.releaseDate && work.nextEpisodeDate < work.releaseDate))) ||
+						(work.total && work.total < (work.episodes ?? 0))) {
+						throw new ApiError(meta.errors.invalidInterests);
+					}
+					for (const raw of [work.tag, ...work.characters.map(name => work.tag + '_' + name)]) {
+						const tag = normalizeTag(raw);
+						const nodes = parse('#' + tag);
+						const episode = /^(.+)_ep[1-9][0-9]{0,3}$/.exec(tag);
+						if ((episode && serials.has(episode[1])) || ((work.episodes ?? 0) > 0 && raw === work.tag && [...tag].length > 121) ||
+							tags.has(tag) || tag.includes('\0') || [...tag].length > 128 ||
+							nodes.length !== 1 || nodes[0].type !== 'hashtag' || nodes[0].props.hashtag !== tag) {
+							throw new ApiError(meta.errors.invalidInterests);
+						}
+						tags.add(tag);
+					}
+				}
+				set.interestCategories = categories;
 			}
 
 			if (Array.isArray(ps.pinnedUsers)) {
@@ -794,7 +893,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const before = await this.metaService.fetch(true);
 
-			await this.metaService.update(set);
+			await this.metaService.update(set, ps.interestCategories === undefined ? undefined : current => {
+				if (this.metaService.interestRevision(current) !== ps.interestRevision) throw new ApiError(meta.errors.interestConflict);
+				const previous = new Map((current.interestCategories ?? []).flatMap(c => c.works ?? []).map(w => [normalizeTag(w.tag), w]));
+				for (const work of set.interestCategories?.flatMap(c => c.works ?? []) ?? []) {
+					const old = previous.get(normalizeTag(work.tag));
+					if (old && work.nextEpisodeDate && old.nextEpisodeDate === work.nextEpisodeDate && (old.episodes ?? 0) !== (work.episodes ?? 0)) {
+						work.nextEpisodeDate = '';
+					}
+				}
+			}).catch(error => {
+				if (error instanceof ProtectedWorkError) throw new ApiError(meta.errors.invalidInterests);
+				throw error;
+			});
 
 			const after = await this.metaService.fetch(true);
 

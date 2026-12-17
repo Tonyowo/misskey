@@ -66,7 +66,7 @@ const headerTabs = computed(() => [{
 }]);
 
 definePage(() => ({
-	title: i18n.ts.instanceInfo,
+	title: i18n.ts._communityLayout.about,
 	icon: 'ti ti-info-circle',
 }));
 </script>

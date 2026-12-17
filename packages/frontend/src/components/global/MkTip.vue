@@ -8,8 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div style="font-weight: bold;"><i class="ti ti-bulb"></i> {{ i18n.ts.tip }}:</div>
 	<div><slot></slot></div>
 	<div>
-		<MkButton inline primary rounded small @click="_closeTip()"><i class="ti ti-check"></i> {{ i18n.ts.gotIt }}</MkButton>
-		<button class="_button" style="padding: 8px; margin-left: 4px;" @click="showMenu"><i class="ti ti-dots"></i></button>
+		<MkButton inline primary rounded style="min-height: 44px;" @click="_closeTip()"><i class="ti ti-check"></i> {{ i18n.ts.gotIt }}</MkButton>
+		<button class="_button" :aria-label="i18n.ts.more" style="width: 44px; height: 44px; margin-left: 4px;" @click="showMenu"><i class="ti ti-dots"></i></button>
 	</div>
 </div>
 </template>

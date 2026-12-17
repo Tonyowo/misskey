@@ -102,6 +102,9 @@ export class MiAbuseUserReport {
 	@Column('varchar', { length: 1024, nullable: true, select: false })
 	public reviewReason?: string | null;
 
+	@Column('boolean', { nullable: true, select: false })
+	public helpful?: boolean | null;
+
 	//#region Denormalized fields
 	@Index()
 	@Column('varchar', {

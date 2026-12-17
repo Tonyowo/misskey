@@ -4,89 +4,82 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 800px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
-		<div class="cwepdizn _gaps_m">
-			<MkFolder :defaultOpen="true">
-				<template #label>{{ i18n.ts.backgroundColor }}</template>
-				<div class="cwepdizn-colors">
-					<div class="row">
-						<button v-for="color in bgColors.filter(x => x.kind === 'light')" class="color _button" :class="{ active: theme.props.bg === color.color }" @click="setBgColor(color)">
-							<div class="preview" :style="{ background: color.forPreview }"></div>
-						</button>
-					</div>
-					<div class="row">
-						<button v-for="color in bgColors.filter(x => x.kind === 'dark')" class="color _button" :class="{ active: theme.props.bg === color.color }" @click="setBgColor(color)">
-							<div class="preview" :style="{ background: color.forPreview }"></div>
-						</button>
-					</div>
-				</div>
-			</MkFolder>
-
-			<MkFolder :defaultOpen="true">
-				<template #label>{{ i18n.ts.accentColor }}</template>
-				<div class="cwepdizn-colors">
-					<div class="row">
-						<button v-for="color in accentColors" class="color rounded _button" :class="{ active: theme.props.accent === color }" @click="setAccentColor(color)">
-							<div class="preview" :style="{ background: color }"></div>
-						</button>
-					</div>
-				</div>
-			</MkFolder>
-
-			<MkFolder :defaultOpen="true">
-				<template #label>{{ i18n.ts.textColor }}</template>
-				<div class="cwepdizn-colors">
-					<div class="row">
-						<button v-for="color in fgColors" class="color char _button" :class="{ active: (theme.props.fg === color.forLight) || (theme.props.fg === color.forDark) }" @click="setFgColor(color)">
-							<div class="preview" :style="{ color: color.forPreview ? color.forPreview : theme.base === 'light' ? '#5f5f5f' : '#dadada' }">A</div>
-						</button>
-					</div>
-				</div>
-			</MkFolder>
-
-			<MkFolder :defaultOpen="false">
-				<template #icon><i class="ti ti-code"></i></template>
-				<template #label>{{ i18n.ts.editCode }}</template>
-
-				<div class="_gaps_m">
-					<MkCodeEditor v-model="themeCode" lang="json5">
-						<template #label>{{ i18n.ts._theme.code }}</template>
-					</MkCodeEditor>
-					<MkButton primary @click="applyThemeCode">{{ i18n.ts.apply }}</MkButton>
-				</div>
-			</MkFolder>
-
-			<MkFolder :defaultOpen="false">
-				<template #label>{{ i18n.ts.addDescription }}</template>
-
-				<div class="_gaps_m">
-					<MkTextarea v-model="description">
-						<template #label>{{ i18n.ts._theme.description }}</template>
-					</MkTextarea>
-				</div>
-			</MkFolder>
+<PageWithHeader :actions="headerActions">
+	<div :class="ui.form">
+		<div :class="$style.heading">
+			<strong>{{ labels.palette }}</strong>
+			<button type="button" class="_textButton" :disabled="!valid" @click="showPreview">{{ labels.sample }}</button>
 		</div>
+		<div :class="$style.palette">
+			<div v-for="(color, index) in palette" :key="index" :style="{ backgroundColor: color }" :title="color"></div>
+		</div>
+		<label :class="ui.field">
+			{{ labels.name }}
+			<input v-model="theme.name" :disabled="codeDirty"/>
+		</label>
+		<label v-for="field in fields" :key="field.key" :class="ui.field">
+			{{ field.title }}
+			<span :class="$style.colorField">
+				<input :value="colors[field.key]" :disabled="codeDirty" :aria-invalid="!isHex(colors[field.key])" spellcheck="false" @input="updateColor(field.key, ($event.target as HTMLInputElement).value)"/>
+				<input type="color" :value="isHex(colors[field.key]) ? colors[field.key] : '#000000'" :aria-label="field.title" :disabled="codeDirty" @input="updateColor(field.key, ($event.target as HTMLInputElement).value)"/>
+			</span>
+		</label>
+		<div v-if="!validColors" role="alert">{{ labels.hex }}</div>
+		<div v-if="codeDirty" role="status">{{ labels.unsaved }}</div>
+		<button class="_button" :class="ui.submit" :disabled="!valid || saving" @click="saveAs">{{ (theme.base === 'dark') === store.r.darkMode.value ? labels.save : i18n.ts.saveAs + ' · ' + (theme.base === 'dark' ? i18n.ts.dark : i18n.ts.light) }}</button>
+
+		<MkFolder>
+			<template #icon><i class="ti ti-palette"></i></template>
+			<template #label>{{ labels.pick }}</template>
+			<div class="_gaps">
+				<fieldset v-for="group in presets" :key="group.label" :class="$style.presets" :disabled="codeDirty || !validColors">
+					<legend>{{ group.label }}</legend>
+					<button v-for="option in group.items" :key="option.color" type="button" class="_button" :aria-label="option.color" :title="option.color" :style="{ backgroundColor: option.color }" :aria-pressed="option.selected" @click="option.select"></button>
+				</fieldset>
+			</div>
+		</MkFolder>
+		<MkFolder>
+			<template #icon><i class="ti ti-code"></i></template>
+			<template #label>{{ i18n.ts.editCode }}</template>
+			<div class="_gaps_m">
+				<MkCodeEditor v-model="themeCode" lang="json5">
+					<template #label>{{ i18n.ts._theme.code }}</template>
+				</MkCodeEditor>
+				<div class="_buttons">
+					<MkButton primary rounded :disabled="!codeDirty" @click="applyThemeCode">{{ i18n.ts.apply }}</MkButton>
+					<MkButton rounded :disabled="!codeDirty" @click="themeCode = serialized">{{ i18n.ts.cancel }}</MkButton>
+				</div>
+			</div>
+		</MkFolder>
+		<MkFolder>
+			<template #label>{{ i18n.ts.addDescription }}</template>
+			<label :class="ui.field">
+				{{ i18n.ts._theme.description }}
+				<textarea v-model="theme.desc" :disabled="codeDirty"></textarea>
+			</label>
+		</MkFolder>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed } from 'vue';
+import { watch, ref, computed, onBeforeUnmount, onDeactivated } from 'vue';
 import { toUnicode } from 'punycode.js';
 import tinycolor from 'tinycolor2';
 import JSON5 from 'json5';
 import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import { host } from '@@/js/config.js';
+import { parseThemeCode } from '@@/js/theme-code.js';
+import { compile, getBuiltinThemes } from '@@/js/theme.js';
 import type { Theme } from '@@/js/theme.js';
 import { genId } from '@/utility/id.js';
 import MkButton from '@/components/MkButton.vue';
 import MkCodeEditor from '@/components/MkCodeEditor.vue';
-import MkTextarea from '@/components/MkTextarea.vue';
+import ui from './creator.module.scss';
 import MkFolder from '@/components/MkFolder.vue';
 import { ensureSignin } from '@/i.js';
-import { addTheme, themeManager } from '@/theme.js';
+import { addTheme, handleThemeInstallError, themeManager, themeName } from '@/theme.js';
 import { deepClone } from '@/utility/clone.js';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
@@ -126,167 +119,191 @@ const fgColors = [
 	{ color: 'pink', forLight: '#84667d', forDark: '#e4d1e0', forPreview: '#b12390' },
 ];
 
+const props = defineProps<{ themeId?: string }>();
+const labels = i18n.ts._toolbox;
+const source = props.themeId
+	? [...prefer.s.themes, ...await getBuiltinThemes()].find(item => item.id === props.themeId)
+	: themeManager.theme;
 const theme = ref<Theme>({
+	...deepClone(source ?? (store.s.darkMode ? darkTheme : lightTheme)),
 	id: genId(),
-	name: 'untitled',
+	name: source ? themeName(source) : i18n.ts.theme,
 	author: `@${$i.username}@${toUnicode(host)}`,
-	base: 'light',
-	props: deepClone(lightTheme.props),
+	base: source?.base ?? (store.s.darkMode ? 'dark' : 'light'),
 });
-const description = ref<string | null>(null);
-const themeCode = ref<string>('');
+
+function resolveColors(value: Theme) {
+	const base = value.base === 'dark' ? darkTheme : lightTheme;
+	return compile({ ...value, props: { ...base.props, ...value.props } });
+}
+
+const fields = [
+	{ key: 'accent', title: i18n.ts.accentColor },
+	{ key: 'bg', title: i18n.ts.backgroundColor },
+	{ key: 'panel', title: labels.panel },
+] as const;
+type ColorKey = typeof fields[number]['key'];
+
+function readColors() {
+	const resolved = resolveColors(theme.value);
+	return {
+		accent: tinycolor(resolved.accent).toHexString().toUpperCase(),
+		bg: tinycolor(resolved.bg).toHexString().toUpperCase(),
+		panel: tinycolor(resolved.panel).toHexString().toUpperCase(),
+	};
+}
+
+const colors = ref(readColors());
+const serialized = computed(() => JSON5.stringify(theme.value, null, '	'));
+const themeCode = ref(serialized.value);
+const codeDirty = computed(() => themeCode.value !== serialized.value);
 const changed = ref(false);
+const saving = ref(false);
+const isHex = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
+const validColors = computed(() => fields.every(field => isHex(colors.value[field.key])));
+const valid = computed(() => validColors.value && theme.value.name.trim().length > 0 && !codeDirty.value);
+const palette = computed(() => {
+	const { accent, bg, panel } = readColors();
+	return [accent, tinycolor(accent).darken(12).toHexString(), tinycolor.mix(accent, panel, 88).toHexString(), bg, panel];
+});
 
 useLeaveGuard(changed);
+watch(serialized, (next, previous) => {
+	if (themeCode.value === previous) themeCode.value = next;
+	changed.value = true;
+}, { flush: 'sync' });
+watch(codeDirty, dirty => {
+	if (dirty) changed.value = true;
+});
+
+function updateColor(key: ColorKey, value: string) {
+	colors.value[key] = value;
+	if (!isHex(value)) return;
+	theme.value.props[key] = value;
+	if (key === 'accent' && theme.value.props.primaryButton === '@brand') theme.value.props.brand = value;
+	const resolved = readColors();
+	for (const field of fields) {
+		if (field.key !== key && isHex(colors.value[field.key])) colors.value[field.key] = resolved[field.key];
+	}
+}
+
+function setBackground(option: typeof bgColors[number]) {
+	if (!validColors.value) return;
+	if (theme.value.base !== option.kind) {
+		const base = option.kind === 'dark' ? darkTheme : lightTheme;
+		const accent = readColors().accent;
+		theme.value = { ...theme.value, base: option.kind, props: { ...base.props, accent } };
+		colors.value = readColors();
+	}
+	updateColor('bg', option.color);
+}
+
+const presets = computed(() => [{
+	label: i18n.ts.backgroundColor,
+	items: bgColors.map(option => ({ color: option.color, selected: colors.value.bg.toLowerCase() === option.color, select: () => setBackground(option) })),
+}, {
+	label: i18n.ts.accentColor,
+	items: accentColors.map(color => ({ color, selected: colors.value.accent.toLowerCase() === color, select: () => updateColor('accent', color) })),
+}, {
+	label: i18n.ts.textColor,
+	items: fgColors.map(option => {
+		const color = theme.value.base === 'light' ? option.forLight : option.forDark;
+		return { color, selected: theme.value.props.fg === color, select: () => { theme.value.props.fg = color; } };
+	}),
+}]);
 
 function showPreview() {
+	if (!valid.value) return;
+	themeManager.previewTheme(theme.value);
 	os.pageWindow('/preview');
 }
 
-function setBgColor(color: typeof bgColors[number]) {
-	if (theme.value.base !== color.kind) {
-		const base = color.kind === 'dark' ? darkTheme : lightTheme;
-		for (const prop of Object.keys(base.props)) {
-			if (prop === 'accent') continue;
-			if (prop === 'fg') continue;
-			theme.value.props[prop] = base.props[prop];
-		}
-	}
-	theme.value.base = color.kind;
-	theme.value.props.bg = color.color;
-
-	if (theme.value.props.fg) {
-		const matchedFgColor = fgColors.find(x => [tinycolor(x.forLight).toRgbString(), tinycolor(x.forDark).toRgbString()].includes(tinycolor(theme.value.props.fg).toRgbString()));
-		if (matchedFgColor) setFgColor(matchedFgColor);
-	}
+function endPreview() {
+	if (themeManager.isPreviewMode && themeManager.currentThemeId === theme.value.id) themeManager.clearPreview();
 }
 
-function setAccentColor(color: string) {
-	theme.value.props.accent = color;
-}
-
-function setFgColor(color: typeof fgColors[number]) {
-	theme.value.props.fg = theme.value.base === 'light' ? color.forLight : color.forDark;
-}
-
-function apply() {
-	themeCode.value = JSON5.stringify(theme.value, null, '\t');
-	themeManager.previewTheme(theme.value);
-	changed.value = true;
-}
+onBeforeUnmount(endPreview);
+onDeactivated(endPreview);
 
 function applyThemeCode() {
-	let parsed;
-
 	try {
-		parsed = JSON5.parse(themeCode.value);
-	} catch (err) {
-		os.alert({
-			type: 'error',
-			text: i18n.ts._theme.invalid,
-		});
-		return;
+		const parsed = parseThemeCode(themeCode.value);
+		resolveColors(parsed);
+		theme.value = { ...parsed, id: theme.value.id };
+		colors.value = readColors();
+		themeCode.value = serialized.value;
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts._theme.invalid });
 	}
-
-	theme.value = parsed;
 }
 
 async function saveAs() {
-	const { canceled, result: name } = await os.inputText({
-		title: i18n.ts.name,
-		minLength: 1,
-	});
-	if (canceled) return;
-
-	theme.value.id = genId();
-	theme.value.name = name;
-	if (description.value) theme.value.desc = description.value;
-	await addTheme(theme.value);
-	themeManager.updateTheme(theme.value);
-	if (store.s.darkMode) {
-		prefer.commit('darkTheme', theme.value);
-	} else {
-		prefer.commit('lightTheme', theme.value);
+	if (saving.value || !valid.value) return;
+	saving.value = true;
+	try {
+		const copy = deepClone({ ...theme.value, id: genId(), name: theme.value.name.trim() });
+		await addTheme(copy);
+		prefer.commit(copy.base === 'dark' ? 'darkTheme' : 'lightTheme', copy);
+		endPreview();
+		if ((copy.base === 'dark') === store.s.darkMode) themeManager.updateTheme(copy);
+		changed.value = false;
+		os.alert({ type: 'success', text: i18n.tsx._theme.installed({ name: copy.name }) });
+	} catch (error) {
+		handleThemeInstallError(error);
+	} finally {
+		saving.value = false;
 	}
-	changed.value = false;
-	os.alert({
-		type: 'success',
-		text: i18n.tsx._theme.installed({ name: theme.value.name }),
-	});
 }
 
-watch(theme, apply, { deep: true });
-
-const headerActions = computed(() => [{
-	asFullButton: true,
-	icon: 'ti ti-eye',
-	text: i18n.ts.preview,
-	handler: showPreview,
-}, {
-	asFullButton: true,
-	icon: 'ti ti-check',
-	text: i18n.ts.saveAs,
-	handler: saveAs,
-}]);
-
-const headerTabs = computed(() => []);
-
-definePage(() => ({
-	title: i18n.ts.themeEditor,
-	icon: 'ti ti-palette',
-}));
+const headerActions = computed(() => [{ icon: 'ti ti-eye', text: i18n.ts.preview, handler: showPreview, disabled: !valid.value }]);
+definePage(() => ({ title: labels.edit, icon: 'ti ti-palette' }));
 </script>
 
-<style lang="scss" scoped>
-.cwepdizn {
-	::v-deep(.cwepdizn-colors) {
-		text-align: center;
-
-		> .row {
-			> .color {
-				display: inline-block;
-				position: relative;
-				width: 64px;
-				height: 64px;
-				border-radius: 8px;
-
-				> .preview {
-					position: absolute;
-					top: 0;
-					left: 0;
-					right: 0;
-					bottom: 0;
-					margin: auto;
-					width: 42px;
-					height: 42px;
-					border-radius: 4px;
-					box-shadow: 0 2px 4px rgb(0 0 0 / 30%);
-					transition: transform 0.15s ease;
-				}
-
-				&:hover {
-					> .preview {
-						transform: scale(1.1);
-					}
-				}
-
-				&.active {
-					box-shadow: 0 0 0 2px var(--MI_THEME-divider) inset;
-				}
-
-				&.rounded {
-					border-radius: 999px;
-
-					> .preview {
-						border-radius: 999px;
-					}
-				}
-
-				&.char {
-					line-height: 42px;
-				}
-			}
-		}
+<style lang="scss" module>
+.heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	button { min-height: 36px; font-weight: 600; }
+}
+.palette {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	border: 1px solid var(--MI_THEME-divider);
+	border-radius: 14px;
+	overflow: hidden;
+	height: 54px;
+}
+.colorField {
+	position: relative;
+	input:first-child { padding-inline-end: 65px; }
+	input[type=color] {
+		position: absolute;
+		inset-inline-end: 4px;
+		top: 3px;
+		width: 44px;
+		min-height: 44px;
+		height: 44px;
+		padding: 6px;
+		border: 0;
+		cursor: pointer;
+	}
+}
+.presets {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	legend { margin-bottom: 10px; }
+	button {
+		width: 44px;
+		height: 44px;
+		border-radius: 12px;
+		border: 1px solid var(--MI_THEME-divider);
+		&[aria-pressed=true] { outline: 2px solid var(--MI_THEME-accent); outline-offset: 2px; }
 	}
 }
 </style>

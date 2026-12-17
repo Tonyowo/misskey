@@ -909,7 +909,7 @@ function getGameImageDriveFile() {
 				formData.append('name', `${genId()}.png`);
 				formData.append('isSensitive', 'false');
 				formData.append('i', $i.token);
-				if (prefer.s.uploadFolder) {
+				if ($i.isAdmin && prefer.s.uploadFolder) {
 					formData.append('folderId', prefer.s.uploadFolder);
 				}
 

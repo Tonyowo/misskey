@@ -376,7 +376,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<MkButton primary @click="openSetupWizard">
-					Open setup wizard
+					{{ i18n.ts._communityPanel.wizard }}
 				</MkButton>
 			</div>
 		</SearchMarker>
@@ -579,7 +579,7 @@ definePage(() => ({
 .dragItemRemove {
 	@extend .dragItemHandle;
 
-	color: #ff2a2a;
+	color: var(--MI_THEME-error);
 	opacity: 1;
 	cursor: pointer;
 

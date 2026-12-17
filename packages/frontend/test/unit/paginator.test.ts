@@ -148,3 +148,13 @@ test.each(['resolve', 'reject'] as const)('ignores a stale init when the previou
 	expect(paginator.fetching.value).toBe(false);
 	expect(paginator.items.value).toEqual(page('04'));
 });
+
+test('a larger restore batch leaves regular paging and its cursor intact', async () => {
+	api.mockResolvedValueOnce(page('04')).mockResolvedValueOnce(page('03')).mockResolvedValueOnce(page('02'));
+	const paginator = new Paginator('notes/local-timeline', {});
+	await paginator.init();
+	await paginator.fetchOlderBatch(100);
+	await paginator.fetchOlder();
+	expect(api.mock.calls[1][1]).toMatchObject({ untilId: '04', limit: 100 });
+	expect(api.mock.calls[2][1]).toMatchObject({ untilId: '03', limit: 30 });
+});

@@ -11,6 +11,8 @@ import { MiGalleryPost } from '@/models/GalleryPost.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { IdService } from '@/core/IdService.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
+import { ApiError } from '@/server/api/error.js';
+import { creationSchema, invalidCreation } from '../creation.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -34,15 +36,16 @@ export const meta = {
 	},
 
 	errors: {
-
+		invalidCreation,
 	},
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		title: { type: 'string', minLength: 1 },
-		description: { type: 'string', nullable: true },
+		title: { type: 'string', minLength: 1, maxLength: 256, pattern: '\\S' },
+		creation: creationSchema,
+		description: { type: 'string', nullable: true, maxLength: 2048 },
 		fileIds: { type: 'array', uniqueItems: true, minItems: 1, maxItems: 32, items: {
 			type: 'string', format: 'misskey:id',
 		} },
@@ -64,6 +67,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (ps.creation && ((ps.creation.rights === 'repost' && !ps.creation.credit.trim()) ||
+				(ps.creation.character && !ps.creation.work.trim()))) throw new ApiError(meta.errors.invalidCreation);
+
 			const files = (await Promise.all(ps.fileIds.map(fileId =>
 				this.driveFilesRepository.findOneBy({
 					id: fileId,
@@ -79,6 +85,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				id: this.idService.gen(),
 				updatedAt: new Date(),
 				title: ps.title,
+				creation: ps.creation,
 				description: ps.description,
 				userId: me.id,
 				isSensitive: ps.isSensitive,

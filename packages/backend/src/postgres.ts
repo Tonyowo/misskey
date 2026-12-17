@@ -5,6 +5,8 @@
 
 // https://github.com/typeorm/typeorm/issues/2400
 import pg from 'pg';
+import { RedisQueryResultCache } from 'typeorm/cache/RedisQueryResultCache.js';
+import { redisErrorHandler } from '@/logging/redis-errors.js';
 import { DataSource, Logger, type QueryRunner } from 'typeorm';
 import { entities as charts } from '@/core/chart/entities.js';
 import { Config } from '@/config.js';
@@ -16,6 +18,8 @@ import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotifica
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
+import { MiCommunityPulse, MiCommunityReview } from '@/models/CommunityPulse.js';
+import { MiDiscussionVisit, MiEventEntry } from '@/models/EventEntry.js';
 import { MiAnnouncementRead } from '@/models/AnnouncementRead.js';
 import { MiAntenna } from '@/models/Antenna.js';
 import { MiApp } from '@/models/App.js';
@@ -80,6 +84,15 @@ import { MiRoleAssignment } from '@/models/RoleAssignment.js';
 import { MiFlash } from '@/models/Flash.js';
 import { MiFlashLike } from '@/models/FlashLike.js';
 import { MiUserMemo } from '@/models/UserMemo.js';
+import { MiWorkSync } from '@/models/WorkSync.js';
+import { MiWorkAwardVote } from '@/models/WorkAwardVote.js';
+import { MiWorkScoreEvent } from '@/models/WorkScoreEvent.js';
+import { MiWorkPreference } from '@/models/WorkPreference.js';
+import { MiWorkScoreDecision } from '@/models/WorkScoreDecision.js';
+import { MiWorkInteraction } from '@/models/WorkInteraction.js';
+import { MiWorkRating } from '@/models/WorkRating.js';
+import { MiCommunityWork } from '@/models/CommunityWork.js';
+import { MiChatMessageReceipt } from '@/models/ChatMessageReceipt.js';
 import { MiChatMessage } from '@/models/ChatMessage.js';
 import { MiChatRoomBan } from '@/models/ChatRoomBan.js';
 import { MiChatRoom } from '@/models/ChatRoom.js';
@@ -133,7 +146,8 @@ class MyCustomLogger implements Logger {
 	}
 
 	@bindThis
-	private transformParameters(parameters?: any[]) {
+	private transformParameters(query: string, parameters?: any[]) {
+		if (/\bwork_rating\b/i.test(query)) return undefined;
 		if (this.props.enableQueryParamLogging && parameters && parameters.length > 0) {
 			return parameters.map(stringifyParameter);
 		}
@@ -146,7 +160,7 @@ class MyCustomLogger implements Logger {
 		const prefix = (this.props.printReplicationMode && queryRunner)
 			? `[${queryRunner.getReplicationMode()}] `
 			: undefined;
-		sqlLogger.info(this.transformQueryLog(query, { prefix }), this.transformParameters(parameters));
+		sqlLogger.info(this.transformQueryLog(query, { prefix }), this.transformParameters(query, parameters));
 	}
 
 	@bindThis
@@ -154,7 +168,7 @@ class MyCustomLogger implements Logger {
 		const prefix = (this.props.printReplicationMode && queryRunner)
 			? `[${queryRunner.getReplicationMode()}] `
 			: undefined;
-		sqlLogger.error(this.transformQueryLog(query, { prefix }), this.transformParameters(parameters));
+		sqlLogger.error(this.transformQueryLog(query, { prefix }), this.transformParameters(query, parameters));
 	}
 
 	@bindThis
@@ -162,7 +176,7 @@ class MyCustomLogger implements Logger {
 		const prefix = (this.props.printReplicationMode && queryRunner)
 			? `[${queryRunner.getReplicationMode()}] `
 			: undefined;
-		sqlLogger.warn(this.transformQueryLog(query, { prefix }), this.transformParameters(parameters));
+		sqlLogger.warn(this.transformQueryLog(query, { prefix }), this.transformParameters(query, parameters));
 	}
 
 	@bindThis
@@ -184,6 +198,9 @@ class MyCustomLogger implements Logger {
 export const entities = [
 	MiAnnouncement,
 	MiAnnouncementRead,
+	MiEventEntry,
+	MiCommunityPulse, MiCommunityReview,
+	MiDiscussionVisit,
 	MiMeta,
 	MiInstance,
 	MiApp,
@@ -253,6 +270,15 @@ export const entities = [
 	MiFlashLike,
 	MiUserMemo,
 	MiChatMessage,
+	MiWorkSync,
+	MiWorkAwardVote,
+	MiWorkScoreEvent,
+	MiWorkPreference,
+	MiWorkScoreDecision,
+	MiWorkInteraction,
+	MiWorkRating,
+	MiCommunityWork,
+	MiChatMessageReceipt,
 	MiChatRoomBan,
 	MiChatRoom,
 	MiChatRoomMembership,
@@ -264,6 +290,14 @@ export const entities = [
 	MiReversiGame,
 	...charts,
 ];
+
+// TypeORM creates a separate ioredis connection outside GlobalModule.
+class QueryCache extends RedisQueryResultCache {
+	public override async connect() {
+		await super.connect();
+		this.client.on('error', redisErrorHandler('query cache'));
+	}
+}
 
 const log = process.env.NODE_ENV !== 'production';
 
@@ -305,6 +339,7 @@ export function createPostgresDataSource(config: Config) {
 		dropSchema: process.env.NODE_ENV === 'test',
 		cache: !config.db.disableCache && process.env.NODE_ENV !== 'test' ? { // dbをcloseしても何故かredisのコネクションが内部的に残り続けるようで、テストの際に支障が出るため無効にする(キャッシュも含めてテストしたいため本当は有効にしたいが...)
 			type: 'ioredis',
+			provider: source => new QueryCache(source, 'ioredis'),
 			options: {
 				...config.redis,
 				keyPrefix: `${config.redis.prefix}:query:`,

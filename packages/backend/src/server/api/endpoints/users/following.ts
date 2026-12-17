@@ -86,6 +86,7 @@ export const paramDef = {
 				sinceDate: { type: 'integer' },
 				untilDate: { type: 'integer' },
 				limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+				mutualOnly: { type: 'boolean', description: 'Only mutual follows. Available for your own account only.' },
 				birthday: { ...birthdaySchema, nullable: true, description: '@deprecated use get-following-users-by-birthday instead.' },
 			},
 		},
@@ -118,6 +119,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 
+			if (ps.mutualOnly && me?.id !== user.id) {
+				throw new ApiError(meta.errors.forbidden);
+			}
+
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
 			if (profile.followingVisibility !== 'public' && !await this.roleService.isModerator(me)) {
@@ -145,6 +150,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('following.followerId = :userId', { userId: user.id })
 				.innerJoinAndSelect('following.followee', 'followee');
+
+			if (ps.mutualOnly) {
+				query.innerJoin(this.followingsRepository.metadata.targetName, 'reciprocal',
+					'reciprocal.followerId = following.followeeId AND reciprocal.followeeId = following.followerId');
+			}
 
 			// @deprecated use get-following-users-by-birthday instead.
 			if (ps.birthday) {

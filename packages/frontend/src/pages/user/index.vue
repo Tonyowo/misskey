@@ -4,11 +4,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :tabs="headerTabs" :actions="headerActions" :swipable="true">
-	<div v-if="user">
-		<XHome v-if="tab === 'home'" :user="user" :refreshUser="refreshUser" @showMoreFiles="() => { tab = 'files'; }"/>
-		<XNotes v-else-if="tab === 'notes'" :user="user"/>
-		<XFiles v-else-if="tab === 'files'" :user="user"/>
+<PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
+	<template #header>
+		<MkProfileHeader :title="i18n.ts._communityProfile.publicPage">
+			<button v-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
+		</MkProfileHeader>
+	</template>
+	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
+		<template v-if="!prefer.s.showPageTabBarBottom" #tabs>
+			<div :class="feed.tabs">
+				<button v-for="item in headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="item.onClick ? item.onClick($event) : tab = item.key">
+					{{ item.title }} <i v-if="item.onClick" class="ti ti-chevron-down" aria-hidden="true"></i>
+				</button>
+			</div>
+		</template>
+		<XNotes v-if="tab === 'notes'" :user="user"/>
+		<template v-else-if="tab === 'files' || tab === 'gallery'">
+			<div v-if="user.host == null" :class="feed.tabs">
+				<button type="button" class="_button" :aria-pressed="tab === 'gallery'" @click="tab = 'gallery'">{{ i18n.ts._portfolio.gallery }}</button>
+				<button type="button" class="_button" :aria-pressed="tab === 'files'" @click="tab = 'files'">{{ i18n.ts._portfolio.media }}</button>
+			</div>
+			<XGallery v-if="tab === 'gallery'" :user="user"/>
+			<XFiles v-else :user="user" :withControl="showSort"/>
+		</template>
 		<XActivity v-else-if="tab === 'activity'" :user="user"/>
 		<XAchievements v-else-if="tab === 'achievements'" :user="user"/>
 		<XReactions v-else-if="tab === 'reactions'" :user="user"/>
@@ -16,9 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XLists v-else-if="tab === 'lists'" :user="user"/>
 		<XPages v-else-if="tab === 'pages'" :user="user"/>
 		<XFlashs v-else-if="tab === 'flashs'" :user="user"/>
-		<XGallery v-else-if="tab === 'gallery'" :user="user"/>
 		<XRaw v-else-if="tab === 'raw'" :user="user"/>
-	</div>
+	</XHome>
 	<MkError v-else-if="error" @retry="fetchUser()"/>
 	<MkLoading v-else/>
 </PageWithHeader>
@@ -27,7 +44,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, computed, watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import { acct as getAcct } from '@@/js/user.js';
+import feed from '../community-feed.module.scss';
+import MkProfileHeader from '@/components/MkProfileHeader.vue';
+import { prefer } from '@/preferences.js';
+import { shareUrl } from '@/utility/share-url.js';
+import * as os from '@/os.js';
+import { useRouter } from '@/router.js';
+import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -57,7 +80,17 @@ const props = withDefaults(defineProps<{
 	page: 'home',
 });
 
-const tab = ref(props.page);
+const router = useRouter();
+const labels = i18n.ts._communityLayout;
+const showSort = ref(false);
+const hasMedia = ref<boolean | null>(null);
+const tab = computed({
+	get: () => allTabs.value.some(t => t.key === props.page) ? props.page : 'home',
+	set: (page: string) => {
+		if (!user.value || !page) return;
+		router.replaceByPath(userPage(user.value, page === 'home' ? undefined : page));
+	},
+});
 
 const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
 const error = ref<any>(null);
@@ -66,7 +99,11 @@ const error = ref<any>(null);
 function fetchUser(): void {
 	if (props.acct == null) return;
 
-	const { username, host } = Misskey.acct.parse(props.acct);
+	hasMedia.value = null;
+	showSort.value = false;
+	error.value = null;
+	const account = props.acct;
+	const { username, host } = Misskey.acct.parse(account);
 
 	if (CTX_USER && CTX_USER.username === username && CTX_USER.host === host) {
 		user.value = CTX_USER;
@@ -78,9 +115,9 @@ function fetchUser(): void {
 		username,
 		host,
 	}).then(u => {
-		user.value = u;
+		if (account === props.acct) user.value = u;
 	}).catch(err => {
-		error.value = err;
+		if (account === props.acct) error.value = err;
 	});
 }
 
@@ -92,15 +129,15 @@ watch(() => props.acct, fetchUser, {
 async function refreshUser(): Promise<void> {
 	if (props.acct == null) return;
 
-	const { username, host } = Misskey.acct.parse(props.acct);
-	user.value = await misskeyApi('users/show', { username, host });
+	const account = props.acct;
+	const { username, host } = Misskey.acct.parse(account);
+	const updated = await misskeyApi('users/show', { username, host });
+	if (props.acct === account) user.value = updated;
 }
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => user.value ? [{
+const allTabs = computed(() => user.value ? [{
 	key: 'home',
-	title: i18n.ts.overview,
+	title: labels.posts,
 	icon: 'ti ti-home',
 }, {
 	key: 'notes',
@@ -108,15 +145,19 @@ const headerTabs = computed(() => user.value ? [{
 	icon: 'ti ti-pencil',
 }, {
 	key: 'files',
-	title: i18n.ts.files,
+	title: labels.works,
 	icon: 'ti ti-photo',
+}, {
+	key: 'about',
+	title: labels.profile,
+	icon: 'ti ti-user',
 }, {
 	key: 'activity',
 	title: i18n.ts.activity,
 	icon: 'ti ti-chart-line',
 }, ...(user.value.host == null ? [{
 	key: 'achievements',
-	title: i18n.ts.achievements,
+	title: i18n.ts._honors.short,
 	icon: 'ti ti-medal',
 }] : []), ...($i && ($i.id === user.value.id || $i.isAdmin || $i.isModerator)) || user.value.publicReactions ? [{
 	key: 'reactions',
@@ -136,7 +177,7 @@ const headerTabs = computed(() => user.value ? [{
 	icon: 'ti ti-news',
 }, {
 	key: 'flashs',
-	title: 'Play',
+	title: labels.play,
 	icon: 'ti ti-player-play',
 }, {
 	key: 'gallery',
@@ -144,9 +185,36 @@ const headerTabs = computed(() => user.value ? [{
 	icon: 'ti ti-icons',
 }, {
 	key: 'raw',
-	title: 'Raw',
+	title: labels.raw,
 	icon: 'ti ti-code',
 }] : []);
+
+const headerTabs = computed(() => {
+	const primary = allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
+		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
+		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
+	const more = allTabs.value.filter(item => !['home', 'about', 'files', 'gallery'].includes(item.key));
+	const selected = more.find(item => item.key === tab.value);
+	return [...primary.map(({ key, title }) => ({ key, title, onClick: undefined })), {
+		key: selected?.key ?? '',
+		title: selected?.title ?? i18n.ts.more,
+		onClick: (ev: PointerEvent) => {
+			if (!user.value) return;
+			const account = user.value;
+			os.popupMenu([...(tab.value === 'files' ? [{
+				type: 'switch' as const,
+				icon: 'ti ti-arrows-sort',
+				text: i18n.ts.sort,
+				ref: showSort,
+			}] : []), ...more.map(item => ({
+				type: 'link' as const,
+				icon: item.icon,
+				text: item.title,
+				to: userPage(account, item.key),
+			}))], ev.currentTarget ?? ev.target);
+		},
+	}];
+});
 
 definePage(() => ({
 	title: i18n.ts.user,

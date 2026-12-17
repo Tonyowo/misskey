@@ -14,20 +14,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkPostForm
 		ref="form"
 		:class="$style.form"
+		:style="bounds"
 		class="_popup"
 		v-bind="props"
+		dialogMode
 		autofocus
 		freezeAfterPosted
 		@posted="onPosted"
 		@cancel="_close()"
+		@draftBox="_close(true)"
 		@esc="_close()"
 	/>
 </MkModal>
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef } from 'vue';
+import { onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import type { PostFormProps } from '@/types/post-form.js';
+import { viewportBounds } from '@/pages/chat/mobile-layout.js';
+import { mainRouter } from '@/router.js';
 import MkModal from '@/components/MkModal.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 
@@ -45,6 +50,23 @@ const emit = defineEmits<{
 
 const modal = useTemplateRef('modal');
 const form = useTemplateRef('form');
+const bounds = ref<ReturnType<typeof viewportBounds>>();
+const viewport = window.visualViewport;
+
+function updateBounds() {
+	bounds.value = viewport && window.matchMedia('(max-width: 600px)').matches ? viewportBounds(viewport) : undefined;
+}
+
+onMounted(() => {
+	updateBounds();
+	viewport?.addEventListener('resize', updateBounds);
+	viewport?.addEventListener('scroll', updateBounds);
+});
+
+onBeforeUnmount(() => {
+	viewport?.removeEventListener('resize', updateBounds);
+	viewport?.removeEventListener('scroll', updateBounds);
+});
 
 function onPosted() {
 	modal.value?.close({
@@ -52,11 +74,12 @@ function onPosted() {
 	});
 }
 
-async function _close() {
+async function _close(draftBox = false) {
 	const canClose = await form.value?.canClose();
 	if (!canClose) return;
 	form.value?.abortUploader();
 	modal.value?.close();
+	if (draftBox) mainRouter.push('/my/drafts');
 }
 
 function onEsc() {
@@ -75,7 +98,16 @@ function onModalClosed() {
 <style lang="scss" module>
 .form {
 	width: 100%;
-	max-width: 520px;
-	margin: 0 auto auto auto;
+	max-width: 640px;
+	margin: auto;
+	border-radius: 20px;
+
+	@media (max-width: 600px) {
+		position: absolute;
+		inset: 0 0 auto;
+		width: 100%;
+		height: 100%;
+		border-radius: 0;
+	}
 }
 </style>

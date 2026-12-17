@@ -55,6 +55,13 @@ export class MiUser {
 	})
 	public name: string | null;
 
+	// Null follows the community order. An empty list explicitly hides all badges.
+	@Column('varchar', { length: 32, array: true, nullable: true })
+	public wornBadges: string[] | null;
+
+	@Column('jsonb', { nullable: true })
+	public verification: { kind: 'personal' | 'organization' | 'official' | null; description: string; revision: string } | null;
+
 	@Column('integer', {
 		default: 0,
 		comment: 'The count of followers.',

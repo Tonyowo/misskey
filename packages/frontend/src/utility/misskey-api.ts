@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { ref } from 'vue';
-import { apiUrl } from '@@/js/config.js';
+import { apiUrl, lang } from '@@/js/config.js';
 import { $i } from '@/i.js';
 export const pendingApiRequestsCount = ref(0);
 
@@ -37,10 +37,12 @@ export function misskeyApi<
 		window.fetch(`${apiUrl}/${endpoint}`, {
 			method: 'POST',
 			body: JSON.stringify(data),
-			credentials: 'omit',
+			// Only same-origin authentication flows use the browser recognition cookie.
+			credentials: ['signin-flow', 'signin-with-passkey', 'signup-pending'].includes(endpoint) ? 'same-origin' : 'omit',
 			cache: 'no-cache',
 			headers: {
 				'Content-Type': 'application/json',
+				...(['signup-pending', 'i/update-email', 'verify-email', 'i/change-password', 'reset-password'].includes(endpoint) ? { 'Accept-Language': lang } : {}),
 			},
 			signal,
 		}).then(async (res) => {
@@ -70,6 +72,7 @@ export function misskeyApiGet<
 >(
 	endpoint: E,
 	data: P = {} as any,
+	signal?: AbortSignal,
 ): Promise<_ResT> {
 	pendingApiRequestsCount.value++;
 
@@ -83,6 +86,7 @@ export function misskeyApiGet<
 		// Send request
 		window.fetch(`${apiUrl}/${endpoint}?${query}`, {
 			method: 'GET',
+			signal,
 			credentials: 'omit',
 			cache: 'default',
 		}).then(async (res) => {

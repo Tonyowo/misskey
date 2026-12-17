@@ -139,6 +139,30 @@ function importProfile() {
 	input.click();
 }
 
+export async function backupCurrentProfile(): Promise<boolean> {
+	if ($i == null) return false;
+	if (!canAutoBackup()) await renameProfile();
+	if (!canAutoBackup()) return false;
+
+	try {
+		const backups = await listCloudBackups();
+		if (backups.some(item => item.name === prefer.profile.name)) {
+			const { canceled } = await os.confirm({
+				type: 'warning',
+				title: prefer.profile.name ?? undefined,
+				text: i18n.ts.overwriteContentConfirm,
+			});
+			if (canceled) return false;
+		}
+		await cloudBackup();
+		os.success();
+		return true;
+	} catch {
+		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+		return false;
+	}
+}
+
 export async function cloudBackup() {
 	if ($i == null) return;
 	if (!canAutoBackup()) {

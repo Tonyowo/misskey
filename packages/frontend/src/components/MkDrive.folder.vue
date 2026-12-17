@@ -5,9 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.draghover]: draghover }]"
+	:class="[$style.root, { [$style.draghover]: draghover, [$style.row]: row }]"
 	draggable="true"
+	:role="row ? 'button' : undefined"
+	:tabindex="row ? 0 : undefined"
 	:title="title"
+	@keydown.enter.self="row && ($event.currentTarget as HTMLElement).click()"
+	@keydown.space.self.prevent="row && ($event.currentTarget as HTMLElement).click()"
 	@contextmenu.stop="onContextmenu"
 	@mouseover="onMouseover"
 	@mouseout="onMouseout"
@@ -18,14 +22,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragstart="onDragstart"
 	@dragend="onDragend"
 >
-	<svg :class="[$style.shape]" viewBox="0 0 200 150" preserveAspectRatio="none">
+	<i v-if="row" class="ti ti-folder" aria-hidden="true"></i>
+	<svg v-else :class="[$style.shape]" viewBox="0 0 200 150" preserveAspectRatio="none">
 		<path d="M190,25C195.523,25 200,29.477 200,35C200,58.415 200,116.585 200,140C200,145.523 195.523,150 190,150C155.86,150 44.14,150 10,150C4.477,150 0,145.523 0,140C0,112.727 0,37.273 0,10C0,4.477 4.477,0 10,-0C26.642,0 59.332,0 70.858,0C73.51,-0 76.054,1.054 77.929,2.929C82.74,7.74 92.26,17.26 97.071,22.071C98.946,23.946 101.49,25 104.142,25C118.808,25 168.535,25 190,25Z" style="fill:var(--MI_THEME-accentedBg);"/>
 	</svg>
-	<div :class="$style.name">{{ folder.name }}</div>
+	<div :class="$style.name">
+		{{ folder.name }}
+		<small v-if="row && folder.filesCount != null">{{ folder.filesCount }} {{ i18n.ts.files }}</small>
+	</div>
+	<i v-if="row" class="ti ti-chevron-right" aria-hidden="true"></i>
 	<div v-if="prefer.s.uploadFolder == folder.id" :class="$style.upload">
 		{{ i18n.ts.uploadFolder }}
 	</div>
-	<button v-if="selectMode" class="_button" :class="$style.checkboxWrapper" @click.prevent.stop="checkboxClicked">
+	<button v-if="selectMode" type="button" class="_button" :aria-pressed="isSelected" :aria-label="i18n.ts.selectFolder + ' · ' + folder.name" :class="$style.checkboxWrapper" @click.prevent.stop="checkboxClicked">
 		<div :class="[$style.checkbox, { [$style.checked]: isSelected, 'ti ti-check': isSelected }]"></div>
 	</button>
 </div>
@@ -36,6 +45,7 @@ import { computed, defineAsyncComponent, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
+import { deleteDriveFolder } from '@/utility/delete-drive-folder.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { claimAchievement } from '@/utility/achievements.js';
@@ -49,6 +59,7 @@ const props = withDefaults(defineProps<{
 	folder: Misskey.entities.DriveFolder;
 	isSelected?: boolean;
 	selectMode?: boolean;
+	row?: boolean;
 }>(), {
 	isSelected: false,
 	selectMode: false,
@@ -247,40 +258,6 @@ function move() {
 	});
 }
 
-async function deleteFolder() {
-	if (prefer.s.uploadFolder === props.folder.id) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts.uploadFolderDeletionConfirm,
-		});
-		if (canceled) return;
-	}
-
-	misskeyApi('drive/folders/delete', {
-		folderId: props.folder.id,
-	}).then(() => {
-		if (prefer.s.uploadFolder === props.folder.id) {
-			prefer.commit('uploadFolder', null);
-		}
-		globalEvents.emit('driveFoldersDeleted', [props.folder]);
-	}).catch(err => {
-		switch (err.id) {
-			case 'b0fc8a17-963c-405d-bfbc-859a487295e1':
-				os.alert({
-					type: 'error',
-					title: i18n.ts.unableToDelete,
-					text: i18n.ts.hasChildFilesOrFolders,
-				});
-				break;
-			default:
-				os.alert({
-					type: 'error',
-					text: i18n.ts.unableToDelete,
-				});
-		}
-	});
-}
-
 function setAsUploadFolder() {
 	prefer.commit('uploadFolder', props.folder.id);
 }
@@ -309,7 +286,7 @@ function onContextmenu(ev: PointerEvent) {
 		text: i18n.ts.delete,
 		icon: 'ti ti-trash',
 		danger: true,
-		action: deleteFolder,
+		action: async () => { await deleteDriveFolder(props.folder); },
 	}];
 	if (prefer.s.devMode) {
 		menu = menu.concat([{ type: 'divider' }, {
@@ -367,8 +344,8 @@ function onContextmenu(ev: PointerEvent) {
 		position: relative;
 		width: 18px;
 		height: 18px;
-		background: #fff;
-		border: solid 2px var(--MI_THEME-divider);
+		background: var(--MI_THEME-panel);
+		border: solid 2px var(--MI_THEME-inputBorder);
 		border-radius: 4px;
 		box-sizing: border-box;
 
@@ -381,7 +358,7 @@ function onContextmenu(ev: PointerEvent) {
 				top: 50%;
 				left: 50%;
 				transform: translate(-50%, -50%);
-				color: #fff;
+				color: var(--MI_THEME-fgOnAccent);
 				font-size: 12px;
 				line-height: 18px;
 			}
@@ -392,6 +369,23 @@ function onContextmenu(ev: PointerEvent) {
 		background: var(--MI_THEME-accentedBg);
 	}
 }
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 72px;
+	box-sizing: border-box;
+	small { display: block; font-weight: 400; margin-top: 4px; }
+	height: auto;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	> i { color: var(--MI_THEME-accent); font-size: 20px; }
+	.name { flex: 1; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+}
+
+.name, .upload { position: relative; }
 
 .name {
 	font-size: 0.9em;

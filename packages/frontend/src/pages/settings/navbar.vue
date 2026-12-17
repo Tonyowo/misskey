@@ -4,74 +4,98 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/navbar" :label="i18n.ts.navbar" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
-	<div class="_gaps_m">
-		<MkPreferenceContainer k="communityDesktopNavigation">
-			<MkSwitch v-model="communityDesktopNavigation">
-				<template #label>{{ i18n.ts._communityLayout.compact }}</template>
-				<template #caption>{{ i18n.ts._communityLayout.compactHint }}</template>
-			</MkSwitch>
-		</MkPreferenceContainer>
-		<MkPreferenceContainer k="communitySidebar">
-			<MkSwitch v-model="communitySidebar">
-				<template #label>{{ i18n.ts._communityLayout.sidebar }}</template>
-				<template #caption>{{ i18n.ts._communityLayout.sidebarHint }}</template>
-			</MkSwitch>
-		</MkPreferenceContainer>
-		<MkPreferenceContainer k="communityMobileNavigation">
-			<MkSwitch v-model="communityMobileNavigation">
-				<template #label>{{ i18n.ts._community.mobileNavigation }}</template>
-			</MkSwitch>
-		</MkPreferenceContainer>
-		<FormSlot>
-			<template #label>{{ i18n.ts.navbar }}</template>
-			<MkContainer :showHeader="false">
-				<MkDraggable
-					v-model="items"
-					direction="vertical"
-					manualDragStart
-				>
-					<template #default="{ item, dragStart }">
-						<div
-							v-if="item.type === '-' || navbarItemDef[item.type]"
-							:class="$style.item"
-						>
-							<button class="_button" :class="$style.itemHandle" tabindex="-1" :draggable="true" @dragstart.stop="dragStart"><i class="ti ti-menu"></i></button>
-							<i class="ti-fw" :class="[$style.itemIcon, navbarItemDef[item.type]?.icon]"></i><span :class="$style.itemText">{{ navbarItemDef[item.type]?.title ?? i18n.ts.divider }}</span>
-							<button class="_button" :class="$style.itemRemove" @click="removeItem(item.id)"><i class="ti ti-x"></i></button>
-						</div>
-					</template>
-				</MkDraggable>
-			</MkContainer>
-		</FormSlot>
-		<div class="_buttons">
-			<MkButton @click="addItem"><i class="ti ti-plus"></i> {{ i18n.ts.addItem }}</MkButton>
-			<MkButton danger @click="reset"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
-			<MkButton primary class="save" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
-		</div>
-
-		<MkRadios
-			v-model="menuDisplay"
-			:options="[
-				{ value: 'sideFull', label: i18n.ts._menuDisplay.sideFull },
-				{ value: 'sideIcon', label: i18n.ts._menuDisplay.sideIcon },
-			]"
-		>
-			<template #label>{{ i18n.ts.display }}</template>
-		</MkRadios>
-
-		<SearchMarker :keywords="['navbar', 'sidebar', 'toggle', 'button', 'sub']">
-			<MkPreferenceContainer k="showNavbarSubButtons">
-				<MkSwitch v-model="showNavbarSubButtons">
-					<template #label><SearchLabel>{{ i18n.ts._settings.showNavbarSubButtons }}</SearchLabel></template>
+<SearchMarker v-slot="{ isParentOfTarget }" path="/settings/navbar" :label="i18n.ts.navbar" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
+	<label :class="ui.field">{{ labels.desktop }}
+		<select v-model="menuDisplay">
+			<option value="sideFull">{{ labels.full }}</option>
+			<option value="sideIcon">{{ labels.icons }}</option>
+		</select>
+	</label>
+	<label :class="ui.field">{{ labels.sidebar }}
+		<select v-model="communitySidebar">
+			<option :value="true">{{ i18n.ts.auto }}</option>
+			<option :value="false">{{ i18n.ts.widgets }}</option>
+		</select>
+	</label>
+	<label :class="ui.field">{{ labels.mobile }}
+		<select v-model="communityMobileNavigation">
+			<option :value="true">{{ labels.five }}</option>
+			<option :value="false">{{ labels.classic }}</option>
+		</select>
+	</label>
+	<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
+	<p :class="ui.hint">{{ labels.instant }}</p>
+	<details :class="ui.details" :open="isParentOfTarget">
+		<summary>{{ i18n.ts.advancedSettings }}</summary>
+		<div class="_gaps_m">
+			<MkPreferenceContainer k="communityDesktopNavigation">
+				<MkSwitch v-model="communityDesktopNavigation">
+					<template #label>{{ i18n.ts._communityLayout.compact }}</template>
+					<template #caption>{{ i18n.ts._communityLayout.compactHint }}</template>
 				</MkSwitch>
 			</MkPreferenceContainer>
-		</SearchMarker>
-	</div>
+			<MkPreferenceContainer k="communitySidebar">
+				<MkSwitch v-model="communitySidebar">
+					<template #label>{{ i18n.ts._communityLayout.sidebar }}</template>
+					<template #caption>{{ i18n.ts._communityLayout.sidebarHint }}</template>
+				</MkSwitch>
+			</MkPreferenceContainer>
+			<MkPreferenceContainer k="communityMobileNavigation">
+				<MkSwitch v-model="communityMobileNavigation">
+					<template #label>{{ i18n.ts._community.mobileNavigation }}</template>
+				</MkSwitch>
+			</MkPreferenceContainer>
+			<FormSlot>
+				<template #label>{{ i18n.ts.navbar }}</template>
+				<MkContainer :showHeader="false">
+					<MkDraggable
+						v-model="items"
+						direction="vertical"
+						manualDragStart
+					>
+						<template #default="{ item, dragStart }">
+							<div
+								v-if="item.type === '-' || navbarItemDef[item.type]"
+								:class="$style.item"
+							>
+								<button class="_button" :class="$style.itemHandle" :aria-label="i18n.ts.sort" :draggable="true" @dragstart.stop="dragStart"><i class="ti ti-menu"></i></button>
+								<i class="ti-fw" :class="[$style.itemIcon, navbarItemDef[item.type]?.icon]"></i><span :class="$style.itemText">{{ navbarItemDef[item.type]?.title ?? i18n.ts.divider }}</span>
+								<button class="_button" :class="$style.itemRemove" :aria-label="i18n.ts.remove" @click="removeItem(item.id)"><i class="ti ti-x"></i></button>
+							</div>
+						</template>
+					</MkDraggable>
+				</MkContainer>
+			</FormSlot>
+			<div class="_buttons">
+				<MkButton @click="addItem"><i class="ti ti-plus"></i> {{ i18n.ts.addItem }}</MkButton>
+				<MkButton danger @click="reset"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
+				<MkButton primary class="save" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+			</div>
+
+			<MkRadios
+				v-model="menuDisplay"
+				:options="[
+					{ value: 'sideFull', label: labels.full },
+					{ value: 'sideIcon', label: labels.icons },
+				]"
+			>
+				<template #label>{{ i18n.ts.display }}</template>
+			</MkRadios>
+
+			<SearchMarker :keywords="['navbar', 'sidebar', 'toggle', 'button', 'sub']">
+				<MkPreferenceContainer k="showNavbarSubButtons">
+					<MkSwitch v-model="showNavbarSubButtons">
+						<template #label><SearchLabel>{{ i18n.ts._settings.showNavbarSubButtons }}</SearchLabel></template>
+					</MkSwitch>
+				</MkPreferenceContainer>
+			</SearchMarker>
+		</div>
+	</details>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
+import ui from './account.module.scss';
 import { computed, ref } from 'vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -88,6 +112,8 @@ import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 import { genId } from '@/utility/id.js';
+
+const labels = i18n.ts._communityPreferences;
 
 const items = ref(prefer.s.menu.map(x => ({
 	id: genId(),
@@ -171,7 +197,7 @@ definePage(() => ({
 	z-index: 10000;
 	width: 32px;
 	height: 32px;
-	color: #ff2a2a;
+	color: var(--MI_THEME-error);
 	right: 8px;
 	opacity: 0.8;
 }

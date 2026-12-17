@@ -32,6 +32,18 @@ export const packedGalleryPostSchema = {
 			ref: 'UserLite',
 			optional: false, nullable: false,
 		},
+		creation: {
+			type: 'object', optional: true, nullable: true,
+			properties: {
+				kind: { type: 'string', optional: false, nullable: false, enum: ['art', 'comic', 'cos', 'photo', 'review', 'other'] },
+				rights: { type: 'string', optional: false, nullable: false, enum: ['original', 'fan', 'repost'] },
+				credit: { type: 'string', optional: false, nullable: false },
+				series: { type: 'string', optional: false, nullable: false },
+				work: { type: 'string', optional: false, nullable: false },
+				character: { type: 'string', optional: false, nullable: false },
+				spoiler: { type: 'boolean', optional: false, nullable: false },
+			},
+		},
 		title: {
 			type: 'string',
 			optional: false, nullable: false,

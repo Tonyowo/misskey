@@ -11,9 +11,10 @@ import { i18n } from '@/i18n.js';
 
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn(items => items.find((item: { text: string }) => item.text === i18n.ts._community.subscriptions)?.action()) }));
 const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false }));
-vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice' }; } }));
+vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice', policies: { chatAvailability: 'available' } }; } }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ replace: env.replace, currentRoute: { value: { path: '/explore' } } }) }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: '<div data-testid="sidebar"/>' } }));
 vi.mock('@/pages/explore.featured.vue', () => ({ default: { template: '<div data-testid="featured"/>' } }));
 vi.mock('@/pages/explore.users.vue', () => ({ default: { template: '<div data-testid="users"/>' } }));
 vi.mock('@/pages/explore.roles.vue', () => ({ default: { template: '<div data-testid="roles"/>' } }));
@@ -59,4 +60,16 @@ test('a shared subscriptions URL falls back to public discovery for a guest', ()
 	const view = open('subscriptions');
 	expect(view.getByTestId('featured')).toBeTruthy();
 	expect(view.queryByRole('button', { name: i18n.ts._community.subscriptions })).toBeNull();
+});
+
+test('room and channel links select the community tab, without a guest chat dead end', async () => {
+	const view = open('groups');
+	expect(view.getByRole('button', { name: i18n.ts._community.publicRooms }).getAttribute('aria-pressed')).toBe('true');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.channel }));
+	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'channels' });
+	cleanup();
+	env.guest = true;
+	const guest = open('groups');
+	expect(guest.queryByRole('button', { name: i18n.ts._community.publicRooms })).toBeNull();
+	expect(guest.getByTestId('users')).toBeTruthy();
 });

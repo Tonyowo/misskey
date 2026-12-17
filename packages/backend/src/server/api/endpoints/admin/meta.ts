@@ -9,6 +9,7 @@ import { MetaService } from '@/core/MetaService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
+import { interestCategoriesSchema } from '@/models/json-schema/meta.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 export const meta = {
@@ -147,6 +148,8 @@ export const meta = {
 					nullable: false,
 				},
 			},
+			interestRevision: { type: 'string', optional: false, nullable: false },
+			interestCategories: interestCategoriesSchema,
 			pinnedUsers: {
 				type: 'array',
 				optional: false, nullable: false,
@@ -693,6 +696,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				translatorAvailable: instance.deeplAuthKey != null,
 				cacheRemoteFiles: instance.cacheRemoteFiles,
 				cacheRemoteSensitiveFiles: instance.cacheRemoteSensitiveFiles,
+				interestRevision: this.metaService.interestRevision(instance),
+				interestCategories: instance.interestCategories,
 				pinnedUsers: instance.pinnedUsers,
 				hiddenTags: instance.hiddenTags,
 				blockedHosts: instance.blockedHosts,

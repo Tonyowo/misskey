@@ -59,15 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async () => {
 			const ranking = await this.featuredService.getHashtagsRanking(10);
 
-			const charts = ranking.length === 0 ? {} : await this.hashtagService.getCharts(ranking, 20);
-
-			const stats = ranking.map((tag, i) => ({
-				tag,
-				chart: charts[tag],
-				usersCount: Math.max(...charts[tag]),
-			}));
-
-			return stats;
+			return await this.hashtagService.getTrends(ranking, 20);
 		});
 	}
 }

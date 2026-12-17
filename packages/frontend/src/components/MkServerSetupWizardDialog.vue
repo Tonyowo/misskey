@@ -11,9 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:width="500"
 	:height="600"
 	@close="onCloseModalWindow"
+	@esc="onCloseModalWindow"
 	@closed="emit('closed')"
 >
-	<template #header>Server setup wizard</template>
+	<template #header>{{ i18n.ts._communityPanel.wizard }}</template>
 	<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
 		<Suspense>
 			<template #default>
@@ -29,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { useTemplateRef } from 'vue';
+import { i18n } from '@/i18n.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkServerSetupWizard from '@/components/MkServerSetupWizard.vue';
 

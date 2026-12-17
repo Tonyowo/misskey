@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:zPriority="'high'"
 	:anchorElement="anchorElement"
 	:transparentBg="true"
+	:preferType="menuTitle && compact && prefer.s.menuStyle === 'auto' ? 'drawer' : 'auto'"
 	:returnFocusTo="returnFocusTo"
 	@click="click"
 	@close="onModalClose"
@@ -18,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<MkMenu
 		:items="items"
+		:menuTitle="menuTitle"
 		:align="align"
 		:width="width"
 		:max-height="maxHeight"
@@ -34,12 +36,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, useTemplateRef } from 'vue';
+import { prefer } from '@/preferences.js';
 import MkModal from './MkModal.vue';
 import MkMenu from './MkMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 
 defineProps<{
 	items: MenuItem[];
+	menuTitle?: string;
 	align?: 'center' | string;
 	width?: number;
 	anchorElement?: HTMLElement | null;
@@ -53,6 +57,7 @@ const emit = defineEmits<{
 	(ev: 'closing'): void;
 }>();
 
+const compact = window.matchMedia('(max-width: 600px)').matches;
 const modal = useTemplateRef('modal');
 const manualShowing = ref(true);
 const hiding = ref(false);

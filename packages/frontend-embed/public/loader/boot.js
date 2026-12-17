@@ -39,7 +39,7 @@
 		if (supportedLangs.includes(navigator.language)) {
 			lang = navigator.language;
 		} else {
-			lang = supportedLangs.find(x => x.split('-')[0] === navigator.language);
+			lang = /^zh-(TW|HK|MO|Hant)/i.test(navigator.language) ? 'zh-TW' : supportedLangs.find(x => x.split('-')[0] === navigator.language.split('-')[0]);
 
 			// Fallback
 			if (lang == null) lang = 'en-US';
@@ -86,33 +86,32 @@
 			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
 		}
 
-		let messages = null;
-		const bootloaderLocales = localStorage.getItem('bootloaderLocales');
-		if (bootloaderLocales) {
-			messages = JSON.parse(bootloaderLocales);
+		let language = navigator.language;
+		let messages = {};
+		try {
+			language = localStorage.getItem('lang') || language;
+			const legacy = JSON.parse(localStorage.getItem('locale') || '{}');
+			messages = JSON.parse(localStorage.getItem('bootloaderLocales') || 'null') || {
+				...legacy?._bootErrors, reload: legacy?.reload,
+			};
+		} catch {
+			// Recovery must still work when storage is unavailable.
 		}
-		if (!messages) {
-			// older version of misskey does not store bootloaderLocales, stores locale as a whole
-			const legacyLocale = localStorage.getItem('locale');
-			if (legacyLocale) {
-				const parsed = JSON.parse(legacyLocale);
-				messages = {
-					...(parsed._bootErrors ?? {}),
-					reload: parsed.reload,
-				};
-			}
-		}
-		if (!messages) messages = {};
-
-		const title = messages?.title || 'Failed to initialize Misskey';
-		const reload = messages?.reload || 'Reload';
+		const dictionaries = /*__RECOVERY__*/{};
+		const key = /^zh-(TW|HK|MO|Hant)/i.test(language) ? 'zh-TW' : language.startsWith('zh') ? 'zh-CN' : language.startsWith('ja') ? 'ja-JP' : language.startsWith('en') ? 'en-US' : '';
+		const recovery = dictionaries[key];
+		document.documentElement.lang = language;
+		const title = recovery?.failed || messages?.title || 'Could not load this page';
+		const reload = recovery?.reload || messages?.reload || 'Reload';
 
 		document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 9v4" /><path d="M12 16v.01" /></svg>
-		<div class="message">${title}</div>
-		<div class="submessage">Error Code: ${code}</div>
+		<div class="message"></div>
+		<div class="submessage">${code}</div>
 		<button onclick="location.reload(!0)">
-			<div>${reload}</div>
+			<div></div>
 		</button>`;
+		document.querySelector('.message').textContent = title;
+		document.querySelector('button div').textContent = reload;
 		addStyle(`
 		#misskey_app,
 		#splash {

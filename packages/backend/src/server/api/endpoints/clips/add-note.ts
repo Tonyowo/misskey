@@ -24,6 +24,12 @@ export const meta = {
 	},
 
 	errors: {
+		publicClip: {
+			message: 'The collection is public. Confirm before adding the note.',
+			code: 'PUBLIC_CLIP_CONFIRMATION_REQUIRED',
+			id: '40a94463-422f-4b4b-915b-bc59cfecabd5',
+		},
+
 		noSuchClip: {
 			message: 'No such clip.',
 			code: 'NO_SUCH_CLIP',
@@ -53,6 +59,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		allowPublic: { type: 'boolean' },
 		clipId: { type: 'string', format: 'misskey:id' },
 		noteId: { type: 'string', format: 'misskey:id' },
 	},
@@ -66,9 +73,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			try {
-				await this.clipService.addNote(me, ps.clipId, ps.noteId);
+				await this.clipService.addNote(me, ps.clipId, ps.noteId, ps.allowPublic);
 			} catch (e) {
-				if (e instanceof ClipService.NoSuchClipError) {
+				if (e instanceof ClipService.PublicClipError) {
+					throw new ApiError(meta.errors.publicClip);
+				} else if (e instanceof ClipService.NoSuchClipError) {
 					throw new ApiError(meta.errors.noSuchClip);
 				} else if (e instanceof ClipService.NoSuchNoteError) {
 					throw new ApiError(meta.errors.noSuchNote);

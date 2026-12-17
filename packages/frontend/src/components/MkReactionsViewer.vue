@@ -25,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@reactionToggled="onMockToggleReaction"
 	/>
 	<slot v-if="hasMoreReactions" name="more"></slot>
+	<slot name="add"></slot>
 </component>
 </template>
 

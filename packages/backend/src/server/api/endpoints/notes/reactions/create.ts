@@ -19,6 +19,12 @@ export const meta = {
 	kind: 'write:reactions',
 
 	errors: {
+		unavailable: {
+			message: 'This reaction cannot be used on the note.',
+			code: 'REACTION_UNAVAILABLE',
+			id: '6ade7526-dce0-4e07-a09b-dd68afecb537',
+		},
+
 		noSuchNote: {
 			message: 'No such note.',
 			code: 'NO_SUCH_NOTE',
@@ -50,6 +56,7 @@ export const paramDef = {
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
 		reaction: { type: 'string' },
+		rejectFallback: { type: 'boolean' },
 	},
 	required: ['noteId', 'reaction'],
 } as const;
@@ -65,7 +72,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err.id === '9725d0ce-ba28-4dde-95a7-2cbb2c15de24') throw new ApiError(meta.errors.noSuchNote);
 				throw err;
 			});
-			await this.reactionService.create(me, note, ps.reaction).catch(err => {
+			await this.reactionService.create(me, note, ps.reaction, ps.rejectFallback).catch(err => {
+				if (err.id === '68e9d2d1-48bf-42c2-b90a-b20e09fd3d48') throw new ApiError(meta.errors.noSuchNote);
+				if (err.id === 'ff98bc4b-ca73-455d-9bea-7561e4568770') throw new ApiError(meta.errors.unavailable);
 				if (err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') throw new ApiError(meta.errors.alreadyReacted);
 				if (err.id === 'e70412a4-7197-4726-8e74-f3e0deb92aa7') throw new ApiError(meta.errors.youHaveBeenBlocked);
 				if (err.id === '12c35529-3c79-4327-b1cc-e2cf63a71925') throw new ApiError(meta.errors.cannotReactToRenote);

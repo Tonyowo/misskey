@@ -350,4 +350,36 @@ watch(opened, (isOpened) => {
 	background-image: repeating-linear-gradient(135deg, transparent, transparent 5px, var(--MI_THEME-panel) 5px, var(--MI_THEME-panel) 10px);
 	border-radius: 0 0 6px 6px;
 }
+@mixin formFolder {
+	.header {
+		min-height: 50px;
+		padding: 12px 15px;
+		border-radius: var(--MI-radius);
+		background: var(--MI_THEME-bg);
+
+		&.opened {
+			border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+			background: var(--MI_THEME-accentedBg);
+		}
+	}
+
+	.headerText { white-space: normal; overflow-wrap: anywhere; }
+	.headerTextMain { font-weight: 600; }
+	.headerRight { max-width: 45%; white-space: normal; overflow-wrap: anywhere; }
+
+	.body, .body.bgSame {
+		border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+		background: var(--MI_THEME-panel);
+		border: 1px solid var(--MI_THEME-divider);
+		border-top: 0;
+	}
+
+	.inBodyFooter {
+		background: var(--MI_THEME-panel);
+		border-top: 1px solid var(--MI_THEME-divider);
+		border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+	}
+}
+@container adminForm (min-width: 0px) { @include formFolder; }
+@container toolForm (min-width: 0px) { @include formFolder; }
 </style>

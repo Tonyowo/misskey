@@ -9,7 +9,7 @@ import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
 describe('desktop community navigation', () => {
 	test('compact mode shows the same destinations for legacy and community accounts', () => {
 		const menu = Object.freeze(['notifications', 'drive', 'channels']);
-		expect(getDesktopNavigationItems(menu, true)).toEqual(['explore', 'search', 'messages', 'profile']);
+		expect(getDesktopNavigationItems(menu, true)).toEqual(['explore', 'kuping', 'search', 'messages', 'profile']);
 		expect(getDesktopNavigationItems(menu, false)).toEqual(menu);
 	});
 

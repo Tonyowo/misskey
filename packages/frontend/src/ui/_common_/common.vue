@@ -63,8 +63,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-on="popup.events"
 />
 
+<MkToast
+	v-if="activeToast"
+	:key="activeToast.id"
+	:toastId="activeToast.id"
+	:message="activeToast.message"
+	:action="activeToast.action"
+	:paused="feedbackPaused"
+	@closed="dismissToast"
+/>
+
 <component
 	:is="prefer.s.animation ? TransitionGroup : 'div'"
+	v-if="!activeToast && !feedbackPaused"
 	tag="div"
 	:class="[$style.notifications, {
 		[$style.notificationsPosition_leftTop]: prefer.s.notificationPosition === 'leftTop',
@@ -102,7 +113,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
+import { computed, defineAsyncComponent, ref, TransitionGroup } from 'vue';
+import MkToast from '@/components/MkToast.vue';
+import { activeToast, dismissToast, visibleModals } from '@/utility/feedback.js';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import { swInject } from './sw-inject.js';
@@ -128,15 +141,15 @@ const widgetsShowing = defineModel<boolean>('widgetsShowing');
 
 const dev = _DEV_;
 
+const feedbackPaused = computed(() => visibleModals.value > 0 || !!drawerMenuShowing.value || !!widgetsShowing.value);
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
 function onNotification(notification: Misskey.entities.Notification) {
-	if (window.document.visibilityState === 'visible') {
+	// Achievements remain available in the notification history without interrupting the current task.
+	if (notification.type === 'achievementEarned') return;
+	if (window.document.visibilityState === 'visible' && !activeToast.value && !feedbackPaused.value) {
 		// A transient toast must not mark the entire notification history as read.
-		notifications.value.unshift(notification);
-		window.setTimeout(() => {
-			if (notifications.value.length > 3) notifications.value.pop();
-		}, 500);
+		notifications.value = [notification];
 
 		window.setTimeout(() => {
 			notifications.value = notifications.value.filter(x => x.id !== notification.id);
@@ -214,7 +227,16 @@ if ($i) {
 .transition_notification_move,
 .transition_notification_enterActive,
 .transition_notification_leaveActive {
-	transition: opacity 0.3s, transform 0.3s !important;
+	transition: opacity 160ms, transform 160ms !important;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none !important;
+		transform: none !important;
+	}
+}
+
+.transition_notification_leaveActive {
+	display: none;
 }
 .transition_notification_enterFrom {
 	opacity: 0;

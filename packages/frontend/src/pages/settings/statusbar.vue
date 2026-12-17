@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps_m">
-	<MkFolder v-for="x in statusbars" :key="x.id">
-		<template #label>{{ x.type ?? i18n.ts.notSet }}</template>
-		<template #suffix>{{ x.name }}</template>
+	<MkInfo v-if="!statusbars.length">{{ i18n.ts._toolbox.statusHint }}</MkInfo>
+	<MkFolder v-for="x in statusbars" :key="x.id" :defaultOpen="x.type == null">
+		<template #label>{{ x.name || x.type || i18n.ts.notSet }}</template>
+		<template #suffix>{{ x.name ? x.type : '' }}</template>
 		<XStatusbar :_id="x.id" :userLists="userLists"/>
 	</MkFolder>
-	<MkButton primary @click="add">{{ i18n.ts.add }}</MkButton>
+	<MkButton primary full rounded @click="add"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
 </div>
 </template>
 
@@ -19,6 +20,7 @@ import { onMounted, ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import XStatusbar from './statusbar.statusbar.vue';
 import { genId } from '@/utility/id.js';
+import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';

@@ -221,25 +221,29 @@ function restoreDraft(draft: Misskey.entities.NoteDraft) {
 async function deleteDraft(draft: Misskey.entities.NoteDraft) {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.ts._drafts.deleteAreYouSure,
 	});
 
 	if (canceled) return;
 
-	os.apiWithDialog('notes/drafts/delete', { draftId: draft.id }).then(() => {
+	os.apiWithDialog('notes/drafts/delete', { draftId: draft.id, ifRevision: draft.revision }).then(() => {
 		currentDraftsCount.value = Math.max(0, currentDraftsCount.value - 1);
-		(tab.value === 'scheduled' ? scheduledPaginator : draftsPaginator).reload();
-	});
+	}).catch(() => {
+		// apiWithDialog shows the error. Reload the latest revision on conflict.
+	}).finally(() => (draft.isActuallyScheduled ? scheduledPaginator : draftsPaginator).reload());
 }
 
 async function cancelSchedule(draft: Misskey.entities.NoteDraft) {
 	os.apiWithDialog('notes/drafts/update', {
 		draftId: draft.id,
+		ifRevision: draft.revision,
 		isActuallyScheduled: false,
 		scheduledAt: null,
-	}).then(() => {
-		scheduledPaginator.reload();
-	});
+	}).catch(() => {
+		// The server may have accepted a newer version on another device.
+	}).finally(() => scheduledPaginator.reload());
 }
 </script>
 

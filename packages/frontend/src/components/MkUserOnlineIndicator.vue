@@ -6,6 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	v-tooltip="text"
+	role="img"
+	:aria-label="text"
 	:class="[$style.root, {
 		[$style.status_online]: user.onlineStatus === 'online',
 		[$style.status_active]: user.onlineStatus === 'active',
@@ -40,19 +42,21 @@ const text = computed(() => {
 	border-radius: 120%; // Blinkのバグか知らんけど、100%ぴったりにすると何故か若干楕円でレンダリングされる
 
 	&.status_online {
-		background: #58d4c9;
+		background: var(--MI_THEME-success);
 	}
 
 	&.status_active {
-		background: #e4bc48;
+		background: var(--MI_THEME-warn);
 	}
 
 	&.status_offline {
-		background: #ea5353;
+		background: var(--MI_THEME-muted);
 	}
 
 	&.status_unknown {
-		background: #888;
+		background: var(--MI_THEME-panel);
+		outline: 1px solid var(--MI_THEME-muted);
+		outline-offset: -1px;
 	}
 }
 </style>

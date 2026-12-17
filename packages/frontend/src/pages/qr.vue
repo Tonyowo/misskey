@@ -4,16 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root" class="_pageScrollable">
+<PageWithHeader>
 	<div class="_spacer" :class="$style.main">
-		<MkButton v-if="read" :class="$style.button" rounded @click="read = false"><i class="ti ti-qrcode"></i> {{ i18n.ts._qr.showTabTitle }}</MkButton>
-		<MkButton v-else :class="$style.button" rounded @click="read = true"><i class="ti ti-scan"></i> {{ i18n.ts._qr.readTabTitle }}</MkButton>
+		<MkButton v-if="read" :class="$style.button" primary rounded @click="read = false"><i class="ti ti-qrcode"></i> {{ i18n.ts._qr.showTabTitle }}</MkButton>
+		<MkButton v-else :class="$style.button" primary rounded @click="read = true"><i class="ti ti-scan"></i> {{ i18n.ts._qr.readTabTitle }}</MkButton>
 
 		<MkQrRead v-if="read"/>
 		<MkQrShow v-else/>
 	</div>
-	<MkPolkadots v-if="!read" accented revered :height="200" style="position: sticky; bottom: 0; margin-top: -200px;"/>
-</div>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
@@ -23,7 +22,6 @@ import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i';
 import MkButton from '@/components/MkButton.vue';
-import MkPolkadots from '@/components/MkPolkadots.vue';
 
 // router definitionでloginRequiredが設定されているためエラーハンドリングしない
 const $i = ensureSignin();
@@ -39,12 +37,8 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.root {
-	height: 100%;
-}
-
 .main {
-	min-height: 100%;
+	padding-block: 22px;
 	display: flex;
 	flex-direction: column;
 	position: relative;
@@ -52,6 +46,8 @@ definePage(() => ({
 }
 
 .button {
-	margin: 0 auto 16px auto;
+	margin: 0 auto 16px;
+	width: min(100%, 326px);
+	min-height: 46px;
 }
 </style>

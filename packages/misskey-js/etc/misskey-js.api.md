@@ -154,6 +154,12 @@ type AdminCaptchaCurrentResponse = operations['admin___captcha___current']['resp
 type AdminCaptchaSaveRequest = operations['admin___captcha___save']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type AdminCommunityPulseResponse = operations['admin___community-pulse']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminCommunityReviewRequest = operations['admin___community-review']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type AdminDeleteAccountRequest = operations['admin___delete-account']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -166,10 +172,22 @@ type AdminDriveFilesRequest = operations['admin___drive___files']['requestBody']
 type AdminDriveFilesResponse = operations['admin___drive___files']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminDriveMediaReportRequest = operations['admin___drive___media-report']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminDriveMediaReportResponse = operations['admin___drive___media-report']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminDriveShowFileRequest = operations['admin___drive___show-file']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type AdminDriveShowFileResponse = operations['admin___drive___show-file']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminDriveStorageRequest = operations['admin___drive___storage']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminDriveStorageResponse = operations['admin___drive___storage']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AdminEmojiAddAliasesBulkRequest = operations['admin___emoji___add-aliases-bulk']['requestBody']['content']['application/json'];
@@ -346,6 +364,12 @@ type AdminResolveAbuseUserReportRequest = operations['admin___resolve-abuse-user
 type AdminReviewAbuseUserReportRequest = operations['admin___review-abuse-user-report']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type AdminReviewWorkLinkRequest = operations['admin___review-work-link']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminReviewWorkScoreRequest = operations['admin___review-work-score']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type AdminRolesAssignRequest = operations['admin___roles___assign']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -466,12 +490,45 @@ type AdminUpdateProxyAccountResponse = operations['admin___update-proxy-account'
 type AdminUpdateUserNoteRequest = operations['admin___update-user-note']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type AdminUpdateVerificationRequest = operations['admin___update-verification']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminUpdateWorkRequest = operations['admin___update-work']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminUpdateWorkSyncRequest = operations['admin___update-work-sync']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkLinksRequest = operations['admin___work-links']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkLinksResponse = operations['admin___work-links']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkScoresRequest = operations['admin___work-scores']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkScoresResponse = operations['admin___work-scores']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkSyncResponse = operations['admin___work-sync']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type Announcement = components['schemas']['Announcement'];
 
 // @public (undocumented)
 type AnnouncementCreated = {
     announcement: Announcement;
 };
+
+// @public (undocumented)
+type AnnouncementsAlbumRequest = operations['announcements___album']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AnnouncementsAlbumResponse = operations['announcements___album']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AnnouncementsAlbumUpdateRequest = operations['announcements___album-update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type AnnouncementsRequest = operations['announcements']['requestBody']['content']['application/json'];
@@ -687,6 +744,13 @@ export type Channels = {
             notificationFlushed: () => void;
             unreadAntenna: (payload: Antenna) => void;
             newChatMessage: (payload: ChatMessage) => void;
+            chatRead: (payload: {
+                hasUnread: boolean;
+            }) => void;
+            chatJoinRequestResolved: (payload: {
+                roomId: string;
+                accepted: boolean;
+            }) => void;
             readAllAnnouncements: () => void;
             myTokenRegenerated: () => void;
             signin: (payload: Signin) => void;
@@ -714,11 +778,16 @@ export type Channels = {
     };
     localTimeline: {
         params: {
+            groupReplies?: boolean;
             withRenotes?: boolean;
             withReplies?: boolean;
             withFiles?: boolean;
         };
         events: {
+            discussion: (payload: {
+                id: string;
+                parentId: string;
+            }) => void;
             note: (payload: Note) => void;
         };
         receives: null;
@@ -1737,12 +1806,18 @@ declare namespace entities {
         AdminAvatarDecorationsUpdateRequest,
         AdminCaptchaCurrentResponse,
         AdminCaptchaSaveRequest,
+        AdminCommunityPulseResponse,
+        AdminCommunityReviewRequest,
         AdminDeleteAccountRequest,
         AdminDeleteAllFilesOfAUserRequest,
         AdminDriveFilesRequest,
         AdminDriveFilesResponse,
+        AdminDriveMediaReportRequest,
+        AdminDriveMediaReportResponse,
         AdminDriveShowFileRequest,
         AdminDriveShowFileResponse,
+        AdminDriveStorageRequest,
+        AdminDriveStorageResponse,
         AdminEmojiAddRequest,
         AdminEmojiAddResponse,
         AdminEmojiAddAliasesBulkRequest,
@@ -1801,6 +1876,8 @@ declare namespace entities {
         AdminResetPasswordResponse,
         AdminResolveAbuseUserReportRequest,
         AdminReviewAbuseUserReportRequest,
+        AdminReviewWorkLinkRequest,
+        AdminReviewWorkScoreRequest,
         AdminRolesAssignRequest,
         AdminRolesCreateRequest,
         AdminRolesCreateResponse,
@@ -1841,8 +1918,19 @@ declare namespace entities {
         AdminUpdateProxyAccountRequest,
         AdminUpdateProxyAccountResponse,
         AdminUpdateUserNoteRequest,
+        AdminUpdateVerificationRequest,
+        AdminUpdateWorkRequest,
+        AdminUpdateWorkSyncRequest,
+        AdminWorkLinksRequest,
+        AdminWorkLinksResponse,
+        AdminWorkScoresRequest,
+        AdminWorkScoresResponse,
+        AdminWorkSyncResponse,
         AnnouncementsRequest,
         AnnouncementsResponse,
+        AnnouncementsAlbumRequest,
+        AnnouncementsAlbumResponse,
+        AnnouncementsAlbumUpdateRequest,
         AnnouncementsShowRequest,
         AnnouncementsShowResponse,
         AntennasCreateRequest,
@@ -2164,6 +2252,7 @@ declare namespace entities {
         IAuthorizedAppsResponse,
         IChangePasswordRequest,
         IClaimAchievementRequest,
+        ICommunityPulseRequest,
         IDeleteAccountRequest,
         IExportFollowingRequest,
         IFavoritesRequest,
@@ -2172,6 +2261,7 @@ declare namespace entities {
         IGalleryLikesResponse,
         IGalleryPostsRequest,
         IGalleryPostsResponse,
+        IGalleryUpdatesResponse,
         IImportAntennasRequest,
         IImportBlockingRequest,
         IImportFollowingRequest,
@@ -2204,6 +2294,7 @@ declare namespace entities {
         IRegistryRemoveRequest,
         IRegistryScopesWithDomainResponse,
         IRegistrySetRequest,
+        IReportFeedbackRequest,
         IRevokeTokenRequest,
         ISigninHistoryRequest,
         ISigninHistoryResponse,
@@ -2213,6 +2304,8 @@ declare namespace entities {
         IUpdateResponse,
         IUpdateEmailRequest,
         IUpdateEmailResponse,
+        IUpdateHonorsRequest,
+        IUpdateHonorsResponse,
         IWebhooksCreateRequest,
         IWebhooksCreateResponse,
         IWebhooksDeleteRequest,
@@ -2247,6 +2340,8 @@ declare namespace entities {
         NotesCreateRequest,
         NotesCreateResponse,
         NotesDeleteRequest,
+        NotesDiscussionUpdatesRequest,
+        NotesDiscussionUpdatesResponse,
         NotesDraftsCountResponse,
         NotesDraftsCreateRequest,
         NotesDraftsCreateResponse,
@@ -2257,6 +2352,8 @@ declare namespace entities {
         NotesDraftsUpdateResponse,
         NotesFavoritesCreateRequest,
         NotesFavoritesDeleteRequest,
+        NotesFavoritesStatusesRequest,
+        NotesFavoritesStatusesResponse,
         NotesFeaturedRequest,
         NotesFeaturedResponse,
         NotesGlobalTimelineRequest,
@@ -2303,6 +2400,7 @@ declare namespace entities {
         NotesUpdateResponse,
         NotesUserListTimelineRequest,
         NotesUserListTimelineResponse,
+        NotesVisitDiscussionRequest,
         NotificationsCreateRequest,
         NotificationsReadRequest,
         NotificationsReadResponse,
@@ -2363,6 +2461,8 @@ declare namespace entities {
         UsersAchievementsResponse,
         UsersClipsRequest,
         UsersClipsResponse,
+        UsersDiscoveryRequest,
+        UsersDiscoveryResponse,
         UsersFeaturedNotesRequest,
         UsersFeaturedNotesResponse,
         UsersFlashsRequest,
@@ -2416,6 +2516,42 @@ declare namespace entities {
         V2AdminEmojiListRequest,
         V2AdminEmojiListResponse,
         VerifyEmailRequest,
+        WorksAwardVoteRequest,
+        WorksAwardsRequest,
+        WorksAwardsResponse,
+        WorksCalendarRequest,
+        WorksCalendarResponse,
+        WorksDiscoverRequest,
+        WorksDiscoverResponse,
+        WorksImportRequest,
+        WorksImportResponse,
+        WorksInteractRequest,
+        WorksLibraryRequest,
+        WorksLibraryResponse,
+        WorksLookupRequest,
+        WorksLookupResponse,
+        WorksPeersResponse,
+        WorksPreferenceRequest,
+        WorksRankingRequest,
+        WorksRankingResponse,
+        WorksRateRequest,
+        WorksRateResponse,
+        WorksRatingsRequest,
+        WorksRatingsResponse,
+        WorksRecommendationsRequest,
+        WorksRecommendationsResponse,
+        WorksRepliesRequest,
+        WorksRepliesResponse,
+        WorksScoreHistoryRequest,
+        WorksScoreHistoryResponse,
+        WorksSearchRequest,
+        WorksSearchResponse,
+        WorksShowRequest,
+        WorksShowResponse,
+        WorksShowcaseRequest,
+        WorksShowcaseResponse,
+        WorksSourcesResponse,
+        WorksUpdateLibraryRequest,
         Error_2 as Error,
         UserLite,
         UserDetailedNotMeOnly,
@@ -2846,6 +2982,9 @@ export interface IChannelConnection<Channel extends AnyOf<Channels> = AnyOf<Chan
 type IClaimAchievementRequest = operations['i___claim-achievement']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type ICommunityPulseRequest = operations['i___community-pulse']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type ID = string;
 
 // @public (undocumented)
@@ -2871,6 +3010,9 @@ type IGalleryPostsRequest = operations['i___gallery___posts']['requestBody']['co
 
 // @public (undocumented)
 type IGalleryPostsResponse = operations['i___gallery___posts']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type IGalleryUpdatesResponse = operations['i___gallery___updates']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type IImportAntennasRequest = operations['i___import-antennas']['requestBody']['content']['application/json'];
@@ -2987,6 +3129,9 @@ type IRegistryScopesWithDomainResponse = operations['i___registry___scopes-with-
 type IRegistrySetRequest = operations['i___registry___set']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type IReportFeedbackRequest = operations['i___report-feedback']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type IResponse = operations['i']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -3049,6 +3194,12 @@ type IUpdateEmailRequest = operations['i___update-email']['requestBody']['conten
 
 // @public (undocumented)
 type IUpdateEmailResponse = operations['i___update-email']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type IUpdateHonorsRequest = operations['i___update-honors']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IUpdateHonorsResponse = operations['i___update-honors']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type IUpdateRequest = operations['i___update']['requestBody']['content']['application/json'];
@@ -3126,7 +3277,7 @@ type ModerationLog = {
 }[keyof ModerationLogPayloads]);
 
 // @public (undocumented)
-export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "unsuspend", "updateUserNote", "addCustomEmoji", "updateCustomEmoji", "deleteCustomEmoji", "assignRole", "unassignRole", "createRole", "updateRole", "deleteRole", "clearQueue", "promoteQueue", "deleteDriveFile", "deleteNote", "createGlobalAnnouncement", "createUserAnnouncement", "updateGlobalAnnouncement", "updateUserAnnouncement", "deleteGlobalAnnouncement", "deleteUserAnnouncement", "resetPassword", "suspendRemoteInstance", "unsuspendRemoteInstance", "updateRemoteInstanceNote", "markSensitiveDriveFile", "unmarkSensitiveDriveFile", "resolveAbuseReport", "reviewAbuseReport", "forwardAbuseReport", "updateAbuseReportNote", "createInvitation", "createAd", "updateAd", "deleteAd", "createAvatarDecoration", "updateAvatarDecoration", "deleteAvatarDecoration", "unsetMfa", "unsetUserAvatar", "unsetUserBanner", "createSystemWebhook", "updateSystemWebhook", "deleteSystemWebhook", "createAbuseReportNotificationRecipient", "updateAbuseReportNotificationRecipient", "deleteAbuseReportNotificationRecipient", "deleteAccount", "deletePage", "deleteFlash", "deleteGalleryPost", "deleteChatRoom", "updateProxyAccountDescription"];
+export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "unsuspend", "updateVerification", "updateUserNote", "addCustomEmoji", "updateCustomEmoji", "deleteCustomEmoji", "assignRole", "unassignRole", "createRole", "updateRole", "deleteRole", "clearQueue", "promoteQueue", "deleteDriveFile", "deleteNote", "createGlobalAnnouncement", "createUserAnnouncement", "updateGlobalAnnouncement", "updateUserAnnouncement", "deleteGlobalAnnouncement", "deleteUserAnnouncement", "resetPassword", "suspendRemoteInstance", "unsuspendRemoteInstance", "updateRemoteInstanceNote", "markSensitiveDriveFile", "unmarkSensitiveDriveFile", "resolveAbuseReport", "reviewAbuseReport", "forwardAbuseReport", "updateAbuseReportNote", "createInvitation", "createAd", "updateAd", "deleteAd", "createAvatarDecoration", "updateAvatarDecoration", "deleteAvatarDecoration", "unsetMfa", "unsetUserAvatar", "unsetUserBanner", "createSystemWebhook", "updateSystemWebhook", "deleteSystemWebhook", "createAbuseReportNotificationRecipient", "updateAbuseReportNotificationRecipient", "deleteAbuseReportNotificationRecipient", "deleteAccount", "deletePage", "deleteFlash", "deleteGalleryPost", "deleteChatRoom", "updateProxyAccountDescription"];
 
 // @public (undocumented)
 type MuteCreateRequest = operations['mute___create']['requestBody']['content']['application/json'];
@@ -3202,6 +3353,12 @@ type NotesCreateResponse = operations['notes___create']['responses']['200']['con
 type NotesDeleteRequest = operations['notes___delete']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type NotesDiscussionUpdatesRequest = operations['notes___discussion-updates']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesDiscussionUpdatesResponse = operations['notes___discussion-updates']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesDraftsCountResponse = operations['notes___drafts___count']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -3230,6 +3387,12 @@ type NotesFavoritesCreateRequest = operations['notes___favorites___create']['req
 
 // @public (undocumented)
 type NotesFavoritesDeleteRequest = operations['notes___favorites___delete']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesFavoritesStatusesRequest = operations['notes___favorites___statuses']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesFavoritesStatusesResponse = operations['notes___favorites___statuses']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type NotesFeaturedRequest = operations['notes___featured']['requestBody']['content']['application/json'];
@@ -3376,6 +3539,9 @@ type NotesUserListTimelineRequest = operations['notes___user-list-timeline']['re
 type NotesUserListTimelineResponse = operations['notes___user-list-timeline']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type NotesVisitDiscussionRequest = operations['notes___visit-discussion']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 export const noteVisibilities: readonly ["public", "home", "followers", "specified"];
 
 // @public (undocumented)
@@ -3391,7 +3557,7 @@ type NotificationsReadRequest = operations['notifications___read']['requestBody'
 type NotificationsReadResponse = operations['notifications___read']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-export const notificationTypes: readonly ["note", "follow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "app", "roleAssigned", "chatRoomInvitationReceived", "achievementEarned", "exportCompleted", "abuseReportResolved", "test", "login", "createToken"];
+export const notificationTypes: readonly ["note", "follow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "app", "roleAssigned", "chatRoomInvitationReceived", "achievementEarned", "exportCompleted", "workLike", "workReply", "abuseReportResolved", "test", "login", "createToken"];
 
 // @public (undocumented)
 export function nyaize(text: string): string;
@@ -3860,6 +4026,12 @@ type UsersClipsRequest = operations['users___clips']['requestBody']['content']['
 type UsersClipsResponse = operations['users___clips']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type UsersDiscoveryRequest = operations['users___discovery']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type UsersDiscoveryResponse = operations['users___discovery']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type UsersFeaturedNotesRequest = operations['users___featured-notes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -4027,11 +4199,119 @@ type V2AdminEmojiListResponse = operations['v2___admin___emoji___list']['respons
 // @public (undocumented)
 type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['application/json'];
 
+// @public (undocumented)
+type WorksAwardsRequest = operations['works___awards']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksAwardsResponse = operations['works___awards']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksAwardVoteRequest = operations['works___award-vote']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksCalendarRequest = operations['works___calendar']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksCalendarResponse = operations['works___calendar']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksDiscoverRequest = operations['works___discover']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksDiscoverResponse = operations['works___discover']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksImportRequest = operations['works___import']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksImportResponse = operations['works___import']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksInteractRequest = operations['works___interact']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksLibraryRequest = operations['works___library']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksLibraryResponse = operations['works___library']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksLookupRequest = operations['works___lookup']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksLookupResponse = operations['works___lookup']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPeersResponse = operations['works___peers']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPreferenceRequest = operations['works___preference']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRankingRequest = operations['works___ranking']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRankingResponse = operations['works___ranking']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRateRequest = operations['works___rate']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRateResponse = operations['works___rate']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRatingsRequest = operations['works___ratings']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRatingsResponse = operations['works___ratings']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRecommendationsRequest = operations['works___recommendations']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRecommendationsResponse = operations['works___recommendations']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRepliesRequest = operations['works___replies']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRepliesResponse = operations['works___replies']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksScoreHistoryRequest = operations['works___score-history']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksScoreHistoryResponse = operations['works___score-history']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSearchRequest = operations['works___search']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSearchResponse = operations['works___search']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksShowcaseRequest = operations['works___showcase']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksShowcaseResponse = operations['works___showcase']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksShowRequest = operations['works___show']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksShowResponse = operations['works___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSourcesResponse = operations['works___sources']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksUpdateLibraryRequest = operations['works___update-library']['requestBody']['content']['application/json'];
+
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:67:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:237:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:252:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:241:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

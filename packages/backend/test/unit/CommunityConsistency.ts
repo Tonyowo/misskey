@@ -7,19 +7,32 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcryptjs';
 import type { TestingModule } from '@nestjs/testing';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import { meta as reportMeta } from '@/server/api/endpoints/users/report-abuse.js';
+import { meta as changeMeta } from '@/server/api/endpoints/i/change-password.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
 import { IdService } from '@/core/IdService.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { HashtagService } from '@/core/HashtagService.js';
+import { FeaturedService } from '@/core/FeaturedService.js';
 import { ChatService } from '@/core/ChatService.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { EmailService } from '@/core/EmailService.js';
 import { SignupService } from '@/core/SignupService.js';
+import { NotificationService } from '@/core/NotificationService.js';
+import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { allSettled } from '@/misc/promise-tracker.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { findVerifiedLocalEmailProfile } from '@/misc/account-email.js';
 import VerifyEmailEndpoint from '@/server/api/endpoints/verify-email.js';
 import ResetPasswordEndpoint from '@/server/api/endpoints/request-reset-password.js';
+import AdminResetEndpoint from '@/server/api/endpoints/admin/reset-password.js';
+import ChangePasswordEndpoint from '@/server/api/endpoints/i/change-password.js';
+import CompleteResetEndpoint from '@/server/api/endpoints/reset-password.js';
 import UpdateEmailEndpoint from '@/server/api/endpoints/i/update-email.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { ChatRoomMembershipsRepository, ChatRoomsRepository, NotesRepository, PasswordResetRequestsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
@@ -41,7 +54,7 @@ describe('community consistency with PostgreSQL transactions', () => {
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
 			imports: [GlobalModule, CoreModule],
-			providers: [VerifyEmailEndpoint, ResetPasswordEndpoint, UpdateEmailEndpoint],
+			providers: [VerifyEmailEndpoint, ResetPasswordEndpoint, UpdateEmailEndpoint, ChangePasswordEndpoint, CompleteResetEndpoint, AdminResetEndpoint],
 		}).compile();
 		await app.init();
 		users = app.get(DI.usersRepository);
@@ -76,6 +89,36 @@ describe('community consistency with PostgreSQL transactions', () => {
 		await members.save([b, c].map(user => ({ id: ids.gen(), roomId: room.id, userId: user.id, role: 'member' as const })));
 		return { owner, b, c, room };
 	}
+
+	test('counts independent ten-minute buckets and distinct participants across midnight', async () => {
+		const service = app.get(HashtagService);
+		const ranking = vi.spyOn(app.get(FeaturedService), 'updateHashtagsRanking').mockResolvedValue(undefined);
+		const tag = 'spring' + ids.gen();
+		const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-31T23:59:59Z'));
+		await service.updateHashtagsRanking(tag, 'alice');
+		now.mockReturnValue(Date.parse('2027-01-01T00:01:00Z'));
+		await service.updateHashtagsRanking(tag, 'alice');
+		await service.updateHashtagsRanking(tag, 'bob');
+		now.mockReturnValue(Date.parse('2027-01-01T00:19:59Z'));
+		await service.updateHashtagsRanking(tag, 'carol');
+		expect(ranking).toHaveBeenCalledTimes(3);
+		expect(await service.getChart(tag, 4)).toEqual([1, 2, 1, 0]);
+		expect(await service.getTrends([tag, tag + 'other'], 4)).toEqual([
+			{ tag, chart: [1, 2, 1, 0], usersCount: 3 },
+			{ tag: tag + 'other', chart: [0, 0, 0, 0], usersCount: 0 },
+		]);
+	});
+
+	test('a delayed group read receipt cannot clear a newer unread message', async () => {
+		const { owner, b, c, room } = await createRoom();
+		const first = await chat.createMessageToRoom(owner, room, { text: 'first' });
+		const latest = await chat.createMessageToRoom(owner, room, { text: 'second' });
+		await chat.readRoomChatMessage(b.id, room.id, first.id);
+		expect(await chat.getUnreadMarker(b.id, 'room', room.id)).toBe(latest.id);
+		await chat.readRoomChatMessage(b.id, room.id, latest.id);
+		expect(await chat.hasUnreadMessages(b.id)).toBe(false);
+		await chat.readAllChatMessages(c.id);
+	});
 
 	test('concurrent deletion decrements author and parent counts once and emits one event', async () => {
 		const author = await createUser();
@@ -195,6 +238,25 @@ describe('community consistency with PostgreSQL transactions', () => {
 		expect(await members.countBy({ roomId: room.id })).toBe(2);
 	});
 
+	test('production limits separate reporters and enforce the password change quota', async () => {
+		const limiter = (() => {
+			vi.stubEnv('NODE_ENV', 'production');
+			try {
+				return new RateLimiterService(app.get(DI.redis), app.get(LoggerService));
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		})();
+		const actor = ids.gen();
+		const report = { key: 'users/report-abuse', ...reportMeta.limit };
+		expect(await limiter.limit(report, actor)).toBeNull();
+		expect(await limiter.limit(report, actor)).toMatchObject({ code: 'BRIEF_REQUEST_INTERVAL' });
+		expect(await limiter.limit(report, ids.gen())).toBeNull();
+		const change = { key: 'i/change-password', ...changeMeta.limit };
+		for (let i = 0; i < change.max; i++) expect(await limiter.limit(change, actor)).toBeNull();
+		expect(await limiter.limit(change, actor)).toMatchObject({ code: 'RATE_LIMIT_EXCEEDED' });
+	});
+
 	test('password recovery accepts mixed case and sends only to the stored address', async () => {
 		const user = await createUser('Alice@Example.COM');
 		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
@@ -202,6 +264,33 @@ describe('community consistency with PostgreSQL transactions', () => {
 		expect(await resets.countBy({ userId: user.id })).toBe(1);
 		expect(send).toHaveBeenCalledOnce();
 		expect(send.mock.calls[0][0]).toBe('Alice@Example.COM');
+	});
+
+	test('simultaneous recovery requests send one message per account and preserve outstanding links', async () => {
+		const user = await createUser('cooldown@example.com');
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		await Promise.all(['cooldown@example.com', ' COOLDOWN@example.com '].map(address => reset.exec({ email: address }, null, null)));
+		expect(send).toHaveBeenCalledOnce();
+		expect(await resets.countBy({ userId: user.id })).toBe(1);
+		await createUser('another@example.com');
+		await reset.exec({ email: 'another@example.com' }, null, null);
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	test('legacy reset links expire and account changes never consume another account’s request', async () => {
+		const first = await createUser('first@example.com');
+		const second = await createUser('second@example.com');
+		vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		const active = 'a'.repeat(64);
+		const expired = 'b'.repeat(64);
+		await resets.insert([
+			{ id: ids.gen(), userId: first.id, token: active },
+			{ id: ids.gen(Date.now() - 31 * 60000), userId: second.id, token: expired },
+		]);
+		const endpoint = app.get(CompleteResetEndpoint);
+		await expect(endpoint.exec({ token: expired, password: 'after' }, null, null)).rejects.toMatchObject({ code: 'INVALID_RESET_REQUEST' });
+		await endpoint.exec({ token: active, password: 'after' }, null, null);
+		expect(await resets.countBy({ userId: second.id })).toBe(1);
 	});
 
 	test('legacy collisions resolve to no account and create no reset requests', async () => {
@@ -259,5 +348,93 @@ describe('community consistency with PostgreSQL transactions', () => {
 		const staleMessage = send.mock.calls.find(call => call[0] !== profile.email)!;
 		const staleCode = staleMessage[2].match(/\/verify-email\/([a-zA-Z0-9]+)/)![1];
 		await expect(verify.exec({ code: staleCode }, null, null)).rejects.toMatchObject({ code: 'NO_SUCH_CODE' });
+	});
+
+	test('only a verified previous address receives a removal notice, then the new address confirms', async () => {
+		const user = await createUser('old@example.com');
+		await profiles.update(user.id, { password: await bcrypt.hash('change-email', 8) });
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		await resets.insert({ id: ids.gen(), userId: user.id, token: 'x'.repeat(64) });
+		await app.get(UpdateEmailEndpoint).exec({ email: 'next@example.com', password: 'change-email' }, user as MiLocalUser, null);
+		expect(await resets.countBy({ userId: user.id })).toBe(0);
+		const { emailVerifyCode } = await profiles.findOneByOrFail({ userId: user.id });
+		expect(send.mock.calls.map(([to, subject]) => [to, subject])).toEqual([
+			['old@example.com', '邮箱已解绑'], ['next@example.com', '验证邮箱'],
+		]);
+		expect(send.mock.calls[0].join(' ')).not.toContain('next@example.com');
+		expect(send.mock.calls[0].join(' ')).not.toContain(emailVerifyCode);
+		await verify.exec({ code: emailVerifyCode! }, null, null);
+		expect(send.mock.calls[2].slice(0, 2)).toEqual(['next@example.com', '邮箱已验证']);
+	});
+
+	test('one reset link commits only one change and notification even under concurrent submission', async () => {
+		const user = await createUser('reset@example.com');
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		await reset.exec({ email: 'reset@example.com' }, null, null);
+		const token = send.mock.calls[0][2].match(/\/reset-password\/([a-z0-9]{64})/)![1];
+		expect((await resets.findOneByOrFail({ userId: user.id })).token).not.toBe(token);
+		await resets.insert({ id: ids.gen(), userId: user.id, token: 'z'.repeat(64) });
+		send.mockClear();
+		const endpoint = app.get(CompleteResetEndpoint);
+		const results = await Promise.allSettled(['one', 'two'].map(password => endpoint.exec({ token, password }, null, null)));
+		expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+		expect(await resets.countBy({ userId: user.id })).toBe(0);
+		expect(send).toHaveBeenCalledOnce();
+		expect(send.mock.calls[0].slice(0, 2)).toEqual(['reset@example.com', '密码已修改']);
+		expect(send.mock.calls[0].join(' ')).not.toContain(token);
+	});
+
+	test.each([true, false])('password change survives failed delivery, verified=%s', async verified => {
+		const user = await createUser('change@example.com', verified);
+		await profiles.update(user.id, { password: await bcrypt.hash('before', 8) });
+		const send = vi.spyOn(email, 'sendEmail').mockRejectedValue(new Error('mail offline'));
+		const change = app.get(ChangePasswordEndpoint);
+		await expect(change.exec({ currentPassword: 'wrong', newPassword: 'after' }, user as MiLocalUser, null)).rejects.toThrow();
+		expect(send).not.toHaveBeenCalled();
+		await resets.insert({ id: ids.gen(), userId: user.id, token: 'x'.repeat(64) });
+		await change.exec({ currentPassword: 'before', newPassword: 'after' }, user as MiLocalUser, null);
+		expect(await resets.countBy({ userId: user.id })).toBe(0);
+		expect(send).toHaveBeenCalledTimes(verified ? 1 : 0);
+		expect(await bcrypt.compare('after', (await profiles.findOneByOrFail({ userId: user.id })).password!)).toBe(true);
+	});
+
+	test('account security mail respects private language without changing the public profile', async () => {
+		const user = await createUser('private@example.com');
+		await profiles.update(user.id, { lang: 'ja-JP' });
+		await app.get(RegistryApiService).set(user.id, null, ['wowcool'], 'emailLanguage', 'zh-TW');
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		await app.get(AdminResetEndpoint).exec({ userId: user.id }, await createUser() as MiLocalUser, null);
+		expect(send.mock.calls[0][4]).toBe('zh-TW');
+		expect((await profiles.findOneByOrFail({ userId: user.id })).lang).toBe('ja-JP');
+	});
+
+	test('admin reset notifies the owner without including the temporary password', async () => {
+		const admin = await createUser();
+		const user = await createUser('owner@example.com');
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		await resets.insert({ id: ids.gen(), userId: user.id, token: 'x'.repeat(64) });
+		const result = await app.get(AdminResetEndpoint).exec({ userId: user.id }, admin as MiLocalUser, null);
+		expect(await resets.countBy({ userId: user.id })).toBe(0);
+		expect(send).toHaveBeenCalledOnce();
+		expect(send.mock.calls[0].slice(0, 2)).toEqual(['owner@example.com', '管理员已重置你的密码']);
+		expect(send.mock.calls[0].join(' ')).not.toContain(result.password);
+	});
+
+	test('an unread follow stays in the inbox, while security notifications can still push', async () => {
+		const recipient = await createUser('inbox@example.com');
+		const follower = await createUser();
+		const send = vi.spyOn(email, 'sendEmail').mockResolvedValue();
+		const push = vi.spyOn(app.get(PushNotificationService), 'pushNotification').mockResolvedValue(undefined);
+		const stream = vi.spyOn(app.get(GlobalEventService), 'publishMainStream');
+		const notifications = app.get(NotificationService);
+		notifications.createNotification(recipient.id, 'follow', {}, follower.id);
+		notifications.createNotification(recipient.id, 'login', {});
+		await allSettled();
+		await allSettled();
+		expect(stream).toHaveBeenCalledWith(recipient.id, 'notification', expect.objectContaining({ type: 'follow' }));
+		expect(stream).toHaveBeenCalledWith(recipient.id, 'unreadNotification', expect.objectContaining({ type: 'follow' }));
+		expect(push).toHaveBeenCalledOnce();
+		expect(push).toHaveBeenCalledWith(recipient.id, 'notification', expect.objectContaining({ type: 'login' }));
+		expect(send).not.toHaveBeenCalled();
 	});
 });

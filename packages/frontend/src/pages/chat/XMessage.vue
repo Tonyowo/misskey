@@ -4,12 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
+<strong v-if="standalone && !hidden">{{ searchResultLabel }}</strong>
 <div v-if="isSystemMessage" :class="$style.systemRoot">
 	<div :class="$style.systemChip">{{ systemEventText }}</div>
 	<MkTime :class="$style.systemTime" :time="message.createdAt"/>
 </div>
 
-<div v-else :class="[$style.root, { [$style.isMe]: isMe }]">
+<MkContentHidden v-else-if="hidden" :rule="hidden" @reveal="reveal"/>
+<div v-else :class="[$style.root, { [$style.isMe]: isMe && !standalone, [$style.result]: isSearchResult, [$style.standalone]: standalone }]">
 	<MkAvatar
 		:class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]"
 		:user="message.fromUser!"
@@ -21,19 +23,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@pointerleave="clearAvatarLongPress"
 	/>
 	<div :class="[$style.body, message.file != null ? $style.fullWidth : null]" @contextmenu.stop="onContextmenu">
-		<div :class="$style.header">
-			<template v-if="showSenderHeader && message.fromUser != null">
+		<div v-if="showSenderHeader" :class="$style.header">
+			<template v-if="message.fromUser != null">
 				<MkUserName :class="$style.senderName" :user="message.fromUser"/>
-				<MkAcct :class="$style.senderAcct" :user="message.fromUser"/>
-				<div v-if="message.fromUser.badgeRoles?.length" :class="$style.badgeRoles">
-					<img v-for="(role, i) in message.fromUser.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl!" alt=""/>
-				</div>
+				<span v-if="ownerId === message.fromUserId" :class="$style.owner">{{ i18n.ts._messageCenter.groupOwner }}</span>
+				<MkAcct v-if="isSearchResult || message.fromUser.host" :class="$style.senderAcct" :user="message.fromUser"/>
 			</template>
 		</div>
-		<MkFukidashi :class="$style.fukidashi" :tail="isMe ? 'right' : 'left'" :fullWidth="message.file != null" :accented="isMe">
+		<button
+			v-if="message.replyId"
+			class="_button" :class="$style.quote" :disabled="!canLocate || !message.replyPreview || !!replyHidden"
+			:title="i18n.ts._communityContent.chatShowOriginal"
+			@click="emit('locate', message.replyId)"
+		>
+			<i class="ti ti-corner-up-left" aria-hidden="true"></i>
+			<span v-if="message.replyPreview && !replyHidden" class="_nowrap"><bdi>{{ message.replyPreview.author }}</bdi> · {{ message.replyPreview.text || i18n.ts.file }}</span>
+			<span v-else class="_nowrap">{{ i18n.ts._communityContent.chatReplyUnavailable }}</span>
+		</button>
+		<div v-if="message.text || isMentionAll" :class="$style.bubble">
 			<div v-if="isMentionAll" :class="$style.mentionAll">
 				<i class="ti ti-speakerphone"></i>
-				<span>@全体成员</span>
+				<span>@{{ i18n.ts._groupChat.everyone }}</span>
 			</div>
 			<Mfm
 				v-if="message.text"
@@ -45,13 +55,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:enableEmojiMenu="true"
 				:enableEmojiMenuReaction="true"
 			/>
-			<MkMediaList v-if="message.file" :mediaList="[message.file]" :user="message.fromUser"/>
-		</MkFukidashi>
+		</div>
+		<MkMediaList v-if="message.file" :class="$style.media" :mediaList="[message.file]" :user="message.fromUser"/>
 		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
 		<div :class="$style.footer">
-			<button class="_textButton" :aria-label="i18n.ts.more" style="color: currentColor;" @click="showMenu"><i class="ti ti-dots-circle-horizontal"></i></button>
-			<MkTime :class="$style.time" :time="message.createdAt"/>
-			<MkA v-if="isSearchResult && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
+			<button class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
+			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
+			<MkA v-if="isSearchResult && !standalone && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
 		</div>
 		<TransitionGroup
 			:enterActiveClass="prefer.s.animation ? $style.transition_reaction_enterActive : ''"
@@ -73,23 +83,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</TransitionGroup>
 	</div>
 </div>
+<MkButton v-if="standalone && searchResultTarget" type="routerLink" :to="searchResultTarget" primary rounded :class="tools.primary">{{ i18n.ts._toolbox.openChat }}</MkButton>
 </template>
 
 <script lang="ts" setup>
 import { computed, provide } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
-import { url as baseUrl } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
+import MkContentHidden from '@/components/MkContentHidden.vue';
+import { useTemporaryHide } from '@/utility/temporary-hide.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import MkFukidashi from '@/components/MkFukidashi.vue';
 import * as os from '@/os.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import MkMediaList from '@/components/MkMediaList.vue';
@@ -99,6 +110,8 @@ import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import tools from '../tools.module.scss';
+import MkButton from '@/components/MkButton.vue';
 import MkAcct from '@/components/global/MkAcct.vue';
 
 const $i = ensureSignin();
@@ -106,17 +119,26 @@ const $i = ensureSignin();
 const props = defineProps<{
 	message: NormalizedChatMessage | Misskey.entities.ChatMessage;
 	isSearchResult?: boolean;
+	standalone?: boolean;
+	ownerId?: string;
+	canReply?: boolean;
+	canLocate?: boolean;
 	allowPin?: boolean;
 	isPinned?: boolean;
 }>();
 
 const emit = defineEmits<{
+	(ev: 'reply'): void;
+	(ev: 'deleted', id: string): void;
+	(ev: 'locate', messageId: string): void;
 	(ev: 'togglePin', messageId: string | null): void;
 	(ev: 'mentionUser', user: Misskey.entities.UserLite): void;
 }>();
 
 const isSystemMessage = computed(() => isSystemChatMessage(props.message));
 const systemEventText = computed(() => formatChatSystemEventText(props.message));
+const { hidden: replyHidden } = useTemporaryHide(() => props.message.replyId ?? null);
+const { hidden, reveal } = useTemporaryHide(() => props.message.id);
 const isMe = computed(() => props.message.fromUserId === $i.id);
 const isMentionAll = computed(() => (props.message as { mentionAll?: boolean }).mentionAll === true);
 const isRoomMessage = computed(() => {
@@ -125,7 +147,8 @@ const isRoomMessage = computed(() => {
 const showSenderHeader = computed(() => {
 	if (isSystemMessage.value) return false;
 	if (props.message.fromUser == null) return false;
-	if (isRoomMessage.value) return true;
+	if (props.standalone) return true;
+	if (isRoomMessage.value) return !isMe.value || props.isSearchResult;
 	return !isMe.value && prefer.s['chat.showSenderName'];
 });
 const urls = computed(() => props.message.text && !isSystemMessage.value ? extractUrlFromMfm(mfm.parse(props.message.text)) : []);
@@ -138,6 +161,7 @@ const searchResultTarget = computed(() => {
 
 	if (!('toUserId' in props.message) || props.message.toUserId == null) return null;
 
+	if (props.message.fromUserId !== $i.id && props.message.toUserId !== $i.id) return null;
 	const otherUserId = props.message.fromUserId === $i.id ? props.message.toUserId : props.message.fromUserId;
 	return `/chat/user/${otherUserId}?messageId=${encodeURIComponent(props.message.id)}`;
 });
@@ -154,7 +178,7 @@ const searchResultLabel = computed(() => {
 		return `@${props.message.fromUser.username}`;
 	}
 
-	return '查看原聊天';
+	return i18n.ts._toolbox.openChat;
 });
 
 let avatarLongPressTimer = 0;
@@ -234,7 +258,18 @@ function clearAvatarLongPress() {
 function showMenu(ev: PointerEvent, contextmenu = false) {
 	if (isSystemMessage.value) return;
 
-	const menu: MenuItem[] = [];
+	const menu: MenuItem[] = [{
+		type: 'label',
+		text: new Date(props.message.createdAt).toLocaleString(),
+	}];
+
+	if (props.canReply) {
+		menu.push({
+			text: i18n.ts.reply,
+			icon: 'ti ti-corner-up-left',
+			action: () => emit('reply'),
+		});
+	}
 
 	if (!isMe.value && $i.policies.chatAvailability === 'available') {
 		if (isRoomMessage.value && props.message.fromUser != null) {
@@ -248,7 +283,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		}
 
 		menu.push({
-			text: '回应',
+			text: i18n.ts._groupChat.react,
 			icon: 'ti ti-mood-plus',
 			action: (event) => {
 				react(event);
@@ -261,7 +296,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	}
 
 	menu.push({
-		text: '复制内容',
+		text: i18n.ts._groupChat.copyText,
 		icon: 'ti ti-copy',
 		action: () => {
 			copyToClipboard(props.message.text ?? '');
@@ -274,7 +309,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 
 	if (props.allowPin && isRoomMessage.value) {
 		menu.push({
-			text: props.isPinned ? '取消置顶' : '置顶消息',
+			text: props.isPinned ? i18n.ts._communityContent.chatUnpinGroup : i18n.ts._communityContent.chatPinGroup,
 			icon: props.isPinned ? 'ti ti-pin-off' : 'ti ti-pin',
 			action: () => {
 				emit('togglePin', props.isPinned ? null : props.message.id);
@@ -292,24 +327,27 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 			icon: 'ti ti-trash',
 			danger: true,
 			action: async () => {
-				const confirmation = await os.confirm({ type: 'warning', text: i18n.ts._community.deleteChatForEveryone });
+				const confirmation = await os.confirm({ type: 'warning', danger: true, okText: i18n.ts.delete, text: i18n.ts._community.deleteChatForEveryone });
 				if (confirmation.canceled) return;
-				await misskeyApi('chat/messages/delete', {
-					messageId: props.message.id,
-				});
+				const messageId = props.message.id;
+				try {
+					await misskeyApi('chat/messages/delete', { messageId });
+					emit('deleted', messageId);
+				} catch {
+					os.toast(i18n.ts._communityContent.failed);
+				}
 			},
 		});
 	}
 
 	if (!isMe.value && props.message.fromUser != null) {
 		menu.push({
-			text: '举报',
+			text: i18n.ts.reportAbuse,
 			icon: 'ti ti-exclamation-circle',
 			action: async () => {
-				const localUrl = `${baseUrl}/chat/messages/${props.message.id}`;
 				const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
 					user: props.message.fromUser!,
-					initialComment: `${localUrl}\n-----\n`,
+					evidence: { kind: 'chat', id: props.message.id },
 				}, {
 					closed: () => dispose(),
 				});
@@ -381,82 +419,147 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .avatar {
-	display: block;
-	width: 50px;
-	height: 50px;
-
-	&.useSticky {
-		position: sticky;
-		top: calc(16px + var(--MI-stickyTop, 0px));
-	}
+	flex: none;
+	width: 36px;
+	height: 36px;
+	&.useSticky { position: sticky; top: calc(16px + var(--MI-stickyTop, 0px)); }
 }
 
-@container (max-width: 450px) {
-	.avatar {
-		width: 36px;
-		height: 36px;
-		flex: none;
-	}
-
-	.fukidashi {
-		font-size: 15px;
-		line-height: 1.55;
-	}
+.quote {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-width: 0;
+	min-height: 36px;
+	margin-bottom: 5px;
+	padding: 6px 10px;
+	border-inline-start: 3px solid var(--MI_THEME-accent);
+	border-radius: 8px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-fg);
+	text-align: start;
+	font-size: 13px;
+	> i { color: var(--MI_THEME-accent); }
+	> span { min-width: 0; }
+	&:enabled:hover { background: var(--MI_THEME-buttonHoverBg); }
 }
 
 .body {
-	margin: 0 9px;
+	position: relative;
+	margin-inline: 10px;
 	min-width: 0;
-
-	&.fullWidth {
-		width: 100%;
-	}
+	max-width: min(78%, calc(100% - 84px));
+	&.fullWidth { width: min(100%, 240px); }
 }
 
 .header {
-	min-height: 4px;
-	font-size: 80%;
+	font-size: 12px;
 	display: flex;
 	align-items: center;
-	gap: 0.5em;
+	gap: 6px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	margin-bottom: 6px;
 }
 
-.senderName {
-	font-weight: 700;
+.senderName, .senderAcct {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.senderAcct {
-	opacity: 0.8;
+.owner {
+	flex: none;
+	font-size: 11px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	padding: 1px 5px;
+	border-radius: 5px;
 }
 
-.badgeRoles {
-	display: flex;
-	align-items: center;
-	gap: 0.2em;
+.bubble {
+	width: fit-content;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 10px 15px;
+	border-radius: 4px 18px 18px;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	text-align: start;
+	font-size: 1.07rem;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
+	.isMe & {
+		background: color-mix(in srgb, var(--MI_THEME-brand, var(--MI_THEME-accent)) 18%, var(--MI_THEME-panel));
+		border-radius: 18px 4px 18px 18px;
+		margin-inline-start: auto;
+	}
 }
 
-.badgeRole {
-	height: 1.2em;
-	vertical-align: -20%;
-}
-
-.fukidashi {
-	text-align: left;
-}
-
-.content {
+.media {
+	border-radius: 10px;
 	overflow: clip;
-	overflow-wrap: break-word;
-	word-break: break-word;
+	width: 100%;
+	.bubble + & { margin-top: 6px; }
 }
 
 .footer {
 	display: flex;
-	flex-direction: row;
-	gap: 0.5em;
-	margin-top: 5px;
+	gap: 6px;
 	align-items: center;
 	font-size: 12px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	button { width: 36px; height: 36px; font-size: 14px; border-radius: 50%; }
+	button:hover { background: var(--MI_THEME-buttonHoverBg); }
+}
+
+.root.standalone {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr);
+	column-gap: 12px;
+	row-gap: 14px;
+
+	.avatar { width: 44px; height: 44px; position: static !important; }
+	.body { display: contents; }
+	.body > * { grid-column: 1 / -1; min-width: 0; }
+	.body > .header {
+		grid-column: 2;
+		font-size: .9rem;
+		margin: 0;
+		flex-wrap: wrap;
+	}
+	.senderName { font-weight: 600; color: var(--MI_THEME-fg); }
+	.bubble {
+		width: 100%;
+		padding: 14px 0 0;
+		background: transparent;
+		border-radius: 0;
+		border-top: 1px solid var(--MI_THEME-divider);
+	}
+	.media { max-width: min(100%, 420px); }
+	.footer button { width: 44px; height: 44px; }
+}
+
+.root:not(.result) .footer {
+	position: absolute;
+	inset-inline-start: 100%;
+	bottom: 0;
+}
+
+.root.isMe:not(.result) .footer {
+	inset-inline-start: auto;
+	inset-inline-end: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.root:not(.result, :hover, :focus-within) .footer { opacity: 0; }
+}
+
+@container (max-width: 580px) {
+	.bubble { padding: 9px 13px; }
+	.body.fullWidth { width: min(100%, 240px); }
+	.media { max-width: 50cqi; .isMe & { margin-inline-start: auto; } }
 }
 
 .mentionAll {

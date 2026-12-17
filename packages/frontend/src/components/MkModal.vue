@@ -33,7 +33,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:duration="transitionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
 	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
-		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
+		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent, [$style.wall]: wallpaper }]" :style="{ zIndex }" @click="onBgClick" @mousedown="onBgClick" @contextmenu.prevent.stop="() => {}">
+			<img v-if="wallpaper" :src="wallpaper" alt=""/>
+		</div>
 		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
 		</div>
@@ -42,6 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { visibleModals } from '@/utility/feedback.js';
 import { nextTick, normalizeClass, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
 import { makeHotkey } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
@@ -65,6 +68,7 @@ function getFixedContainer(el: Element | null): Element | null {
 type ModalTypes = 'popup' | 'dialog' | 'drawer';
 
 const props = withDefaults(defineProps<{
+	wallpaper?: string | null;
 	manualShowing?: boolean | null;
 	anchor?: { x: string; y: string; };
 	anchorElement?: HTMLElement | null;
@@ -102,6 +106,12 @@ const fixed = ref(false);
 const transformOrigin = ref('center');
 const showing = ref(true);
 const visible = computed(() => props.manualShowing ?? showing.value);
+watch(visible, (open, _, cleanup) => {
+	if (!open) return;
+	visibleModals.value++;
+	cleanup(() => { visibleModals.value--; });
+}, { immediate: true });
+
 const modalRootEl = useTemplateRef('modalRootEl');
 const content = useTemplateRef('content');
 const zIndex = ref<number>();
@@ -183,7 +193,9 @@ function onContentMouseup() {
 const onKeydown = makeHotkey({
 	'esc': {
 		allowRepeat: true,
-		callback: () => emit('esc'),
+		callback: () => {
+			if (!modalRootEl.value?.closest('[inert]')) emit('esc');
+		},
 	},
 });
 
@@ -482,6 +494,14 @@ defineExpose({
 				padding: 16px;
 			}
 		}
+
+		> .wall + .content {
+			padding: 24px;
+
+			@media (max-width: 600px) {
+				padding: 14px;
+			}
+		}
 	}
 
 	&.popup {
@@ -513,6 +533,40 @@ defineExpose({
 }
 
 .bg {
+	&.wall {
+		background: var(--MI_THEME-bg);
+		overflow: hidden;
+		backdrop-filter: none;
+		pointer-events: auto;
+
+		img {
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			object-position: center;
+
+			@media (max-width: 960px) {
+				object-position: 12% center;
+			}
+			pointer-events: none;
+		}
+
+		&::before, &::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: var(--MI_THEME-wallpaperTint, var(--MI_THEME-brand, var(--MI_THEME-accent)));
+			pointer-events: none;
+			opacity: .46;
+			clip-path: polygon(0 0, 43% 0, 18% 100%, 0 100%);
+		}
+
+		&::after {
+			opacity: .22;
+			clip-path: polygon(0 0, 18% 0, 33% 100%, 0 100%);
+		}
+	}
+
 	&.bgTransparent {
 		background: transparent;
 		-webkit-backdrop-filter: none;

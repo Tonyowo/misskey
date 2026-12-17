@@ -6,6 +6,7 @@
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import * as Bull from 'bullmq';
 import type { Config } from '@/config.js';
+import { redisErrorHandler } from '@/logging/redis-errors.js';
 import { DI } from '@/di-symbols.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -41,6 +42,7 @@ import { RelationshipProcessorService } from './processors/RelationshipProcessor
 import { TickChartsProcessorService } from './processors/TickChartsProcessorService.js';
 import { ResyncChartsProcessorService } from './processors/ResyncChartsProcessorService.js';
 import { CleanChartsProcessorService } from './processors/CleanChartsProcessorService.js';
+import { WorkSyncService } from '@/core/WorkSyncService.js';
 import { CheckExpiredMutingsProcessorService } from './processors/CheckExpiredMutingsProcessorService.js';
 import { ArchiveAnnouncementProcessorService } from './processors/ArchiveAnnouncementProcessorService.js';
 import type { ArchiveAnnouncementJobData } from './types.js';
@@ -127,6 +129,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private resyncChartsProcessorService: ResyncChartsProcessorService,
 		private cleanChartsProcessorService: CleanChartsProcessorService,
 		private aggregateRetentionProcessorService: AggregateRetentionProcessorService,
+		private workSyncService: WorkSyncService,
 		private checkExpiredMutingsProcessorService: CheckExpiredMutingsProcessorService,
 		private archiveAnnouncementProcessorService: ArchiveAnnouncementProcessorService,
 		private bakeBufferedReactionsProcessorService: BakeBufferedReactionsProcessorService,
@@ -140,14 +143,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			// 何故かeがundefinedで来ることがある
 			if (!e) return '?';
 
-			if (e instanceof Bull.UnrecoverableError || e.name === 'AbortError') {
-				return `${e.name}: ${e.message}`;
-			}
-
 			return {
-				stack: e.stack,
-				message: e.message,
 				name: e.name,
+				code: (e as NodeJS.ErrnoException).code,
+				stack: e.stack?.split('\n').filter(line => /^\s+at /.test(line)).slice(0, 8),
 			};
 		}
 
@@ -157,8 +156,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			return {
 				name: job.name || undefined,
 				info: getJobInfo(job),
-				failedReason: job.failedReason || undefined,
-				data: job.data,
 			};
 		}
 
@@ -171,11 +168,13 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'resyncCharts': return this.resyncChartsProcessorService.process();
 					case 'cleanCharts': return this.cleanChartsProcessorService.process();
 					case 'aggregateRetention': return this.aggregateRetentionProcessorService.process();
+					case 'syncWorks': return this.workSyncService.run();
 					case 'checkExpiredMutings': return this.checkExpiredMutingsProcessorService.process();
 					case 'archiveAnnouncement': return this.archiveAnnouncementProcessorService.process(job as Bull.Job<ArchiveAnnouncementJobData>);
 					case 'bakeBufferedReactions': return this.bakeBufferedReactionsProcessorService.process();
 					case 'checkModeratorsActivity': return this.checkModeratorsActivityProcessorService.process();
 					case 'clean': return this.cleanProcessorService.process();
+					case 'cleanPostMedia': return this.cleanProcessorService.cleanPostMedia();
 					case 'cleanRemoteNotes': return this.cleanRemoteNotesProcessorService.process(job);
 					default: throw new Error(`unrecognized job type ${job.name} for system`);
 				}
@@ -188,10 +187,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: System: ' + job.name,
 					() => processer(job) as Promise<void>,
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: System: ${job.name}: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: System: ${job.name}: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -203,7 +202,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.systemQueueWorker
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -242,10 +240,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: DB: ' + job.name,
 					() => processer(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: DB: ${job.name}: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: DB: ${job.name}: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -257,7 +255,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.dbQueueWorker
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -272,10 +269,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: Deliver',
 					() => this.deliverProcessorService.process(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) ${getJobInfo(job)} to=${job.data.to}`, { e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: Deliver: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) ${getJobInfo(job)}`, { e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: Deliver: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -293,9 +290,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			});
 
 			this.deliverQueueWorker
-				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)}`))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -310,11 +306,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: Inbox',
 					() => this.inboxProcessorService.process(job),
 					err => {
-						const activityId = job.data.activity ? job.data.activity.id : 'none';
-						logger.error(`failed(${err.name}: ${err.message}) ${getJobInfo(job)} activity=${activityId}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: Inbox: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) ${getJobInfo(job)}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: Inbox: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -334,7 +329,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.inboxQueueWorker
 				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -349,10 +343,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: UserWebhookDeliver',
 					() => this.userWebhookDeliverProcessorService.process(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) ${getJobInfo(job)} to=${job.data.to}`, { e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: UserWebhookDeliver: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) ${getJobInfo(job)}`, { e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: UserWebhookDeliver: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -370,9 +364,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			});
 
 			this.userWebhookDeliverQueueWorker
-				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)}`))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -387,10 +380,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: SystemWebhookDeliver',
 					() => this.systemWebhookDeliverProcessorService.process(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) ${getJobInfo(job)} to=${job.data.to}`, { e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: SystemWebhookDeliver: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) ${getJobInfo(job)}`, { e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: SystemWebhookDeliver: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -408,9 +401,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			});
 
 			this.systemWebhookDeliverQueueWorker
-				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)} to=${job.data.to}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('active', (job) => logger.debug(`active ${getJobInfo(job, true)}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) ${getJobInfo(job, true)}`))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -434,10 +426,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: Relationship: ' + job.name,
 					() => processer(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: Relationship: ${job.name}: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: Relationship: ${job.name}: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -454,7 +446,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.relationshipQueueWorker
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -476,10 +467,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: ObjectStorage: ' + job.name,
 					() => processer(job) as Promise<void>,
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: ObjectStorage: ${job.name}: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: ObjectStorage: ${job.name}: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -492,7 +483,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.objectStorageQueueWorker
 				.on('active', (job) => logger.debug(`active id=${job.id}`))
 				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
-				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
@@ -507,10 +497,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: EndedPollNotification',
 					() => this.endedPollNotificationProcessorService.process(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: EndedPollNotification: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: EndedPollNotification: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -531,10 +521,10 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: PostScheduledNote',
 					() => this.postScheduledNoteProcessorService.process(job),
 					err => {
-						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
-						this.telemetryService.captureMessage(`Queue: PostScheduledNote: ${err.name}: ${err.message}`, {
+						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: PostScheduledNote: ${err.name}`, {
 							level: 'error',
-							extra: { job, err },
+							extra: { job: renderJob(job), error: renderError(err) },
 						});
 					},
 				);
@@ -544,38 +534,40 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			});
 		}
 		//#endregion
+
+		for (const worker of this.workers) {
+			worker.on('error', redisErrorHandler('worker ' + worker.name));
+		}
+	}
+
+	private get workers() {
+		return [
+			this.systemQueueWorker,
+			this.dbQueueWorker,
+			this.deliverQueueWorker,
+			this.inboxQueueWorker,
+			this.userWebhookDeliverQueueWorker,
+			this.systemWebhookDeliverQueueWorker,
+			this.relationshipQueueWorker,
+			this.objectStorageQueueWorker,
+			this.endedPollNotificationQueueWorker,
+			this.postScheduledNoteQueueWorker,
+		];
 	}
 
 	@bindThis
 	public async start(): Promise<void> {
-		await Promise.all([
-			this.systemQueueWorker.run(),
-			this.dbQueueWorker.run(),
-			this.deliverQueueWorker.run(),
-			this.inboxQueueWorker.run(),
-			this.userWebhookDeliverQueueWorker.run(),
-			this.systemWebhookDeliverQueueWorker.run(),
-			this.relationshipQueueWorker.run(),
-			this.objectStorageQueueWorker.run(),
-			this.endedPollNotificationQueueWorker.run(),
-			this.postScheduledNoteQueueWorker.run(),
-		]);
+		await Promise.all(this.workers.map(worker => worker.run()));
+	}
+
+	@bindThis
+	public async waitUntilReady(): Promise<void> {
+		await Promise.all(this.workers.map(worker => worker.waitUntilReady()));
 	}
 
 	@bindThis
 	public async stop(): Promise<void> {
-		await Promise.all([
-			this.systemQueueWorker.close(),
-			this.dbQueueWorker.close(),
-			this.deliverQueueWorker.close(),
-			this.inboxQueueWorker.close(),
-			this.userWebhookDeliverQueueWorker.close(),
-			this.systemWebhookDeliverQueueWorker.close(),
-			this.relationshipQueueWorker.close(),
-			this.objectStorageQueueWorker.close(),
-			this.endedPollNotificationQueueWorker.close(),
-			this.postScheduledNoteQueueWorker.close(),
-		]);
+		await Promise.all(this.workers.map(worker => worker.close()));
 	}
 
 	@bindThis

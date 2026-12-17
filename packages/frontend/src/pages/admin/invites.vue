@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
 		<div class="_gaps_m">
-			<MkFolder :expanded="false">
+			<MkFolder v-if="$i?.policies?.canInvite" :expanded="false">
 				<template #icon><i class="ti ti-plus"></i></template>
 				<template #label>{{ i18n.ts.createInviteCode }}</template>
 
@@ -18,12 +18,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInput v-if="!noExpirationDate" v-model="expiresAt" type="datetime-local">
 						<template #label>{{ i18n.ts.expirationDate }}</template>
 					</MkInput>
-					<MkInput v-model="createCount" type="number" :min="1">
+					<MkInput v-model="createCount" type="number" :min="1" :max="100">
 						<template #label>{{ i18n.ts.createCount }}</template>
 					</MkInput>
-					<MkButton primary rounded @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
+					<MkButton primary rounded :disabled="creating" @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
 				</div>
 			</MkFolder>
+			<MkInfo v-else>{{ i18n.ts._toolbox.inviteDisabled }}</MkInfo>
 
 			<div :class="$style.inputs">
 				<MkSelect v-model="type" :items="typeDef" :class="$style.input">
@@ -50,7 +51,8 @@ import * as Misskey from 'misskey-js';
 import { computed, markRaw, ref, useTemplateRef } from 'vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { $i } from '@/i.js';
+import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -100,20 +102,25 @@ const expiresAt = ref('');
 const noExpirationDate = ref(true);
 const createCount = ref(1);
 
+const creating = ref(false);
+
 async function createWithOptions() {
-	const options = {
-		expiresAt: noExpirationDate.value ? null : expiresAt.value,
-		count: createCount.value,
-	};
-
-	const tickets = await misskeyApi('admin/invite/create', options);
-	os.alert({
-		type: 'success',
-		title: i18n.ts.inviteCodeCreated,
-		text: tickets.map(x => x.code).join('\n'),
-	});
-
-	tickets.forEach(ticket => paginator.prepend(ticket));
+	if (creating.value || !$i?.policies.canInvite) return;
+	creating.value = true;
+	try {
+		const tickets = await os.apiWithDialog('admin/invite/create', {
+			expiresAt: noExpirationDate.value ? null : expiresAt.value,
+			count: createCount.value,
+		});
+		void os.alert({
+			type: 'success',
+			title: i18n.ts.inviteCodeCreated,
+			text: tickets.map(x => x.code).join('\n'),
+		});
+		tickets.forEach(ticket => paginator.prepend(ticket));
+	} finally {
+		creating.value = false;
+	}
 }
 
 function deleted(id: string) {

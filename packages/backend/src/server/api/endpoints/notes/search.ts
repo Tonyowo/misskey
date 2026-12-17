@@ -4,6 +4,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import { noteSearchParams, searchScore } from '@/misc/note-search.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { SearchService } from '@/core/SearchService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -15,6 +16,7 @@ export const meta = {
 	tags: ['notes'],
 
 	requireCredential: false,
+	limit: { duration: 60_000, max: 120 },
 
 	res: {
 		type: 'array',
@@ -38,9 +40,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		query: { type: 'string' },
+		query: { type: 'string', pattern: '\\S' },
 		rangeStartAt: { type: 'integer', nullable: true },
 		rangeEndAt: { type: 'integer', nullable: true },
+		...noteSearchParams,
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceDate: { type: 'integer' },
@@ -77,6 +80,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const notes = await this.searchService.searchNote(ps.query, me, {
+				searchMode: ps.searchMode,
+				untilScore: ps.untilId ? ps.untilScore : undefined,
 				userId: ps.userId,
 				channelId: ps.channelId,
 				host: ps.host,
@@ -88,7 +93,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				limit: ps.limit,
 			});
 
-			return await this.noteEntityService.packMany(notes, me);
+			const packed = await this.noteEntityService.packMany(notes, me);
+			if (ps.searchMode === 'popular') {
+				for (const [index, note] of notes.entries()) packed[index].searchScore = searchScore(note);
+			}
+			return packed;
 		});
 	}
 }

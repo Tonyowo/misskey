@@ -13,6 +13,8 @@ import type { Component, ShallowRef } from 'vue';
 interface RouteDefBase {
 	path: string;
 	query?: Record<string, string>;
+	// Opt in only for pages that react to query props without remounting.
+	reuseOnQueryChange?: boolean;
 	loginRequired?: boolean;
 	name?: string;
 	hash?: string;

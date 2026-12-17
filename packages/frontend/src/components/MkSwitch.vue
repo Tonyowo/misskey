@@ -4,10 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.disabled]: disabled }]">
+<div :class="[$style.root, { [$style.disabled]: disabled, [$style.trailing]: trailing }]">
 	<input
 		ref="input"
 		type="checkbox"
+		:aria-label="ariaLabel"
+		:checked="checked"
 		:disabled="disabled"
 		:class="$style.input"
 		@click="toggle"
@@ -27,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { toRefs } from 'vue';
+import { computed, unref } from 'vue';
 import type { Ref } from 'vue';
 import XButton from '@/components/MkSwitch.button.vue';
 import { haptic } from '@/utility/haptic.js';
@@ -37,6 +39,8 @@ const props = defineProps<{
 	disabled?: boolean;
 	helpText?: string;
 	noBody?: boolean;
+	trailing?: boolean;
+	ariaLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -44,7 +48,7 @@ const emit = defineEmits<{
 	(ev: 'change', v: boolean): void;
 }>();
 
-const checked = toRefs(props).modelValue;
+const checked = computed(() => unref(props.modelValue));
 const toggle = () => {
 	if (props.disabled) return;
 	emit('update:modelValue', !checked.value);
@@ -71,6 +75,14 @@ const toggle = () => {
 		opacity: 0.6;
 		cursor: not-allowed;
 	}
+}
+
+.trailing {
+	width: 100%;
+	align-items: center;
+	gap: 12px;
+
+	.body { order: -1; flex: 1; margin: 0; }
 }
 
 .input {
@@ -115,5 +127,29 @@ const toggle = () => {
 	margin-left: 0.5em;
 	font-size: 85%;
 	vertical-align: top;
+}
+@container adminForm (min-width: 0px) {
+	.root {
+		align-items: center;
+		gap: 16px;
+		min-height: 48px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+		padding-bottom: 6px;
+	}
+	.body { order: -1; flex: 1; margin: 0; min-width: 0; }
+	.toggle { flex: none; }
+}
+@container toolForm (min-width: 0px) {
+	.root {
+		align-items: center;
+		gap: 12px;
+		min-height: 50px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+
+	.body { order: -1; flex: 1; margin: 0; min-width: 0; }
+	.toggle { flex: none; }
+	.label { font-weight: 600; }
+	.caption { margin-block: 4px 10px; line-height: 1.55; }
 }
 </style>

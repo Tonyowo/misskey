@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 700px;">
 		<div class="_gaps">
-			<div class="_buttons">
+			<div v-if="iAmAdmin" class="_buttons">
 				<MkButton primary rounded @click="edit"><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</MkButton>
 				<MkButton danger rounded @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 			</div>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.users }}</template>
 				<template #suffix>{{ role.usersCount }}</template>
 				<div class="_gaps">
-					<MkButton primary rounded @click="assign"><i class="ti ti-plus"></i> {{ i18n.ts.assign }}</MkButton>
+					<MkButton v-if="canEditMembers" primary rounded @click="assign"><i class="ti ti-plus"></i> {{ i18n.ts.assign }}</MkButton>
 
 					<MkPagination :paginator="usersPaginator">
 						<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 											<MkUserCardMini :user="item.user"/>
 										</MkA>
 										<button class="_button" :class="$style.userToggle" @click="toggleItem(item.id)"><i :class="$style.chevron" class="ti ti-chevron-down"></i></button>
-										<button class="_button" :class="$style.unassign" @click="unassign(item.user.id, $event)"><i class="ti ti-x"></i></button>
+										<button v-if="canEditMembers" class="_button" :class="$style.unassign" :aria-label="i18n.ts.unassign" @click="unassign(item.user.id, $event)"><i class="ti ti-x"></i></button>
 									</div>
 									<div v-if="expandedItemIds.includes(item.id)" :class="$style.userItemSub">
 										<div>Assigned: <MkTime :time="item.createdAt" mode="detail"/></div>
@@ -60,6 +60,8 @@ import XEditor from './roles.editor.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { $i, iAmAdmin } from '@/i.js';
+import { refreshCurrentAccount } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
@@ -88,6 +90,8 @@ const role = reactive(await misskeyApi('admin/roles/show', {
 	roleId: props.id,
 }));
 
+const canEditMembers = computed(() => iAmAdmin || (!role.isAdministrator && !role.isModerator && role.canEditMembersByModerator));
+
 function edit() {
 	router.push('/admin/roles/:id/edit', {
 		params: {
@@ -99,6 +103,8 @@ function edit() {
 async function del() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.deleteAreYouSure({ x: role.name }),
 	});
 	if (canceled) return;
@@ -107,6 +113,7 @@ async function del() {
 		roleId: role.id,
 	});
 
+	await refreshCurrentAccount();
 	router.push('/admin/roles');
 }
 
@@ -138,7 +145,7 @@ async function assign() {
 		: null;
 
 	await os.apiWithDialog('admin/roles/assign', { roleId: role.id, userId: user.id, expiresAt });
-	//role.users.push(user);
+	if (user.id === $i?.id) await refreshCurrentAccount();
 	usersPaginator.reload();
 }
 
@@ -149,7 +156,7 @@ async function unassign(userId: Misskey.entities.User['id'], ev: PointerEvent) {
 		danger: true,
 		action: async () => {
 			await os.apiWithDialog('admin/roles/unassign', { roleId: role.id, userId: userId });
-			//role.users = role.users.filter(u => u.id !== userId);
+			if (userId === $i?.id) await refreshCurrentAccount();
 			usersPaginator.reload();
 		},
 	}], ev.currentTarget ?? ev.target);

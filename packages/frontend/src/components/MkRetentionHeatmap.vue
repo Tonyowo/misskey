@@ -14,9 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onMounted, onUnmounted, nextTick, useTemplateRef, ref } from 'vue';
+import tinycolor from 'tinycolor2';
 import { Chart } from 'chart.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { store } from '@/store.js';
+import { themeManager } from '@/theme.js';
 import { useChartTooltip } from '@/composables/use-chart-tooltip.js';
 import { alpha } from '@/utility/color.js';
 import { initChart } from '@/utility/init-chart.js';
@@ -26,6 +27,13 @@ initChart();
 const rootEl = useTemplateRef('rootEl');
 const chartEl = useTemplateRef('chartEl');
 let chartInstance: Chart | null = null;
+let color = tinycolor(themeManager.currentCompiledTheme!.accent).toHexString();
+
+function updateColor() {
+	color = tinycolor(themeManager.currentCompiledTheme!.accent).toHexString();
+	chartInstance?.update('none');
+}
+
 const fetching = ref(true);
 
 const { handler: externalTooltipHandler } = useChartTooltip({
@@ -75,8 +83,6 @@ async function renderChart() {
 
 	await nextTick();
 
-	const color = store.s.darkMode ? '#b4e900' : '#86b300';
-
 	const getYYYYMMDD = (date: Date) => {
 		const y = date.getFullYear().toString().padStart(2, '0');
 		const m = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -99,7 +105,8 @@ async function renderChart() {
 				borderWidth: 0,
 				borderRadius: 3,
 				backgroundColor(c: any) {
-					const v = c.dataset.data[c.dataIndex] as unknown as typeof data[0];
+					const v = c.dataset.data[c.dataIndex] as typeof data[0] | undefined;
+					if (v == null) return alpha(color, 0);
 					const value = v.v;
 					const m = max(v.y);
 					if (m === 0) {
@@ -204,10 +211,12 @@ async function renderChart() {
 }
 
 onMounted(() => {
+	themeManager.on('themeChanged', updateColor);
 	renderChart();
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', updateColor);
 	chartInstance?.destroy();
 });
 </script>

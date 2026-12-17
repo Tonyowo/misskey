@@ -34,6 +34,7 @@ export const themeProps = Object.keys(lightTheme.props).filter(key => !key.start
 
 export const getBuiltinThemes = () => Promise.all(
 	[
+		'l-wowcool',
 		'l-light',
 		'l-coffee',
 		'l-apricot',
@@ -49,6 +50,7 @@ export const getBuiltinThemes = () => Promise.all(
 		'd-astro',
 		'd-future',
 		'd-botanical',
+		'd-wowcool',
 		'd-green-lime',
 		'd-green-orange',
 		'd-cherry',

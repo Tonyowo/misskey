@@ -1,0 +1,83 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+div.body {
+	padding-top: 18px;
+
+	@media (max-width: 740px) { padding-top: 13px; }
+}
+
+.hero {
+	display: block;
+	background: var(--MI_THEME-bg);
+	border-radius: 14px;
+	overflow: clip;
+	color: var(--MI_THEME-fg);
+	&:hover { text-decoration: none; }
+}
+
+.cover {
+	display: block;
+	width: 100%;
+	object-fit: cover;
+	aspect-ratio: 2.9;
+
+	@media (max-width: 600px) { aspect-ratio: 1.96; }
+}
+
+.info {
+	padding: 15px;
+	font-size: 1rem;
+	line-height: 1.6;
+
+	small { color: var(--MI_THEME-accent); font-size: .93rem; }
+	h2 { margin: 5px 0; font-size: 1.3rem; line-height: 1.5; }
+}
+
+.summary {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+.action {
+	display: inline-flex;
+	align-items: center;
+	min-height: 34px;
+	color: var(--MI_THEME-accent);
+	font-weight: 500;
+}
+
+.info .action { margin-top: 4px; }
+
+h2.heading { margin: 15px 0 7px; }
+
+.description {
+	color: var(--MI_THEME-fg);
+	line-height: 1.8;
+	margin: 12px 0 17px;
+}
+
+.primary {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 45px;
+	border-radius: 99px;
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	font-weight: 600;
+	&:hover { background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent)); }
+
+	@media (min-width: 741px) { max-width: 326px; }
+}
+
+.works {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 7px;
+}

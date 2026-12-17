@@ -4,6 +4,7 @@
  */
 
 import { onActivated, onDeactivated, onMounted, ref } from 'vue';
+import { globalEvents, useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -12,7 +13,7 @@ import { topicLimit, topicNames } from '@/utility/community-topics.js';
 
 const scope = ['client', 'community', 'topics'];
 
-export function useTopicSubscriptions() {
+export function useTopicSubscriptions(enabled: () => boolean = () => true) {
 	const topics = ref<string[]>([]);
 	const loading = ref(!!$i);
 	const failed = ref(false);
@@ -21,12 +22,12 @@ export function useTopicSubscriptions() {
 	let revision = 0;
 
 	async function refresh() {
-		if (!$i || saving.value) return;
+		if (!$i || saving.value || !enabled()) return;
 		const current = ++revision;
 		loading.value = true;
 		failed.value = false;
 		try {
-			const items = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope });
+			const items = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope }, undefined, AbortSignal.timeout?.(15000));
 			if (current !== revision) return;
 			topics.value = topicNames(Object.values(items));
 		} catch {
@@ -47,12 +48,13 @@ export function useTopicSubscriptions() {
 			// A separate key per topic keeps independent changes on other devices intact.
 			const key = 'tag:' + tag;
 			if (followed) {
-				await misskeyApi('i/registry/remove', { scope, key });
+				await misskeyApi('i/registry/remove', { scope, key }, undefined, AbortSignal.timeout?.(15000));
 				topics.value = topics.value.filter(t => t !== tag);
 			} else {
-				await misskeyApi('i/registry/set', { scope, key, value: tag });
+				await misskeyApi('i/registry/set', { scope, key, value: tag }, undefined, AbortSignal.timeout?.(15000));
 				topics.value = [tag, ...topics.value];
 			}
+			globalEvents.emit('communityTopicsChanged', [...topics.value]);
 		} catch {
 			failed.value = true;
 		} finally {
@@ -65,6 +67,13 @@ export function useTopicSubscriptions() {
 		active = true;
 	}
 
+	useGlobalEvent('communityTopicsChanged', updated => {
+		if (!active || saving.value || !enabled()) return;
+		revision++;
+		loading.value = false;
+		failed.value = false;
+		topics.value = [...updated];
+	});
 	onMounted(activate);
 	onActivated(activate);
 	onDeactivated(() => { active = false; });

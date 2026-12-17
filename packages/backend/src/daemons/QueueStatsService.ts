@@ -8,6 +8,7 @@ import Xev from 'xev';
 import * as Bull from 'bullmq';
 import { QueueService } from '@/core/QueueService.js';
 import { bindThis } from '@/decorators.js';
+import { redisErrorHandler } from '@/logging/redis-errors.js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { QUEUE, baseQueueOptions } from '@/queue/const.js';
@@ -46,6 +47,8 @@ export class QueueStatsService implements OnApplicationShutdown {
 		const deliverQueueEvents = new Bull.QueueEvents(QUEUE.DELIVER, baseQueueOptions(this.config, QUEUE.DELIVER));
 		const inboxQueueEvents = new Bull.QueueEvents(QUEUE.INBOX, baseQueueOptions(this.config, QUEUE.INBOX));
 
+		deliverQueueEvents.on('error', redisErrorHandler('deliver events'));
+		inboxQueueEvents.on('error', redisErrorHandler('inbox events'));
 		deliverQueueEvents.on('active', () => {
 			activeDeliverJobs++;
 		});
@@ -82,9 +85,17 @@ export class QueueStatsService implements OnApplicationShutdown {
 			activeInboxJobs = 0;
 		};
 
-		tick();
-
-		this.intervalId = setInterval(tick, interval);
+		const report = redisErrorHandler('queue stats');
+		let running = false;
+		const sample = () => {
+			if (running) return;
+			running = true;
+			void tick().catch(report).finally(() => {
+				running = false;
+			});
+		};
+		sample();
+		this.intervalId = setInterval(sample, interval);
 	}
 
 	@bindThis

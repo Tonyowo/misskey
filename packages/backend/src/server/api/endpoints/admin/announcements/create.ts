@@ -16,6 +16,11 @@ export const meta = {
 	kind: 'write:admin:announcements',
 
 	errors: {
+		invalidEventTarget: {
+			message: 'Invalid or unavailable event target.',
+			code: 'INVALID_EVENT_TARGET',
+			id: '2989e0fa-ca07-4633-91b1-a997e00d1d13',
+		},
 		invalidAutoArchiveAt: {
 			message: 'Invalid auto archive date.',
 			code: 'INVALID_AUTO_ARCHIVE_AT',
@@ -64,6 +69,7 @@ export const paramDef = {
 	properties: {
 		title: { type: 'string', minLength: 1 },
 		text: { type: 'string', minLength: 1 },
+		eventTarget: { type: 'string', nullable: true, maxLength: 256 },
 		imageUrl: { type: 'string', nullable: true, minLength: 0 },
 		icon: { type: 'string', enum: ['info', 'warning', 'error', 'success'], default: 'info' },
 		display: { type: 'string', enum: ['normal', 'banner', 'dialog'], default: 'normal' },
@@ -87,10 +93,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.invalidAutoArchiveAt);
 			}
 
+			if (ps.eventTarget != null && (ps.userId != null || !ps.title.startsWith('【活动】') || !await this.announcementService.validTarget(ps.eventTarget))) {
+				throw new ApiError(meta.errors.invalidEventTarget);
+			}
+
 			const { packed } = await this.announcementService.create({
 				updatedAt: null,
 				title: ps.title,
 				text: ps.text,
+				eventTarget: ps.eventTarget,
 				/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
 				imageUrl: ps.imageUrl || null,
 				icon: ps.icon,

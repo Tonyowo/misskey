@@ -76,7 +76,7 @@ function normalizeKey(key: string): string {
 /** 既定の秘匿対象を判定します。Misskey APIの`i`も認証情報として扱います。 */
 export function defaultLogRedactor(_path: readonly string[], key: string): boolean {
 	const normalized = normalizeKey(key);
-	return normalized === 'i' || sensitiveKeyParts.some(part => normalized.includes(part));
+	return normalized === 'i' || normalized === 'memo' || sensitiveKeyParts.some(part => normalized.includes(part));
 }
 
 /** 選択した方式と個別指定を合わせて、実際の上限値を決めます。 */

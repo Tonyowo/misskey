@@ -4,34 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
+<div>
 	<section :class="$style.hero">
 		<MkInfo v-if="$i.policies.chatAvailability !== 'available'">
 			{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}
 		</MkInfo>
 
-		<MkInput
-			v-model="searchQuery"
-			:ariaLabel="i18n.ts._chat.searchMessages"
-			:large="true"
-			:placeholder="i18n.ts._chat.searchMessages"
-			type="search"
-			@enter="triggerImmediateSearch"
-		>
-			<template #prefix><i class="ti ti-search"></i></template>
-			<template #suffix>
-				<button
-					v-if="searchMode"
-					type="button"
-					class="_button"
-					:class="$style.clearSearchButton"
-					:aria-label="i18n.ts.clear"
-					@click.stop="clearSearch"
-				>
-					<i class="ti ti-x"></i>
-				</button>
-			</template>
-		</MkInput>
+		<label :class="$style.search">
+			<i class="ti ti-search" aria-hidden="true"></i>
+			<input v-model="searchQuery" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
+		</label>
 	</section>
 
 	<div v-if="!searchMode" :class="$style.filters" role="toolbar" :aria-label="i18n.ts.filter">
@@ -44,12 +26,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-pressed="currentFilter === item.value"
 			@click="currentFilter = item.value"
 		>
-			<span>{{ item.label }}</span>
-			<span :class="[$style.filterBadge, currentFilter === item.value ? $style.filterBadgeActive : null]">{{ historyStats[item.value] }}</span>
+			<span>{{ item.label }}</span><span v-if="item.value === 'unread' && historyStats.unread" :class="$style.count">{{ historyStats.unread }}</span>
 		</button>
 	</div>
 
-	<MkFoldableSection v-if="searchMode" persistKey="chat-home-search-results">
+	<slot v-if="!searchMode"/>
+
+	<MkChatHistories
+		inbox
+		:query="searchQuery"
+		:filter="currentFilter"
+		:emptyDescription="currentFilter === 'all' ? i18n.ts._chat.noMessagesYet : undefined"
+		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : undefined"
+		@matches="hasConversations = $event"
+		@emptyAction="currentFilter = 'all'"
+		@stats="onHistoryStats"
+	/>
+
+	<MkFoldableSection v-if="searchMode && (!hasConversations || searching || searchFailed || searchResults.length > 0 || groupSearchResults.length > 0)" persistKey="chat-home-search-results">
 		<template #header>{{ i18n.ts.searchResult }}</template>
 
 		<div class="_gaps_s">
@@ -89,44 +83,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</MkFoldableSection>
 
-	<MkFoldableSection v-else persistKey="chat-home-history">
-		<template #header>{{ i18n.ts._chat.history }}</template>
-		<div v-if="hasUnreadHistories" :class="$style.heroActions">
-			<button class="_button" @click="readAllChatMessages"><i class="ti ti-checks" aria-hidden="true"></i> {{ i18n.ts._community.readChats }}</button>
-		</div>
-
-		<MkChatHistories
-			:filter="currentFilter"
-			:emptyDescription="i18n.ts._chat.noMessagesYet"
-			@stats="onHistoryStats"
-		/>
-	</MkFoldableSection>
-
-	<div v-if="groupInboxItems.length && !searchMode" :class="$style.groupInboxChips">
-		<span>{{ i18n.ts._community.groupActivity }}</span>
-		<button v-for="item in groupInboxItems" :key="item.target" class="_button" :class="$style.groupInboxChip" @click="emit('openGroups', item.target)">
-			{{ item.label }} <span :class="$style.groupInboxBadge">{{ item.count }}</span>
-		</button>
-	</div>
-
 	<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import XRoom from './XRoom.vue';
 import type { ChatConversationFilter, ChatHistoryStats } from './history-items.js';
-import { emitChatHomeInvalidated } from './state.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
-import * as os from '@/os.js';
-import { updateCurrentAccount } from '@/accounts.js';
-import MkInput from '@/components/MkInput.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkChatHistories from '@/components/MkChatHistories.vue';
@@ -137,7 +107,6 @@ import { useGlobalEvent } from '@/events.js';
 const $i = ensureSignin();
 
 const props = withDefaults(defineProps<{
-	summary: Misskey.entities.ChatSummaryResponse;
 	filter?: ChatConversationFilter;
 	query?: string;
 }>(), {
@@ -146,12 +115,13 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-	(ev: 'openGroups', target: 'invitations' | 'requests' | 'approvals'): void;
+	(ev: 'unread', count: number): void;
 	(ev: 'update:filter', value: ChatConversationFilter): void;
 	(ev: 'update:query', value: string): void;
 }>();
 
 const searchQuery = ref(props.query);
+const hasConversations = ref(false);
 const searching = ref(false);
 const searchFailed = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
@@ -164,20 +134,6 @@ const historyStats = ref<ChatHistoryStats>({
 	group: 0,
 });
 const searchMode = computed(() => searchQuery.value.trim().length > 0);
-const hasUnreadHistories = computed(() => historyStats.value.unread > 0 || props.summary.unreadConversations > 0);
-const groupInboxItems = computed(() => [{
-	label: i18n.ts._chat.invitations,
-	count: props.summary.invitations,
-	target: 'invitations' as const,
-}, {
-	label: i18n.ts._community.requests,
-	count: props.summary.myRequests,
-	target: 'requests' as const,
-}, {
-	label: i18n.ts._community.approvals,
-	count: props.summary.pendingRequests,
-	target: 'approvals' as const,
-}].filter(item => item.count > 0));
 const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 	value: 'all',
 	label: i18n.ts.all,
@@ -299,38 +255,33 @@ function triggerImmediateSearch() {
 	void runSearch();
 }
 
-async function readAllChatMessages() {
-	await os.apiWithDialog('chat/read-all', {});
-	updateCurrentAccount({ hasUnreadChatMessages: false });
-	emitChatHomeInvalidated({
-		reason: 'chat-read-all-from-home',
-	});
-}
-
 function onHistoryStats(stats: ChatHistoryStats) {
 	historyStats.value = stats;
+	emit('unread', stats.unread);
 }
 
-onMounted(() => {
-	if (searchMode.value) {
-		void runSearch(searchQuery.value);
-	}
-});
+let active = false;
 
-onActivated(() => {
-	if (searchMode.value) {
-		void runSearch(searchQuery.value);
-	}
-});
+function activate() {
+	if (active) return;
+	active = true;
+	if (searchMode.value) triggerImmediateSearch();
+}
 
-onBeforeUnmount(() => {
-	if (searchTimer != null) {
-		window.clearTimeout(searchTimer);
-	}
-});
+function deactivate() {
+	active = false;
+	searchSerial++;
+	if (searchTimer != null) window.clearTimeout(searchTimer);
+	searchTimer = null;
+}
+
+onMounted(activate);
+onActivated(activate);
+onDeactivated(deactivate);
+onBeforeUnmount(deactivate);
 
 useGlobalEvent('chatHomeInvalidated', () => {
-	if (searchMode.value) scheduleSearch();
+	if (active && searchMode.value) scheduleSearch();
 });
 
 watch(() => props.filter, (value) => {
@@ -340,13 +291,7 @@ watch(() => props.filter, (value) => {
 
 watch(() => props.query, (value) => {
 	const nextValue = value ?? '';
-	if (nextValue === searchQuery.value) return;
-	searchQuery.value = nextValue;
-	if (nextValue.trim().length === 0) {
-		clearSearchState();
-	} else {
-		void runSearch(nextValue);
-	}
+	if (nextValue.trim() !== searchQuery.value.trim()) searchQuery.value = nextValue;
 });
 
 watch(currentFilter, (value) => {
@@ -354,8 +299,10 @@ watch(currentFilter, (value) => {
 });
 
 watch(searchQuery, (value) => {
-	emit('update:query', value);
-	scheduleSearch();
+	if (active) {
+		emit('update:query', value);
+		scheduleSearch();
+	}
 });
 </script>
 
@@ -365,107 +312,52 @@ watch(searchQuery, (value) => {
 	gap: 14px;
 }
 
-.heroActions {
+.search {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	padding-bottom: 8px;
-	font-size: .88em;
-	color: var(--MI_THEME-accent);
-}
-
-.clearSearchButton {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 999px;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 66%, transparent);
-	transition: background 0.18s ease, color 0.18s ease;
-
-	&:hover {
+	align-items: center;
+	gap: 8px;
+	padding-inline: 14px;
+	min-height: 41px;
+	background: var(--MI_THEME-bg);
+	border-radius: 24px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
+	i { font-size: 18px; }
+	input {
+		background: transparent;
+		border: none;
 		color: var(--MI_THEME-fg);
-		background: color-mix(in srgb, var(--MI_THEME-bg) 70%, var(--MI_THEME-panel) 30%);
+		outline: none;
+		font: inherit;
+		flex: 1;
+		min-width: 0;
 	}
-}
-
-.groupInboxChips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	align-items: center;
-}
-
-.groupInboxChip {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 12px;
-	border-radius: 999px;
-	font-size: 0.88rem;
-	background: color-mix(in srgb, var(--MI_THEME-bg) 78%, var(--MI_THEME-panel) 22%);
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 72%, transparent);
-	transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-		background: color(from var(--MI_THEME-accent) srgb r g b / 0.10);
-		border-color: color(from var(--MI_THEME-accent) srgb r g b / 0.28);
-	}
-}
-
-.groupInboxBadge {
-	min-width: 22px;
-	padding: 2px 7px;
-	border-radius: 999px;
-	font-size: 0.78rem;
-	line-height: 1.2;
-	text-align: center;
-	background: color(from var(--MI_THEME-accent) srgb r g b / 0.12);
-	border: 1px solid color(from var(--MI_THEME-accent) srgb r g b / 0.24);
 }
 
 .filters {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
+	gap: 6px;
+	margin-top: 7px;
+	overflow-x: auto;
 }
 
 .filterChip {
-	display: inline-flex;
-	flex-shrink: 0;
-	white-space: nowrap;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 14px;
+	flex: none;
+	min-height: 44px;
+	padding-inline: 12px;
 	border-radius: 999px;
-	font-size: 0.9rem;
-	background: color-mix(in srgb, var(--MI_THEME-bg) 82%, var(--MI_THEME-panel) 18%);
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 78%, transparent);
-	transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+	font-size: .92em;
+	border-block: 6px solid transparent;
 }
 
 .filterChipActive {
+	background: var(--MI_THEME-accentedBg);
+	background-clip: padding-box;
 	color: var(--MI_THEME-accent);
-	background: color(from var(--MI_THEME-accent) srgb r g b / 0.12);
-	border-color: color(from var(--MI_THEME-accent) srgb r g b / 0.32);
+	font-weight: 600;
 }
 
-.filterBadge {
-	min-width: 22px;
-	padding: 2px 7px;
-	border-radius: 999px;
-	font-size: 0.78rem;
-	line-height: 1.2;
-	text-align: center;
-	background: color-mix(in srgb, var(--MI_THEME-bg) 72%, var(--MI_THEME-panel) 28%);
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 72%, transparent);
-}
-
-.filterBadgeActive {
-	background: color(from var(--MI_THEME-accent) srgb r g b / 0.14);
-	border-color: color(from var(--MI_THEME-accent) srgb r g b / 0.28);
-}
+.count { margin-left: 4px; }
 
 .searchSectionHeader {
 	display: flex;
@@ -486,21 +378,4 @@ watch(searchQuery, (value) => {
 	border-radius: 12px;
 }
 
-@container (max-width: 600px) {
-	.filters {
-		gap: 6px;
-	}
-
-	.filterChip {
-		flex: 1 0 auto;
-		justify-content: center;
-		gap: 4px;
-		padding: 8px 6px;
-	}
-
-	.filterBadge {
-		min-width: 1em;
-		padding: 2px 4px;
-	}
-}
 </style>

@@ -10,6 +10,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-for="t in tabs"
 			:ref="(el) => tabRefs[t.key] = (el as HTMLElement)"
 			v-tooltip.noDelay="t.title"
+			type="button"
+			:aria-label="t.title"
+			:aria-current="t.key != null && t.key === props.tab ? 'page' : undefined"
 			class="_button"
 			:class="[$style.tab, {
 				[$style.active]: t.key != null && t.key === props.tab,
@@ -25,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:class="$style.tabTitle"
 				>
 					{{ t.title }}
+					<i v-if="t.dropdown" class="ti ti-chevron-down" aria-hidden="true" :class="$style.chevron"></i>
 				</div>
 				<Transition
 					v-else mode="in-out" @enter="enter" @afterEnter="afterEnter" @leave="leave"
@@ -47,6 +51,7 @@ export type Tab = {
 	key: string;
 	onClick?: (ev: PointerEvent) => void;
 	iconOnly?: boolean;
+	dropdown?: boolean;
 	title: string;
 	icon?: string;
 };
@@ -201,7 +206,7 @@ onUnmounted(() => {
 	position: relative;
 	margin: 0;
 	height: var(--height);
-	font-size: 0.8em;
+	font-size: .95em;
 	text-align: center;
 	overflow-x: auto;
 	overflow-y: hidden;
@@ -217,21 +222,23 @@ onUnmounted(() => {
 .tab {
 	display: inline-block;
 	position: relative;
-	padding: 0 10px;
+	padding: 0 var(--home-tab-padding, 10px);
 	height: 100%;
-	font-weight: normal;
-	opacity: 0.7;
+	font-weight: var(--home-tab-weight, 500);
+	min-width: 44px;
+	color: var(--home-tab-color, var(--MI_THEME-muted, var(--MI_THEME-fg)));
 
 	&:hover {
-		opacity: 1;
+		color: var(--MI_THEME-fg);
 	}
 
 	&.active {
-		opacity: 1;
+		font-weight: 650;
+		color: var(--MI_THEME-accent);
 	}
 
 	&.animate {
-		transition: opacity 0.2s ease;
+		transition: color 0.16s ease;
 	}
 }
 
@@ -256,7 +263,13 @@ onUnmounted(() => {
 	position: absolute;
 	bottom: 0;
 	height: 3px;
-	background: var(--MI_THEME-accent);
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0 var(--home-underline-inset, 0px);
+		border-radius: inherit;
+		background: var(--home-underline, var(--MI_THEME-accent));
+	}
 	border-radius: 999px;
 	transition: none;
 	pointer-events: none;
@@ -271,5 +284,10 @@ onUnmounted(() => {
 		left: anchor(var(--tabAnchorName) start);
 		width: anchor-size(var(--tabAnchorName) width);
 	}
+}
+
+.chevron {
+	margin-inline-start: 4px;
+	font-size: .8em;
 }
 </style>

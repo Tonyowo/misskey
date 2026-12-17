@@ -9,7 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { ChatService } from '@/core/ChatService.js';
+import { ChatMessageConflictError, ChatNotAllowedError, ChatReplyUnavailableError, ChatService } from '@/core/ChatService.js';
 import type { DriveFilesRepository, MiUser } from '@/models/_.js';
 
 export const meta = {
@@ -33,6 +33,30 @@ export const meta = {
 	},
 
 	errors: {
+		replyUnavailable: {
+			message: 'The referenced message is unavailable in this conversation.',
+			code: 'CHAT_REPLY_UNAVAILABLE',
+			id: '52a73ca9-c8f8-46aa-9979-a138bab401f3',
+		},
+		messageConflict: {
+			message: 'The client message ID was already used for a different or deleted message.',
+			code: 'CHAT_MESSAGE_CONFLICT',
+			id: '8997f483-b182-4227-9cf0-5e6ceba339f0',
+		},
+
+		chatWriteDenied: {
+			message: 'Your role does not allow sending chat messages.',
+			code: 'ROLE_PERMISSION_DENIED',
+			kind: 'permission',
+			id: 'd13f0364-2627-4f76-8701-2afea64ce788',
+		},
+
+		chatNotAllowed: {
+			message: 'This conversation does not accept messages.',
+			code: 'CHAT_NOT_ALLOWED',
+			id: 'f93ba5e9-e6c7-4e02-a8dc-54eb86d46fa6',
+		},
+
 		recipientIsYourself: {
 			message: 'You can not send a message to yourself.',
 			code: 'RECIPIENT_IS_YOURSELF',
@@ -68,7 +92,9 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		clientMessageId: { type: 'string', pattern: '^[0-9a-f]{32}$', minLength: 32, maxLength: 32 },
 		text: { type: 'string', nullable: true, maxLength: 2000 },
+		replyId: { type: 'string', format: 'misskey:id' },
 		fileId: { type: 'string', format: 'misskey:id' },
 		toUserId: { type: 'string', format: 'misskey:id' },
 	},
@@ -85,7 +111,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private chatService: ChatService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			await this.chatService.checkChatAvailability(me.id, 'write');
+			if (!(await this.chatService.getChatAvailability(me.id)).write) {
+				throw new ApiError(meta.errors.chatWriteDenied);
+			}
 
 			let file = null;
 			if (ps.fileId != null) {
@@ -114,10 +142,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
-			return await this.chatService.createMessageToUser(me, toUser, {
-				text: ps.text,
-				file: file,
-			});
+			try {
+				return await this.chatService.createMessageToUser(me, toUser, {
+					clientMessageId: ps.clientMessageId,
+					replyId: ps.replyId,
+					text: ps.text,
+					file: file,
+				});
+			} catch (err) {
+				if (err instanceof ChatReplyUnavailableError) throw new ApiError(meta.errors.replyUnavailable);
+				if (err instanceof ChatMessageConflictError) throw new ApiError(meta.errors.messageConflict);
+				if (err instanceof ChatNotAllowedError) throw new ApiError(meta.errors.chatNotAllowed);
+				throw err;
+			}
 		});
 	}
 }

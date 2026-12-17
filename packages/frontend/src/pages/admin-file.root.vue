@@ -111,6 +111,8 @@ const XChat = defineAsyncComponent(() => import('./admin-file.chat.vue'));
 async function del() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: props.file.name }),
 	});
 	if (canceled) return;

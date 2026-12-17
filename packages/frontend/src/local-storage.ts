@@ -17,6 +17,7 @@ export type Keys = (
 	'lastUsed' |
 	'lang' |
 	'drafts' |
+	`publishedDraft:${string}` |
 	`recentTopics:${string}` |
 	'colorScheme' |
 	'useSystemFont' |
@@ -28,7 +29,7 @@ export type Keys = (
 	'themeId' |
 	'themeCachedVersion' |
 	'customCss' |
-	'chatMessageDrafts' |
+	`chatMessageDraft:${string}` |
 	'scratchpad' |
 	'debug' |
 	'preferences' |
@@ -37,6 +38,7 @@ export type Keys = (
 	'isSafeMode' |
 	`chatPins:${string}` |
 	`communityHistory:${string}` |
+	`temporaryHide:${string}` |
 	`miux:${string}` |
 	`ui:folder:${string}` |
 	`themes:${string}` | // DEPRECATED

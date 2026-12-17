@@ -50,8 +50,8 @@ export class ChatUserChannel extends Channel {
 	public onMessage(type: string, body: any) {
 		switch (type) {
 			case 'read':
-				if (this.otherId) {
-					this.chatService.readUserChatMessage(this.user!.id, this.otherId);
+				if (this.otherId && typeof body?.id === 'string') {
+					this.chatService.readUserChatMessage(this.user!.id, this.otherId, body.id);
 				}
 				break;
 		}

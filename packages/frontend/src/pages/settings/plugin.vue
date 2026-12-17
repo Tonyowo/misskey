@@ -6,17 +6,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/plugin" :label="i18n.ts.plugins" :keywords="['plugin', 'addon', 'extension']" icon="ti ti-plug">
 	<div class="_gaps_m">
-		<MkFeatureBanner icon="/fluent-emoji/1f50c.png" color="#ffbb00">
+		<MkInfo>
 			<SearchText>{{ i18n.ts._settings.pluginBanner }}</SearchText>
-		</MkFeatureBanner>
+		</MkInfo>
 
 		<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.pluginsAreDisabledBecauseSafeMode }}</MkInfo>
 
 		<FormLink v-else to="/settings/plugin/install"><template #icon><i class="ti ti-download"></i></template>{{ i18n.ts._plugin.install }}</FormLink>
 
 		<FormSection>
-			<template #label>{{ i18n.ts.manage }}</template>
-			<div class="_gaps_s">
+			<template #label>{{ i18n.ts._toolbox.installedPlugins }}</template>
+			<div v-if="!plugins.length" class="_caption">{{ i18n.ts.none }}</div>
+			<div v-else class="_gaps_s">
 				<MkFolder v-for="plugin in plugins" :key="plugin.installId">
 					<template #icon><i class="ti ti-plug"></i></template>
 					<template #suffix>
@@ -105,7 +106,6 @@ import MkButton from '@/components/MkButton.vue';
 import MkCode from '@/components/MkCode.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
-import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -118,6 +118,8 @@ const plugins = prefer.r.plugins;
 async function uninstall(plugin: Plugin) {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.uninstall,
 		text: i18n.tsx.removeAreYouSure({ x: plugin.name }),
 	});
 	if (canceled) return;
@@ -148,7 +150,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.plugins,
+	title: i18n.ts._toolbox.plugins,
 	icon: 'ti ti-plug',
 }));
 </script>

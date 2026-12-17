@@ -4,40 +4,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
-	<MkInfo>{{ i18n.ts._initialAccountSetting.theseSettingsCanEditLater }}</MkInfo>
-
-	<FormSlot>
-		<template #label>{{ i18n.ts.avatar }}</template>
-		<div v-adaptive-bg :class="$style.avatarSection" class="_panel">
-			<MkAvatar :class="$style.avatar" :user="$i" @click="setAvatar"/>
-			<div style="margin-top: 16px;">
-				<MkButton primary rounded inline @click="setAvatar">{{ i18n.ts._profile.changeAvatar }}</MkButton>
-			</div>
-		</div>
-	</FormSlot>
-
-	<MkInput v-model="name" :max="30" manualSave data-testid="user-setup-user-name">
+<div :class="$style.fields">
+	<button class="_button" type="button" :class="$style.avatarButton" :aria-label="i18n.ts._profile.changeAvatar" :title="i18n.ts._profile.changeAvatar" :disabled="saving" @click="setAvatar">
+		<MkAvatar :class="$style.avatar" :user="$i" :link="false"/>
+	</button>
+	<MkInput v-model="name" large :maxLength="50" :ariaLabel="i18n.ts._profile.name" :disabled="saving" data-testid="user-setup-user-name">
 		<template #label>{{ i18n.ts._profile.name }}</template>
 	</MkInput>
-
-	<MkTextarea v-model="description" :max="500" tall manualSave data-testid="user-setup-user-description">
-		<template #label>{{ i18n.ts._profile.description }}</template>
+	<MkTextarea v-model="description" :ariaLabel="i18n.ts._communityLayout.bio" :disabled="saving" data-testid="user-setup-user-description">
+		<template #label>{{ i18n.ts._communityLayout.bio }}</template>
 	</MkTextarea>
-
-	<MkInfo>{{ i18n.ts._initialAccountSetting.youCanEditMoreSettingsInSettingsPageLater }}</MkInfo>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { i18n } from '@/i18n.js';
-import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
-import FormSlot from '@/components/form/slot.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { ensureSignin } from '@/i.js';
 
 const $i = ensureSignin();
@@ -45,30 +31,36 @@ const $i = ensureSignin();
 const name = ref($i.name ?? '');
 const description = ref($i.description ?? '');
 
-watch(name, () => {
-	os.apiWithDialog('i/update', {
-		// 空文字列をnullにしたいので??は使うな
+const saving = ref(false);
+const initialName = name.value;
+const initialDescription = description.value;
+const dirty = computed(() => name.value !== initialName || description.value !== initialDescription);
 
-		name: name.value || null,
-	}, undefined, {
-		'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
-			title: i18n.ts.yourNameContainsProhibitedWords,
-			text: i18n.ts.yourNameContainsProhibitedWordsDescription,
-		},
-	});
-});
+async function save() {
+	if (!dirty.value) return;
+	saving.value = true;
+	try {
+		const updated = await os.apiWithDialog('i/update', {
+			...(name.value !== initialName ? { name: name.value.trim() || null } : {}),
+			...(description.value !== initialDescription ? { description: description.value || null } : {}),
+		}, undefined, {
+			'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
+				title: i18n.ts.yourNameContainsProhibitedWords,
+				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
+			},
+		});
+		updateCurrentAccount({ name: updated.name, description: updated.description });
+	} finally {
+		saving.value = false;
+	}
+}
 
-watch(description, () => {
-	os.apiWithDialog('i/update', {
-		// 空文字列をnullにしたいので??は使うな
+defineExpose({ dirty, save, saving });
 
-		description: description.value || null,
-	});
-});
-
-async function setAvatar(ev: PointerEvent) {
+async function setAvatar() {
 	const files = await os.chooseFileFromPc({ multiple: false });
 	const file = files[0];
+	if (!file) return;
 
 	let originalOrCropped = file;
 
@@ -80,29 +72,58 @@ async function setAvatar(ev: PointerEvent) {
 	});
 
 	if (!canceled) {
-		originalOrCropped = await os.cropImageFile(file, {
+		const cropped = await os.cropImageFile(file, {
 			aspectRatio: 1,
 		});
+		if (!cropped) return;
+		originalOrCropped = cropped;
 	}
 
 	const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
 
-	const i = await os.apiWithDialog('i/update', {
-		avatarId: driveFile.id,
-	});
-	$i.avatarId = i.avatarId;
-	$i.avatarUrl = i.avatarUrl;
+	if (!driveFile) return;
+	saving.value = true;
+	try {
+		const i = await os.apiWithDialog('i/update', { avatarId: driveFile.id });
+		updateCurrentAccount({ avatarId: i.avatarId, avatarUrl: i.avatarUrl });
+	} finally {
+		saving.value = false;
+	}
 }
 </script>
 
 <style lang="scss" module>
-.avatarSection {
-	text-align: center;
-	padding: 20px;
+.fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 18px;
+	padding-bottom: 9px;
+
+	textarea {
+		min-height: 97px;
+		padding: 12px 14px;
+		font-size: 16px;
+		// Override the adaptive border only while the field is idle.
+		&:not(:hover, :focus) {
+			border-color: var(--MI-formBorder) !important;
+		}
+		border-radius: 12px;
+		background: var(--MI-formFieldBg);
+
+		@media (max-width: 600px) {
+			min-height: 101px;
+		}
+	}
+}
+
+.avatarButton {
+	margin: 0 auto 1px;
+	border-radius: 50%;
 }
 
 .avatar {
-	width: 100px;
-	height: 100px;
+	display: block;
+	width: 74px;
+	height: 74px;
 }
 </style>

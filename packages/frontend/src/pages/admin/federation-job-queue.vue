@@ -33,6 +33,8 @@ const tab: Ref<ApQueueDomain> = ref('deliver');
 function clear() {
 	os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.clearQueue,
 		title: i18n.ts.clearQueueConfirmTitle,
 		text: i18n.ts.clearQueueConfirmText,
 	}).then(({ canceled }) => {

@@ -169,6 +169,14 @@ export const packedUserLiteSchema = {
 			nullable: false, optional: false,
 			enum: ['unknown', 'online', 'active', 'offline'],
 		},
+		isStaff: { type: 'boolean', nullable: false, optional: true },
+		verification: {
+			type: 'object', nullable: true, optional: true,
+			properties: {
+				kind: { type: 'string', enum: ['personal', 'organization', 'official'], nullable: false, optional: false },
+				description: { type: 'string', nullable: false, optional: false },
+			},
+		},
 		badgeRoles: {
 			type: 'array',
 			nullable: false, optional: true,
@@ -176,6 +184,7 @@ export const packedUserLiteSchema = {
 				type: 'object',
 				nullable: false, optional: false,
 				properties: {
+					id: { type: 'string', optional: true, nullable: false },
 					name: {
 						type: 'string',
 						nullable: false, optional: false,
@@ -384,6 +393,11 @@ export const packedUserDetailedNotMeOnlySchema = {
 			type: 'string',
 			nullable: true, optional: false,
 		},
+		displayedAchievements: {
+			type: 'array', optional: true, nullable: false,
+			items: { ref: 'Achievement' },
+		},
+		verificationRevision: { type: 'string', nullable: true, optional: true },
 		moderationNote: {
 			type: 'string',
 			nullable: false, optional: true,
@@ -626,6 +640,8 @@ export const packedMeDetailedOnlySchema = {
 				achievementEarned: { optional: true, ...notificationRecieveConfig },
 				app: { optional: true, ...notificationRecieveConfig },
 				test: { optional: true, ...notificationRecieveConfig },
+				workLike: { optional: true, ...notificationRecieveConfig },
+				workReply: { optional: true, ...notificationRecieveConfig },
 				abuseReportResolved: { optional: true, ...notificationRecieveConfig },
 				login: { optional: true, ...notificationRecieveConfig },
 				createToken: { optional: true, ...notificationRecieveConfig },
@@ -638,6 +654,13 @@ export const packedMeDetailedOnlySchema = {
 			items: {
 				type: 'string',
 				nullable: false, optional: false,
+			},
+		},
+		honorSettings: {
+			type: 'object', optional: true, nullable: false,
+			properties: {
+				revision: { type: 'string', optional: false, nullable: true },
+				hidden: { type: 'array', optional: false, nullable: false, items: { type: 'string' } },
 			},
 		},
 		achievements: {

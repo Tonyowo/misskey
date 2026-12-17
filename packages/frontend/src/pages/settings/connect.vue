@@ -6,18 +6,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/connect" :label="i18n.ts._settings.serviceConnection" :keywords="['app', 'service', 'connect', 'webhook', 'api', 'token']" icon="ti ti-link">
 	<div class="_gaps_m">
-		<MkFeatureBanner icon="/fluent-emoji/1f517.png" color="#ff0088">
+		<p class="_caption">
 			<SearchText>{{ i18n.ts._settings.serviceConnectionBanner }}</SearchText>
-		</MkFeatureBanner>
+		</p>
 
 		<SearchMarker :keywords="['api', 'app', 'token', 'accessToken']">
 			<FormSection>
 				<template #label><i class="ti ti-api"></i> <SearchLabel>{{ i18n.ts._settings.api }}</SearchLabel></template>
 
 				<div class="_gaps_m">
-					<MkButton primary @click="generateToken">{{ i18n.ts.generateAccessToken }}</MkButton>
-					<FormLink to="/settings/apps">{{ i18n.ts.manageAccessTokens }}</FormLink>
-					<FormLink to="/api-console" :behavior="isDesktop ? 'window' : null">API console</FormLink>
+					<MkButton primary full rounded @click="generateToken">{{ i18n.ts.generateAccessToken }}</MkButton>
+					<FormLink to="/settings/apps"><template #icon><i class="ti ti-key"></i></template>{{ i18n.ts.manageAccessTokens }}</FormLink>
+					<FormLink to="/api-console" :behavior="isDesktop ? 'window' : null"><template #icon><i class="ti ti-terminal"></i></template>{{ i18n.ts._toolbox.api }}</FormLink>
 				</div>
 			</FormSection>
 		</SearchMarker>
@@ -67,7 +67,6 @@ import FormSection from '@/components/form/section.vue';
 import FormLink from '@/components/form/link.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
@@ -106,7 +105,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts._settings.serviceConnection,
+	title: i18n.ts._toolbox.connected,
 	icon: 'ti ti-link',
 }));
 </script>

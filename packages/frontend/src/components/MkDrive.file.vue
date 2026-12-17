@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.isSelected]: isSelected, [$style.isDisabled]: isDisabled }]"
+	:class="[$style.root, { [$style.tile]: tile, [$style.isSelected]: isSelected, [$style.isDisabled]: isDisabled }]"
 	draggable="true"
 	:title="title"
 	@contextmenu.stop="onContextmenu"
@@ -14,25 +14,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<div style="pointer-events: none;">
 		<div v-if="$i?.avatarId == file.id" :class="[$style.label]">
-			<img :class="$style.labelImg" src="/client-assets/label.svg"/>
+			<span :class="$style.labelImg" aria-hidden="true"></span>
 			<p :class="$style.labelText">{{ i18n.ts.avatar }}</p>
 		</div>
 		<div v-if="$i?.bannerId == file.id" :class="[$style.label]">
-			<img :class="$style.labelImg" src="/client-assets/label.svg"/>
+			<span :class="$style.labelImg" aria-hidden="true"></span>
 			<p :class="$style.labelText">{{ i18n.ts.banner }}</p>
 		</div>
 		<div v-if="file.isSensitive" :class="[$style.label, $style.red]">
-			<img :class="$style.labelImg" src="/client-assets/label-red.svg"/>
+			<span :class="$style.labelImg" aria-hidden="true"></span>
 			<p :class="$style.labelText">{{ i18n.ts.sensitive }}</p>
 		</div>
 
-		<MkDriveFileThumbnail :class="$style.thumbnail" :file="file" fit="contain"/>
+		<MkDriveFileThumbnail :class="$style.thumbnail" :file="file" :fit="tile ? 'cover' : 'contain'"/>
 
-		<p :class="$style.name">
+		<p v-if="!tile || !file.thumbnailUrl" :class="$style.name">
 			<span>{{ file.name.lastIndexOf('.') != -1 ? file.name.substring(0, file.name.lastIndexOf('.')) : file.name }}</span>
 			<span v-if="file.name.lastIndexOf('.') != -1" style="opacity: 0.5;">{{ file.name.substring(file.name.lastIndexOf('.')) }}</span>
 		</p>
 	</div>
+	<template v-if="tile">
+		<button class="_button" :class="$style.open" :aria-label="file.name" :aria-pressed="moveSelectedFiles ? isSelected : undefined" type="button">
+			<i v-if="isSelected" class="ti ti-check" aria-hidden="true"></i>
+		</button>
+		<button type="button" class="_button" :class="$style.more" :aria-label="i18n.ts.more" @click.stop="os.popupMenu(getDriveFileMenu(file, isSelected ? moveSelectedFiles : undefined), $event.currentTarget)">
+			<i class="ti ti-dots"></i>
+		</button>
+	</template>
 </div>
 </template>
 
@@ -49,6 +57,7 @@ import { setDragData } from '@/drag-and-drop.js';
 
 const props = withDefaults(defineProps<{
 	file: Misskey.entities.DriveFile;
+	tile?: boolean;
 	isSelected?: boolean;
 	isDisabled?: boolean;
 	moveSelectedFiles?: () => Promise<void>;
@@ -99,50 +108,22 @@ function onDragend() {
 	cursor: pointer;
 
 	&:hover {
-		background: rgba(#000, 0.05);
-
-		.label {
-			&::before,
-			&::after {
-				background: #0b65a5;
-			}
-
-			&.red {
-				&::before,
-				&::after {
-					background: #c12113;
-				}
-			}
-		}
+		background: var(--MI_THEME-panelHighlight);
 	}
 
 	&:active {
-		background: rgba(#000, 0.1);
-
-		.label {
-			&::before,
-			&::after {
-				background: #0b588c;
-			}
-
-			&.red {
-				&::before,
-				&::after {
-					background: #ce2212;
-				}
-			}
-		}
+		background: var(--MI_THEME-accentedBg);
 	}
 
 	&.isSelected {
 		background: var(--MI_THEME-accent);
 
 		&:hover {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
+			background: color-mix(in srgb, var(--MI_THEME-accent) 94%, var(--MI_THEME-fg));
 		}
 
 		&:active {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l - 10));
+			background: color-mix(in srgb, var(--MI_THEME-accent) 88%, var(--MI_THEME-fg));
 		}
 
 		.label {
@@ -180,6 +161,8 @@ function onDragend() {
 }
 
 .label {
+	--ribbon: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -191,7 +174,7 @@ function onDragend() {
 		display: block;
 		position: absolute;
 		z-index: 1;
-		background: #0c7ac9;
+		background: color-mix(in srgb, var(--ribbon) 78%, black);
 	}
 
 	&::before {
@@ -209,14 +192,16 @@ function onDragend() {
 	}
 
 	&.red {
-		&::before,
-		&::after {
-			background: #c12113;
-		}
+		--ribbon: var(--MI_THEME-error);
+		color: var(--MI_THEME-fgOnError);
 	}
 }
 
 .labelImg {
+	width: 96px;
+	height: 96px;
+	background: var(--ribbon);
+	mask: url("/client-assets/label.svg") center / contain no-repeat;
 	position: absolute;
 	z-index: 2;
 	top: 0;
@@ -232,7 +217,6 @@ function onDragend() {
 	margin: 0;
 	text-align: center;
 	line-height: 28px;
-	color: #fff;
 	transform: rotate(-45deg);
 }
 
@@ -251,5 +235,59 @@ function onDragend() {
 	word-break: break-all;
 	color: var(--MI_THEME-fg);
 	overflow: hidden;
+}
+
+.root.tile.isSelected .name {
+	color: var(--MI_THEME-fg);
+}
+
+.root.tile {
+	padding: 0;
+	min-height: 0;
+	aspect-ratio: 1;
+	overflow: hidden;
+	border-radius: 12px;
+
+	> div:first-child, .thumbnail { width: 100%; height: 100%; }
+	.name {
+		position: absolute;
+		inset: auto 0 0;
+		background: var(--MI_THEME-panel);
+		max-height: 45%;
+	}
+}
+.open {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	&:focus-visible { outline-offset: -3px; }
+
+	&[aria-pressed="true"] {
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 4px var(--MI_THEME-accent);
+
+		i {
+			position: absolute;
+			top: 6px;
+			left: 6px;
+			background: var(--MI_THEME-accent);
+			color: var(--MI_THEME-fgOnAccent);
+			padding: 5px;
+			border-radius: 50%;
+		}
+	}
+}
+.more {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 32px;
+	height: 32px;
+	background: var(--MI_THEME-panel);
+	border-radius: 50%;
+}
+@media (hover: hover) {
+	.tile:not(:hover, :focus-within) .more { opacity: 0; }
 }
 </style>

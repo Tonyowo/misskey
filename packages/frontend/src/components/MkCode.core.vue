@@ -11,14 +11,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		[$style.outerStyle]: !codeEditor && withOuterStyle,
 		[$style.dark]: darkMode,
 		[$style.light]: !darkMode,
-	}]" v-html="html"></div>
+	}]"
+>
+	<div v-if="html != null" style="display: contents;" v-html="html"></div>
+	<pre v-else class="shiki" :class="$style.plain"><code>{{ code }}</code></pre>
+</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
-import { bundledLanguagesInfo } from 'shiki/langs';
+import { computed, shallowRef, watch } from 'vue';
 import type { BundledLanguage } from 'shiki/langs';
-import { getHighlighter, getTheme } from '@/utility/code-highlighter.js';
 import { store } from '@/store.js';
 
 const props = withDefaults(defineProps<{
@@ -31,59 +33,45 @@ const props = withDefaults(defineProps<{
 	withOuterStyle: true,
 });
 
-const highlighter = await getHighlighter();
 const darkMode = store.r.darkMode;
-const codeLang = ref<BundledLanguage | 'aiscript'>('js');
+const renderer = shallowRef<((code: string) => string) | null>(null);
+const html = computed(() => renderer.value?.(props.code) ?? null);
 
-const [lightThemeName, darkThemeName] = await Promise.all([
-	getTheme('light', true),
-	getTheme('dark', true),
-]);
-
-const html = computed(() => highlighter.codeToHtml(props.code, {
-	lang: codeLang.value,
-	themes: {
-		fallback: 'dark-plus',
-		light: lightThemeName,
-		dark: darkThemeName,
-	},
-	defaultColor: false,
-	cssVariablePrefix: '--shiki-',
-}));
-
-async function fetchLanguage(to: string): Promise<void> {
-	const language = to as BundledLanguage;
-	let resolvedLang: BundledLanguage | 'aiscript' = language;
-
-	// Check for the loaded languages, and load the language if it's not loaded yet.
-	if (!highlighter.getLoadedLanguages().includes(language)) {
-		// Check if the language is supported by Shiki
-		const bundles = bundledLanguagesInfo.filter((bundle) => {
-			// Languages are specified by their id, they can also have aliases (i. e. "js" and "javascript")
-			return bundle.id === language || bundle.aliases?.includes(language);
-		});
-		if (bundles.length > 0) {
-			if (_DEV_) console.log(`Loading language: ${language}`);
-			await highlighter.loadLanguage(bundles[0].import);
-		} else {
-			resolvedLang = 'js';
+// The language and theme catalogues may be hosted outside the instance.
+// Keep the editor usable while they load or when they are unreachable.
+watch(() => props.lang, async (lang, _, onCleanup) => {
+	let stale = false;
+	onCleanup(() => { stale = true; });
+	renderer.value = null;
+	try {
+		const { getHighlighter, getTheme, bundledLanguagesInfo } = await import('@/utility/code-highlighter.js');
+		const highlighter = await getHighlighter();
+		const [light, dark] = await Promise.all([getTheme('light', true), getTheme('dark', true)]);
+		const language = (lang || 'js') as BundledLanguage | 'aiscript';
+		if (!highlighter.getLoadedLanguages().includes(language)) {
+			const bundle = bundledLanguagesInfo.find(item => item.id === language || item.aliases?.includes(language));
+			if (!bundle) return;
+			await highlighter.loadLanguage(bundle.import);
 		}
+		if (stale) return;
+		renderer.value = code => highlighter.codeToHtml(code, {
+			lang: language,
+			themes: { fallback: 'dark-plus', light, dark },
+			defaultColor: false,
+			cssVariablePrefix: '--shiki-',
+		});
+	} catch {
+		// Plain text is already visible, including the current unsaved draft.
 	}
-
-	// Discard the result if the lang prop has changed while loading the language
-	if (props.lang !== to) return;
-	codeLang.value = resolvedLang;
-}
-
-watch(() => props.lang, (to) => {
-	if (codeLang.value === to || !to) return;
-	return new Promise((resolve) => {
-		fetchLanguage(to).then(() => resolve);
-	});
 }, { immediate: true });
 </script>
 
 <style module lang="scss">
+.codeBlockRoot .plain:global(.shiki) {
+	color: var(--MI_THEME-fg);
+	background-color: var(--MI_THEME-bg);
+}
+
 .codeBlockRoot :global(.shiki) {
 	overflow: auto;
 	font-family: Consolas, Monaco, Andale Mono, Ubuntu Mono, monospace;

@@ -726,7 +726,7 @@ describe('Endpoints', () => {
 			});
 		}
 
-		test('uploadableFileTypes が */* なら任意のファイルをアップロードできる', async () => {
+		test('uploadableFileTypes が */* でも非メディアは拒否される', async () => {
 			const createdRole = await assignRole(bob.id, {
 				uploadableFileTypes: {
 					useDefault: false,
@@ -740,7 +740,7 @@ describe('Endpoints', () => {
 					blob: new Blob([new Uint8Array(10)]),
 				});
 
-				assert.strictEqual(res.status, 200);
+				assert.strictEqual(res.status, 400);
 			} finally {
 				await cleanupRole(bob.id, createdRole.id);
 			}
@@ -778,14 +778,12 @@ describe('Endpoints', () => {
 				maxFileSizeMb: {
 					useDefault: false,
 					priority: 1,
-					value: 10 / 1024 / 1024, // 10バイト
+					value: 5131 / 1024 / 1024,
 				},
 			});
 
 			try {
-				const res = await uploadFile(bob, {
-					blob: new Blob([new Uint8Array(10)]),
-				});
+				const res = await uploadFile(bob);
 
 				assert.strictEqual(res.status, 200);
 			} finally {
@@ -806,14 +804,12 @@ describe('Endpoints', () => {
 				maxFileSizeMb: {
 					useDefault: false,
 					priority: 1,
-					value: 10 / 1024 / 1024, // 10バイト
+					value: 5130 / 1024 / 1024,
 				},
 			});
 
 			try {
-				const res = await uploadFile(bob, {
-					blob: new Blob([new Uint8Array(11)]),
-				});
+				const res = await uploadFile(bob);
 
 				assert.strictEqual(res.status, 413);
 				assert.ok(res.body);

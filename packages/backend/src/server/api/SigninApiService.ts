@@ -28,6 +28,7 @@ import { CaptchaService } from '@/core/CaptchaService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
 import { RateLimiterService } from './RateLimiterService.js';
+import { signinHeaders } from './signin-device.js';
 import { SigninService } from './SigninService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -130,11 +131,13 @@ export class SigninApiService {
 			}
 			const rateLimit = await this.rateLimiterService.limit({ key: 'signin', duration: 60 * 60 * 1000, max: 10, minInterval: 1000 }, getIpHash(request.ip));
 			if (rateLimit != null) {
-				reply.code(429);
+				const retryAfter = Math.max(1, Math.ceil((rateLimit.info.resetMs - Date.now()) / 1000));
+				reply.code(429).header('Retry-After', retryAfter);
 				return {
 					error: {
 						message: 'Too many failed attempts to sign in. Try again later.',
 						code: 'TOO_MANY_AUTHENTICATION_FAILURES',
+						retryAfter,
 						id: '22d05606-fbcf-421a-a2db-b32610dcfd1b',
 					},
 				};
@@ -207,7 +210,7 @@ export class SigninApiService {
 				id: this.idService.gen(),
 				userId: user.id,
 				ip: request.ip,
-				headers: request.headers as any,
+				headers: signinHeaders(request.headers),
 				success: false,
 			});
 

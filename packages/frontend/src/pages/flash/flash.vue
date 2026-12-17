@@ -275,7 +275,7 @@ async function reportAbuse() {
 
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
 		user: flash.value.user,
-		initialComment: `Play: ${pageUrl}\n-----\n`,
+		evidence: { kind: 'content', url: pageUrl },
 	}, {
 		closed: () => dispose(),
 	});
@@ -301,6 +301,8 @@ function showMenu(ev: PointerEvent) {
 					danger: true,
 					action: () => os.confirm({
 						type: 'warning',
+						danger: true,
+						okText: i18n.ts.delete,
 						text: i18n.ts.deleteConfirm,
 					}).then(({ canceled }) => {
 						if (canceled || !flash.value) return;

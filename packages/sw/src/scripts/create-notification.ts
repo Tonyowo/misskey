@@ -242,6 +242,10 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 						data,
 					}];
 
+				case 'workLike':
+				case 'workReply':
+					return [data.body.type === 'workReply' ? i18n.ts._kuping.replyNotice : i18n.ts._kuping.likeNotice, { data }];
+
 				case 'app':
 					return [data.body.header ?? data.body.body, {
 						body: data.body.header ? data.body.body : '',
@@ -274,7 +278,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 			if (data.body.toRoom != null) {
 				const body = data.body as typeof data.body & { mentions?: string[]; mentionAll?: boolean };
 				const isMentioned = body.mentionAll === true || body.mentions?.includes(data.userId);
-				const titlePrefix = body.mentionAll === true ? '有人@全体成员' : isMentioned ? '有人@我' : data.body.toRoom.name;
+				const titlePrefix = body.mentionAll === true ? i18n.ts._groupChat.mentionedAll : isMentioned ? i18n.ts._community.mentionedMe : data.body.toRoom.name;
 				return [`${titlePrefix}: ${getUserName(data.body.fromUser)}: ${data.body.text}`, {
 					icon: data.body.fromUser.avatarUrl ?? undefined,
 					badge: iconUrl('messages'),

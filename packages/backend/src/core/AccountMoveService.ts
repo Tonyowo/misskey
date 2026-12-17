@@ -222,6 +222,7 @@ export class AccountMoveService {
 			const role = roles.find(x => x.id === oldRoleAssignment.roleId);
 			if (role == null) continue; // Very unlikely however removing role may cause this case
 			if (!role.preserveAssignmentOnMoveAccount) continue;
+			if ((role.isAdministrator || role.isModerator) && (await this.usersRepository.findOneByOrFail({ id: dst.id })).host != null) continue;
 
 			try {
 				await this.roleService.assign(dst.id, role.id, oldRoleAssignment.expiresAt);

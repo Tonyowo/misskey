@@ -21,5 +21,8 @@ const emit = defineEmits<{
 <style lang="scss" module>
 .button {
 	margin: 0 auto;
+	min-height: 44px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 }
 </style>

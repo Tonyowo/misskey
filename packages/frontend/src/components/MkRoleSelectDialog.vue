@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:width="400"
 	:height="500"
 	@close="onCloseModalWindow"
+	@esc="onCloseModalWindow"
 	@closed="emit('closed')"
 >
 	<template #header>{{ title }}</template>

@@ -7,6 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
+			<MkLoading v-if="loading"/>
+			<MkResult v-else-if="failed" type="error">
+				<MkButton rounded style="margin: auto;" @click="load">{{ i18n.ts.retry }}</MkButton>
+			</MkResult>
+			<MkResult v-else-if="!avatarDecorations.length" type="empty">
+				<MkButton primary rounded style="margin: auto;" @click="add">{{ i18n.ts._communityPanel.decoration }}</MkButton>
+			</MkResult>
 			<MkFoldableSection v-for="category in Object.keys(groupedDecorations)" :key="category" :expanded="true">
 				<template #header>{{ category || i18n.ts.other }}</template>
 				<div :class="$style.decorations">
@@ -35,6 +42,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import MkButton from '@/components/MkButton.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
 
@@ -43,15 +51,24 @@ const $i = ensureSignin();
 const avatarDecorations = ref<Misskey.entities.AdminAvatarDecorationsListResponse>([]);
 const groupedDecorations = computed(() => groupAvatarDecorations(avatarDecorations.value));
 
-function load() {
-	misskeyApi('admin/avatar-decorations/list').then(_avatarDecorations => {
-		avatarDecorations.value = _avatarDecorations;
-	});
+const loading = ref(true);
+const failed = ref(false);
+
+async function load() {
+	loading.value = true;
+	failed.value = false;
+	try {
+		avatarDecorations.value = await misskeyApi('admin/avatar-decorations/list');
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = false;
+	}
 }
 
 load();
 
-async function add(ev: PointerEvent) {
+async function add() {
 	const { dispose } = await os.popupAsyncWithDialog(import('./avatar-decoration-edit-dialog.vue').then(x => x.default), {
 		categories: Object.keys(groupedDecorations.value),
 	}, {

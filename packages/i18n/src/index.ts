@@ -57,7 +57,7 @@ function removeEmpty<T extends ILocale>(obj: T): T {
 	return obj;
 }
 
-function build(): Record<Language, Locale> {
+export function loadDirectLocales(): Locales {
 	// vitestの挙動を調整するため、一度ローカル変数化する必要がある
 	// https://github.com/vitest-dev/vitest/issues/3988#issuecomment-1686599577
 	// https://github.com/misskey-dev/misskey/pull/14057#issuecomment-2192833785
@@ -73,6 +73,11 @@ function build(): Record<Language, Locale> {
 		locales[lang as Language] = merge(locales[lang as Language], overrides);
 	}
 
+	return locales;
+}
+
+function build(): Record<Language, Locale> {
+	const locales = loadDirectLocales();
 	return Object.entries(locales).reduce<Record<Language, Locale>>((a, [k, v]) => {
 		const lang = k.split('-')[0];
 		const key = k as Language;
@@ -129,6 +134,13 @@ async function writeFrontendLocalesJson(destDir: string, version: string): Promi
 		);
 	}
 }
+
+// A small self-contained dictionary for pages that must work before the app loads.
+const communityLanguages = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
+export const mailLocales = Object.fromEntries(communityLanguages.map(code => [code, locales[code]._accountMail]));
+export const recoveryLocales = Object.fromEntries(
+	communityLanguages.map(code => [code, locales[code]._communityRecovery]),
+);
 
 export { locales, languages, build, writeFrontendLocalesJson };
 export type { Language, Locale, ILocale, ParameterizedString };

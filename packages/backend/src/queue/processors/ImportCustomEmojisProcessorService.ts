@@ -79,6 +79,7 @@ export class ImportCustomEmojisProcessorService {
 	public async process(job: Bull.Job<DbUserImportJobData>): Promise<void> {
 		this.logger.info('Importing custom emojis ...');
 
+		if (!job.data.fileId) return;
 		const file = await this.driveFilesRepository.findOneBy({
 			id: job.data.fileId,
 		});

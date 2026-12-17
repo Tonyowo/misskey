@@ -6,6 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository, NoteThreadMutingsRepository, NoteFavoritesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -49,18 +50,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		@Inject(DI.noteFavoritesRepository)
 		private noteFavoritesRepository: NoteFavoritesRepository,
+		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const note = await this.notesRepository.findOneByOrFail({ id: ps.noteId });
 
+			const query = this.noteFavoritesRepository.createQueryBuilder('favorite')
+				.innerJoin('favorite.note', 'note')
+				.where('favorite.noteId = :noteId', { noteId: note.id })
+				.andWhere('favorite.userId = :meId', { meId: me.id });
+			this.queryService.generateFavoriteVisibilityQuery(query, me);
 			const [favorite, threadMuting] = await Promise.all([
-				this.noteFavoritesRepository.count({
-					where: {
-						userId: me.id,
-						noteId: note.id,
-					},
-					take: 1,
-				}),
+				query.getExists(),
 				this.noteThreadMutingsRepository.count({
 					where: {
 						userId: me.id,
@@ -71,7 +72,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			]);
 
 			return {
-				isFavorited: favorite !== 0,
+				isFavorited: favorite,
 				isMutedThread: threadMuting !== 0,
 			};
 		});

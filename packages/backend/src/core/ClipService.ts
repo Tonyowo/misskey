@@ -7,7 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { ClipsRepository, MiNote, MiClip, ClipNotesRepository, NotesRepository } from '@/models/_.js';
+import { MiClip } from '@/models/Clip.js';
+import { MiClipNote } from '@/models/ClipNote.js';
+import { MiNote } from '@/models/Note.js';
+import type { ClipsRepository, ClipNotesRepository, NotesRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -18,6 +21,7 @@ import type { MiLocalUser } from '@/models/User.js';
 @Injectable()
 export class ClipService implements OnApplicationShutdown {
 	public static NoSuchNoteError = class extends Error {};
+	public static PublicClipError = class extends Error {};
 	public static NoSuchClipError = class extends Error {};
 	public static AlreadyAddedError = class extends Error {};
 	public static TooManyClipNotesError = class extends Error {};
@@ -147,48 +151,34 @@ export class ClipService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async addNote(me: MiLocalUser, clipId: MiClip['id'], noteId: MiNote['id']): Promise<void> {
-		const clip = await this.clipsRepository.findOneBy({
-			id: clipId,
-			userId: me.id,
-		});
-
-		if (clip == null) {
-			throw new ClipService.NoSuchClipError();
-		}
-
-		const currentCount = await this.clipNotesRepository.countBy({
-			clipId: clip.id,
-		});
-		if (currentCount >= (await this.roleService.getUserPolicies(me.id)).noteEachClipsLimit) {
-			throw new ClipService.TooManyClipNotesError();
-		}
-
-		try {
-			await this.clipNotesRepository.insert({
-				id: this.idService.gen(),
-				noteId: noteId,
-				clipId: clip.id,
+	public async addNote(me: MiLocalUser, clipId: MiClip['id'], noteId: MiNote['id'], allowPublic = true): Promise<void> {
+		const limit = (await this.roleService.getUserPolicies(me.id)).noteEachClipsLimit;
+		await this.clipsRepository.manager.transaction(async manager => {
+			// A private collection can become public while the chooser is open.
+			const clip = await manager.findOne(MiClip, {
+				where: { id: clipId, userId: me.id },
+				lock: { mode: 'pessimistic_write' },
 			});
-		} catch (e: unknown) {
-			if (e instanceof QueryFailedError) {
-				if (isDuplicateKeyValueError(e)) {
-					throw new ClipService.AlreadyAddedError();
-				} else if (e.driverError.detail.includes('is not present in table "note".')) {
-					throw new ClipService.NoSuchNoteError();
+			if (!clip) throw new ClipService.NoSuchClipError();
+			if (clip.isPublic && !allowPublic) throw new ClipService.PublicClipError();
+
+			const currentCount = await manager.countBy(MiClipNote, { clipId });
+			if (currentCount >= limit) throw new ClipService.TooManyClipNotesError();
+
+			try {
+				await manager.insert(MiClipNote, { id: this.idService.gen(), noteId, clipId });
+			} catch (e: unknown) {
+				if (e instanceof QueryFailedError) {
+					if (isDuplicateKeyValueError(e)) throw new ClipService.AlreadyAddedError();
+					if (e.driverError.code === '23503') throw new ClipService.NoSuchNoteError();
 				}
+				throw e;
 			}
 
-			throw e;
-		}
-
-		this.clipsRepository.update(clip.id, {
-			lastClippedAt: new Date(),
+			await manager.update(MiClip, clipId, { lastClippedAt: new Date() });
+			await manager.increment(MiNote, { id: noteId }, 'clippedCount', 1);
 		});
-
-		this.notesRepository.increment({ id: noteId }, 'clippedCount', 1);
-
-		this.publishUpdated(clip.id);
+		this.publishUpdated(clipId);
 	}
 
 	@bindThis

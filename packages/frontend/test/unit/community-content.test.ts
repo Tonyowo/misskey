@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { ref } from 'vue';
 import { notificationTypes } from 'misskey-js';
 import type { ChatHistoryItem } from '@/pages/chat/history-items.js';
 import { conversationKey, pinnedFirst } from '@/pages/chat/history-items.js';
 import { availableChatHomeTab } from '@/pages/chat/home.route.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
-import { appendTopics, isTallImage, orderComments, recentTopics } from '@/utility/community-content.js';
+import { appendTopics, isTallImage, orderComments, otherComments, recentTopics, removeActivityNote } from '@/utility/community-content.js';
 
 test('pins follow peers and rooms across new messages without disturbing chronological order', () => {
 	const dm = { id: 'old', other: { id: 'same' }, message: {} } as ChatHistoryItem;
@@ -55,4 +56,35 @@ test('recent topics stay within one account and are bounded', () => {
 	expect(recentTopics('alice', ['5', '5']).slice(0, 2)).toEqual(['5', '0']);
 	expect(recentTopics('bob')).toEqual([]);
 	window.localStorage.removeItem('recentTopics:alice');
+});
+
+test('removing the last loaded activity refills only when older items may remain', () => {
+	const items = ref(['one', 'two'].map(id => ({ id: 'entry-' + id, createdAt: '', note: { id } })));
+	const paginator = {
+		items, canFetchOlder: ref(true), reload: vi.fn(),
+		removeItem: (id: string) => { items.value = items.value.filter(entry => entry.id !== id); },
+	};
+	removeActivityNote(paginator, 'one');
+	expect(items.value.map(item => item.note.id)).toEqual(['two']);
+	expect(paginator.reload).not.toHaveBeenCalled();
+	removeActivityNote(paginator, 'two');
+	removeActivityNote(paginator, 'two');
+	expect(paginator.reload).toHaveBeenCalledOnce();
+	paginator.canFetchOlder.value = false;
+	items.value = [{ id: 'entry-three', createdAt: '', note: { id: 'three' } }];
+	removeActivityNote(paginator, 'three');
+	expect(paginator.reload).toHaveBeenCalledOnce();
+});
+
+test('reply gates cannot inflate the popular comment order', () => {
+	const gated = { reactionCount: 0, repliesCount: 99, hasReplyVisibleContent: true };
+	const normal = { reactionCount: 0, repliesCount: 1 };
+	expect(orderComments([gated, normal], true)).toEqual([normal, gated]);
+});
+
+test('reserves the linked reply even when its fresh lookup has no result', () => {
+	const items = [{ id: 'linked' }, { id: 'other' }];
+	expect(otherComments(items, 'linked')).toEqual([items[1]]);
+	expect(otherComments(items, 'other')).toEqual([items[0]]);
+	expect(otherComments(items)).toBe(items);
 });

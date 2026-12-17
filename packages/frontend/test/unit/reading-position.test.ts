@@ -1,0 +1,99 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, render } from '@testing-library/vue';
+import { defineComponent, h, ref } from 'vue';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
+
+vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
+vi.mock('@/router.js', () => {
+	const mainRouter = { getCurrentFullPath: () => window.location.pathname };
+	return { mainRouter, useRouter: () => mainRouter };
+});
+vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el }));
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	window.history.replaceState(null, '');
+});
+
+function setup(account = 'reader', index = 0, pages = 1, deleted = false) {
+	let resize!: () => void;
+	vi.stubGlobal('ResizeObserver', class {
+		constructor(callback: () => void) {
+			resize = callback;
+		}
+
+		observe() {}
+		disconnect() {}
+	});
+	const key = JSON.stringify([account, window.location.pathname, 'popular']);
+	window.history.replaceState({ communityPosition: { key, id: deleted ? 'gone' : 'saved', nextId: 'saved', index, top: 100 } }, '');
+	const root = ref<HTMLElement | null>(null);
+	const more = vi.fn(async () => {
+		const el = document.createElement('div');
+		el.dataset.scrollAnchor = --pages ? String(pages) : 'saved';
+		el.getBoundingClientRect = () => new DOMRect(0, 480 - root.value!.scrollTop, 320, 120);
+		root.value!.appendChild(el);
+	});
+	render(defineComponent({
+		setup() {
+			useReadingPosition(root, () => 'popular', more);
+			return () => h('div', { ref: root }, [h('div', { 'data-scroll-anchor': 'new' })]);
+		},
+	}));
+	return { root, resize, more };
+}
+
+test('loads a displaced anchor and stops compensating as soon as the reader scrolls', async () => {
+	const { root, resize, more } = setup();
+	resize();
+	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+	expect(more).toHaveBeenCalledOnce();
+	root.value!.dispatchEvent(new Event('wheel'));
+	root.value!.scrollTop = 20;
+	resize();
+	expect(root.value!.scrollTop).toBe(20);
+});
+
+test('does not page through another account’s reading position', () => {
+	const { more, resize } = setup('another');
+	resize();
+	expect(more).not.toHaveBeenCalled();
+});
+
+test('restores beyond eight pages and realigns after late layout without another resize', async () => {
+	const { root, more, resize } = setup('reader', 480, 32);
+	resize();
+	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+	expect(more).toHaveBeenCalledTimes(32);
+	root.value!.scrollTop -= 64;
+	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+});
+
+test('stops requesting history when scrolling starts during a page fetch', async () => {
+	const { root, resize, more } = setup('reader', 480, 32);
+	resize();
+	root.value!.dispatchEvent(new Event('wheel'));
+	await Promise.resolve();
+	resize();
+	expect(more).toHaveBeenCalledOnce();
+});
+
+test('bounds requests for an unreachable deep anchor', async () => {
+	const { resize, more } = setup('reader', 9000, 100);
+	resize();
+	await vi.waitFor(() => expect(more).toHaveBeenCalledTimes(40));
+	resize();
+	expect(more).toHaveBeenCalledTimes(40);
+});
+
+test('uses the next visible neighbour if the original post disappeared', async () => {
+	const { root, resize } = setup('reader', 0, 1, true);
+	resize();
+	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+});

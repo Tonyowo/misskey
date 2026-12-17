@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <button
 	class="_button"
-	:class="[$style.root, { [$style.wait]: wait, [$style.active]: isFollowing || hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large }]"
+	:class="[$style.root, { [$style.wait]: wait, [$style.active]: isFollowing || hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large, [$style.suggested]: suggested, [$style.relation]: relation }]"
+	:aria-label="relation || (suggested && !full) ? suggestionLabel : undefined"
 	:disabled="wait"
 	@click="onClick"
 >
@@ -19,13 +20,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="full" :class="$style.text">{{ i18n.ts.processing }}</span><MkLoading :em="true" :colored="false"/>
 		</template>
 		<template v-else-if="isFollowing">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.youFollowing }}</span><i class="ti ti-minus"></i>
+			<span v-if="full" :class="$style.text">{{ relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i>
 		</template>
 		<template v-else-if="!isFollowing && user.isLocked">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti ti-plus"></i>
+			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
 		</template>
 		<template v-else-if="!isFollowing && !user.isLocked">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.follow }}</span><i class="ti ti-plus"></i>
+			<span v-if="full" :class="$style.text">{{ i18n.ts.follow }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
 		</template>
 	</template>
 	<template v-else>
@@ -35,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
 import * as os from '@/os.js';
@@ -51,6 +52,8 @@ import { haptic } from '@/utility/haptic.js';
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed,
 	full?: boolean,
+	suggested?: boolean,
+	relation?: boolean,
 	large?: boolean,
 }>(), {
 	full: false,
@@ -58,12 +61,19 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
+	(_: 'changed'): void
 	(_: 'update:user', value: Misskey.entities.UserDetailed): void
 }>();
 
 const isFollowing = ref(props.user.isFollowing);
 const hasPendingFollowRequestFromYou = ref(props.user.hasPendingFollowRequestFromYou);
 const wait = ref(false);
+const suggestionLabel = computed(() => {
+	const action = isFollowing.value ? i18n.ts.unfollow
+		: hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestPending
+		: props.user.isLocked ? i18n.ts.followRequest : i18n.ts.follow;
+	return action + ' @' + props.user.username;
+});
 const connection = useStream().useChannel('main');
 
 if (props.user.isFollowing == null && $i) {
@@ -108,6 +118,7 @@ async function onClick() {
 			await misskeyApi('following/delete', {
 				userId: props.user.id,
 			});
+			isFollowing.value = false;
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
@@ -146,7 +157,7 @@ async function onClick() {
 				...props.user,
 				withReplies: prefer.s.defaultFollowWithReplies,
 			});
-			hasPendingFollowRequestFromYou.value = true;
+			hasPendingFollowRequestFromYou.value = !isFollowing.value;
 
 			if ($i == null) {
 				wait.value = false;
@@ -168,8 +179,9 @@ async function onClick() {
 				claimAchievement('following300');
 			}
 		}
-	} catch (err) {
-		console.error(err);
+		emit('changed');
+	} catch {
+		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
 	} finally {
 		wait.value = false;
 	}
@@ -226,17 +238,12 @@ onBeforeUnmount(() => {
 	}
 
 	&.active {
-		color: var(--MI_THEME-fgOnAccent);
-		background: var(--MI_THEME-accent);
+		color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+		border-color: transparent;
 
-		&:hover {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
-			border-color: hsl(from var(--MI_THEME-accent) h s calc(l + 10));
-		}
-
-		&:active {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l - 10));
-			border-color: hsl(from var(--MI_THEME-accent) h s calc(l - 10));
+		&:is(:hover, :active) {
+			background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 		}
 	}
 
@@ -248,5 +255,59 @@ onBeforeUnmount(() => {
 
 .text {
 	margin-right: 6px;
+}
+
+.root.suggested:not(.full) {
+	width: 34px;
+	height: 34px;
+	border: none;
+
+	&:not(.active) {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+
+		&:hover {
+			background: var(--MI_THEME-buttonHoverBg);
+		}
+	}
+}
+
+.root.suggested.full {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	border: none;
+	font-weight: 500;
+	min-width: 84px;
+	height: 36px;
+	padding: 0 13px;
+
+	&:not(.active) {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+	}
+
+	.text {
+		order: 1;
+		margin: 0;
+	}
+}
+
+.root.suggested.full.relation {
+	flex-shrink: 0;
+	min-height: 38px;
+	height: auto;
+	max-width: 48%;
+	padding: 6px 14px;
+	box-sizing: border-box;
+	white-space: normal;
+	overflow-wrap: anywhere;
+
+	&.active {
+		min-width: 78px;
+		background: var(--MI_THEME-bg);
+		color: var(--MI_THEME-fg);
+	}
 }
 </style>

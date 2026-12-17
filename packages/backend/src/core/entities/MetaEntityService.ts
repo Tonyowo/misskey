@@ -126,6 +126,8 @@ export class MetaEntityService {
 			translatorAvailable: instance.deeplAuthKey != null,
 
 			serverRules: instance.serverRules,
+			interestCategories: instance.interestCategories?.filter(category => !category.hidden &&
+				(!category.parent || instance.interestCategories?.some(parent => parent.id === category.parent && !parent.hidden))) ?? null,
 
 			policies: { ...DEFAULT_POLICIES, ...instance.policies },
 

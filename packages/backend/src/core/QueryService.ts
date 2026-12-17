@@ -127,13 +127,15 @@ export class QueryService {
 		me: { id: MiUser['id'] },
 		{
 			noteColumn = 'note',
+			outgoing = false,
 		}: {
 			noteColumn?: string,
+			outgoing?: boolean,
 		} = {},
 	): void {
 		const blockingQuery = this.blockingsRepository.createQueryBuilder('blocking')
-			.select('blocking.blockerId')
-			.where('blocking.blockeeId = :blockeeId', { blockeeId: me.id });
+			.select(outgoing ? 'blocking.blockeeId' : 'blocking.blockerId')
+			.where(outgoing ? 'blocking.blockerId = :viewerId' : 'blocking.blockeeId = :viewerId', { viewerId: me.id });
 
 		// 投稿の作者にブロックされていない かつ
 		// 投稿の返信先の作者にブロックされていない かつ
@@ -264,6 +266,20 @@ export class QueryService {
 		q.andWhere(`user.id NOT IN (${ mutingQuery.getQuery() })`);
 
 		q.setParameters(mutingQuery.getParameters());
+	}
+
+	// The caller supplies the note alias. Keep saves, lists and status checks in sync.
+	@bindThis
+	public generateFavoriteVisibilityQuery(q: SelectQueryBuilder<any>, me: Pick<MiUser, 'id'>): void {
+		q.innerJoin('note.user', 'user')
+			.leftJoin('note.reply', 'reply')
+			.leftJoin('note.renote', 'renote')
+			.leftJoin('reply.user', 'replyUser')
+			.leftJoin('renote.user', 'renoteUser');
+		this.generateVisibilityQuery(q, me);
+		this.generateBlockedUserQueryForNotes(q, me);
+		this.generateBlockedHostQueryForNote(q);
+		this.generateSuspendedUserQueryForNote(q);
 	}
 
 	@bindThis

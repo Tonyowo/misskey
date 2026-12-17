@@ -8,14 +8,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialog"
 	:width="400"
 	@close="dialog?.close()"
+	@esc="dialog?.close()"
 	@closed="emit('closed')"
 >
-	<template v-if="announcement" #header>:{{ announcement.title }}:</template>
-	<template v-else #header>New announcement</template>
+	<template v-if="announcement" #header>{{ announcement.title }}</template>
+	<template v-else #header>{{ i18n.ts._communityPanel.announcement }}</template>
 
 	<div>
 		<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
 			<div class="_gaps_m">
+				<MkUserCardMini :user="user" :withChart="false"/>
 				<MkInput v-model="title">
 					<template #label>{{ i18n.ts.title }}</template>
 				</MkInput>
@@ -54,10 +56,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton v-if="announcement" danger @click="del()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 			</div>
 		</div>
-		<div :class="$style.footer">
-			<MkButton primary rounded style="margin: 0 auto;" @click="done"><i class="ti ti-check"></i> {{ props.announcement ? i18n.ts.update : i18n.ts.create }}</MkButton>
-		</div>
 	</div>
+	<template #footer>
+		<MkButton primary rounded full @click="done">{{ props.announcement ? i18n.ts.update : i18n.ts.create }}</MkButton>
+	</template>
 </MkModalWindow>
 </template>
 
@@ -66,6 +68,7 @@ import { ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { ApiWithDialogCustomErrors } from '@/os.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
+import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import * as os from '@/os.js';
@@ -157,6 +160,8 @@ async function done() {
 async function del() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: title.value }),
 	});
 	if (canceled) return;
@@ -173,15 +178,3 @@ async function del() {
 	dialog.value?.close();
 }
 </script>
-
-<style lang="scss" module>
-.footer {
-	position: sticky;
-	bottom: 0;
-	left: 0;
-	padding: 12px;
-	border-top: solid 0.5px var(--MI_THEME-divider);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-}
-</style>

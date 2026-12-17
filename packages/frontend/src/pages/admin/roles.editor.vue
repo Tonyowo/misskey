@@ -17,15 +17,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>{{ i18n.ts._role.description }}</template>
 	</MkTextarea>
 
-	<MkColorInput v-model="role.color">
+	<MkColorInput v-model="role.color" :disabled="readonly">
 		<template #label>{{ i18n.ts.color }}</template>
 	</MkColorInput>
 
-	<MkInput v-model="role.iconUrl" type="url">
+	<MkInput v-model="role.iconUrl" type="url" :readonly="readonly">
 		<template #label>{{ i18n.ts._role.iconUrl }}</template>
 	</MkInput>
 
-	<MkInput v-model="role.displayOrder" type="number">
+	<MkInput v-model="role.displayOrder" type="number" :readonly="readonly">
 		<template #label>{{ i18n.ts._role.displayOrder }}</template>
 		<template #caption>{{ i18n.ts._role.descriptionOfDisplayOrder }}</template>
 	</MkInput>
@@ -42,32 +42,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<MkFolder v-if="role.target === 'conditional'" defaultOpen>
 		<template #label>{{ i18n.ts._role.condition }}</template>
-		<div class="_gaps">
+		<div class="_gaps" :inert="readonly">
 			<RolesEditorFormula v-model="role.condFormula"/>
 		</div>
 	</MkFolder>
 
-	<MkSwitch v-model="role.preserveAssignmentOnMoveAccount" :readonly="readonly">
+	<MkSwitch v-model="role.preserveAssignmentOnMoveAccount" :disabled="readonly">
 		<template #label>{{ i18n.ts._role.preserveAssignmentOnMoveAccount }}</template>
 		<template #caption>{{ i18n.ts._role.preserveAssignmentOnMoveAccount_description }}</template>
 	</MkSwitch>
 
-	<MkSwitch v-model="role.canEditMembersByModerator" :readonly="readonly">
+	<MkSwitch v-if="!role.isAdministrator && !role.isModerator" v-model="role.canEditMembersByModerator" :disabled="readonly">
 		<template #label>{{ i18n.ts._role.canEditMembersByModerator }}</template>
 		<template #caption>{{ i18n.ts._role.descriptionOfCanEditMembersByModerator }}</template>
 	</MkSwitch>
 
-	<MkSwitch v-model="role.isPublic" :readonly="readonly">
+	<MkSwitch v-model="role.isPublic" :disabled="readonly">
 		<template #label>{{ i18n.ts._role.isPublic }}</template>
 		<template #caption>{{ i18n.ts._role.descriptionOfIsPublic }}</template>
 	</MkSwitch>
 
-	<MkSwitch v-model="role.asBadge" :readonly="readonly">
-		<template #label>{{ i18n.ts._role.asBadge }}</template>
-		<template #caption>{{ i18n.ts._role.descriptionOfAsBadge }}</template>
-	</MkSwitch>
-
-	<MkSwitch v-model="role.isExplorable" :readonly="readonly">
+	<MkSwitch v-model="role.isExplorable" :disabled="readonly">
 		<template #label>{{ i18n.ts._role.isExplorable }}</template>
 		<template #caption>{{ i18n.ts._role.descriptionOfIsExplorable }}</template>
 	</MkSwitch>

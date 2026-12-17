@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" :preferType="'dialog'" :zPriority="'high'" @click="done(true)" @closed="emit('closed')" @esc="cancel()">
-	<div :class="$style.root">
+<MkModal ref="modal" :preferType="sheet ? 'drawer' : 'dialog'" :zPriority="'high'" @click="onBgClick" @closed="emit('closed')" @esc="cancel()">
+	<div :class="[$style.root, { [$style.sheet]: sheet }]" role="dialog" :aria-label="title ?? text ?? undefined">
 		<div v-if="icon" :class="$style.icon">
 			<i :class="icon"></i>
 		</div>
@@ -34,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkInput>
 		<MkSelect v-if="select" v-model="selectedValue" :items="selectDef" autofocus></MkSelect>
 		<div v-if="(showOkButton || showCancelButton) && !actions" :class="$style.buttons">
-			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :autofocus="!input && !select" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? ((showCancelButton || input || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
-			<MkButton v-if="showCancelButton || input || select" data-testid="modal-dialog-cancel" inline rounded @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
+			<MkButton v-if="showCancelButton || input || select" data-testid="modal-dialog-cancel" inline rounded :autofocus="danger" @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
+			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :danger="danger" :autofocus="!input && !select && !danger" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? ((showCancelButton || input || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
 		</div>
 		<div v-if="actions" :class="$style.buttons">
 			<MkButton v-for="action in actions" :key="action.text" inline rounded :primary="action.primary" :danger="action.danger" @click="() => { action.callback(); modal?.close(); }">{{ action.text }}</MkButton>
@@ -90,6 +90,7 @@ const props = withDefaults(defineProps<{
 	}[];
 	showOkButton?: boolean;
 	showCancelButton?: boolean;
+	danger?: boolean;
 	cancelableByBgClick?: boolean;
 	okText?: string;
 	cancelText?: string;
@@ -99,6 +100,8 @@ const props = withDefaults(defineProps<{
 	showCancelButton: false,
 	cancelableByBgClick: true,
 });
+
+const sheet = window.matchMedia('(max-width: 600px)').matches && Boolean(props.input || props.select || props.showCancelButton);
 
 const emit = defineEmits<{
 	(ev: 'done', v: MkDialogReturnType): void;
@@ -157,12 +160,17 @@ function cancel() {
 	done(true);
 }
 
-/*
 function onBgClick() {
 	if (props.cancelableByBgClick) cancel();
 }
-*/
+
 function onInputKeydown(evt: KeyboardEvent) {
+	if (evt.isComposing || evt.keyCode === 229 || evt.defaultPrevented) return;
+	if (evt.key === 'Escape') {
+		evt.stopPropagation();
+		cancel();
+		return;
+	}
 	if (evt.key === 'Enter' && okButtonDisabledReason.value === null) {
 		evt.preventDefault();
 		evt.stopPropagation();
@@ -175,13 +183,28 @@ function onInputKeydown(evt: KeyboardEvent) {
 .root {
 	position: relative;
 	margin: auto;
-	padding: 32px;
-	min-width: 320px;
+	padding: 26px 24px;
+	width: min(420px, 100%);
+	max-height: calc(100dvh - 48px);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	--MI-formHeight: 49px;
+	--MI-controlRadius: 12px;
+	--MI-formFieldBg: var(--MI_THEME-bg);
+	--MI-formBorder: var(--MI_THEME-divider);
 	max-width: 480px;
 	box-sizing: border-box;
 	text-align: center;
 	background: var(--MI_THEME-panel);
 	border-radius: 16px;
+}
+
+.sheet {
+	width: 100%;
+	max-width: none;
+	border-radius: 22px 22px 0 0;
+	padding: 20px 20px max(22px, env(safe-area-inset-bottom));
+	.title { padding-bottom: 14px; border-bottom: 1px solid var(--MI_THEME-divider); margin-bottom: 18px; }
 }
 
 .icon {
@@ -220,7 +243,8 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .buttons {
-	margin-top: 16px;
+	margin-top: 22px;
+	> * { flex: 1 1 100px; min-height: 44px; }
 	display: flex;
 	gap: 8px;
 	flex-wrap: wrap;

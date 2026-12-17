@@ -12,20 +12,21 @@ export function GalleryPostPage(props: CommonProps<{
 	galleryPost: Packed<'GalleryPost'>;
 	profile: MiUserProfile;
 }>) {
+	const hidden = props.galleryPost.isSensitive || props.galleryPost.creation?.spoiler || props.galleryPost.files?.some(file => file.isSensitive);
 	function ogBlock() {
 		return (
 			<>
 				<meta property="og:type" content="article" />
 				<meta property="og:title" content={props.galleryPost.title} />
-				{props.galleryPost.description != null ? <meta property="og:description" content={props.galleryPost.description} /> : null}
+				{!hidden && props.galleryPost.description != null ? <meta property="og:description" content={props.galleryPost.description} /> : null}
 				<meta property="og:url" content={`${props.config.url}/gallery/${props.galleryPost.id}`} />
-				{props.galleryPost.isSensitive && props.galleryPost.user.avatarUrl ? (
+				{hidden && props.galleryPost.user.avatarUrl ? (
 					<>
 						<meta property="og:image" content={props.galleryPost.user.avatarUrl} />
 						<meta property="twitter:card" content="summary" />
 					</>
 				) : null}
-				{!props.galleryPost.isSensitive && props.galleryPost.files != null ? (
+				{!hidden && props.galleryPost.files?.[0] != null ? (
 					<>
 						<meta property="og:image" content={props.galleryPost.files[0]!.thumbnailUrl ?? props.galleryPost.files[0]!.url} />
 						<meta property="twitter:card" content="summary_large_image" />
@@ -56,7 +57,7 @@ export function GalleryPostPage(props: CommonProps<{
 		<Layout
 			{...props}
 			title={`${props.galleryPost.title} | ${props.instanceName}`}
-			desc={props.galleryPost.description ?? ''}
+			desc={hidden ? '' : props.galleryPost.description ?? ''}
 			metaSlot={metaBlock()}
 			ogSlot={ogBlock()}
 		>

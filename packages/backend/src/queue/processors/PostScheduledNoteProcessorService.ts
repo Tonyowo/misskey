@@ -59,8 +59,9 @@ export class PostScheduledNoteProcessorService {
 				channelId: draft.channelId,
 			});
 
-			// await不要
-			this.noteDraftsRepository.remove(draft);
+			// Posting succeeded. A cleanup failure must not report the post as failed.
+			await this.noteDraftsRepository.delete({ id: draft.id, userId: draft.userId, revision: draft.revision })
+				.catch(err => this.logger.error(err));
 
 			// await不要
 			this.notificationService.createNotification(draft.userId, 'scheduledNotePosted', {

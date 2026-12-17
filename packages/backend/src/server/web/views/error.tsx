@@ -7,6 +7,8 @@ import { comment } from '@/server/web/views/_.js';
 
 export function ErrorPage(props: {
 	title?: string;
+	css?: string;
+	js?: string;
 	code: string;
 	id: string;
 }) {
@@ -21,8 +23,8 @@ export function ErrorPage(props: {
 					<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 					<meta name="referrer" content="origin" />
 					<title safe>{props.title ?? 'An error has occurred... | Misskey'}</title>
-					<link rel="stylesheet" href="/static-assets/misc/error.css" />
-					<script src="/static-assets/misc/error.js"></script>
+					{props.css ? <style safe>{props.css}</style> : <link rel="stylesheet" href="/static-assets/misc/error.css" />}
+					{props.js ? <script>{props.js}</script> : <script src="/static-assets/misc/error.js"></script>}
 				</head>
 				<body class="wc-failure">
 					<main>

@@ -42,6 +42,10 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+		messageIds: {
+			type: 'array', uniqueItems: true, minItems: 1, maxItems: 100,
+			items: { type: 'string', format: 'misskey:id' },
+		},
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceDate: { type: 'integer' },
@@ -70,11 +74,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
-			const messages = await this.chatService.userTimeline(me.id, other.id, ps.limit, sinceId, untilId);
-
-			this.chatService.readUserChatMessage(me.id, other.id);
-
-			return await this.chatEntityService.packMessagesLiteFor1on1(messages);
+			const marker = !ps.messageIds && !untilId && !sinceId ? await this.chatService.getUnreadMarker(me.id, 'user', other.id) : null;
+			const messages = await this.chatService.userTimeline(me.id, other.id, ps.limit, sinceId, untilId, ps.messageIds);
+			const packed = await this.chatEntityService.packMessagesLiteFor1on1(messages);
+			if (marker) await this.chatService.readUserChatMessage(me.id, other.id, marker);
+			return packed;
 		});
 	}
 }

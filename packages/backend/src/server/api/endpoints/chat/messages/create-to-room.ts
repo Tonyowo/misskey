@@ -9,7 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { ChatService } from '@/core/ChatService.js';
+import { ChatMessageConflictError, ChatNotAllowedError, ChatReplyUnavailableError, ChatService } from '@/core/ChatService.js';
 import type { DriveFilesRepository, MiUser } from '@/models/_.js';
 
 export const meta = {
@@ -33,6 +33,24 @@ export const meta = {
 	},
 
 	errors: {
+		replyUnavailable: {
+			message: 'The referenced message is unavailable in this conversation.',
+			code: 'CHAT_REPLY_UNAVAILABLE',
+			id: '318141d7-e058-4f79-b2e3-1de8609e2f93',
+		},
+		messageConflict: {
+			message: 'The client message ID was already used for a different or deleted message.',
+			code: 'CHAT_MESSAGE_CONFLICT',
+			id: 'b50448b6-2ae3-4bd9-a77b-d5ac4b4b6366',
+		},
+
+		chatWriteDenied: {
+			message: 'Your role does not allow sending chat messages.',
+			code: 'ROLE_PERMISSION_DENIED',
+			kind: 'permission',
+			id: '1412ee26-19b7-40ad-a080-b8fe9ce4a325',
+		},
+
 		noSuchRoom: {
 			message: 'No such room.',
 			code: 'NO_SUCH_ROOM',
@@ -71,7 +89,9 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		clientMessageId: { type: 'string', pattern: '^[0-9a-f]{32}$', minLength: 32, maxLength: 32 },
 		text: { type: 'string', nullable: true, maxLength: 2000 },
+		replyId: { type: 'string', format: 'misskey:id' },
 		fileId: { type: 'string', format: 'misskey:id' },
 		toRoomId: { type: 'string', format: 'misskey:id' },
 	},
@@ -88,7 +108,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private chatService: ChatService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			await this.chatService.checkChatAvailability(me.id, 'write');
+			if (!(await this.chatService.getChatAvailability(me.id)).write) {
+				throw new ApiError(meta.errors.chatWriteDenied);
+			}
 
 			const room = await this.chatService.findRoomById(ps.toRoomId);
 			if (room == null) {
@@ -114,10 +136,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			try {
 				return await this.chatService.createMessageToRoom(me, room, {
+					clientMessageId: ps.clientMessageId,
+					replyId: ps.replyId,
 					text: ps.text,
 					file: file,
 				});
 			} catch (err) {
+				if (err instanceof ChatReplyUnavailableError) throw new ApiError(meta.errors.replyUnavailable);
+				if (err instanceof ChatMessageConflictError) throw new ApiError(meta.errors.messageConflict);
+				if (err instanceof ChatNotAllowedError) throw new ApiError(meta.errors.noSuchRoom);
 				if (err instanceof Error && err.message === 'you are muted in the room') {
 					throw new ApiError(meta.errors.mutedInRoom);
 				}

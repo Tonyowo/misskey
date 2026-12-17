@@ -3,11 +3,30 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import cluster from 'node:cluster';
 import { NestFactory } from '@nestjs/core';
 import { init } from 'slacc';
 import { NestLogger } from '@/NestLogger.js';
 import { envOption } from '@/env.js';
 import type { Config } from '@/config.js';
+import { isShutdownInProgress } from './shutdown-handler.js';
+import { readyRef } from './ready.js';
+
+const drains: (() => Promise<void>)[] = [];
+
+export async function drainServices() {
+	readyRef.value = false;
+	const tasks = drains.map(drain => drain());
+	for (const worker of Object.values(cluster.workers ?? {})) {
+		if (!worker || worker.isDead()) continue;
+		tasks.push(new Promise<void>(resolve => {
+			worker.once('exit', () => resolve());
+			worker.process.kill('SIGTERM');
+		}));
+	}
+	const results = await Promise.allSettled(tasks);
+	if (results.some(result => result.status === 'rejected')) throw new Error('Service drain failed');
+}
 
 let slaccInitialized = false;
 
@@ -31,6 +50,7 @@ export async function server() {
 
 	const serverService = app.get(ServerService);
 	await serverService.launch();
+	drains.push(() => serverService.dispose());
 
 	if (process.env.NODE_ENV !== 'test' && !envOption.noDaemons) {
 		const { ChartManagementService } = await import('../core/chart/ChartManagementService.js');
@@ -54,7 +74,15 @@ export async function jobQueue() {
 		logger: new NestLogger(),
 	});
 
-	jobQueue.get(QueueProcessorService).start();
+	const processor = jobQueue.get(QueueProcessorService);
+	drains.push(() => processor.stop());
+	void processor.start().catch(() => {
+		if (!isShutdownInProgress()) {
+			console.error('Queue processor stopped unexpectedly. Restarting process.');
+			process.exit(1);
+		}
+	});
+	await processor.waitUntilReady();
 	if (!envOption.noDaemons) {
 		jobQueue.get(ChartManagementService).start();
 	}

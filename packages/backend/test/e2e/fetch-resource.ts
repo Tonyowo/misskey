@@ -390,6 +390,12 @@ describe('Webリソース', () => {
 				assert.strictEqual(res.body.type, 'Note');
 			});
 
+			test('reply-gated posts stay local even if federation is explicitly requested', async () => {
+				const locked = await post(alice, { text: 'public $[replyVisible hidden]', localOnly: false });
+				assert.strictEqual(locked.localOnly, true);
+				await notFound({ path: path(locked.id), accept });
+			});
+
 			test('は存在しないIDのときActivityPubとしてGETできない。', async () => await notFound({
 				path: path('xxxxxxxxxx'),
 				accept,

@@ -180,7 +180,7 @@ function realtimeSubscribe(props: {
 				$note.reactions = normalizeReactions(body.reactions);
 				$note.reactionCount = body.reactionCount;
 				$note.reactionEmojis = body.reactionEmojis;
-				$note.myReaction = body.myReaction ?? null;
+				if (body.myReaction !== undefined) $note.myReaction = body.myReaction;
 				$note.pollChoices = body.poll?.choices ?? [];
 				break;
 			}
@@ -250,7 +250,12 @@ export function useNoteCapture(props: {
 	function onReacted(ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }): void {
 		let normalizedName = ctx.reaction.replace(/^:(\w+):$/, ':$1@.:');
 		normalizedName = normalizedName.match('\u200d') ? normalizedName : normalizedName.replace(/\ufe0f/g, '');
-		if (reactionUserMap.has(ctx.userId) && reactionUserMap.get(ctx.userId) === normalizedName) return;
+		if ($i && ctx.userId === $i.id) {
+			if ($note.myReaction === normalizedName) return;
+			if ($note.myReaction) onUnreacted({ userId: ctx.userId, reaction: $note.myReaction });
+		} else if (reactionUserMap.get(ctx.userId) === normalizedName) {
+			return;
+		}
 		reactionUserMap.set(ctx.userId, normalizedName);
 
 		if (ctx.emoji && !(ctx.emoji.name in $note.reactionEmojis)) {
@@ -274,13 +279,17 @@ export function useNoteCapture(props: {
 		// 確実に一度リアクションされて取り消されている場合のみ処理をとめる（APIで初回読み込み→Streamでアップデート等の場合、reactionUserMapに情報がないため）
 		const current = reactionUserMap.get(ctx.userId);
 		// A late stream removal can arrive after the HTTP response installed a replacement.
-		if (current !== undefined && current !== normalizedName) return;
+		if ($i && ctx.userId === $i.id) {
+			if ($note.myReaction !== normalizedName) return;
+		} else if (current !== undefined && current !== normalizedName) {
+			return;
+		}
 		reactionUserMap.set(ctx.userId, noReaction);
 
 		const currentCount = $note.reactions[normalizedName] || 0;
 
 		$note.reactions[normalizedName] = Math.max(0, currentCount - 1);
-		$note.reactionCount = Math.max(0, $note.reactionCount - 1);
+		if (currentCount > 0) $note.reactionCount = Math.max(0, $note.reactionCount - 1);
 		if ($note.reactions[normalizedName] === 0) delete $note.reactions[normalizedName];
 
 		if ($i && (ctx.userId === $i.id)) {

@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
+import { i18n } from '@/i18n.js';
 import { getRoomJoinCta } from '@/pages/chat/room-join-cta.js';
 
 describe('getRoomJoinCta', () => {
@@ -14,7 +15,7 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
 			action: 'join',
-			text: '加入群聊',
+			text: i18n.ts._groupChat.join,
 			primary: true,
 			disabled: false,
 			notice: null,
@@ -28,7 +29,7 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
 			action: 'request',
-			text: '申请加入',
+			text: i18n.ts._groupChat.request,
 			primary: true,
 			disabled: false,
 			notice: null,
@@ -42,9 +43,9 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: true,
 		}, 'available')).toMatchObject({
 			action: 'cancel-request',
-			text: '取消申请',
+			text: i18n.ts._groupChat.cancelRequest,
 			disabled: false,
-			notice: '入群申请正在处理中。',
+			notice: i18n.ts._groupChat.reviewing,
 		});
 	});
 
@@ -55,9 +56,9 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
 			action: 'none',
-			text: '仅邀请加入',
+			text: i18n.ts._groupChat.invitation,
 			disabled: true,
-			notice: '该群仅可通过邀请加入。',
+			notice: i18n.ts._groupChat.requiresInvite,
 		});
 	});
 
@@ -68,9 +69,9 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
 			action: 'none',
-			text: '当前不接受申请',
+			text: i18n.ts._groupChat.closed,
 			disabled: true,
-			notice: '该群当前不接受入群申请。',
+			notice: i18n.ts._groupChat.notAccepting,
 		});
 	});
 
@@ -82,7 +83,7 @@ describe('getRoomJoinCta', () => {
 		}, 'readonly')).toMatchObject({
 			action: 'join',
 			disabled: true,
-			notice: '聊天功能当前为只读，无法加入群聊。',
+			notice: i18n.ts._groupChat.readOnly,
 		});
 	});
 });

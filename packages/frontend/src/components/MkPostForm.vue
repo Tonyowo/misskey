@@ -5,133 +5,196 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root]"
+	:class="[$style.root, { [$style.dialog]: dialogMode }]"
 	@dragover.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
 	@drop.stop="onDrop"
 >
 	<header :class="$style.header">
-		<div :class="$style.headerLeft">
-			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" @click="openAccountMenu">
+		<button v-if="showUploads" class="_button" :class="$style.closeButton" :aria-label="i18n.ts.goBack" @click="uploadsCollapsed = true"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+		<button v-else-if="!fixed && dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
+		<strong v-if="dialogMode" :class="$style.heading">{{ showUploads ? i18n.ts._communityViewing.uploadStatus : workEssay ? i18n.ts._kuping.writeEssay : isEditing || replyTargetNote || renoteTargetNote ? submitText : i18n.ts._communityViewing.composerTitle }}</strong>
+		<div v-if="!dialogMode" :class="$style.headerLeft">
+			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
 			</button>
 		</div>
-		<div :class="$style.headerRight">
-			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+		<div v-show="!showUploads" :class="$style.headerRight">
+			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<template v-if="posted"></template>
 					<template v-else-if="posting"><MkEllipsis/></template>
 					<template v-else>{{ submitText }}</template>
-					<i style="margin-left: 6px;" :class="submitIcon"></i>
+					<i v-if="!dialogMode || posted" style="margin-left: 6px;" :class="submitIcon"></i>
 				</div>
 			</button>
-			<button v-if="!fixed" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
+			<button v-if="!fixed && !dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		</div>
 	</header>
-	<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
-	<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
-	<MkNoteSimple v-if="renoteTargetNote" :class="$style.targetNote" :note="renoteTargetNote"/>
-	<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
-	<div v-if="visibility === 'specified'" :class="$style.toSpecified">
-		<span style="margin-right: 8px;">{{ i18n.ts.recipient }}</span>
-		<div :class="$style.visibleUsers">
-			<span v-for="u in visibleUsers" :key="u.id" :class="$style.visibleUser">
-				<MkAcct :user="u"/>
-				<button class="_button" style="padding: 4px 8px;" :disabled="isEditing" @click="removeVisibleUser(u.id)"><i class="ti ti-x"></i></button>
-			</span>
-			<button class="_buttonPrimary" style="padding: 4px; border-radius: 8px;" :disabled="isEditing" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
+	<section v-if="showUploads" data-uploads :class="$style.uploadList" :aria-label="i18n.ts.upload">
+		<div v-for="file in files" :key="file.id">
+			<MkDriveFileThumbnail v-if="!file.isSensitive" :file="file" fit="cover" :class="$style.uploadThumb"/>
+			<i v-else class="ti ti-eye-off" aria-hidden="true"></i>
+			<span class="_nowrap">{{ file.name }}<small>{{ i18n.ts.done }}</small></span>
+			<i class="ti ti-check" aria-hidden="true"></i>
 		</div>
-	</div>
-	<MkInfo v-if="!store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
-		<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
-	</MkInfo>
-	<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
-		<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
-			<template #x>
-				<MkTime :time="scheduledAt" :mode="'detail'" style="font-weight: bold;"/>
-			</template>
-		</I18n> - <button class="_textButton" @click="cancelSchedule()">{{ i18n.ts.cancel }}</button>
-	</MkInfo>
-	<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }} - <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></MkInfo>
-	<div v-if="useCw" :class="$style.cwOuter">
-		<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
-		<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
-	</div>
-	<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
-		<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-		<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
-		<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
-	</div>
-	<input v-show="withHashtags" ref="hashtagsInputEl" v-model="hashtags" :aria-label="i18n.ts.hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags">
-	<div v-if="withHashtags && trends.length" :class="$style.trends">
-		<span>{{ labels.trending }}</span>
-		<button v-for="tag in trends" :key="tag" class="_button" @click="addTopic(tag)">#{{ tag }}</button>
-	</div>
-	<XPostFormAttaches
-		v-model="files"
-		:maxFiles="MAX_NOTE_FILES"
-		:showAddButton="uploader.items.value.length === 0 && files.length > 0 && files.length < MAX_NOTE_FILES"
-		@add="chooseFileFromPc"
-		@detach="detachFile"
-		@changeSensitive="updateFileSensitive"
-		@changeName="updateFileName"
-	/>
-	<div v-if="uploader.items.value.length > 0" style="padding: 12px;">
-		<MkTip k="postFormUploader">
-			{{ i18n.ts._postForm.uploaderTip }}
-		</MkTip>
-		<MkUploaderItems
-			:items="uploader.items.value"
-			:showAddButton="files.length + uploader.items.value.length < MAX_NOTE_FILES"
-			@update:items="updateQueuedFiles"
-			@selectMore="chooseFileFromPc"
-			@showMenu="(item, ev) => showPerUploadItemMenu(item, ev)"
-			@showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"
+		<div v-for="item in uploader.items.value" :key="item.id">
+			<img v-if="item.thumbnail && !item.isSensitive" :src="item.thumbnail" alt="" :class="$style.uploadThumb"/>
+			<i v-else class="ti ti-file" aria-hidden="true"></i>
+			<span class="_nowrap">
+				{{ getUploadName(item) }}
+				<small v-if="item.uploadFailed">{{ i18n.ts.failedToUpload }}</small>
+				<small v-else-if="item.uploading">{{ i18n.ts.uploading }}</small>
+				<small v-else>{{ i18n.ts._communityViewing.queuedUpload }}</small>
+				<progress v-if="item.uploading" :value="item.progress?.value" :max="item.progress?.max || 1" :aria-label="item.name"></progress>
+			</span>
+			<button v-if="item.uploading" class="_button" :aria-label="i18n.ts.abort" @click="item.abort?.()"><i class="ti ti-x" aria-hidden="true"></i></button>
+			<button v-else-if="item.uploadFailed" class="_button" :disabled="submitting || !uploader.readyForUpload.value" @click="retryUpload">{{ i18n.ts._communityViewing.uploadRetry }}</button>
+		</div>
+		<button class="_button" :class="$style.backToEditor" @click="uploadsCollapsed = true">{{ i18n.ts._communityViewing.backToEditor }}</button>
+	</section>
+	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody">
+		<div v-if="dialogMode" :class="$style.identity">
+			<div :class="$style.headerLeft">
+				<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
+					<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
+					<span>
+						<strong class="_nowrap"><MkUserName :user="postAccount ?? $i"/></strong>
+						<MkAcct class="_nowrap" :user="postAccount ?? $i"/>
+					</span>
+				</button>
+			</div>
+		</div>
+		<div :class="$style.audience">
+			<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :aria-label="i18n.ts._community.audience + ' · ' + visibilityLabel" :disabled="isEditing" @click="setVisibility">
+				<i v-if="dialogMode" class="ti" :class="visibility === 'specified' ? 'ti-mail' : visibility === 'followers' ? 'ti-users' : visibility === 'home' ? 'ti-home' : 'ti-world'" aria-hidden="true"></i>
+				<span v-else>{{ i18n.ts._community.audience }}</span>
+				<strong>{{ visibilityLabel }}</strong>
+				<i v-if="!isEditing" class="ti ti-chevron-down" aria-hidden="true"></i>
+			</button>
+			<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
+			<button v-if="instance.federation !== 'none' && (visibility !== 'specified' || effectiveLocalOnly)" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || inheritedLocalOnly || isEditing" @click="toggleLocalOnly">
+				<i class="ti" :class="effectiveLocalOnly ? 'ti-rocket-off' : 'ti-world'" aria-hidden="true"></i>
+				{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}
+			</button>
+		</div>
+		<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
+		<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
+		<div v-if="renoteTargetNote" :class="$style.targetNote"><MkNoteSimple :key="renoteTargetNote.id" :note="renoteTargetNote" quote/></div>
+		<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
+		<div v-if="visibility === 'specified'" :class="$style.toSpecified">
+			<span style="margin-right: 8px;">{{ i18n.ts.recipient }}</span>
+			<div :class="$style.visibleUsers">
+				<span v-for="u in visibleUsers" :key="u.id" :class="$style.visibleUser">
+					<MkAcct :user="u"/>
+					<button class="_button" style="padding: 4px 8px;" :disabled="isEditing" @click="removeVisibleUser(u.id)"><i class="ti ti-x"></i></button>
+				</span>
+				<button class="_buttonPrimary" style="padding: 4px; border-radius: 8px;" :disabled="isEditing" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
+			</div>
+		</div>
+		<MkInfo v-if="!dialogMode && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
+			<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
+		</MkInfo>
+		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
+			<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
+				<template #x>
+					<MkTime :time="scheduledAt" :mode="'detail'" style="font-weight: bold;"/>
+				</template>
+			</I18n> - <button class="_textButton" @click="cancelSchedule()">{{ i18n.ts.cancel }}</button>
+		</MkInfo>
+		<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }} - <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></MkInfo>
+		<div v-if="workEssay" :class="$style.essay">
+			<strong>{{ workEssay.title }}</strong>
+			<button class="_button" :aria-pressed="useCw" @click="toggleEssaySpoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._kuping.spoiler }}</button>
+			<small>{{ visibility === 'public' ? i18n.ts._kuping.essayPublic : i18n.ts._kuping.essayPrivate }}</small>
+		</div>
+		<div v-if="useCw" :class="$style.cwOuter">
+			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
+			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
+		</div>
+		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
+			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+			<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
+		</div>
+		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
+			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
+		<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="i18n.ts.hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags" @blur="editingTopics = false">
+		<XPostFormAttaches
+			v-model="files"
+			:composer="dialogMode"
+			:locked="submitting"
+			:maxFiles="MAX_NOTE_FILES"
+			:showAddButton="uploader.items.value.length === 0 && files.length > 0 && files.length < MAX_NOTE_FILES"
+			@add="chooseFileFromPc"
+			@detach="detachFile"
+			@changeSensitive="updateFileSensitive"
+			@changeName="updateFileName"
 		/>
+		<div v-if="uploader.items.value.length > 0" :class="$style.pending">
+			<MkTip v-if="!dialogMode" k="postFormUploader">
+				{{ i18n.ts._postForm.uploaderTip }}
+			</MkTip>
+			<MkUploaderItems
+				:items="uploader.items.value"
+				:composer="dialogMode"
+				:locked="submitting"
+				:offset="files.length"
+				:showAddButton="files.length + uploader.items.value.length < MAX_NOTE_FILES"
+				@update:items="updateQueuedFiles"
+				@remove="uploader.removeItem"
+				@selectMore="chooseFileFromPc"
+				@showMenu="(item, ev) => showPerUploadItemMenu(item, ev)"
+				@showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"
+			/>
+		</div>
+		<div v-if="(dialogMode || withHashtags) && suggestions.length" :class="$style.trends">
+			<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
+			<button v-for="tag in suggestions" :key="tag" class="_button" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
+		</div>
+		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
+		<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
+		<MkInfo v-if="hasReplyVisibleContentInText">{{ i18n.ts.replyVisibleLocalOnly }}</MkInfo>
+		<MkInfo v-if="publishUnknown" warn>{{ i18n.ts._community.publishUnknown }} <MkA class="_link" :to="`/@${$i.username}`">{{ i18n.ts._community.myProfile }}</MkA><MkButton small @click="confirmPublishChecked">{{ i18n.ts.retry }}</MkButton></MkInfo>
 	</div>
-	<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
-	<div :class="$style.feedback">
-		<span role="status">
-			<template v-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
-			<template v-else-if="draftStatus === 'failed'">{{ labels.failed }}</template>
-			<template v-else-if="uploader.items.value.length">{{ labels.pending }}</template>
-			<template v-else-if="draftStatus === 'saved' && (text.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
-		</span>
-		<button class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
-	</div>
-	<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
-	<div :class="$style.audience">
-		<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :disabled="isEditing" @click="setVisibility">
-			<span>{{ i18n.ts._community.audience }}</span>
-			<strong>{{ visibility === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[visibility] }}</strong>
-			<i v-if="!isEditing" class="ti ti-chevron-down" aria-hidden="true"></i>
-		</button>
-		<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
-		<button v-if="visibility !== 'specified' || effectiveLocalOnly" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || isEditing" @click="toggleLocalOnly">
-			<i class="ti" :class="effectiveLocalOnly ? 'ti-rocket-off' : 'ti-world'" aria-hidden="true"></i>
-			{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}
-		</button>
-	</div>
-	<MkInfo v-if="hasReplyVisibleContentInText">{{ i18n.ts.replyVisibleLocalOnly }}</MkInfo>
-	<MkInfo v-if="publishUnknown" warn>{{ i18n.ts._community.publishUnknown }} <MkA class="_link" :to="`/@${$i.username}`">{{ i18n.ts._community.myProfile }}</MkA><MkButton small @click="confirmPublishChecked">{{ i18n.ts.retry }}</MkButton></MkInfo>
-	<footer ref="footerEl" :class="$style.footer">
-		<div :class="$style.footerLeft">
+	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
+		<div :class="$style.footerLeft" :inert="submitting">
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.media }}</span></button>
-			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.emoji }}</span></button>
+			<button ref="emojiButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.emoji }}</span></button>
+			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
-			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-pressed="withHashtags" @click="withHashtags = !withHashtags"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
-			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
+			<template v-if="dialogMode">
+				<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i></button>
+				<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.useCw" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i></button>
+				<button ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+				<button class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
+			</template>
+			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
 			<button class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
 			<button v-if="!isEditing && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
 			<button class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
+			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-books" aria-hidden="true"></i> {{ i18n.ts._kuping.insertWork }}</button>
 			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
+		</div>
+		<div :class="$style.feedback">
+			<span role="status">
+				<button v-if="canOpenGallery" class="_button" @click="openGallery"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</button>
+				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
+				<button v-else-if="uploadDetails" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.failedToUpload }} · {{ i18n.ts._communityViewing.uploadRetry }}</button>
+				<template v-else-if="draftStatus === 'failed'">{{ labels.failed }}</template>
+				<template v-else-if="uploader.items.value.length">{{ i18n.tsx._communityContent.pendingCount({ count: uploader.items.value.length }) }}</template>
+				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
+			</span>
+			<button v-if="!dialogMode" class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
+			<button v-if="dialogMode && !instant && !mock" class="_button" :disabled="submitting || restoringDraft || restoreFailed" @click="openDraftBox"><i class="ti ti-file-text" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
 	<datalist id="hashtags">
@@ -146,7 +209,7 @@ import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, 
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { toASCII } from 'punycode.js';
-import { lang, url } from '@@/js/config.js';
+import { url } from '@@/js/config.js';
 import MkUploaderItems from './MkUploaderItems.vue';
 import type { ShallowRef } from 'vue';
 import type { PostFormProps } from '@/types/post-form.js';
@@ -165,7 +228,10 @@ import { extractMentions } from '@/utility/extract-mentions.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
+import { essayBody, withEssayFooter } from '@/utility/work-essay.js';
 import { appendTopics, recentTopics } from '@/utility/community-content.js';
+import { parseEpisode } from '@/utility/watchlist.js';
+import { discussionLabel } from '@/utility/discussion-post.js';
 import { topicNames } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { chooseDriveFile } from '@/utility/drive.js';
@@ -178,6 +244,9 @@ import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
+import { useRouter } from '@/router.js';
+import { restrictAudience } from '@/utility/post-audience.js';
+import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -189,7 +258,8 @@ import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
 import { globalEvents } from '@/events.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
-import { useUploader } from '@/composables/use-uploader.js';
+import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
+import { getUploadName, useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 
@@ -197,6 +267,7 @@ const $i = ensureSignin();
 const MAX_NOTE_FILES = 18;
 
 const props = withDefaults(defineProps<PostFormProps & {
+	dialogMode?: boolean;
 	fixed?: boolean;
 	autofocus?: boolean;
 	freezeAfterPosted?: boolean;
@@ -212,6 +283,7 @@ provide(DI.mock, props.mock);
 
 const emit = defineEmits<{
 	(ev: 'posted'): void;
+	(ev: 'draftBox'): void;
 	(ev: 'cancel'): void;
 	(ev: 'esc'): void;
 
@@ -230,6 +302,7 @@ const submitButtonEl = useTemplateRef('submitButtonEl');
 
 const posting = ref(false);
 const submitting = ref(false);
+const savingCloudDraft = ref(false);
 const publishUnknown = ref(false);
 const posted = ref(false);
 const text = ref(props.initialText ?? '');
@@ -243,6 +316,7 @@ watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showA
 const cw = ref<string | null>(props.initialCw ?? null);
 const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
 const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
+const visibilityLabel = computed(() => visibility.value === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[visibility.value]);
 const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
 if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
@@ -262,7 +336,12 @@ const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(pr
 const targetChannel = shallowRef(props.channel);
 const hasReplyVisibleContentInText = computed(() => text.value.includes('$[replyVisible'));
 const isLocalOnlyForcedByReplyVisible = computed(() => hasReplyVisibleContentInText.value && !isEditing.value);
+const inheritedLocalOnly = computed(() => replyTargetNote.value?.localOnly || renoteTargetNote.value?.localOnly);
+const audienceLimit = computed(() => restrictAudience($i.isSilenced ? 'home' : 'public',
+	replyTargetNote.value?.visibility, renoteTargetNote.value?.visibility));
 const effectiveLocalOnly = computed(() => {
+	if (props.editNote) return props.editNote.localOnly ?? false;
+	if (inheritedLocalOnly.value) return true;
 	if (targetChannel.value != null) return true;
 	if (isLocalOnlyForcedByReplyVisible.value) return true;
 	if (visibility.value === 'specified') return false;
@@ -272,6 +351,7 @@ const disableFederationTooltip = computed(() => isLocalOnlyForcedByReplyVisible.
 	? String(i18n.ts.replyVisibleLocalOnly)
 	: String(i18n.ts._visibility.disableFederation));
 
+const serverRevision = ref<number>();
 const serverDraftId = ref<string | null>(props.cloudDraftId ?? null);
 const restoringDraft = ref(true);
 const restoreFailed = ref(false);
@@ -293,6 +373,7 @@ watch(cwInputEl, (el, oldEl) => {
 }, { immediate: true });
 
 const uploader = useUploader({
+	postMedia: true,
 	multiple: true,
 });
 
@@ -329,7 +410,13 @@ const draftKey = computed((): string => {
 	return key;
 });
 
+function toggleEssaySpoiler() {
+	useCw.value = !useCw.value;
+	if (useCw.value && !cw.value?.trim()) cw.value = i18n.ts._kuping.spoiler;
+}
+
 const placeholder = computed((): string => {
+	if (props.workEssay) return i18n.ts._kuping.essayHint;
 	if (renoteTargetNote.value) {
 		return i18n.ts._postForm.quotePlaceholder;
 	} else if (replyTargetNote.value) {
@@ -369,7 +456,11 @@ const submitIcon = computed((): string => {
 
 const labels = i18n.ts._communityContent;
 const draftStatus = ref<'saved' | 'failed' | null>(null);
-const composedText = computed(() => appendTopics(text.value, withHashtags.value ? hashtags.value : ''));
+const draftText = computed(() => withEssayFooter(text.value, props.workEssay?.footer));
+const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
+const uploadDetails = computed(() => props.dialogMode && uploader.items.value.some(item => item.uploading || item.uploadFailed));
+const uploadsCollapsed = ref(false);
+const showUploads = computed(() => uploadDetails.value && !uploadsCollapsed.value);
 const uploadCount = ref(0);
 const uploadProgress = computed(() => {
 	const pending = uploader.items.value;
@@ -392,9 +483,10 @@ const cwTextLength = computed((): number => {
 const maxCwTextLength = 100;
 
 const canPost = computed((): boolean => {
+	if (props.workEssay && !text.value.trim()) return false;
 	return !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
-			1 <= text.value.length ||
+			1 <= text.value.trim().length ||
 			1 <= files.value.length ||
 			1 <= uploader.items.value.length ||
 			poll.value != null ||
@@ -411,17 +503,49 @@ const canPost = computed((): boolean => {
 		(!poll.value || poll.value.choices.length >= 2);
 });
 
+const hasDraftContent = computed(() => textLength.value > 0 || files.value.length > 0 || poll.value != null);
+
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
-	return !isEditing.value && canPost.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
+	return !postAccount.value && !isEditing.value && canPost.value && (hasDraftContent.value || uploader.items.value.length > 0);
 });
 
 // Topic fields belong to this draft. A background composer must not overwrite another form.
 const topicComposer = props.localDraftKey?.startsWith('topic:');
-const withHashtags = ref(false);
-const hashtags = ref('');
+const withHashtags = ref(!!props.initialHashtags);
+const hashtags = ref(props.initialHashtags ?? '');
 const trends = ref<string[]>([]);
-watch(withHashtags, async visible => {
+const editingTopics = ref(false);
+const selectedTopics = computed(() => topicNames(hashtags.value.split(/\s+/u)));
+const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === hashtags.value.trim().split(/\s+/u).length);
+const suggestions = computed(() => {
+	if (!trends.value.length) return [];
+	const used = new Set(selectedTopics.value);
+	if (text.value.includes('#')) {
+		for (const node of mfm.parse(text.value)) {
+			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
+		}
+	}
+	return trends.value.filter(tag => !used.has(tag) && !parseEpisode(tag)).slice(0, 2);
+});
+
+async function toggleTopics() {
+	if (!props.dialogMode) {
+		withHashtags.value = !withHashtags.value;
+		return;
+	}
+	withHashtags.value = true;
+	editingTopics.value = true;
+	await nextTick();
+	hashtagsInputEl.value?.focus();
+}
+
+function removeTopic(tag: string) {
+	hashtags.value = hashtags.value.split(/\s+/u).filter(value => !topicNames([value]).includes(tag)).join(' ');
+	if (!hashtags.value.trim()) withHashtags.value = false;
+}
+
+watch(() => props.dialogMode || withHashtags.value, async visible => {
 	if (!visible || trends.value.length || props.mock) return;
 	try {
 		trends.value = topicNames((await misskeyApiGet('hashtags/trend')).map(item => item.tag)).slice(0, 8);
@@ -431,6 +555,7 @@ watch(withHashtags, async visible => {
 }, { immediate: true });
 
 function addTopic(tag: string) {
+	withHashtags.value = true;
 	if (!topicNames(hashtags.value.split(/\s+/u)).includes(tag)) hashtags.value = appendTopics(hashtags.value, tag);
 }
 
@@ -462,16 +587,11 @@ if (targetChannel.value) {
 	localOnly.value = true; // TODO: チャンネルが連合するようになった折には消す
 }
 
-// 公開以外へのリプライ時は元の公開範囲を引き継ぐ
-if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTargetNote.value.visibility)) {
-	if (replyTargetNote.value.visibility === 'home' && visibility.value === 'followers') {
-		visibility.value = 'followers';
-	} else if (['home', 'followers'].includes(replyTargetNote.value.visibility) && visibility.value === 'specified') {
-		visibility.value = 'specified';
-	} else {
-		visibility.value = replyTargetNote.value.visibility;
-	}
-}
+// Keep restored drafts and the picker consistent with server-side reply/quote restrictions.
+watch([audienceLimit, visibility, targetChannel], () => {
+	if (props.editNote || targetChannel.value) return;
+	visibility.value = restrictAudience(visibility.value, audienceLimit.value);
+}, { immediate: true });
 
 if (props.specified) {
 	visibility.value = 'specified';
@@ -525,7 +645,18 @@ function addMissingMention() {
 	}
 }
 
+const editorBody = useTemplateRef('editorBody');
+
+function revealEnd() {
+	nextTick(() => {
+		if (props.dialogMode && editorBody.value) editorBody.value.scrollTop = editorBody.value.scrollHeight;
+	});
+}
+
+watch(showPreview, visible => { if (visible) revealEnd(); });
+
 function togglePoll() {
+	if (!poll.value) revealEnd();
 	if (poll.value) {
 		poll.value = null;
 	} else {
@@ -563,23 +694,9 @@ function focus() {
 let showingFileLimitWarning = false;
 
 function getFileLimitWarningCopy() {
-	if (lang.startsWith('zh')) {
-		return {
-			title: '图片数量已达上限',
-			text: `单条内容最多可添加 ${MAX_NOTE_FILES} 张图片。`,
-		};
-	}
-
-	if (lang.startsWith('ja')) {
-		return {
-			title: '画像の追加上限に達しました',
-			text: `1件の投稿に添付できる画像は最大${MAX_NOTE_FILES}枚です。`,
-		};
-	}
-
 	return {
-		title: 'Image limit reached',
-		text: `You can attach up to ${MAX_NOTE_FILES} images to a single post.`,
+		title: i18n.ts._groupChat.imageLimit,
+		text: i18n.tsx._groupChat.images({ n: MAX_NOTE_FILES }),
 	};
 }
 
@@ -613,12 +730,14 @@ function limitAdditionalAttachments<T>(items: T[]): T[] {
 }
 
 function enqueueLocalFiles(newFiles: File[]) {
+	if (submitting.value) return;
 	const accepted = limitAdditionalAttachments(newFiles);
 	if (accepted.length === 0) return;
 	uploader.addFiles(accepted);
 }
 
 function attachDriveFiles(driveFiles: Misskey.entities.DriveFile[]) {
+	if (submitting.value) return;
 	const accepted = limitAdditionalAttachments(driveFiles);
 	if (accepted.length === 0) return;
 	files.value.push(...accepted);
@@ -657,6 +776,7 @@ function updateFileName(file: Misskey.entities.DriveFile, name: Misskey.entities
 }
 
 function updateQueuedFiles(items: UploaderItem[]) {
+	if (submitting.value) return;
 	uploader.items.value = items;
 }
 
@@ -671,7 +791,7 @@ function setVisibility() {
 		currentVisibility: visibility.value,
 		isSilenced: $i.isSilenced,
 		anchorElement: visibilityButton.value,
-		...(replyTargetNote.value ? { isReplyVisibilitySpecified: replyTargetNote.value.visibility === 'specified' } : {}),
+		audienceLimit: audienceLimit.value,
 	}, {
 		changeVisibility: v => {
 			visibility.value = v;
@@ -773,7 +893,7 @@ function showOtherSettings() {
 			break;
 	}
 
-	const menuItems: MenuItem[] = [{
+	const advanced: MenuItem[] = [{
 		type: 'component',
 		component: XTextCounter,
 		props: {
@@ -788,12 +908,15 @@ function showOtherSettings() {
 		},
 	}];
 
+	const menuItems: MenuItem[] = props.dialogMode ? [] : advanced;
 	if (!isEditing.value) {
-		menuItems.push({ type: 'divider' }, {
+		if (!props.dialogMode) menuItems.push({ type: 'divider' });
+		menuItems.push({
 			type: 'button',
-			text: i18n.ts._drafts.saveToDraft,
+			text: i18n.ts._communityViewing.saveCloud,
 			icon: 'ti ti-cloud-upload',
 			action: async () => {
+				if (postAccount.value) return os.alert({ type: 'warning', text: labels.switchDraftAccount });
 				if (!canSaveAsServerDraft.value) {
 					return os.alert({
 						type: 'error',
@@ -801,15 +924,54 @@ function showOtherSettings() {
 					});
 				}
 				const key = draftKey.value;
-				const result = await saveServerDraft();
-				if ('createdDraft' in result && key === draftKey.value) {
-					const drafts = readDrafts();
-					serverDraftId.value = result.createdDraft.id;
-					if (drafts[key]?.ownerId === $i.id) {
-						drafts[draftKey.value] = drafts[key];
-						delete drafts[key];
-						miLocalStorage.setItemAsJson('drafts', drafts);
+				let upload = false;
+				if (uploader.items.value.length > 0) {
+					const choice = await os.select({
+						title: i18n.tsx._communityContent.pendingCount({ count: uploader.items.value.length }),
+						items: [
+							{ value: 'upload', label: labels.uploadDraft },
+							...(hasDraftContent.value ? [{ value: 'skip', label: labels.skipPending }] : []),
+						],
+						default: 'upload',
+					});
+					if (choice.canceled || key !== draftKey.value || !canSaveAsServerDraft.value) return;
+					upload = choice.result === 'upload';
+				}
+				submitting.value = true;
+				savingCloudDraft.value = true;
+				try {
+					if (upload) {
+						try {
+							await uploadFiles();
+						} catch {
+							// uploadFile already displays the specific error.
+							return;
+						}
+						if (uploader.items.value.length > 0) return;
 					}
+					if (!hasDraftContent.value || key !== draftKey.value) return;
+					const result = await saveServerDraft().catch(() => null); // apiWithDialog shows the error.
+					if (result && key === draftKey.value) {
+						serverRevision.value = 'createdDraft' in result ? result.createdDraft.revision : result.updatedDraft.revision;
+					}
+					if (result && 'createdDraft' in result && key === draftKey.value) {
+						serverDraftId.value = result.createdDraft.id;
+						try {
+							const drafts = readDrafts();
+							if (drafts[key]?.ownerId === $i.id) {
+								drafts[key].data.cloudRevision = serverRevision.value;
+								drafts[draftKey.value] = drafts[key];
+								delete drafts[key];
+								miLocalStorage.setItemAsJson('drafts', drafts);
+							}
+						} catch {
+							draftStatus.value = 'failed';
+						}
+					}
+					if (result) saveDraft();
+				} finally {
+					savingCloudDraft.value = false;
+					submitting.value = false;
 				}
 			},
 		});
@@ -825,14 +987,16 @@ function showOtherSettings() {
 		}
 	}
 
-	menuItems.push({ type: 'divider' }, {
+	advanced.push({ type: 'divider' }, {
 		icon: 'ti ti-trash',
 		text: i18n.ts.reset,
 		danger: true,
 		action: async () => {
 			if (props.mock) return;
 			const { canceled } = await os.confirm({
-				type: 'question',
+				type: 'warning',
+				danger: true,
+				okText: i18n.ts.reset,
 				text: i18n.ts.resetAreYouSure,
 			});
 			if (canceled) return;
@@ -840,7 +1004,17 @@ function showOtherSettings() {
 		},
 	});
 
-	os.popupMenu(menuItems, otherSettingsButton.value);
+	if (props.dialogMode) {
+		advanced.unshift({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive },
+			{ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
+		if (showAddMfmFunction.value) advanced.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
+		if (postFormActions.length) advanced.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
+		if (!targetChannel.value) advanced.push({ icon: 'ti ti-help-circle', text: i18n.ts._postForm.showHowToUse, action: showTour });
+		menuItems.unshift({ icon: 'ti ti-books', text: i18n.ts._kuping.insertWork, action: insertWork });
+		menuItems.unshift({ icon: 'ti ti-eye-off', text: i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
+		menuItems.push({ type: 'parent', icon: 'ti ti-adjustments', text: i18n.ts._community.advanced, children: advanced });
+	}
+	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools } : undefined);
 }
 //#endregion
 
@@ -997,6 +1171,10 @@ function onDragleave() {
 
 function onDrop(ev: DragEvent): void {
 	draghover.value = false;
+	if (submitting.value) {
+		ev.preventDefault();
+		return;
+	}
 
 	// ファイルだったら
 	if (ev.dataTransfer && ev.dataTransfer.files.length > 0) {
@@ -1030,7 +1208,7 @@ function saveDraft() {
 function writeDraft() {
 	const draftsData = readDrafts();
 
-	if (topicComposer && !text.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
+	if ((topicComposer || props.workEssay) && !text.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
 		deleteDraft();
 		return;
 	}
@@ -1042,8 +1220,9 @@ function writeDraft() {
 		replyId: replyTargetNote.value?.id,
 		renoteId: renoteTargetNote.value?.id,
 		data: {
+			cloudRevision: serverRevision.value,
 			hashtags: withHashtags.value ? hashtags.value : '',
-			text: text.value,
+			text: draftText.value,
 			useCw: useCw.value,
 			cw: cw.value,
 			visibility: visibility.value,
@@ -1077,9 +1256,11 @@ function deleteDraft() {
 async function saveServerDraft(options: {
 	isActuallyScheduled?: boolean;
 } = {}) {
-	return await os.apiWithDialog(serverDraftId.value == null ? 'notes/drafts/create' : 'notes/drafts/update', {
-		...(serverDraftId.value == null ? {} : { draftId: serverDraftId.value }),
-		text: options.isActuallyScheduled ? composedText.value : text.value,
+	// A legacy local copy has no proof of the current cloud revision.
+	const update = serverDraftId.value != null && serverRevision.value != null;
+	return await os.apiWithDialog(!update ? 'notes/drafts/create' : 'notes/drafts/update', {
+		...(update ? { draftId: serverDraftId.value!, ifRevision: serverRevision.value } : {}),
+		text: options.isActuallyScheduled ? composedText.value : draftText.value,
 		cw: useCw.value ? cw.value || null : null,
 		visibility: visibility.value,
 		localOnly: effectiveLocalOnly.value,
@@ -1105,8 +1286,15 @@ function isAnnoying(text: string): boolean {
 }
 
 async function uploadFiles() {
+	uploadsCollapsed.value = false;
 	uploadCount.value = uploader.items.value.length;
-	await uploader.upload();
+	try {
+		await uploader.upload();
+	} catch (err) {
+		// The uploader displays the error. Keep failed files in the queue and stop before publishing.
+		if (!uploader.items.value.some(item => item.uploadFailed)) throw err;
+		return;
+	}
 
 	for (const uploadedItem of uploader.items.value.filter(x => x.uploaded != null)) {
 		files.value.push(uploadedItem.uploaded!);
@@ -1116,6 +1304,10 @@ async function uploadFiles() {
 
 async function post(ev?: PointerEvent) {
 	if (!canPost.value) return;
+	if (postAccount.value && (scheduledAt.value != null || serverDraftId.value != null)) {
+		await os.alert({ type: 'warning', text: labels.switchDraftAccount });
+		return;
+	}
 	submitting.value = true;
 	try {
 		if (ev != null) {
@@ -1258,6 +1450,7 @@ async function post(ev?: PointerEvent) {
 				}
 
 				globalEvents.emit('notePosted', createdNote!);
+				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished();
 				emit('posted');
 
 				if (postData.text && postData.visibility === 'public' && !postData.cw && !postData.text.includes('$[replyVisible') && createdNote?.userId === $i.id) {
@@ -1308,7 +1501,10 @@ async function post(ev?: PointerEvent) {
 				}
 
 				if (serverDraftId.value != null) {
-					misskeyApi('notes/drafts/delete', { draftId: serverDraftId.value });
+					if (serverRevision.value != null && createdNote?.userId === $i.id) {
+						void cleanPublishedDraft($i.id, serverDraftId.value, serverRevision.value);
+					}
+					serverRevision.value = undefined;
 					serverDraftId.value = null;
 				}
 			});
@@ -1359,6 +1555,18 @@ async function postAsScheduled() {
 	});
 }
 
+const galleryRouter = useRouter();
+const canOpenGallery = computed(() => props.dialogMode && !props.instant && !props.mock && !isEditing.value &&
+	!replyTargetNote.value && !renoteTargetNote.value && !targetChannel.value && !postAccount.value &&
+	!restoringDraft.value && !restoreFailed.value && !submitting.value && !composedText.value && !files.value.length &&
+	!poll.value && !useCw.value && !quoteId.value && !uploader.items.value.length);
+
+function openGallery() {
+	if (!canOpenGallery.value) return;
+	cancel();
+	galleryRouter.push('/gallery/new');
+}
+
 function cancel() {
 	emit('cancel');
 }
@@ -1396,6 +1604,33 @@ function openReplyVisibleDialog(defaultValue: string): Promise<{ canceled: true 
 			closed: () => dispose(),
 		});
 	});
+}
+
+async function insertWork() {
+	if (!textEditorEl.value || posting.value || posted.value) return;
+	const { start, end } = getTextSelectionRange();
+	const before = text.value;
+	const input = await os.inputText({ title: i18n.ts._kuping.search });
+	if (input.canceled || !input.result?.trim()) return;
+	try {
+		const works = await misskeyApi('works/search', { query: input.result.trim(), limit: 10 });
+		if (!works.length) return os.alert({ type: 'info', text: i18n.ts.notFound });
+		const choice = await os.select({
+			title: i18n.ts._kuping.insertWork,
+			default: works[0].id,
+			items: works.map(work => ({ value: work.id, label: [work.title, work.year, work.categoryName].filter(Boolean).join(' · ') })),
+		});
+		if (choice.canceled || !choice.result || before !== text.value || posting.value || posted.value) return;
+		const pos = Math.min(start, end);
+		const title = works.find(work => work.id === choice.result)?.title.replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
+		const insert = (pos ? '\n' : '') + '[' + title + '](' + url + '/works/' + choice.result + ')\n';
+		text.value = before.slice(0, pos) + insert + before.slice(Math.max(start, end));
+		await nextTick();
+		textEditorEl.value?.focus();
+		textEditorEl.value?.setSelectionRange(pos + insert.length, pos + insert.length);
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts.error });
+	}
 }
 
 async function insertReplyVisible() {
@@ -1442,10 +1677,12 @@ async function editReplyVisible(payload: { start: number; end: number; content: 
 	});
 }
 
-async function insertEmoji(ev: PointerEvent) {
-	textAreaReadOnly.value = true;
-	const target = ev.currentTarget ?? ev.target;
+const emojiButton = useTemplateRef('emojiButton');
+
+function insertEmoji() {
+	const target = emojiButton.value;
 	if (target == null) return;
+	textAreaReadOnly.value = true;
 
 	// emojiPickerはダイアログが閉じずに投稿フォームとやりとりするので、
 	// focustrapをかけているとエディタ側の選択範囲が変わりやすい
@@ -1457,7 +1694,7 @@ async function insertEmoji(ev: PointerEvent) {
 	let pos = selection.start;
 	let posEnd = selection.end;
 	emojiPicker.show(
-		target as HTMLElement,
+		target,
 		emoji => {
 			const textBefore = text.value.substring(0, pos);
 			const textAfter = text.value.substring(posEnd);
@@ -1533,13 +1770,12 @@ async function resolveRecipients(ids: string[] = []) {
 
 async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	const users = await resolveRecipients(data.visibleUserIds);
+	serverRevision.value = data.cloudRevision;
 	visibleUsers.value = users;
 	publishUnknown.value = data.publishUnknown ?? false;
-	text.value = data.text;
-	if (data.hashtags != null) {
-		hashtags.value = data.hashtags;
-		withHashtags.value = !!data.hashtags;
-	}
+	text.value = essayBody(data.text, props.workEssay?.footer);
+	hashtags.value = data.hashtags ?? '';
+	withHashtags.value = !!data.hashtags;
 	useCw.value = data.useCw;
 	cw.value = data.cw;
 	visibility.value = data.visibility;
@@ -1552,7 +1788,7 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 }
 
 async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
-	if (!isRestorableDraft(draft, $i.id) || isEditing.value) throw new Error('Unavailable draft');
+	if (!isRestorableDraft(draft, $i.id) || isEditing.value || draft.fileIds.some((id, index) => draft.files?.[index]?.id !== id)) throw new Error('Unavailable draft');
 	const copy = readDrafts()[`cloud:${draft.id}:${$i.id}`];
 	const useCopy = copy != null && copy.ownerId === $i.id && !(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled;
 	if (useCopy) {
@@ -1582,7 +1818,10 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 			};
 		}
 	}
+	uploader.reset();
+	postAccount.value = null;
 	serverDraftId.value = draft.id;
+	if (!useCopy) serverRevision.value = draft.revision;
 	renoteTargetNote.value = draft.renote ?? null;
 	replyTargetNote.value = draft.reply ?? null;
 	targetChannel.value = draft.channel ?? null;
@@ -1596,6 +1835,7 @@ async function openAccountMenu(ev: PointerEvent) {
 			scheduled,
 		}, {
 			restore: async draft => {
+				if (submitting.value || restoringDraft.value) return;
 				if (text.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
 					if ((await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
 				}
@@ -1624,6 +1864,7 @@ async function openAccountMenu(ev: PointerEvent) {
 		includeCurrentAccount: true,
 		active: postAccount.value != null ? postAccount.value.id : $i.id,
 		onChoose: (account) => {
+			if (submitting.value || restoringDraft.value) return;
 			if (account.id === $i.id) {
 				postAccount.value = null;
 			} else {
@@ -1720,7 +1961,19 @@ onMounted(() => {
 
 	void initializeDraft().then(async () => {
 		await nextTick();
-		if (props.autofocus && !restoreFailed.value) focus();
+		if (restoreFailed.value || !textEditorEl.value) return;
+		if (props.autofocus) focus();
+		// Open the requested tool only after restoring the account's draft.
+		if (props.initialAction === 'topic') {
+			editingTopics.value = true;
+			withHashtags.value = true;
+			await nextTick();
+			hashtagsInputEl.value?.focus();
+		} else if (props.initialAction === 'emoji') {
+			insertEmoji();
+		} else if (props.initialAction === 'media') {
+			chooseFileFromPc();
+		}
 	});
 });
 
@@ -1745,6 +1998,7 @@ async function initializeDraft() {
 					text: i18n.ts._community.restoreOlderDraft,
 				})).canceled) {
 					await restoreDeviceDraft(saved);
+					draftStatus.value = 'saved';
 					return;
 				}
 			}
@@ -1796,13 +2050,34 @@ onBeforeUnmount(() => {
 	}
 });
 
+async function openDraftBox() {
+	if (props.mock || props.instant || submitting.value || restoringDraft.value || restoreFailed.value) return;
+	if (draftStatus.value === 'failed') {
+		await os.alert({ type: 'warning', text: labels.failed });
+		return;
+	}
+	emit('draftBox');
+}
+
+async function retryUpload() {
+	if (submitting.value || !uploader.readyForUpload.value) return;
+	submitting.value = true;
+	try {
+		await uploadFiles();
+	} finally {
+		submitting.value = false;
+	}
+}
+
 async function canClose() {
+	if (savingCloudDraft.value && !uploader.uploading.value) return false;
 	if (!uploader.allItemsUploaded.value) {
 		const { canceled } = await os.confirm({
-			type: 'question',
+			type: 'warning',
+			danger: true,
 			text: i18n.ts._postForm.quitInspiteOfThereAreUnuploadedFilesConfirm,
-			okText: i18n.ts.yes,
-			cancelText: i18n.ts.no,
+			okText: i18n.ts._communityViewing.discardPendingFiles,
+			cancelText: i18n.ts.cancel,
 		});
 		if (canceled) return false;
 	}
@@ -1811,6 +2086,7 @@ async function canClose() {
 }
 
 defineExpose({
+	focus,
 	clear,
 	abortUploader: () => uploader.abortAll(),
 	canClose,
@@ -1869,7 +2145,7 @@ defineExpose({
 		outline: none;
 
 		> .submitInner {
-			outline: 2px solid var(--MI_THEME-fgOnAccent);
+			outline: 2px solid var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 			outline-offset: -4px;
 		}
 	}
@@ -1882,16 +2158,8 @@ defineExpose({
 		cursor: wait;
 	}
 
-	&:not(:disabled):hover {
-		> .submitInner {
-			background: linear-gradient(90deg, hsl(from var(--MI_THEME-accent) h s calc(l + 5)), hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
-		}
-	}
-
-	&:not(:disabled):active {
-		> .submitInner {
-			background: linear-gradient(90deg, hsl(from var(--MI_THEME-accent) h s calc(l + 5)), hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
-		}
+	&:not(:disabled):is(:hover, :active) > .submitInner {
+		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 	}
 }
 
@@ -1912,8 +2180,8 @@ defineExpose({
 	border-radius: 6px;
 	min-width: 90px;
 	box-sizing: border-box;
-	color: var(--MI_THEME-fgOnAccent);
-	background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
 }
 
 .headerRightItem {
@@ -1930,7 +2198,7 @@ defineExpose({
 	}
 
 	&.danger {
-		color: #ff2a2a;
+		color: var(--MI_THEME-error);
 	}
 }
 
@@ -2106,7 +2374,7 @@ html[data-color-scheme=light] .preview {
 	text-align: center;
 
 	&.cwTextOver {
-		color: #ff2a2a;
+		color: var(--MI_THEME-error);
 	}
 }
 
@@ -2147,7 +2415,7 @@ html[data-color-scheme=light] .preview {
 	text-align: center;
 
 	&.textOver {
-		color: #ff2a2a;
+		color: var(--MI_THEME-error);
 	}
 }
 
@@ -2260,5 +2528,216 @@ html[data-color-scheme=light] .preview {
 		gap: 0;
 	}
 
+}
+
+.pending { padding: 12px; }
+.dialog {
+	--compose-pad: 26px;
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100dvh - 64px);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	overflow: clip;
+	box-sizing: border-box;
+
+	.header {
+		flex: none;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		min-height: 64px;
+		padding: 0 22px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+	.heading { grid-column: 2; font-size: 16px; }
+	.closeButton { margin-inline-start: -10px; width: 44px; height: 44px; font-size: 18px; }
+	.headerRight { justify-self: end; align-items: center; }
+	.submit { margin: 0; }
+	.submitInner {
+		min-width: 82px;
+		border-radius: 24px;
+		font-size: 14px;
+		line-height: 38px;
+	}
+
+	.editorBody {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		padding-block: 22px;
+	}
+	.identity {
+		float: inline-start;
+		max-width: 47%;
+		margin-inline-start: var(--compose-pad);
+	}
+	.headerLeft {
+		padding: 0;
+		button { display: flex; align-items: center; min-width: 0; text-align: start; gap: 12px; }
+		button > span { display: grid; min-width: 0; gap: 3px; font-size: 12px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+		strong { font-size: 14px; color: var(--MI_THEME-fg); }
+	}
+	.avatar { width: 42px; height: 42px; flex: none; }
+	.audience {
+		min-height: 42px;
+		justify-content: end;
+		padding: 0 var(--compose-pad) 18px 6px;
+		button {
+			background: var(--MI_THEME-accentedBg);
+			color: var(--MI_THEME-accent);
+			min-height: 32px;
+			padding: 4px 12px;
+			font-size: 13px;
+			strong { font-weight: 500; }
+		}
+	}
+	.text, .cw, .hashtags { padding-inline: var(--compose-pad); font-size: 16px; line-height: 1.75; }
+	.text { min-height: 130px; max-height: none; }
+	.pending { padding: 0 var(--compose-pad); }
+	.topicChips, .trends {
+		display: flex;
+		gap: 7px;
+		padding-inline: var(--compose-pad);
+		font-size: 12px;
+		button {
+			padding-inline: 12px;
+			background: var(--MI_THEME-bg);
+			color: var(--MI_THEME-fg);
+			border-radius: 20px;
+			min-height: 32px;
+			overflow-wrap: anywhere;
+		}
+	}
+	.topicChips {
+		flex-wrap: wrap;
+		margin-block: 10px 12px;
+		button {
+			max-width: 100%;
+			background: var(--MI_THEME-accentedBg);
+			color: var(--MI_THEME-accent);
+			min-height: 34px;
+		}
+	}
+	.trends {
+		margin-top: 14px;
+		flex-wrap: wrap;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		button { max-width: 100%; white-space: normal; }
+	}
+	.footer { flex: none; padding: 0; }
+	.footerLeft {
+		padding: 0 12px;
+		grid-template-columns: repeat(7, 46px) 1fr;
+		align-items: center;
+		min-height: 56px;
+		button[aria-pressed=true] { color: var(--MI_THEME-accent); }
+		button:last-child {
+			justify-self: end;
+			min-height: 44px;
+			color: var(--MI_THEME-accent);
+			padding-inline: 10px;
+			font-weight: 600;
+		}
+	}
+	.footerButton {
+		min-height: 44px;
+		font-size: 15px;
+		span { display: none; }
+	}
+	.feedback {
+		border-top: 1px solid var(--MI_THEME-divider);
+		background: var(--MI_THEME-bg);
+		padding: 0 var(--compose-pad) env(safe-area-inset-bottom, 0px);
+		min-height: 44px;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-size: 12px;
+		span { overflow-wrap: anywhere; }
+	}
+
+	@media (max-width: 600px) {
+		--compose-pad: 17px;
+		max-height: 100dvh;
+		.header {
+			padding: env(safe-area-inset-top, 0px) 15px 0;
+			min-height: 55px;
+		}
+		.submitInner { min-width: 68px; line-height: 35px; }
+		.editorBody { padding-block: 18px; }
+		.audience { padding-bottom: 12px; }
+		.text { min-height: 142px; }
+		.topicChips { margin-block: 13px 16px; }
+		.closeButton { margin: 0 0 0 -11px; }
+	}
+	@container (max-width: 480px) {
+		.footerLeft {
+			padding: 0 5px;
+			grid-template-columns: repeat(7, minmax(0, 1fr)) auto;
+			min-height: 52px;
+			button:last-child {
+				padding-inline: 6px;
+				i { display: none; }
+			}
+		}
+	}
+}
+
+.backToEditor {
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	display: block;
+	width: 100%;
+	min-height: 46px;
+	margin-block: 28px;
+	border-radius: 24px;
+}
+.uploadList {
+	padding-block-start: 16px;
+	overflow: auto;
+	padding-inline: var(--compose-pad);
+	margin-bottom: 12px;
+	> div {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		padding-block: 12px;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+	span { flex: 1; min-width: 0; }
+	small { display: block; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); margin-top: 6px; }
+	progress { width: 100%; height: 6px; accent-color: var(--MI_THEME-accent); }
+	> div > button { padding: 10px 14px; border-radius: 24px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+}
+.uploadThumb {
+	width: 60px;
+	height: 60px;
+	object-fit: cover;
+	border-radius: 10px;
+	overflow: clip;
+}
+
+.essay {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	padding: 0 16px 10px;
+	gap: 4px 12px;
+	overflow-wrap: anywhere;
+
+	button {
+		min-height: 44px;
+		color: var(--MI_THEME-accent);
+
+		&[aria-pressed=true] {
+			font-weight: bold;
+			text-decoration: underline;
+		}
+	}
+
+	small {
+		grid-column: 1 / -1;
+		line-height: 1.5;
+	}
 }
 </style>

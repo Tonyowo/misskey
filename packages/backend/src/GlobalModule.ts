@@ -8,6 +8,7 @@ import * as Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { Meilisearch } from 'meilisearch';
 import { MiMeta } from '@/models/Meta.js';
+import { redisErrorHandler } from '@/logging/redis-errors.js';
 import { DI } from './di-symbols.js';
 import { Config, loadConfig } from './config.js';
 import { createPostgresDataSource } from './postgres.js';
@@ -57,7 +58,7 @@ const $meilisearch: Provider = {
 const $redis: Provider = {
 	provide: DI.redis,
 	useFactory: (config: Config) => {
-		return new Redis.Redis(config.redis);
+		return new Redis.Redis(config.redis).on('error', redisErrorHandler('redis'));
 	},
 	inject: [DI.config],
 };
@@ -65,7 +66,7 @@ const $redis: Provider = {
 const $redisForPub: Provider = {
 	provide: DI.redisForPub,
 	useFactory: (config: Config) => {
-		const redis = new Redis.Redis(config.redisForPubsub);
+		const redis = new Redis.Redis(config.redisForPubsub).on('error', redisErrorHandler('publisher'));
 		return redis;
 	},
 	inject: [DI.config],
@@ -74,7 +75,7 @@ const $redisForPub: Provider = {
 const $redisForSub: Provider = {
 	provide: DI.redisForSub,
 	useFactory: (config: Config) => {
-		const redis = new Redis.Redis(config.redisForPubsub);
+		const redis = new Redis.Redis(config.redisForPubsub).on('error', redisErrorHandler('subscriber'));
 		redis.subscribe(config.host);
 		return redis;
 	},
@@ -84,7 +85,7 @@ const $redisForSub: Provider = {
 const $redisForTimelines: Provider = {
 	provide: DI.redisForTimelines,
 	useFactory: (config: Config) => {
-		return new Redis.Redis(config.redisForTimelines);
+		return new Redis.Redis(config.redisForTimelines).on('error', redisErrorHandler('redisForTimelines'));
 	},
 	inject: [DI.config],
 };
@@ -92,7 +93,7 @@ const $redisForTimelines: Provider = {
 const $redisForReactions: Provider = {
 	provide: DI.redisForReactions,
 	useFactory: (config: Config) => {
-		return new Redis.Redis(config.redisForReactions);
+		return new Redis.Redis(config.redisForReactions).on('error', redisErrorHandler('redisForReactions'));
 	},
 	inject: [DI.config],
 };

@@ -15,6 +15,7 @@ import { unisonReload, reloadChannel } from '@/utility/unison-reload.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
+import { rememberNoteReturn } from '@/utility/note-return.js';
 import { signout } from '@/signout.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
@@ -79,9 +80,10 @@ function saveFailed() {
 
 const isAccountDeleted = Symbol('isAccountDeleted');
 
-function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Promise<Misskey.entities.MeDetailed> {
+function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, signal?: AbortSignal): Promise<Misskey.entities.MeDetailed> {
 	return new Promise((done, fail) => {
 		window.fetch(`${apiUrl}/i`, {
+			signal,
 			method: 'POST',
 			body: JSON.stringify({
 				i: token,
@@ -178,10 +180,18 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 	persistCurrentAccount($i);
 }
 
+// A cached account identifies the session, but its role policies may have changed.
+export const accountRefreshState = ref<'pending' | 'ready' | 'failed'>('pending');
+
 export async function refreshCurrentAccount() {
 	if (!$i) return;
 	const me = $i;
-	return fetchAccount($i.token, $i.id).then(replaceCurrentAccountData).catch(async reason => {
+	if (accountRefreshState.value === 'failed') accountRefreshState.value = 'pending';
+	return fetchAccount($i.token, $i.id, false, AbortSignal.timeout?.(15000)).then(account => {
+		replaceCurrentAccountData(account);
+		accountRefreshState.value = 'ready';
+	}).catch(async reason => {
+		if (accountRefreshState.value === 'pending') accountRefreshState.value = 'failed';
 		if (reason === isAccountDeleted) {
 			const removed = await removeAccount(host, me.id, me.token);
 			const current = miLocalStorage.getItemAsJson('account');
@@ -230,6 +240,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 		return;
 	}
 
+	if (!redirect && !$i) redirect = rememberNoteReturn(me.id);
 	if (redirect) {
 		// 他のタブは再読み込みするだけ
 		reloadChannel.postMessage(null);

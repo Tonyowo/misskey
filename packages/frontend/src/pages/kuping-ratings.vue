@@ -1,0 +1,492 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<template>
+<section class="_panel" :class="$style.panel">
+	<slot name="intro"/>
+	<MkLoading v-if="loading"/>
+	<MkError v-else-if="failed" @retry="load"/>
+	<template v-else-if="summary">
+		<details v-if="summary.count" :class="$style.scores">
+			<summary>
+				<strong>{{ summary.average.toFixed(1) }}</strong>
+				<span :class="$style.stars" aria-hidden="true"><span :style="{ width: summary.average * 10 + '%' }">★★★★★</span>★★★★★</span>
+				{{ i18n.tsx._kuping.voters({ n: summary.count }) }}
+				<i class="ti ti-chevron-down" aria-hidden="true"></i>
+			</summary>
+			<div :aria-label="kp.histogram">
+				<div v-for="n in [5, 4, 3, 2, 1]" :key="n" :class="$style.bucket">
+					<span>{{ n }} ★</span>
+					<progress :value="summary.distribution[n - 1]" :max="summary.count" :aria-label="n + ' ★'"></progress>
+					<span>{{ summary.distribution[n - 1] }}</span>
+				</div>
+			</div>
+		</details>
+		<small v-else :class="$style.unrated">{{ kp.noScore }}</small>
+		<button v-if="$i && summary.followingReviews" class="_button" :class="$style.friends" :disabled="busy || loading" @click="showFriends">
+			<i class="ti ti-users" aria-hidden="true"></i>
+			<span>{{ i18n.tsx._kuping.friendsTotal({ n: summary.followingReviews }) }}</span>
+			<span v-if="summary.followingVotes">{{ i18n.tsx._kuping.friendsMean({ n: summary.followingVotes }) }} <b>★ {{ summary.followingAverage.toFixed(1) }}</b></span>
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</button>
+		<div :class="$style.actions">
+			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="busy || stale" :aria-pressed="entry.status === state" @click="mark(state)">
+				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-circle-check'][i]" aria-hidden="true"></i>{{ labels[i] }}
+			</button>
+			<button class="_button" :aria-label="entry.score ? kp.myScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="busy || stale" :aria-expanded="editing" @click="edit">
+				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
+			</button>
+		</div>
+		<button v-if="entry.version && !editing" class="_textButton" :class="$style.record" :disabled="busy" @click="openJournal(workId, load)">
+			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
+		</button>
+		<form v-if="editing" :class="$style.editor" @submit.prevent="submit">
+			<div :class="$style.line">
+				<strong>{{ kp.myScore }}</strong>
+				<button v-if="draft.score" class="_button _link" type="button" @click="draft.score = 0">{{ kp.clearScore }}</button>
+			</div>
+			<blockquote v-if="draft.version !== entry.version && (entry.review !== draft.review || entry.score !== draft.score)">
+				{{ entry.score || '—' }} · {{ entry.review }}
+			</blockquote>
+			<div role="radiogroup" :aria-label="kp.myScore" :class="$style.picker">
+				<label v-for="n in 10" :key="n">
+					<input v-model="draft.score" type="radio" name="rating" :value="n" :aria-label="String(n)" :disabled="busy"/>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z" :fill="draft.score >= n ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+					</svg>
+				</label>
+				<strong>{{ draft.score ? draft.score.toFixed(1) : '—' }}</strong>
+			</div>
+			<textarea v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
+			<div :class="$style.line">
+				<label><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
+				<small :class="{ [$style.over]: length > 500 }">{{ length }} / 500</small>
+			</div>
+			<small>{{ kp.publicHint }}</small>
+			<label v-if="draft.review.trim()"><input v-model="draft.showcase" type="checkbox" :disabled="busy"/> {{ kp.showcase }}</label>
+			<label><input v-model="share" type="checkbox" :disabled="busy"/> {{ kp.shareNote }}</label>
+			<small v-if="share">{{ kp.shareHint }}</small>
+			<details :class="$style.history" @toggle="toggleHistory">
+				<summary>{{ kp.scoreHistory }}</summary>
+				<small>{{ kp.historyHint }}</small>
+				<MkLoading v-if="historyLoading"/>
+				<MkError v-else-if="historyError" @retry="loadHistory"/>
+				<small v-else-if="!history.length">{{ kp.emptyScores }}</small>
+				<div v-for="event in historyError || historyLoading ? [] : history" :key="event.createdAt" :class="$style.line">
+					<small v-if="event.baseline">{{ kp.scoreBaseline }}</small>
+					<small v-else><MkTime :time="event.createdAt" mode="absolute"/></small>
+					<b>{{ event.score ? '★ ' + event.score.toFixed(1) : kp.withdrawnScore }}</b>
+				</div>
+			</details>
+			<div class="_buttons" :class="$style.submit">
+				<MkButton v-if="entry.score || entry.review" rounded danger :disabled="busy || stale" @click="remove">{{ kp.deleteReview }}</MkButton>
+				<MkButton rounded :disabled="busy" @click="editing = false">{{ i18n.ts.cancel }}</MkButton>
+				<MkButton rounded primary type="submit" :disabled="busy || stale || length > 500 || (!draft.score && !draft.review.trim())">{{ entry.score || entry.review ? i18n.ts.save : kp.publishReview }}</MkButton>
+			</div>
+		</form>
+		<p v-if="stale" role="alert">{{ kp.ratingStale }} <button class="_button _link" @click="load">{{ i18n.ts.reload }}</button></p>
+	</template>
+	<slot name="description"/>
+</section>
+<slot/>
+<section v-if="summary" ref="thread" class="_panel" :class="[$style.panel, $style.thread]">
+	<div :class="$style.line">
+		<strong>{{ kp.threadTitle }}</strong>
+		<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
+	</div>
+	<div v-if="sort === 'following'" :class="$style.hint">
+		<small>{{ summary.reviews.length ? kp.friendsHint : kp.friendsEmpty }}</small>
+		<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	</div>
+	<p v-else-if="!summary.reviews.length"><small>{{ kp.noReviews }}</small></p>
+	<small v-if="sort !== 'following' && focus && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
+	<article v-for="item in summary.reviews" :ref="el => { if (matches(item)) target = el as HTMLElement | null; }" :key="item.reviewId" :class="[$style.row, { [$style.focus]: matches(item) }]">
+		<MkAvatar :user="item.user" :class="$style.avatar"/>
+		<div>
+			<div :class="$style.line">
+				<MkUserName :user="item.user" class="_nowrap"/>
+				<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
+				<small><MkTime :time="item.updatedAt"/></small>
+				<button v-if="$i && $i.id !== item.user.id" class="_button" :aria-label="i18n.ts.reportAbuse" @click="report(item.user, item.reviewId)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15"/></svg></button>
+			</div>
+			<details v-if="item.spoiler"><summary class="_link">{{ kp.spoiler }}</summary><p>{{ item.review }}</p></details>
+			<p v-else>{{ item.review }}</p>
+			<XInteractions :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="load" @report="(user, id) => report(user, item.reviewId, id)"/>
+		</div>
+	</article>
+	<MkButton v-if="summary.more" rounded :disabled="busy" @click="more">{{ i18n.ts.showMore }}</MkButton>
+</section>
+</template>
+
+<script lang="ts" setup>
+import { computed, nextTick, onActivated, onDeactivated, ref, shallowRef } from 'vue';
+import type { entities } from 'misskey-js';
+import { url } from '@@/js/config.js';
+import { $i } from '@/i.js';
+import { i18n } from '@/i18n.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { changedWorkScore } from '@/composables/work-score.js';
+import { pleaseLogin } from '@/utility/please-login.js';
+import * as os from '@/os.js';
+import MkButton from '@/components/MkButton.vue';
+
+import { openJournal } from './kuping-journal.js';
+import XInteractions from './kuping-interactions.vue';
+
+const share = ref(false);
+const sorts = ['latest', 'hot', 'following'] as const;
+const visibleSorts = $i ? sorts : sorts.slice(0, 2);
+const thread = shallowRef<HTMLElement | null>(null);
+const sort = ref<typeof sorts[number]>('latest');
+const props = defineProps<{ work: entities.WorksShowResponse; review?: string; reply?: string }>();
+const kp = i18n.ts._kuping;
+const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following: kp.friendsTab };
+const states = ['want', 'doing', 'done'] as const;
+const labels = computed(() => {
+	switch (props.work.category) {
+		case 'game': return [kp.playWant, kp.playing, kp.played];
+		case 'music': return [kp.listenWant, kp.listening, kp.listened];
+		case 'book':
+		case 'novel':
+		case 'manga': return [kp.readWant, kp.reading, kp.finished];
+		default: return [kp.want, kp.doing, kp.done];
+	}
+});
+const workId = props.work.id;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const reviewId = props.review && uuid.test(props.review) ? props.review : undefined;
+const replyId = props.reply && uuid.test(props.reply) ? props.reply : undefined;
+const focus = reviewId ?? (props.review && /^[a-zA-Z0-9]{1,32}$/.test(props.review) ? props.review : undefined);
+const location = reviewId ? { reviewId } : { reviewUserId: focus };
+
+function matches(item: entities.WorksRatingsResponse['reviews'][number]) {
+	return focus === item.reviewId || focus === item.user.id;
+}
+
+let located = false;
+const empty: entities.WorksRateRequest = { workId, version: null, status: 'none', score: 0, review: '', spoiler: false };
+const entry = shallowRef(empty);
+const hasMemo = ref(false);
+const draft = ref({ ...empty });
+const length = computed(() => Array.from(draft.value.review).length);
+const summary = shallowRef<entities.WorksRatingsResponse>();
+const loading = ref(false);
+const busy = ref(false);
+const failed = ref(false);
+const stale = ref(false);
+const editing = ref(false);
+
+const target = shallowRef<HTMLElement | null>(null);
+const history = shallowRef<entities.WorksScoreHistoryResponse>([]);
+const historyLoading = ref(false);
+const historyError = ref(false);
+
+function toggleHistory(event: Event) {
+	if ((event.target as HTMLDetailsElement).open) void loadHistory();
+}
+
+async function loadHistory() {
+	historyLoading.value = true;
+	historyError.value = false;
+	try {
+		history.value = await misskeyApi('works/score-history', { workId });
+	} catch {
+		historyError.value = true;
+	} finally {
+		historyLoading.value = false;
+	}
+}
+
+async function load() {
+	loading.value = true;
+	try {
+		const [ratings, library] = await Promise.all([misskeyApi('works/ratings', { workId, sort: sort.value, ...location }), $i ? misskeyApi('works/library', { workId }) : null]);
+		summary.value = ratings;
+		const mine = library?.items[0];
+		hasMemo.value = !!mine?.memo;
+		entry.value = mine ? { workId, status: mine.status, version: mine.version, score: mine.score, review: mine.review, spoiler: mine.spoiler, showcase: mine.showcase } : empty;
+		failed.value = stale.value = false;
+		if (focus && !located) {
+			await nextTick();
+			target.value?.scrollIntoView({ block: 'center' });
+			located = true;
+		}
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = false;
+	}
+}
+
+async function save(data: entities.WorksRateRequest, refresh: boolean, publish = false) {
+	if (busy.value || stale.value) return;
+	busy.value = true;
+	try {
+		const { version, reviewId: savedReview } = await misskeyApi('works/rate', data);
+		entry.value = { ...data, version };
+		if (editing.value && !refresh) draft.value.version = version;
+		if (refresh) {
+			editing.value = false;
+			history.value = [];
+			if (publish && $i) {
+				const link = url + '/works/' + workId + (savedReview ? '?review=' + savedReview : '');
+				const initialText = ['《' + props.work.title + '》' + (data.score ? ' ★ ' + data.score.toFixed(1) : ''), data.review, '[' + (savedReview ? kp.readReview : kp.name) + '](' + link + ')'].filter(Boolean).join('\n');
+				void os.post({ localDraftKey: `kuping:${workId}:${version}:${$i.id}`, initialText, initialCw: data.review && data.spoiler ? kp.spoiler : undefined });
+			}
+			await load();
+			if (summary.value) changedWorkScore.value = { id: workId, count: summary.value.count, average: summary.value.average };
+		}
+	} catch (err) {
+		if (err && typeof err === 'object' && 'code' in err && err.code === 'RATING_CHANGED') stale.value = true;
+		else os.alert({ type: 'error', text: i18n.ts.error });
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function mark(state: typeof states[number]) {
+	if (!await pleaseLogin()) return;
+	const next = entry.value.status === state ? 'none' : state;
+	if (next === 'none' && !entry.value.score && !entry.value.review && !hasMemo.value &&
+		(await os.confirm({ type: 'warning', text: kp.journalRemove })).canceled) return;
+	await save({ ...entry.value, status: next }, false);
+}
+
+async function edit() {
+	if (!await pleaseLogin()) return;
+	if (!editing.value) share.value = false;
+	if (!editing.value) draft.value = { ...entry.value };
+	editing.value = !editing.value;
+}
+
+async function submit() {
+	if (length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
+	if (entry.value.review && !draft.value.review.trim() && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
+	await save({ ...entry.value, score: draft.value.score, review: draft.value.review.trim(), spoiler: draft.value.spoiler, showcase: !!draft.value.showcase }, true, share.value);
+}
+
+async function remove() {
+	if (!(await os.confirm({ type: 'warning', text: kp.removeAll })).canceled) {
+		await save({ ...entry.value, score: 0, review: '', spoiler: false }, true);
+	}
+}
+
+async function showFriends() {
+	await changeSort('following');
+	await nextTick();
+	if (sort.value === 'following') thread.value?.scrollIntoView({ block: 'start' });
+}
+
+const returnToFriends = ref(false);
+let returning = false;
+onDeactivated(() => returning = true);
+onActivated(() => {
+	if ($i && returning) {
+		if (returnToFriends.value && sort.value === 'following') void showFriends();
+		else void changeSort(sort.value, true);
+	}
+	returnToFriends.value = false;
+	returning = false;
+});
+
+async function changeSort(key: typeof sort.value, refresh = false) {
+	if ((!refresh && sort.value === key && key !== 'following') || busy.value || loading.value) return;
+	busy.value = true;
+	try {
+		const result = await misskeyApi('works/ratings', { workId, sort: key, ...location });
+		// Preserve expanded discussions and pagination outside the filtered view.
+		if (refresh && key !== 'following' && summary.value) {
+			summary.value = { ...result, reviews: summary.value.reviews, more: summary.value.more };
+		} else {
+			summary.value = result;
+		}
+		sort.value = key;
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts.error });
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function more() {
+	if (!summary.value || busy.value) return;
+	busy.value = true;
+	try {
+		const reviews = summary.value.reviews;
+		const next = await misskeyApi('works/ratings', { workId, sort: sort.value, ...location, offset: reviews.length });
+		summary.value = { ...next, reviews: [...reviews, ...next.reviews.filter(row => !reviews.some(old => old.reviewId === row.reviewId))] };
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts.error });
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function report(user: entities.UserLite, owner: string, replyId?: string) {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
+		user, evidence: { kind: 'content', url: url + '/works/' + workId + '?review=' + owner + (replyId ? '&reply=' + replyId : '') },
+	}, { closed: () => dispose() });
+}
+
+void load();
+</script>
+
+<style lang="scss" module>
+.panel {
+	padding: clamp(15px, 3vw, 21px);
+	overflow-wrap: anywhere;
+	small { color: var(--home-muted, var(--MI_THEME-fg)); }
+	summary { cursor: pointer; }
+}
+.scores {
+	margin-top: 12px;
+	summary { display: flex; align-items: center; gap: 7px; font-size: 13px; min-height: 36px; }
+	strong { font-size: 21px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+}
+.stars {
+	white-space: nowrap;
+	display: inline-block;
+	line-height: 1;
+	position: relative;
+	font-size: 17px;
+	color: var(--MI_THEME-divider);
+	span { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: #ffa51c; }
+}
+.bucket {
+	display: grid;
+	grid-template-columns: 34px 1fr 40px;
+	align-items: center;
+	font-size: 13px;
+	min-height: 24px;
+	progress { width: 100%; accent-color: #ffa51c; }
+}
+.unrated { display: block; margin-top: 14px; }
+.record { min-height: 40px; font-size: 14px; }
+.actions {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 6px;
+	margin: 12px 0;
+	button {
+		background: var(--MI_THEME-bg);
+		border-radius: 22px;
+		font-size: 13px;
+		font-weight: 600;
+		min-height: 40px;
+		i { margin-right: 3px; }
+		&:last-child { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
+		&[aria-pressed=true] { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
+	}
+}
+.submit { justify-content: flex-end; }
+.editor {
+	border-block: 1px solid var(--MI_THEME-divider);
+	padding-block: 14px;
+	display: grid;
+	gap: 10px;
+	textarea {
+		resize: vertical;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 12px;
+		border: 1px solid var(--MI_THEME-divider);
+		border-radius: 12px;
+		background: var(--MI_THEME-bg);
+		color: inherit;
+		font: inherit;
+		line-height: 1.6;
+	}
+}
+.history {
+	font-size: 14px;
+	summary { color: var(--MI_THEME-accent); padding-block: 9px; }
+	small { display: block; margin-bottom: 7px; }
+	> div { padding-block: 5px; }
+}
+.thread { scroll-margin-top: 68px; }
+.friends {
+	margin: 10px 0;
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	align-items: center;
+	column-gap: 10px;
+	row-gap: 3px;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 14px;
+	border-radius: 12px;
+	font-size: 14px;
+	text-align: start;
+	background: var(--MI_THEME-accentedBg);
+	i { color: var(--MI_THEME-accent); grid-row: 1 / 3; font-size: 18px; }
+	i:last-child { grid-column: 3; }
+	span { grid-column: 2; }
+	b { white-space: nowrap; }
+}
+.hint {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+	a { font-size: 14px; padding-block: 8px; }
+}
+.sort {
+	font-size: 14px;
+	padding: 0 8px;
+	border-radius: 18px;
+	&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
+}
+.editor label input { accent-color: var(--MI_THEME-accent); }
+.over { color: var(--MI_THEME-error) !important; }
+.line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	> :first-child { margin-right: auto; }
+	b, small { flex: none; font-size: 13px; }
+	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+	input { accent-color: var(--MI_THEME-accent); }
+	button { min-height: 34px; min-width: 32px; }
+}
+.picker {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #ffa51c;
+	label {
+		cursor: pointer;
+		position: relative;
+		display: grid;
+		align-items: center;
+		height: 46px;
+		width: min(6.5vw, 26px);
+		overflow: hidden;
+		font-size: 31px;
+		&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
+		svg { position: absolute; width: 1em; height: 1em; pointer-events: none; }
+		&:nth-child(odd) svg { right: -0.5em; }
+		&:nth-child(even) svg { left: -0.5em; }
+		input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
+	}
+	strong { margin-left: 10px; font-size: 19px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+}
+.focus {
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 12px;
+	padding: 10px;
+}
+.row {
+	display: grid;
+	grid-template-columns: 38px minmax(0, 1fr);
+	gap: 10px;
+	margin-top: 14px;
+	border-top: 1px solid var(--MI_THEME-divider);
+	padding-top: 14px;
+	p { white-space: pre-wrap; line-height: 1.6; margin: 6px 0; }
+}
+.avatar { width: 38px; height: 38px; }
+</style>

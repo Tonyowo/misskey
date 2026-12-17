@@ -104,7 +104,7 @@ describe('CheckModeratorsActivityProcessorService', () => {
 						provide: AnnouncementService, useFactory: () => ({ create: vi.fn() }),
 					},
 					{
-						provide: EmailService, useFactory: () => ({ sendEmail: vi.fn() }),
+						provide: EmailService, useFactory: () => ({ sendEmail: vi.fn(), preferredLanguage: vi.fn() }),
 					},
 					{
 						provide: SystemWebhookService, useFactory: () => ({
@@ -323,6 +323,7 @@ describe('CheckModeratorsActivityProcessorService', () => {
 			]);
 
 			mockModeratorRole([user1, user2, user3, root]);
+			emailService.sendEmail.mockRejectedValueOnce(new Error('SMTP unavailable'));
 			await service.notifyInactiveModeratorsWarning({ time: 1, asDays: 0, asHours: 0 });
 
 			expect(emailService.sendEmail).toHaveBeenCalledTimes(2);

@@ -61,8 +61,8 @@ export class ChatRoomChannel extends Channel {
 	public onMessage(type: string, body: any) {
 		switch (type) {
 			case 'read':
-				if (this.roomId) {
-					this.chatService.readRoomChatMessage(this.user!.id, this.roomId);
+				if (this.roomId && typeof body?.id === 'string') {
+					this.chatService.readRoomChatMessage(this.user!.id, this.roomId, body.id);
 				}
 				break;
 		}

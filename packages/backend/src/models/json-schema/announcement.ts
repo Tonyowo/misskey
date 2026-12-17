@@ -22,6 +22,9 @@ export const packedAnnouncementSchema = {
 			optional: false, nullable: true,
 			format: 'date-time',
 		},
+		eventActive: { type: 'boolean', optional: true, nullable: false },
+		eventEndsAt: { type: 'string', optional: true, nullable: true },
+		eventTarget: { type: 'string', optional: true, nullable: true },
 		text: {
 			type: 'string',
 			optional: false, nullable: false,

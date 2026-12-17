@@ -70,7 +70,7 @@ function verifyOverrides(expected: LocaleRecord, actual: LocaleRecord, lang: str
 
 // index.tsはtsのまま動かすことを想定していない（ビルド成果物を外部に公開する）.
 // よってビルド後のものを検証する
-const { default: locales } = await import('../built/index.js');
+const { default: locales, loadDirectLocales } = await import('../built/index.js');
 const { customLocaleOverrides } = await import('../built/custom-locale-overrides.js');
 const { 'ja-JP': original, ...verifiees } = locales as unknown as Record<string, LocaleRecord>;
 
@@ -83,4 +83,30 @@ for (const lang in verifiees) {
 
 for (const [lang, overrides] of Object.entries(customLocaleOverrides)) {
 	verifyOverrides(overrides, locales[lang], lang);
+}
+
+// A fallback translation can mask an incomplete community language pack.
+const direct = loadDirectLocales() as Record<string, LocaleRecord>;
+
+function verifyCommunity(expected: LocaleRecord, actual: LocaleRecord, lang: string, prefix = ''): void {
+	for (const [key, source] of Object.entries(expected)) {
+		const path = prefix + key;
+		const value = actual[key];
+		if (typeof source === 'object') {
+			verifyCommunity(source, typeof value === 'object' ? value : {}, lang, path + '.');
+		} else {
+			if (typeof value !== 'string' || !value.trim()) {
+				writeError('missing_translation', lang, path, {});
+			} else {
+				const parameters = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+				if (parameters(source) !== parameters(value)) {
+					writeError('parameter_mismatch', lang, path, { expected: parameters(source), actual: parameters(value) });
+				}
+			}
+		}
+	}
+}
+
+for (const lang of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
+	verifyCommunity(original, direct[lang], lang);
 }

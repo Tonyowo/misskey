@@ -1,0 +1,32 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import type { HistoryEntry } from '@/utility/community-history.js';
+
+const modes = ['latest', 'popular', 'media', 'poll'] as const;
+export type SearchFilter = typeof modes[number];
+
+// Only persist an opaque reference to an existing, opt-in search history entry.
+// Clearing that record also invalidates any browser history references to it.
+export function readSearch(account: string | undefined, items: HistoryEntry[], tabs: { key: string }[]) {
+	const saved = window.history.state?.communitySearch;
+	if (!account || saved?.account !== account || typeof saved.session !== 'string') return null;
+	const [id, tab, filter] = saved.session.split(':');
+	const term = items.find(item => item.id && item.id === id)?.value;
+	if (!term || !tabs.some(item => item.key === tab) || !modes.includes(filter)) return null;
+	return { term, tab: tab as string, filter: filter as SearchFilter };
+}
+
+export function saveSearch(account: string | undefined, session?: string) {
+	try {
+		const state = { ...window.history.state };
+		if (account && session) state.communitySearch = { account, session };
+		else delete state.communitySearch;
+		delete state.communityPosition;
+		window.history.replaceState(state, '');
+	} catch {
+		// Private browsing can deny history writes. Searching must still work.
+	}
+}

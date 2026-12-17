@@ -30,6 +30,7 @@ import { qrcode } from 'etiket/qr';
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { url, host } from '@@/js/config.js';
 import type { Directive } from 'vue';
+import { themeManager } from '@/theme.js';
 import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { userPage, userName } from '@@/js/user.js';
@@ -48,7 +49,13 @@ const shareData = computed(() => ({
 }));
 const canShare = computed(() => navigator.canShare && navigator.canShare(shareData.value));
 
-const qrColor = computed(() => tinycolor(instance.themeColor ?? '#86b300'));
+const brand = ref(themeManager.currentCompiledTheme?.brand);
+
+function refreshBrand() {
+	brand.value = themeManager.currentCompiledTheme?.brand;
+}
+
+const qrColor = computed(() => tinycolor(instance.themeColor ?? brand.value));
 const qrHsl = computed(() => qrColor.value.toHsl());
 
 function share() {
@@ -88,10 +95,12 @@ watch(flip, (newState) => {
 });
 
 onMounted(() => {
+	themeManager.on('themeChanged', refreshBrand);
 	window.addEventListener('deviceorientation', handleOrientationChange);
 });
 
 onUnmounted(() => {
+	themeManager.off('themeChanged', refreshBrand);
 	window.removeEventListener('deviceorientation', handleOrientationChange);
 });
 

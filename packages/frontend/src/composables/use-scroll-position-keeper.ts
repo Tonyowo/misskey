@@ -18,7 +18,7 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 	let savedScrollTop = 0;
 	let ready = true;
 
-	watch(scrollContainerRef, (el) => {
+	watch(scrollContainerRef, (el, _, cleanup) => {
 		if (!el) return;
 
 		const captureAnchor = () => {
@@ -51,10 +51,16 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 		// ほんとはscrollイベントじゃなくてonBeforeDeactivatedでやりたい
 		// https://github.com/vuejs/vue/issues/9454
 		// https://github.com/vuejs/rfcs/pull/284
-		el.addEventListener('scroll', throttle(1000, captureAnchor), { passive: true });
+		const captureOnScroll = throttle(1000, captureAnchor);
+		el.addEventListener('scroll', captureOnScroll, { passive: true });
 		// スクロール後すぐにクリックするとthrottleによりanchorIdが古いまま残るため、
 		// pointerdownで遷移直前のアンカーを同期的に取得する
 		el.addEventListener('pointerdown', captureAnchor, { passive: true });
+		cleanup(() => {
+			captureOnScroll.cancel();
+			el.removeEventListener('scroll', captureOnScroll);
+			el.removeEventListener('pointerdown', captureAnchor);
+		});
 	}, {
 		immediate: true,
 	});

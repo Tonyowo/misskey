@@ -104,6 +104,7 @@ export class NoteDraftEntityService implements OnModuleInit {
 
 		const packed: Packed<'NoteDraft'> = await awaitAll({
 			id: noteDraft.id,
+			revision: noteDraft.revision,
 			createdAt: this.idService.parse(noteDraft.id).date.toISOString(),
 			scheduledAt: noteDraft.scheduledAt?.getTime() ?? null,
 			isActuallyScheduled: noteDraft.isActuallyScheduled,

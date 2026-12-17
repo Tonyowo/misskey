@@ -6,10 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
+	editor
 	:width="1000"
 	:height="600"
 	:scroll="false"
 	:withOkButton="true"
+	@esc="cancel()"
 	@close="cancel()"
 	@ok="save()"
 	@closed="emit('closed')"
@@ -22,11 +24,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.previewContainer">
 				<div class="_acrylic" :class="$style.previewTitle">{{ i18n.ts.preview }}</div>
 				<div class="_acrylic" :class="$style.editControls">
-					<button class="_button" :class="[$style.previewControlsButton, penMode != null ? $style.active : null]" @click="showPenMenu"><i class="ti ti-pencil"></i></button>
+					<button class="_button" :class="[$style.previewControlsButton, penMode != null ? $style.active : null]" :aria-label="i18n.ts.edit" @click="showPenMenu"><i class="ti ti-pencil"></i></button>
 				</div>
 				<div class="_acrylic" :class="$style.previewControls">
-					<button class="_button" :class="[$style.previewControlsButton, !enabled ? $style.active : null]" @click="enabled = false">Before</button>
-					<button class="_button" :class="[$style.previewControlsButton, enabled ? $style.active : null]" @click="enabled = true">After</button>
+					<button class="_button" :class="[$style.previewControlsButton, !enabled ? $style.active : null]" :aria-pressed="enabled === false" @click="enabled = false">{{ i18n.ts._communityEditor.before }}</button>
+					<button class="_button" :class="[$style.previewControlsButton, enabled ? $style.active : null]" :aria-pressed="enabled === true" @click="enabled = true">{{ i18n.ts._communityEditor.after }}</button>
 				</div>
 			</div>
 		</template>
@@ -78,6 +80,8 @@ async function cancel() {
 	if (layers.length > 0) {
 		const { canceled } = await os.confirm({
 			type: 'warning',
+			danger: true,
+			okText: i18n.ts.discard,
 			text: i18n.ts._imageEffector.discardChangesConfirm,
 		});
 		if (canceled) return;
@@ -410,7 +414,11 @@ function onImagePointerdown(ev: PointerEvent) {
 }
 
 .previewControlsButton {
+	min-width: 40px;
+	min-height: 36px;
+	border-radius: 18px;
 	&.active {
+		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);
 	}
 }

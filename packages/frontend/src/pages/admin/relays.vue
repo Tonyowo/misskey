@@ -8,6 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
 		<SearchMarker path="/admin/relays" :label="i18n.ts.relays" :keywords="['relays']" icon="ti ti-planet">
 			<div class="_gaps">
+				<MkResult v-if="relays.length === 0" type="empty">
+					<MkButton primary rounded style="margin: auto;" @click="addRelay">{{ i18n.ts.addRelay }}</MkButton>
+				</MkResult>
 				<div v-for="relay in relays" :key="relay.inbox" class="relaycxt _panel" style="padding: 16px;">
 					<div>{{ relay.inbox }}</div>
 					<div style="margin: 8px 0;">

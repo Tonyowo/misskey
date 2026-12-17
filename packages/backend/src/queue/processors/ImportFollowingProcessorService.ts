@@ -47,14 +47,12 @@ export class ImportFollowingProcessorService {
 			return;
 		}
 
-		const file = await this.driveFilesRepository.findOneBy({
-			id: job.data.fileId,
-		});
-		if (file == null) {
-			return;
+		let csv = job.data.csv;
+		if (csv == null) {
+			const file = await this.driveFilesRepository.findOneBy({ id: job.data.fileId, userId: user.id });
+			if (!file) return;
+			csv = await this.downloadService.downloadTextFile(file.url);
 		}
-
-		const csv = await this.downloadService.downloadTextFile(file.url);
 		const targets = csv.trim().split('\n');
 		this.queueService.createImportFollowingToDbJob({ id: user.id }, targets, job.data.withReplies);
 
@@ -81,9 +79,7 @@ export class ImportFollowingProcessorService {
 				}
 			}
 
-			if (!host) return;
-
-			let target = this.utilityService.isSelfHost(host) ? await this.usersRepository.findOneBy({
+			let target = !host || this.utilityService.isSelfHost(host) ? await this.usersRepository.findOneBy({
 				host: IsNull(),
 				usernameLower: username.toLowerCase(),
 			}) : await this.usersRepository.findOneBy({

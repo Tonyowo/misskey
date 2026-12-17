@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="$style.root">
+<div ref="rootEl" :class="[$style.root, { [$style.composer]: composer }]">
 	<MkDraggable
 		:modelValue="props.items"
 		:class="$style.items"
-		direction="horizontal"
+		:direction="composer ? 'horizontal' : 'vertical'"
 		@update:modelValue="items => emit('update:items', items)"
 	>
-		<template #default="{ item }">
+		<template #default="{ item, index }">
 			<div
 				v-panel
 				:data-grid-sort-id="item.id"
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				role="button"
 				tabindex="0"
 				@click="onActivate(item, $event)"
-				@keydown.space.enter.prevent="onActivate(item, $event)"
+				@keydown.space.enter.self.prevent="onActivate(item, $event)"
 				@contextmenu.prevent.stop="onContextmenu(item, $event)"
 				@touchstart="onItemTouchStart(item, $event)"
 			>
@@ -45,9 +45,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="item.isSensitive" :class="$style.itemSensitive">
 						<i class="ti ti-eye-exclamation"></i>
 					</div>
-					<div :class="$style.itemName">
-						<MkCondensedLine :minScale="2 / 3">{{ item.name }}</MkCondensedLine>
 					</div>
+				<div v-if="!composer" :class="$style.fileInfo">
+					<strong class="_nowrap">{{ item.name }}</strong>
+					<small v-if="item.uploadFailed" role="alert">{{ i18n.ts.error }}</small>
+					<small v-else-if="item.uploaded">{{ i18n.ts.done }}</small>
+					<small v-else-if="item.progress && item.progress.max > 0">{{ Math.round(item.progress.value / item.progress.max * 100) }}%</small>
+					<small v-else-if="item.preprocessing">{{ i18n.ts.processing }}</small>
+					<small v-else class="_nowrap">{{ item.caption || item.file.type }}</small>
 				</div>
 				<button
 					type="button"
@@ -62,6 +67,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-settings"></i>
 				</button>
 			</div>
+			<template v-if="composer">
+				<span :class="$style.position">{{ index + 1 + (offset ?? 0) }}</span>
+				<button type="button" class="_button" :class="$style.remove" :disabled="locked || item.preprocessing || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
+			</template>
 		</template>
 		<template v-if="props.showAddButton && props.items.length > 0" #footer>
 			<button
@@ -70,7 +79,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="[$style.item, $style.addButton]"
 				@click="emit('selectMore', $event)"
 			>
-				<i class="ti ti-plus"></i>
+				<template v-if="composer"><i class="ti ti-photo-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</template>
+				<template v-else><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</template>
 			</button>
 		</template>
 	</MkDraggable>
@@ -91,12 +101,16 @@ import type { Content } from '@/components/MkLightbox.item.vue';
 
 const props = withDefaults(defineProps<{
 	items: UploaderItem[];
+	offset?: number;
+	composer?: boolean;
+	locked?: boolean;
 	showAddButton?: boolean;
 }>(), {
 	showAddButton: false,
 });
 
 const emit = defineEmits<{
+	(ev: 'remove', item: UploaderItem): void;
 	(ev: 'update:items', items: UploaderItem[]): void;
 	(ev: 'showMenu', item: UploaderItem, event: MouseEvent | PointerEvent | KeyboardEvent): void;
 	(ev: 'showMenuViaContextmenu', item: UploaderItem, event: PointerEvent): void;
@@ -150,6 +164,7 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 </script>
 
 <style lang="scss" module>
+@use './composer-tiles.scss' as tiles;
 .root {
 	position: relative;
 }
@@ -321,17 +336,32 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 	color: var(--MI_THEME-warn);
 }
 
-.itemName {
-	position: absolute;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	padding: 18px 8px 8px;
-	font-size: 0.8rem;
-	line-height: 1.2;
-	color: #fff;
-	background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
-	pointer-events: none;
+.root:not(.composer) {
+	.items { max-width: 100%; flex-direction: column; gap: 0; }
+	.items > * { width: 100%; max-width: 100%; flex: none; padding: 0; }
+	.item {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 86px;
+		aspect-ratio: auto;
+		border-radius: 0;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+	}
+	.itemThumbnail { width: 60px; height: 60px; flex: none; border-radius: 12px; overflow: clip; }
+	.item.addButton { min-height: 48px; color: var(--MI_THEME-accent); font-size: 1rem; }
+	.menuButton { position: static; width: 44px; height: 44px; flex: none; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
+}
+
+.fileInfo {
+	flex: 1;
+	min-width: 0;
+	text-align: start;
+	display: grid;
+	gap: 6px;
+
+	small { opacity: .8; }
+	[role=alert] { color: var(--MI_THEME-error); }
 }
 
 .addButton {
@@ -361,4 +391,6 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 		max-width: 100%;
 	}
 }
+
+@include tiles.composer-tiles(items);
 </style>

@@ -53,9 +53,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		contents: { type: 'string', maxLength: 65536 },
 		fileId: { type: 'string', format: 'misskey:id' },
 	},
-	required: ['fileId'],
+	required: [],
 } as const;
 
 @Injectable()
@@ -68,6 +69,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private accountMoveService: AccountMoveService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (ps.contents != null) {
+				if (Buffer.byteLength(ps.contents) > 65536) throw new ApiError(meta.errors.tooBigFile);
+				const csv = ps.contents.trim();
+				if (!csv) throw new ApiError(meta.errors.emptyFile);
+				if (ps.fileId || csv.includes('\0') || !csv.split(/\r?\n/).every(line => {
+					const account = line.split(',')[0]?.trim();
+					return account && /^@?[^@\s,]+(?:@[^@\s,]+)?$/.test(account);
+				})) throw new ApiError(meta.errors.unexpectedFileType);
+				await this.queueService.dbQueue.add('importMuting', { user: { id: me.id }, csv }, {
+					removeOnComplete: true, removeOnFail: true,
+				});
+				return;
+			}
+			if (!ps.fileId) throw new ApiError(meta.errors.noSuchFile);
 			const file = await this.driveFilesRepository.findOneBy({ id: ps.fileId, userId: me.id });
 
 			if (file == null) throw new ApiError(meta.errors.noSuchFile);
@@ -81,7 +96,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			);
 			if (checkMoving ? file.size > 32 * 1024 * 1024 : file.size > 64 * 1024) throw new ApiError(meta.errors.tooBigFile);
 
-			this.queueService.createImportMutingJob(me, file.id);
+			await this.queueService.createImportMutingJob(me, file.id);
 		});
 	}
 }

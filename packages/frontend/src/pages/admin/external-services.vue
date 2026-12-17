@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</SearchMarker>
 
-							<MkButton primary @click="save_googleAnalytics">Save</MkButton>
+							<MkButton primary @click="save_googleAnalytics">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkSwitch>
 							</SearchMarker>
 
-							<MkButton primary @click="save_deepl">Save</MkButton>
+							<MkButton primary @click="save_deepl">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>

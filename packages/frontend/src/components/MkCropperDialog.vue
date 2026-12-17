@@ -6,10 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
+	editor
 	:width="800"
-	:height="500"
+	:height="610"
+	:okButtonDisabled="loading || failed || saving"
 	:scroll="false"
 	:withOkButton="true"
+	@esc="cancel()"
 	@close="cancel()"
 	@ok="ok()"
 	@closed="emit('closed')"
@@ -22,7 +25,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</Transition>
 		<div class="container">
-			<img ref="imgEl" :src="imgUrl" style="display: none;" @load="onImageLoad">
+			<img ref="imgEl" alt="" :src="imgUrl" style="display: none;" @error="failed = true; loading = false">
+		</div>
+		<div v-if="failed" role="alert">{{ i18n.ts.somethingHappened }}</div>
+		<div v-else class="controls">
+			<div v-if="aspectRatio == null" class="ratios" role="group" :aria-label="labels.ratio">
+				<button v-for="item in ratios" :key="item.label" class="_button" type="button" :aria-pressed="ratio === item.value" :disabled="loading || saving" @click="setRatio(item.value)">{{ item.label }}</button>
+			</div>
+			<div class="zoom">
+				<label>{{ labels.zoom }} <input type="range" :min="Math.min(1, zoom)" :max="Math.max(4, zoom)" step="0.05" :value="zoom" :disabled="loading || saving" @input="setZoom"/></label>
+				<button class="_button" type="button" :disabled="loading || saving" @click="reset">{{ i18n.ts.reset }}</button>
+			</div>
 		</div>
 	</div>
 </MkModalWindow>
@@ -30,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup generic="F extends File | Blob">
 import { onMounted, useTemplateRef, ref, onUnmounted } from 'vue';
-import * as Misskey from 'misskey-js';
+import * as os from '@/os.js';
 import Cropper from 'cropperjs';
 import tinycolor from 'tinycolor2';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -55,79 +68,114 @@ const imgEl = useTemplateRef('imgEl');
 let cropper: Cropper | null = null;
 const loading = ref(true);
 
+const failed = ref(false);
+const saving = ref(false);
+const labels = i18n.ts._communityEditor;
+const ratios = [
+	{ label: labels.free, value: null },
+	{ label: '1:1', value: 1 },
+	{ label: '4:3', value: 4 / 3 },
+	{ label: '16:9', value: 16 / 9 },
+];
+const ratio = ref(props.aspectRatio);
+const zoom = ref(1);
+
+let baseScale = 1;
+
+function fitSelection(value: number | null) {
+	const selection = cropper?.getCropperSelection();
+	const canvas = cropper?.getCropperCanvas()?.getBoundingClientRect();
+	const image = cropper?.getCropperImage()?.getBoundingClientRect();
+	if (!selection || !canvas || !image) return;
+	const left = Math.max(image.left, canvas.left);
+	const top = Math.max(image.top, canvas.top);
+	const availableWidth = Math.min(image.right, canvas.right) - left;
+	const availableHeight = Math.min(image.bottom, canvas.bottom) - top;
+	if (availableWidth <= 0 || availableHeight <= 0) return;
+	const aspect = value ?? availableWidth / availableHeight;
+	const width = Math.min(availableWidth, availableHeight * aspect) * .9;
+	const height = width / aspect;
+	selection.$change(left - canvas.left + (availableWidth - width) / 2, top - canvas.top + (availableHeight - height) / 2, width, height, aspect);
+}
+
+function setRatio(value: number | null) {
+	const selection = cropper?.getCropperSelection();
+	if (!selection) return;
+	ratio.value = value;
+	selection.aspectRatio = value ?? NaN;
+	fitSelection(value);
+}
+
+function syncZoom(event: Event) {
+	const matrix = (event as CustomEvent<{ matrix: number[] }>).detail.matrix;
+	zoom.value = Math.hypot(matrix[0], matrix[1]) / baseScale;
+}
+
+function setZoom(event: Event) {
+	const next = (event.target as HTMLInputElement).valueAsNumber;
+	if (zoom.value > 0) cropper?.getCropperImage()?.$scale(next / zoom.value);
+}
+
+function reset() {
+	const image = cropper?.getCropperImage();
+	if (!image) return;
+	image.$resetTransform().$center('contain');
+	baseScale = image.$getTransform()[0];
+	zoom.value = 1;
+	setRatio(props.aspectRatio);
+}
+
 async function ok() {
-	const promise = new Promise<Blob>(async (res) => {
-		if (cropper == null) throw new Error('Cropper is not initialized');
-
-		const croppedImage = await cropper.getCropperImage()!;
-		const croppedSection = await cropper.getCropperSelection()!;
-
-		// 拡大率を計算し、(ほぼ)元の大きさに戻す
-		const zoomedRate = croppedImage.getBoundingClientRect().width / croppedImage.clientWidth;
-		const widthToRender = croppedSection.getBoundingClientRect().width / zoomedRate;
-
-		const croppedCanvas = await croppedSection.$toCanvas({ width: widthToRender });
-		croppedCanvas.toBlob(blob => {
-			if (!blob) return;
-			res(blob);
-		});
-	});
-
-	const f = await promise;
-	let finalFile: F;
-	if (props.imageFile instanceof File) {
-		finalFile = new File([f], props.imageFile.name, { type: f.type }) as F;
-	} else {
-		finalFile = f as F;
+	const image = cropper?.getCropperImage();
+	const selection = cropper?.getCropperSelection();
+	if (loading.value || failed.value || saving.value || !image || !selection) return;
+	saving.value = true;
+	try {
+		const scale = image.getBoundingClientRect().width / image.clientWidth;
+		const width = selection.getBoundingClientRect().width / scale;
+		if (!Number.isFinite(width) || width <= 0) throw new Error();
+		const canvas = await selection.$toCanvas({ width });
+		const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
+		if (!blob) throw new Error();
+		const result = props.imageFile instanceof File ? new File([blob], props.imageFile.name, { type: blob.type }) : blob;
+		emit('ok', result as F);
+		dialogEl.value?.close();
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+	} finally {
+		saving.value = false;
 	}
-
-	emit('ok', finalFile);
-	if (dialogEl.value != null) dialogEl.value.close();
 }
 
 function cancel() {
+	if (saving.value) return;
 	emit('cancel');
 	if (dialogEl.value != null) dialogEl.value.close();
 }
 
-function onImageLoad() {
-	loading.value = false;
-
-	if (cropper) {
-		cropper.getCropperImage()!.$center('contain');
-		cropper.getCropperSelection()!.$center();
-	}
-}
-
-onMounted(() => {
-	if (imgEl.value == null) return; // TSを黙らすため
-
-	cropper = new Cropper(imgEl.value, {
-	});
-
-	const themeValue = themeManager.currentCompiledTheme!;
-
+onMounted(async () => {
+	if (!imgEl.value) return;
+	cropper = new Cropper(imgEl.value);
+	const image = cropper.getCropperImage()!;
 	const selection = cropper.getCropperSelection()!;
-	selection.themeColor = tinycolor(themeValue.accent).toHexString();
-	if (props.aspectRatio != null) selection.aspectRatio = props.aspectRatio;
-	selection.initialAspectRatio = props.aspectRatio ?? 1;
+	selection.themeColor = tinycolor(themeManager.currentCompiledTheme!.accent).toHexString();
 	selection.outlined = true;
-
-	window.setTimeout(() => {
-		if (cropper == null) return;
-		cropper.getCropperImage()!.$center('contain');
-		selection.$center();
-	}, 100);
-
-	// モーダルオープンアニメーションが終わったあとで再度調整
-	window.setTimeout(() => {
-		if (cropper == null) return;
-		cropper.getCropperImage()!.$center('contain');
-		selection.$center();
-	}, 500);
+	try {
+		await image.$ready();
+		if (!cropper) return;
+		reset();
+		image.addEventListener('transform', syncZoom);
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = false;
+	}
 });
 
 onUnmounted(() => {
+	cropper?.getCropperImage()?.removeEventListener('transform', syncZoom);
+	cropper?.destroy();
+	cropper = null;
 	URL.revokeObjectURL(imgUrl);
 });
 </script>
@@ -164,7 +212,23 @@ onUnmounted(() => {
 		background: rgba(0, 0, 0, 0.5);
 	}
 
+	padding: 16px 20px 0;
+	box-sizing: border-box;
+
+	.controls { flex: none; padding-top: 12px; }
+	.ratios, .zoom, .zoom label { display: flex; align-items: center; gap: 8px; }
+	.zoom label, .zoom input { flex: 1; min-width: 0; }
+	.zoom input { accent-color: var(--MI_THEME-accent); }
+	.controls button { min-height: 44px; padding-inline: 12px; border-radius: 24px; }
+	.ratios { overflow-x: auto; }
+	.ratios button { flex: none; background: var(--MI_THEME-bg); }
+	.ratios [aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
+	.zoom button { color: var(--MI_THEME-accent); }
+
 	> .container {
+		min-height: 0;
+		overflow: clip;
+		border-radius: 14px;
 		flex: 1;
 		width: 100%;
 		height: 100%;

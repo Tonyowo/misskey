@@ -34,6 +34,52 @@ describe('MkPostFormTextEditor', () => {
 		preferState.emojiStyle = undefined;
 	});
 
+	test('round-trips native block offsets before the next render', async () => {
+		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
+		const editorRef = ref<InstanceType<typeof MkPostFormTextEditor> | null>(null);
+		const view = render(defineComponent({
+			components: { MkPostFormTextEditor },
+			setup: () => ({ editorRef }),
+			template: '<MkPostFormTextEditor ref="editorRef" modelValue="" />',
+		}));
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.innerHTML = 'a<div>bc</div><div><br></div><p>d</p>';
+		for (let i = 0; i <= 'a\nbc\n\nd'.length; i++) {
+			editorRef.value!.setSelectionRange(i, i);
+			assert.deepEqual(editorRef.value!.getSelectionRange(), { start: i, end: i });
+		}
+	});
+
+	test('preserves native paragraph breaks, blank lines and caret offsets', async () => {
+		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(MkPostFormTextEditor, { props: { modelValue: '' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.innerHTML = '中文<div><br></div><div>ゲーム</div><p>末行</p>';
+		window.getSelection()!.collapse(editor.lastChild!.firstChild, 1);
+		editor.dispatchEvent(new InputEvent('input'));
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'], [['中文\n\nゲーム\n末行']]);
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'][1], ['中文\n\nゲーム\n末\n行']);
+	});
+
+	test('keeps a caret on the last empty line without serializing the placeholder', async () => {
+		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(MkPostFormTextEditor, { props: { modelValue: '中文' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.collapse(editor.firstChild, 2);
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+		await nextTick();
+		assert.strictEqual(editor.lastElementChild?.getAttribute('data-caret-anchor'), 'true');
+		editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertLineBreak', cancelable: true }));
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'], [['中文\n'], ['中文\n\n']]);
+	});
+
 	test('restores the caret to a text anchor after a trailing custom emoji', async () => {
 		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
 		const editorRef = ref<{ setSelectionRange: (start: number, end: number) => void } | null>(null);

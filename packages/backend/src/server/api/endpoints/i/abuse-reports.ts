@@ -23,6 +23,7 @@ export const meta = {
 				id: { type: 'string', format: 'id', optional: false, nullable: false },
 				createdAt: { type: 'string', format: 'date-time', optional: false, nullable: false },
 				comment: { type: 'string', optional: false, nullable: false },
+				helpful: { type: 'boolean', optional: false, nullable: true },
 				resolved: { type: 'boolean', optional: false, nullable: false },
 				resolvedAs: { type: 'string', enum: ['accept', 'reject'], optional: false, nullable: true },
 				resolvedAt: { type: 'string', format: 'date-time', optional: false, nullable: true },
@@ -53,7 +54,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const query = this.queryService.makePaginationQuery(this.reports.createQueryBuilder('report'), ps.sinceId, ps.untilId);
 			const reports = await query.andWhere('report.reporterId = :me', { me: me.id })
-				.select(['report.id', 'report.comment', 'report.resolved', 'report.resolvedAs', 'report.resolvedAt', 'report.reviewedAt'])
+				.select(['report.id', 'report.comment', 'report.resolved', 'report.resolvedAs', 'report.resolvedAt', 'report.reviewedAt', 'report.helpful'])
 				.limit(ps.limit).getMany();
 
 			// The moderator serializer includes private notes and staff identities.
@@ -62,6 +63,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				createdAt: this.idService.parse(report.id).date.toISOString(),
 				comment: report.comment,
 				resolved: report.resolved,
+				helpful: report.helpful ?? null,
 				resolvedAs: report.resolved ? report.resolvedAs : null,
 				resolvedAt: report.resolvedAt?.toISOString() ?? null,
 				reviewedAt: report.reviewedAt?.toISOString() ?? null,

@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<FormInfo v-if="isSafeMode" warn>{{ i18n.ts.customCssIsDisabledBecauseSafeMode }}</FormInfo>
 
 	<MkCodeEditor v-model="localCustomCss" manualSave lang="css">
-		<template #label>CSS</template>
+		<template #label>CSS · {{ i18n.ts._toolbox.local }}</template>
 	</MkCodeEditor>
 </div>
 </template>
@@ -49,7 +49,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.customCss,
+	title: i18n.ts._toolbox.css,
 	icon: 'ti ti-code',
 }));
 </script>

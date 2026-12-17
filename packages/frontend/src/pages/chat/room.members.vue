@@ -5,12 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<MkButton v-if="canInvite" primary rounded style="margin: 0 auto;" @click="inviteUser"><i class="ti ti-plus"></i> 邀请成员</MkButton>
+	<MkButton v-if="canWrite && canInvite" primary rounded style="margin: 0 auto;" @click="inviteUser"><i class="ti ti-plus"></i> {{ i18n.ts._groupChat.invite }}</MkButton>
 
 	<div :class="$style.memberCard">
 		<div :class="$style.memberMain">
 			<div :class="$style.badgeRow">
-				<div :class="$style.badge">群主</div>
+				<div :class="$style.badge">{{ i18n.ts._groupChat.owner }}</div>
 			</div>
 			<MkA :class="$style.memberBody" :to="`${userPage(room.owner)}`">
 				<MkUserCardMini :user="room.owner" :withChart="false"/>
@@ -23,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-for="membership in memberships" :key="membership.id" :class="$style.memberCard">
 		<div :class="$style.memberMain">
 			<div :class="$style.badgeRow">
-				<div :class="$style.badge">{{ membership.role === 'admin' ? '管理员' : '成员' }}</div>
-				<div v-if="membership.isSpeakMuted" :class="[$style.badge, $style.badgeWarn]">已禁言</div>
+				<div :class="$style.badge">{{ membership.role === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.member }}</div>
+				<div v-if="membership.isSpeakMuted" :class="[$style.badge, $style.badgeWarn]">{{ i18n.ts._groupChat.muted }}</div>
 			</div>
 
 			<MkA :class="$style.memberBody" :to="`${userPage(membership.user!)}`">
@@ -32,15 +32,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 
 			<div v-if="membership.isSpeakMuted" :class="$style.metaText">
-				<span v-if="membership.speakMutedUntil">解除时间：<MkTime :time="membership.speakMutedUntil" mode="detail"/></span>
-				<span v-else>永久禁言</span>
-				<span v-if="membership.speakMuteReason">原因：{{ membership.speakMuteReason }}</span>
-				<span v-if="membership.speakMutedBy">操作人：{{ formatUserName(membership.speakMutedBy) }}</span>
+				<span v-if="membership.speakMutedUntil">{{ i18n.ts._groupChat.until }}<MkTime :time="membership.speakMutedUntil" mode="detail"/></span>
+				<span v-else>{{ i18n.ts._groupChat.forever }}</span>
+				<span v-if="membership.speakMuteReason">{{ i18n.ts._groupChat.reason }}{{ membership.speakMuteReason }}</span>
+				<span v-if="membership.speakMutedBy">{{ i18n.ts._groupChat.operator }}{{ formatUserName(membership.speakMutedBy) }}</span>
 			</div>
 		</div>
 
 		<div
-			v-if="canManageAdmins || ((canKickMembers || canBanMembers || canMuteMembers) && canManageTargetMembership(membership))"
+			v-if="canWrite && (canManageAdmins || ((canKickMembers || canBanMembers || canMuteMembers) && canManageTargetMembership(membership)))"
 			:class="$style.memberActions"
 		>
 			<MkButton
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				small
 				@click="addAdmin(membership)"
 			>
-				<i class="ti ti-shield-check"></i> 设为管理员
+				<i class="ti ti-shield-check"></i> {{ i18n.ts._groupChat.promote }}
 			</MkButton>
 			<MkButton
 				v-if="canManageAdmins && membership.role === 'admin'"
@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				small
 				@click="removeAdmin(membership)"
 			>
-				<i class="ti ti-shield-x"></i> 取消管理员
+				<i class="ti ti-shield-x"></i> {{ i18n.ts._groupChat.demote }}
 			</MkButton>
 			<MkButton
 				v-if="canManageAdmins"
@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				small
 				@click="transferOwner(membership)"
 			>
-				<i class="ti ti-crown"></i> 转让群主
+				<i class="ti ti-crown"></i> {{ i18n.ts._messageCenter.transferOwner }}
 			</MkButton>
 			<MkButton
 				v-if="canMuteMembers && canManageTargetMembership(membership) && !membership.isSpeakMuted"
@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				small
 				@click="muteMember(membership)"
 			>
-				<i class="ti ti-message-off"></i> 禁言
+				<i class="ti ti-message-off"></i> {{ i18n.ts._groupChat.mute }}
 			</MkButton>
 			<MkButton
 				v-if="canMuteMembers && canManageTargetMembership(membership) && membership.isSpeakMuted"
@@ -81,23 +81,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 				small
 				@click="unmuteMember(membership)"
 			>
-				<i class="ti ti-message-circle-2"></i> 解除禁言
+				<i class="ti ti-message-circle-2"></i> {{ i18n.ts._groupChat.unmute }}
 			</MkButton>
-			<MkButton v-if="canKickMembers && canManageTargetMembership(membership)" rounded small danger @click="kickMember(membership)"><i class="ti ti-user-minus"></i> 删除</MkButton>
-			<MkButton v-if="canBanMembers && canManageTargetMembership(membership)" rounded small danger @click="banMember(membership)"><i class="ti ti-ban"></i> 封禁</MkButton>
+			<MkButton v-if="canKickMembers && canManageTargetMembership(membership)" rounded small danger @click="kickMember(membership)"><i class="ti ti-user-minus"></i> {{ i18n.ts._messageCenter.kickMember }}</MkButton>
+			<MkButton v-if="canBanMembers && canManageTargetMembership(membership)" rounded small danger @click="banMember(membership)"><i class="ti ti-ban"></i> {{ i18n.ts._groupChat.ban }}</MkButton>
 		</div>
 	</div>
 
 	<div v-if="membershipsHasMore" class="_buttons">
-		<MkButton rounded :wait="membershipsFetchingMore" @click="loadMoreMemberships"><i class="ti ti-chevron-down"></i> 加载更多成员</MkButton>
+		<MkButton rounded :wait="membershipsFetchingMore" @click="loadMoreMemberships"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreMembers }}</MkButton>
 	</div>
 
 	<template v-if="canManageJoinRequests">
 		<hr>
 
-		<div :class="$style.sectionHeader">入群申请</div>
+		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.requests }}</div>
 
-		<div v-if="joinRequests.length === 0" :class="$style.emptyText">暂无待处理申请</div>
+		<div v-if="joinRequests.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noPending }}</div>
 
 		<div v-for="joinRequest in joinRequests" :key="joinRequest.id" :class="$style.request">
 			<div :class="$style.requestBody">
@@ -107,66 +107,66 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="joinRequest.message" :class="$style.requestMessage">{{ joinRequest.message }}</div>
 			</div>
 
-			<div :class="$style.requestActions">
-				<MkButton rounded small @click="acceptJoinRequest(joinRequest)"><i class="ti ti-check"></i> 通过</MkButton>
-				<MkButton rounded small danger @click="rejectJoinRequest(joinRequest)"><i class="ti ti-x"></i> 拒绝</MkButton>
+			<div v-if="canWrite" :class="$style.requestActions">
+				<MkButton rounded small @click="acceptJoinRequest(joinRequest)"><i class="ti ti-check"></i> {{ i18n.ts._groupChat.approve }}</MkButton>
+				<MkButton rounded small danger @click="rejectJoinRequest(joinRequest)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.reject }}</MkButton>
 			</div>
 		</div>
 
 		<div v-if="joinRequestsHasMore" class="_buttons">
-			<MkButton rounded :wait="joinRequestsFetchingMore" @click="loadMoreJoinRequests"><i class="ti ti-chevron-down"></i> 加载更多申请</MkButton>
+			<MkButton rounded :wait="joinRequestsFetchingMore" @click="loadMoreJoinRequests"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreRequests }}</MkButton>
 		</div>
 	</template>
 
 	<template v-if="canInvite">
 		<hr>
 
-		<div :class="$style.sectionHeader">已发送的邀请</div>
+		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.sent }}</div>
 
-		<div v-if="invitations.length === 0" :class="$style.emptyText">暂无已发送邀请</div>
+		<div v-if="invitations.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noInvites }}</div>
 
 		<div v-for="invitation in invitations" :key="invitation.id" :class="$style.request">
 			<MkA :class="$style.requestBody" :to="`${userPage(invitation.user)}`">
 				<MkUserCardMini :user="invitation.user" :withChart="false"/>
 			</MkA>
-			<div :class="$style.requestActions">
-				<MkButton rounded small danger @click="revokeInvitation(invitation)"><i class="ti ti-x"></i> 取消</MkButton>
+			<div v-if="canWrite" :class="$style.requestActions">
+				<MkButton rounded small danger @click="revokeInvitation(invitation)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.cancel }}</MkButton>
 			</div>
 		</div>
 
 		<div v-if="invitationsHasMore" class="_buttons">
-			<MkButton rounded :wait="invitationsFetchingMore" @click="loadMoreInvitations"><i class="ti ti-chevron-down"></i> 加载更多邀请</MkButton>
+			<MkButton rounded :wait="invitationsFetchingMore" @click="loadMoreInvitations"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreInvites }}</MkButton>
 		</div>
 	</template>
 
 	<template v-if="canBanMembers">
 		<hr>
 
-		<div :class="$style.sectionHeader">封禁列表</div>
+		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.banList }}</div>
 
-		<div v-if="bans.length === 0" :class="$style.emptyText">暂无封禁成员</div>
+		<div v-if="bans.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noBans }}</div>
 
 		<div v-for="ban in bans" :key="ban.id" :class="$style.request">
 			<div :class="$style.requestBody">
 				<MkA v-if="ban.user" :class="$style.requestUser" :to="`${userPage(ban.user)}`">
 					<MkUserCardMini :user="ban.user" :withChart="false"/>
 				</MkA>
-				<div v-else :class="$style.deletedUser">用户已不可用</div>
+				<div v-else :class="$style.deletedUser">{{ i18n.ts._groupChat.unavailable }}</div>
 				<div :class="$style.metaText">
-					<span v-if="ban.createdBy">操作人：{{ formatUserName(ban.createdBy) }}</span>
-					<span v-if="ban.expiresAt">到期时间：<MkTime :time="ban.expiresAt" mode="detail"/></span>
-					<span v-else>永久封禁</span>
+					<span v-if="ban.createdBy">{{ i18n.ts._groupChat.operator }}{{ formatUserName(ban.createdBy) }}</span>
+					<span v-if="ban.expiresAt">{{ i18n.ts._groupChat.expiry }}<MkTime :time="ban.expiresAt" mode="detail"/></span>
+					<span v-else>{{ i18n.ts._groupChat.permanent }}</span>
 				</div>
-				<div v-if="ban.reason" :class="$style.requestMessage">原因：{{ ban.reason }}</div>
+				<div v-if="ban.reason" :class="$style.requestMessage">{{ i18n.ts._groupChat.reason }}{{ ban.reason }}</div>
 			</div>
 
-			<div :class="$style.requestActions">
-				<MkButton rounded small @click="unbanMember(ban)"><i class="ti ti-lock-open"></i> 解除封禁</MkButton>
+			<div v-if="canWrite" :class="$style.requestActions">
+				<MkButton rounded small @click="unbanMember(ban)"><i class="ti ti-lock-open"></i> {{ i18n.ts._groupChat.unban }}</MkButton>
 			</div>
 		</div>
 
 		<div v-if="bansHasMore" class="_buttons">
-			<MkButton rounded :wait="bansFetchingMore" @click="loadMoreBans"><i class="ti ti-chevron-down"></i> 加载更多封禁记录</MkButton>
+			<MkButton rounded :wait="bansFetchingMore" @click="loadMoreBans"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreBans }}</MkButton>
 		</div>
 	</template>
 </div>
@@ -176,6 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -204,6 +205,7 @@ const emit = defineEmits<{
 	(ev: 'updated', room: Misskey.entities.ChatRoom): void,
 }>();
 
+const canWrite = computed(() => $i.policies.chatAvailability === 'available');
 const canInvite = computed(() => props.room.canInvite ?? false);
 const canManageAdmins = computed(() => props.room.canManageAdmins ?? false);
 const canManageJoinRequests = computed(() => props.room.canManageJoinRequests ?? false);
@@ -390,8 +392,8 @@ async function acceptJoinRequest(joinRequest: Misskey.entities.ChatRoomJoinReque
 		userId: joinRequest.userId,
 	}, undefined, {
 		'a8844dab-b854-4c8c-ba88-f8eb4a93a71b': {
-			title: '入群申请',
-			text: '群成员已达上限。',
+			title: i18n.ts._groupChat.requests,
+			text: i18n.ts._groupChat.full,
 		},
 	});
 
@@ -446,15 +448,15 @@ async function revokeInvitation(invitation: Misskey.entities.ChatRoomInvitation)
 async function promptModerationParams(title: string) {
 	const reasonInput = await os.inputText({
 		title,
-		text: '原因（选填）',
+		text: i18n.ts._groupChat.optional,
 		maxLength: 1024,
 	});
 	if (reasonInput.canceled) return null;
 
 	const durationInput = await os.inputText({
 		title,
-		text: '持续小时数（留空表示永久）',
-		placeholder: '例如 24 或 1.5',
+		text: i18n.ts._groupChat.duration,
+		placeholder: i18n.ts._groupChat.example,
 	});
 	if (durationInput.canceled) return null;
 
@@ -464,7 +466,7 @@ async function promptModerationParams(title: string) {
 		if (!Number.isFinite(hours) || hours <= 0) {
 			await os.alert({
 				type: 'warning',
-				text: '请输入大于 0 的小时数。',
+				text: i18n.ts._groupChat.invalidHours,
 			});
 			return null;
 		}
@@ -482,16 +484,21 @@ async function promptModerationParams(title: string) {
 }
 
 async function kickMember(membership: Misskey.entities.ChatRoomMembership) {
+	const roomId = props.room.id;
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: `确定要移出 ${formatUserName(membership.user!)} 吗？`,
+		danger: true,
+		plainText: true,
+		okText: i18n.ts._messageCenter.kickMember,
+		text: i18n.tsx._messageCenter.kickMemberConfirm({ name: formatUserName(membership.user!) }),
 	});
-	if (canceled) return;
+	if (canceled || props.room.id !== roomId) return;
 
 	await os.apiWithDialog('chat/rooms/members/kick', {
-		roomId: props.room.id,
+		roomId,
 		userId: membership.userId,
 	});
+	if (props.room.id !== roomId) return;
 
 	memberships.value = removeById(memberships.value, membership.id);
 	patchRoom({
@@ -504,7 +511,7 @@ async function kickMember(membership: Misskey.entities.ChatRoomMembership) {
 }
 
 async function banMember(membership: Misskey.entities.ChatRoomMembership) {
-	const moderationParams = await promptModerationParams(`封禁 ${formatUserName(membership.user!)}`);
+	const moderationParams = await promptModerationParams(i18n.tsx._groupChat.banUser({ name: formatUserName(membership.user!) }));
 	if (moderationParams == null) return;
 
 	await os.apiWithDialog('chat/rooms/members/ban', {
@@ -526,7 +533,7 @@ async function banMember(membership: Misskey.entities.ChatRoomMembership) {
 }
 
 async function muteMember(membership: Misskey.entities.ChatRoomMembership) {
-	const moderationParams = await promptModerationParams(`禁言 ${formatUserName(membership.user!)}`);
+	const moderationParams = await promptModerationParams(i18n.tsx._groupChat.muteUser({ name: formatUserName(membership.user!) }));
 	if (moderationParams == null) return;
 
 	await os.apiWithDialog('chat/rooms/members/mute', {
@@ -611,16 +618,21 @@ async function removeAdmin(membership: Misskey.entities.ChatRoomMembership) {
 }
 
 async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
+	const roomId = props.room.id;
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: `确定要将群主转让给 ${formatUserName(membership.user!)} 吗？`,
+		danger: true,
+		plainText: true,
+		okText: i18n.ts._messageCenter.transferOwner,
+		text: i18n.tsx._messageCenter.transferOwnerConfirm({ name: formatUserName(membership.user!) }),
 	});
-	if (canceled) return;
+	if (canceled || props.room.id !== roomId) return;
 
 	const updated = await os.apiWithDialog('chat/rooms/transfer-owner', {
-		roomId: props.room.id,
+		roomId,
 		userId: membership.userId,
 	});
+	if (props.room.id !== roomId) return;
 
 	emit('updated', updated);
 	emitChatRoomUpdated(props.room.id, updated);
@@ -665,8 +677,8 @@ async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
 }
 
 .badgeWarn {
-	color: #d95b29;
-	background: color-mix(in srgb, #d95b29 15%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
+	background: color-mix(in srgb, var(--MI_THEME-warn) 15%, var(--MI_THEME-panel));
 }
 
 .metaText {

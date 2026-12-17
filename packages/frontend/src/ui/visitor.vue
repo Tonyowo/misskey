@@ -17,9 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="$style.main">
 		<div v-if="narrow && !isRoot" :class="$style.header">
-			<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.headerIcon"/>
-			<MkA to="/" :class="$style.headerTitle">{{ instanceName }}</MkA>
-			<MkButton primary rounded :class="$style.headerButton" @click="goHome">{{ i18n.ts.signup }}</MkButton>
+			<MkA to="/" :class="$style.headerTitle" :aria-label="instanceName">
+				<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.headerIcon"/>
+			</MkA>
+			<MkButton rounded :class="$style.signin" data-testid="signin" @click="signin">{{ i18n.ts.login }}</MkButton>
+			<MkButton primary rounded data-testid="signup" @click="signup">{{ i18n.ts._communityLayout.register }}</MkButton>
 		</div>
 		<div ref="content" :class="$style.content" :tabindex="!narrow && isNote ? -1 : undefined">
 			<RouterView/>
@@ -39,6 +41,7 @@ import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { mainRouter } from '@/router.js';
 import { DI } from '@/di.js';
+import { signin, signup } from '@/utility/please-login.js';
 import MkButton from '@/components/MkButton.vue';
 
 const MkVisitorDashboard = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.vue'));
@@ -98,10 +101,6 @@ function updateLayout() {
 
 desktop.addEventListener('change', updateLayout);
 onBeforeUnmount(() => desktop.removeEventListener('change', updateLayout));
-
-function goHome() {
-	mainRouter.push('/');
-}
 </script>
 
 <style lang="scss" module>
@@ -137,25 +136,42 @@ function goHome() {
 }
 
 .header {
-	padding: 16px;
+	flex: none;
+	padding: 10px 12px;
+	gap: 8px;
 	display: flex;
 	align-items: center;
 	background: var(--MI_THEME-panel);
 }
 
+.header .signin {
+	min-width: 64px;
+}
+
+.header > button {
+	min-height: 44px;
+}
+
 .headerIcon {
-	width: 48px;
-	vertical-align: bottom;
-	border-radius: 8px;
+	width: 44px;
+	height: 44px;
+	object-fit: contain;
 }
 
 .headerTitle {
-	margin: 0 16px;
+	display: flex;
+	align-items: center;
+	margin-inline-end: auto;
+	min-height: 44px;
+	> span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-weight: bold;
-}
-
-.headerButton {
-	margin-left: auto;
 }
 
 .side {
@@ -191,6 +207,7 @@ function goHome() {
 .content {
 	display: flex;
 	flex-direction: column;
-	height: 100dvh;
+	flex: 1;
+	min-height: 0;
 }
 </style>

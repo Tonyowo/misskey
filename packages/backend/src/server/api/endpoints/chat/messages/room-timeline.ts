@@ -41,6 +41,10 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+		messageIds: {
+			type: 'array', uniqueItems: true, minItems: 1, maxItems: 100,
+			items: { type: 'string', format: 'misskey:id' },
+		},
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceDate: { type: 'integer' },
@@ -72,11 +76,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRoom);
 			}
 
-			const messages = await this.chatService.roomTimeline(room.id, ps.limit, sinceId, untilId);
-
-			this.chatService.readRoomChatMessage(me.id, room.id);
-
-			return await this.chatEntityService.packMessagesLiteForRoom(messages);
+			const marker = !ps.messageIds && !untilId && !sinceId ? await this.chatService.getUnreadMarker(me.id, 'room', room.id) : null;
+			const messages = await this.chatService.roomTimeline(room.id, ps.limit, sinceId, untilId, ps.messageIds);
+			const packed = await this.chatEntityService.packMessagesLiteForRoom(messages);
+			if (marker) await this.chatService.readRoomChatMessage(me.id, room.id, marker);
+			return packed;
 		});
 	}
 }

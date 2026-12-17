@@ -4,55 +4,68 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
-		<div class="jqqmcavi">
-			<MkButton v-if="pageId && author != null" class="button" inline type="routerLink" :to="`/@${ author.username }/pages/${ currentName }`"><i class="ti ti-external-link"></i> {{ i18n.ts._pages.viewPage }}</MkButton>
-			<MkButton v-if="!readonly" inline primary class="button" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
-			<MkButton v-if="pageId" inline class="button" @click="duplicate"><i class="ti ti-copy"></i> {{ i18n.ts.duplicate }}</MkButton>
-			<MkButton v-if="pageId && !readonly" inline class="button" danger @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+<PageWithHeader :actions="headerActions">
+	<MkLoading v-if="loading"/>
+	<MkError v-else-if="failed" @retry="load"/>
+	<div v-else-if="preview" :class="ui.form">
+		<h1>{{ preview.title }}</h1>
+		<XPage :page="preview"/>
+		<div class="_buttons">
+			<MkButton @click="preview = null">{{ i18n.ts.edit }}</MkButton>
+			<MkButton v-if="!readonly" primary rounded :disabled="busy" @click="save">{{ i18n.ts.save }}</MkButton>
 		</div>
+	</div>
+	<div v-else :class="ui.form">
+		<label :class="ui.field">
+			{{ i18n.ts.title }}
+			<input v-model="title" :readonly="readonly"/>
+		</label>
+		<template v-if="!advanced && firstText">
+			<label :class="ui.field">
+				{{ i18n.ts._creator.body }}
+				<textarea v-model="firstText.text" :readonly="readonly" rows="3"></textarea>
+			</label>
+			<div v-if="content.length > 1" :class="ui.grid">
+				<button v-for="block in content.slice(1)" :key="block.id" class="_button" :class="ui.tile" :aria-label="i18n.ts._creator.blocks" @click="advanced = true">
+					<MkDriveFileThumbnail v-if="block.type === 'image' && block.fileId && images[block.fileId]" :file="images[block.fileId]" fit="cover"/>
+					<i v-else class="ti ti-photo"></i>
+				</button>
+			</div>
+		</template>
+		<div v-else class="_gaps_m">
+			<XBlocks v-model="content"/>
+			<MkButton v-if="!readonly" rounded @click="add"><i class="ti ti-plus"></i> {{ i18n.ts._pages.chooseBlock }}</MkButton>
+		</div>
+		<button v-if="!readonly" class="_button" :class="ui.row" @click="addImage">
+			<i class="ti ti-photo"></i>{{ i18n.ts._creator.picture }}<i class="ti ti-chevron-right"></i>
+		</button>
+		<div v-if="settings" class="_gaps_m">
+			<MkInput v-model="summary">
+				<template #label>{{ i18n.ts._pages.summary }}</template>
+			</MkInput>
 
-		<div v-if="tab === 'settings'">
-			<div class="_gaps_m">
-				<MkInput v-model="title">
-					<template #label>{{ i18n.ts._pages.title }}</template>
-				</MkInput>
+			<MkInput v-model="name">
+				<template #prefix>{{ url }}/@{{ author?.username ?? '???' }}/pages/</template>
+				<template #label>{{ i18n.ts._pages.url }}</template>
+			</MkInput>
 
-				<MkInput v-model="summary">
-					<template #label>{{ i18n.ts._pages.summary }}</template>
-				</MkInput>
+			<MkSwitch v-model="alignCenter">{{ i18n.ts._pages.alignCenter }}</MkSwitch>
 
-				<MkInput v-model="name">
-					<template #prefix>{{ url }}/@{{ author?.username ?? '???' }}/pages/</template>
-					<template #label>{{ i18n.ts._pages.url }}</template>
-				</MkInput>
+			<MkSelect v-model="font" :items="fontDef">
+				<template #label>{{ i18n.ts._pages.font }}</template>
+			</MkSelect>
 
-				<MkSwitch v-model="alignCenter">{{ i18n.ts._pages.alignCenter }}</MkSwitch>
+			<MkSwitch v-model="hideTitleWhenPinned">{{ i18n.ts._pages.hideTitleWhenPinned }}</MkSwitch>
 
-				<MkSelect v-model="font" :items="fontDef">
-					<template #label>{{ i18n.ts._pages.font }}</template>
-				</MkSelect>
-
-				<MkSwitch v-model="hideTitleWhenPinned">{{ i18n.ts._pages.hideTitleWhenPinned }}</MkSwitch>
-
-				<div class="eyeCatch">
-					<MkButton v-if="eyeCatchingImageId == null && !readonly" @click="setEyeCatchingImage"><i class="ti ti-plus"></i> {{ i18n.ts._pages.eyeCatchingImageSet }}</MkButton>
-					<div v-else-if="eyeCatchingImage">
-						<img :src="eyeCatchingImage.url" :alt="eyeCatchingImage.name" style="max-width: 100%;"/>
-						<MkButton v-if="!readonly" @click="removeEyeCatchingImage()"><i class="ti ti-trash"></i> {{ i18n.ts._pages.eyeCatchingImageRemove }}</MkButton>
-					</div>
+			<div class="eyeCatch">
+				<MkButton v-if="eyeCatchingImageId == null && !readonly" @click="setEyeCatchingImage"><i class="ti ti-plus"></i> {{ i18n.ts._pages.eyeCatchingImageSet }}</MkButton>
+				<div v-else-if="eyeCatchingImage">
+					<img :src="eyeCatchingImage.url" :alt="eyeCatchingImage.name" style="max-width: 100%;"/>
+					<MkButton v-if="!readonly" @click="removeEyeCatchingImage()"><i class="ti ti-trash"></i> {{ i18n.ts._pages.eyeCatchingImageRemove }}</MkButton>
 				</div>
 			</div>
 		</div>
-
-		<div v-else-if="tab === 'contents'">
-			<div :class="$style.contents">
-				<XBlocks v-model="content" class="content"/>
-
-				<MkButton v-if="!readonly" rounded class="add" @click="add()"><i class="ti ti-plus"></i></MkButton>
-			</div>
-		</div>
+		<button class="_button" :class="ui.submit" :disabled="busy" @click="showPreview">{{ i18n.ts._creator.preview }}</button>
 	</div>
 </PageWithHeader>
 </template>
@@ -61,7 +74,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, provide, watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
+import ui from '../creator.module.scss';
 import XBlocks from './page-editor.blocks.vue';
+import XPage from '@/components/page/page.vue';
+import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import { genId } from '@/utility/id.js';
 import MkButton from '@/components/MkButton.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -83,7 +99,13 @@ const props = defineProps<{
 	initUser?: string;
 }>();
 
-const tab = ref('settings');
+const loading = ref(true);
+const failed = ref(false);
+const busy = ref(false);
+const settings = ref(false);
+const advanced = ref(false);
+const preview = ref<Misskey.entities.Page | null>(null);
+const images = ref<Record<string, Misskey.entities.DriveFile>>({});
 const author = ref<Misskey.entities.User | null>($i);
 const readonly = ref(false);
 const page = ref<Misskey.entities.Page | null>(null);
@@ -108,7 +130,53 @@ const content = ref<Misskey.entities.Page['content']>([]);
 const alignCenter = ref(false);
 const hideTitleWhenPinned = ref(false);
 
-provide('readonly', readonly.value);
+provide('readonly', Boolean(props.initPageName && props.initUser));
+
+const firstText = computed(() => {
+	const first = content.value[0];
+	return first?.type === 'text' && content.value.slice(1).every(block => block.type === 'image') ? first : null;
+});
+
+async function addImage(ev: PointerEvent) {
+	const file = await selectFile({ anchorElement: ev.currentTarget, multiple: false });
+	if (!file.type.startsWith('image/')) {
+		await os.alert({ type: 'error', text: i18n.ts._creator.images });
+		return;
+	}
+	images.value[file.id] = file;
+	content.value.push({ type: 'image', id: genId(), fileId: file.id });
+}
+
+async function showPreview() {
+	if (busy.value || !author.value) return;
+	busy.value = true;
+	try {
+		const ids = new Set<string>();
+
+		function collect(blocks: Misskey.entities.PageBlock[]) {
+			for (const block of blocks) {
+				if (block.type === 'image' && block.fileId) ids.add(block.fileId);
+				if (block.type === 'section') collect(block.children);
+			}
+		}
+
+		collect(content.value);
+		const attachedFiles = await Promise.all(Array.from(ids, id => images.value[id] ?? misskeyApi('drive/files/show', { fileId: id })));
+		const now = new Date().toISOString();
+		preview.value = {
+			id: pageId.value ?? '', createdAt: page.value?.createdAt ?? now, updatedAt: now,
+			user: author.value, userId: author.value.id, likedCount: page.value?.likedCount ?? 0,
+			title: title.value, name: name.value, summary: summary.value, content: content.value,
+			font: font.value, alignCenter: alignCenter.value, hideTitleWhenPinned: hideTitleWhenPinned.value,
+			eyeCatchingImageId: eyeCatchingImageId.value, eyeCatchingImage: eyeCatchingImage.value,
+			script: '', variables: [], attachedFiles,
+		};
+	} catch (err) {
+		os.alert({ type: 'error', text: String(err) });
+	} finally {
+		busy.value = false;
+	}
+}
 
 watch(eyeCatchingImageId, async () => {
 	if (eyeCatchingImageId.value == null) {
@@ -126,16 +194,27 @@ function getSaveOptions(): Misskey.entities.PagesCreateRequest {
 		name: name.value.trim(),
 		summary: summary.value,
 		font: font.value,
-		script: '',
+		script: page.value?.script ?? '',
 		hideTitleWhenPinned: hideTitleWhenPinned.value,
 		alignCenter: alignCenter.value,
 		content: content.value,
-		variables: [],
+		variables: page.value?.variables ?? [],
 		eyeCatchingImageId: eyeCatchingImageId.value,
 	};
 }
 
 async function save() {
+	if (busy.value || readonly.value) return;
+	busy.value = true;
+	try {
+		await persist();
+		preview.value = null;
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function persist() {
 	const options = getSaveOptions();
 
 	if (pageId.value) {
@@ -175,6 +254,8 @@ async function del() {
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: title.value.trim() }),
 	});
 
@@ -284,135 +365,55 @@ async function init() {
 		hideTitleWhenPinned.value = page.value.hideTitleWhenPinned;
 		alignCenter.value = page.value.alignCenter;
 		content.value = page.value.content;
+		for (const file of page.value.attachedFiles) images.value[file.id] = file;
 		eyeCatchingImageId.value = page.value.eyeCatchingImageId;
 	} else {
 		const id = genId();
 		content.value = [{
 			id,
 			type: 'text',
-			text: 'Hello World!',
+			text: '',
 		}];
 	}
 }
 
-init();
+async function load() {
+	loading.value = true;
+	try {
+		await init();
+		failed.value = false;
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = false;
+	}
+}
 
-const headerActions = computed(() => []);
+load();
 
-const headerTabs = computed(() => [{
-	key: 'settings',
-	title: i18n.ts._pages.pageSetting,
-	icon: 'ti ti-settings',
-}, {
-	key: 'contents',
-	title: i18n.ts._pages.contents,
-	icon: 'ti ti-note',
+function more(ev: PointerEvent) {
+	os.popupMenu([
+		!readonly.value ? { text: i18n.ts.save, icon: 'ti ti-device-floppy', action: save } : null,
+		{ text: i18n.ts._pages.pageSetting, icon: 'ti ti-settings', action: () => {
+			preview.value = null;
+			settings.value = !settings.value;
+		} },
+		firstText.value ? { text: advanced.value ? i18n.ts._creator.body : i18n.ts._creator.blocks, icon: 'ti ti-layout', action: () => {
+			preview.value = null;
+			advanced.value = !advanced.value;
+		} } : null,
+		pageId.value && author.value ? { type: 'link', text: i18n.ts._pages.viewPage, to: `/@${author.value.username}/pages/${currentName.value}` } : null,
+		pageId.value ? { text: i18n.ts.duplicate, icon: 'ti ti-copy', action: duplicate } : null,
+		pageId.value && !readonly.value ? { text: i18n.ts.delete, icon: 'ti ti-trash', danger: true, action: del } : null,
+	], ev.currentTarget);
+}
+
+const headerActions = computed(() => [{
+	icon: 'ti ti-dots', text: i18n.ts.more, handler: more, disabled: busy.value || loading.value || failed.value,
 }]);
 
 definePage(() => ({
-	title: props.initPageId ? i18n.ts._pages.editPage
-	: props.initPageName && props.initUser ? i18n.ts._pages.readPage
-	: i18n.ts._pages.newPage,
+	title: readonly.value ? i18n.ts._pages.readPage : preview.value ? i18n.ts._creator.preview : i18n.ts._creator.article,
 	icon: 'ti ti-pencil',
 }));
 </script>
-
-<style lang="scss" module>
-.contents {
-	&:global {
-		> .add {
-			margin: 16px auto 0 auto;
-		}
-	}
-}
-</style>
-
-<style lang="scss" scoped>
-.jqqmcavi {
-	margin-bottom: 16px;
-
-	> .button {
-		& + .button {
-			margin-left: 8px;
-		}
-	}
-}
-
-.gwbmwxkm {
-	position: relative;
-
-	> header {
-		> .title {
-			z-index: 1;
-			margin: 0;
-			padding: 0 16px;
-			line-height: 42px;
-			font-size: 0.9em;
-			font-weight: bold;
-			box-shadow: 0 1px rgba(#000, 0.07);
-
-			> i {
-				margin-right: 6px;
-			}
-
-			&:empty {
-				display: none;
-			}
-		}
-
-		> .buttons {
-			position: absolute;
-			z-index: 2;
-			top: 0;
-			right: 0;
-
-			> button {
-				padding: 0;
-				width: 42px;
-				font-size: 0.9em;
-				line-height: 42px;
-			}
-		}
-	}
-
-	> section {
-		padding: 0 32px 32px 32px;
-
-		@media (max-width: 500px) {
-			padding: 0 16px 16px 16px;
-		}
-
-		> .view {
-			display: inline-block;
-			margin: 16px 0 0 0;
-			font-size: 14px;
-		}
-
-		> .content {
-			margin-bottom: 16px;
-		}
-
-		> .eyeCatch {
-			margin-bottom: 16px;
-
-			> div {
-				> img {
-					max-width: 100%;
-				}
-			}
-		}
-	}
-}
-
-.qmuvgica {
-	padding: 16px;
-
-	> .variables {
-		margin-bottom: 16px;
-	}
-
-	> .add {
-		margin-bottom: 16px;
-	}
-}
-</style>

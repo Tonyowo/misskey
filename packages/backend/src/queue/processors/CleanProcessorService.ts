@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { In, LessThan } from 'typeorm';
+import { DriveService } from '@/core/DriveService.js';
 import { DI } from '@/di-symbols.js';
 import type { AntennasRepository, RoleAssignmentsRepository, UserIpsRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
@@ -34,6 +35,7 @@ export class CleanProcessorService {
 
 		private queueLoggerService: QueueLoggerService,
 		private reversiService: ReversiService,
+		private driveService: DriveService,
 		private idService: IdService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('clean');
@@ -70,5 +72,10 @@ export class CleanProcessorService {
 		this.reversiService.cleanOutdatedGames();
 
 		this.logger.succ('Cleaned.');
+	}
+
+	@bindThis
+	public async cleanPostMedia(): Promise<void> {
+		await this.driveService.cleanupPostMedia();
 	}
 }

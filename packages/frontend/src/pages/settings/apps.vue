@@ -79,7 +79,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.installedApps,
+	title: i18n.ts._toolbox.apps,
 	icon: 'ti ti-plug',
 }));
 </script>

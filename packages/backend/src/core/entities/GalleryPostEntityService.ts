@@ -49,6 +49,7 @@ export class GalleryPostEntityService {
 			userId: post.userId,
 			user: hint?.packedUser ?? this.userEntityService.pack(post.user ?? post.userId, me),
 			title: post.title,
+			creation: post.creation,
 			description: post.description,
 			fileIds: post.fileIds,
 			// TODO: packMany causes N+1 queries

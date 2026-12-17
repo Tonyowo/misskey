@@ -266,6 +266,9 @@ export const PREF_DEF = definePreferences({
 	instanceTicker: {
 		default: 'remote' as 'none' | 'remote' | 'always',
 	},
+	showRecentEmoji: {
+		default: true,
+	},
 	emojiPickerScale: {
 		default: 2,
 	},

@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import * as fs from 'fs/promises';
 import * as path from 'node:path';
 import MagicString from 'magic-string';
@@ -98,12 +100,39 @@ export class LocaleInliner {
 		}
 	}
 
+	// Compression must run after localization: the same chunk name can have
+	// different contents in each language. Only cache the last variant per file.
+	private readonly compressed = new Map<string, { hash: string; br: Buffer; gz: Buffer }>();
+
+	private async precompress(file: string, data: Buffer) {
+		if (data.length < 4096) return;
+		const key = path.basename(file);
+		const hash = createHash('sha256').update(data).digest('hex');
+		let encoded = this.compressed.get(key);
+		if (encoded?.hash !== hash) {
+			encoded = {
+				hash,
+				br: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }),
+				gz: gzipSync(data),
+			};
+			this.compressed.set(key, encoded);
+		}
+		await Promise.all([fs.writeFile(file + '.br', encoded.br), fs.writeFile(file + '.gz', encoded.gz)]);
+	}
+
 	async saveAllLocales(locales: Record<string, Locale>) {
+		const assets = path.join(this.outputDir, 'assets');
+		for (const name of await fs.readdir(assets)) {
+			if (!name.endsWith('.css')) continue;
+			const file = path.join(assets, name);
+			await this.precompress(file, await fs.readFile(file));
+		}
 		const localeNames = Object.keys(locales);
 		for (const localeName of localeNames) {
 			this.logger.info(`Creating bundle for ${localeName}`);
 			await this.saveLocale(localeName, locales[localeName]);
 		}
+		this.compressed.clear();
 		this.logger.info('Done');
 	}
 
@@ -119,7 +148,9 @@ export class LocaleInliner {
 			const magicString = new MagicString(chunk.sourceCode);
 			applyWithLocale(magicString, chunk.modifications, localeName, localeJson, fileLogger);
 
-			await fs.writeFile(path.join(this.outputDir, localeName, chunk.fileName), magicString.toString());
+			const file = path.join(this.outputDir, localeName, chunk.fileName);
+			const data = Buffer.from(magicString.toString());
+			await Promise.all([fs.writeFile(file, data), this.precompress(file, data)]);
 		}
 	}
 

@@ -387,7 +387,9 @@ async function onDeleteButtonClicked() {
 	}
 
 	const { canceled } = await os.confirm({
-		type: 'info',
+		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx._customEmojisManager._local._list.confirmDeleteEmojisDescription({ count: deleteItems.length }),
 	});
 	if (canceled) {
@@ -407,6 +409,8 @@ async function onDeleteButtonClicked() {
 async function onGridResetButtonClicked() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.reset,
 		title: i18n.ts.resetAreYouSure,
 		text: i18n.ts._customEmojisManager._local._list.confirmResetDescription,
 	});

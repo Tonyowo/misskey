@@ -20,6 +20,8 @@ const oneDayMillis = 24 * 60 * 60 * 1000;
 function generateDummyUser(override?: Partial<MiUser>): MiUser {
 	return {
 		id: 'dummy-user-1',
+		wornBadges: null,
+		verification: null,
 		updatedAt: new Date(Date.now() - oneDayMillis * 7),
 		lastFetchedAt: new Date(Date.now() - oneDayMillis * 5),
 		lastActiveDate: new Date(Date.now() - oneDayMillis * 3),

@@ -15,6 +15,7 @@ import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntitySer
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { resolveEventTarget } from '@/misc/announcement-target.js';
 
 @Injectable()
 export class AnnouncementService implements OnModuleInit {
@@ -86,12 +87,18 @@ export class AnnouncementService implements OnModuleInit {
 	}
 
 	@bindThis
+	public async validTarget(target: string): Promise<boolean> {
+		return await resolveEventTarget(this.announcementsRepository.manager, target) != null;
+	}
+
+	@bindThis
 	public async create(values: Partial<MiAnnouncement>, moderator?: MiUser): Promise<{ raw: MiAnnouncement; packed: Packed<'Announcement'> }> {
 		const announcement = await this.announcementsRepository.insertOne({
 			id: this.idService.gen(),
 			updatedAt: null,
 			title: values.title,
 			text: values.text,
+			eventTarget: values.eventTarget ?? null,
 			imageUrl: values.imageUrl || null,
 			icon: values.icon,
 			display: values.display,
@@ -157,12 +164,13 @@ export class AnnouncementService implements OnModuleInit {
 				title: values.title,
 				text: values.text,
 				/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 空の文字列の場合、nullを渡すようにするため */
-				imageUrl: values.imageUrl || null,
+				imageUrl: values.imageUrl === undefined ? undefined : values.imageUrl || null,
 				display: values.display,
 				icon: values.icon,
 				forExistingUsers: values.forExistingUsers,
 				silence: values.silence,
 				needConfirmationToRead: values.needConfirmationToRead,
+				eventTarget: values.eventTarget,
 				isActive: values.isActive,
 				autoArchiveAt: values.autoArchiveAt,
 			})

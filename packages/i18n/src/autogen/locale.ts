@@ -2653,7 +2653,7 @@ export interface Locale extends ILocale {
      */
     "replyVisible": string;
     /**
-     * 返信すると表示される内容を含むノートはローカルのみに投稿されます。
+     * 返信すると表示される内容を含むノートはローカルのみに投稿されます。直接の返信をすべて削除すると再び隠れます。ネタバレには内容を隠す機能をご利用ください。
      */
     "replyVisibleLocalOnly": string;
     /**
@@ -2664,6 +2664,18 @@ export interface Locale extends ILocale {
      * 返信後にだけ表示する内容を入力してください。改行、リンク、絵文字、簡単なMFMを使用できます。
      */
     "replyVisibleDialogText": string;
+    /**
+     * 挿入して編集画面に戻る
+     */
+    "replyVisibleReturn": string;
+    /**
+     * 公開部分に内容を説明してください。ネタバレには内容を隠す機能をご利用ください。
+     */
+    "replyVisibleGuidance": string;
+    /**
+     * {time}に締切
+     */
+    "eventDeadline": ParameterizedString<"time">;
     /**
      * 返信後に表示する内容
      */
@@ -11377,6 +11389,14 @@ export interface Locale extends ILocale {
              */
             "test": string;
             /**
+             * レビューへのいいね
+             */
+            "workLike": string;
+            /**
+             * レビューへの返信
+             */
+            "workReply": string;
+            /**
              * 連携アプリからの通知
              */
             "app": string;
@@ -11795,6 +11815,10 @@ export interface Locale extends ILocale {
          * サーバー設定更新
          */
         "updateServerSettings": string;
+        /**
+         * アカウント認証の変更
+         */
+        "updateVerification": string;
         /**
          * ユーザーのモデレーションノート更新
          */
@@ -13885,7 +13909,7 @@ export interface Locale extends ILocale {
          */
         "game": string;
         /**
-         * タイトルの接頭辞を残して作品名を入力してください。本文の最初の #タグ にリンクします。チャンネルは先頭行に /channels/ID を指定してください。どちらもない場合はイベント詳細を開きます。
+         * タイトルの接頭辞を残して作品名を入力してください。参加先が未指定の場合は本文の最初の #タグ にリンクします。チャンネルは先頭行に /channels/ID を指定してください。どちらもない場合はイベント詳細を開きます。
          */
         "hint": string;
         /**
@@ -13893,11 +13917,3177 @@ export interface Locale extends ILocale {
          */
         "spoiler": string;
         /**
-         * 特集カードを作成
+         * イベント・特集カードを作成
          */
         "create": string;
     };
+    "_interestDirectory": {
+        /**
+         * カテゴリアイコン
+         */
+        "icon": string;
+        /**
+         * カバー画像URL
+         */
+        "cover": string;
+        /**
+         * 興味カテゴリ
+         */
+        "title": string;
+        /**
+         * すべてのカテゴリ
+         */
+        "all": string;
+        /**
+         * 親カテゴリ
+         */
+        "parent": string;
+        /**
+         * トップレベル
+         */
+        "root": string;
+        /**
+         * トピック・作品名
+         */
+        "topics": string;
+        /**
+         * 話題名のキーワード
+         */
+        "keywords": string;
+        /**
+         * 空白で区切ります。キーワードはトレンドの話題名のみを照合します。
+         */
+        "hint": string;
+        /**
+         * 発見の先頭に表示（先頭4件）
+         */
+        "featured": string;
+        /**
+         * ホームのおすすめに表示
+         */
+        "home": string;
+        /**
+         * 上へ
+         */
+        "up": string;
+        /**
+         * 下へ
+         */
+        "down": string;
+        /**
+         * 統合
+         */
+        "merge": string;
+        /**
+         * 統合先
+         */
+        "mergeInto": string;
+        /**
+         * 「{from}」を「{to}」に統合しますか？
+         */
+        "mergeConfirm": ParameterizedString<"from" | "to">;
+        /**
+         * 名前、タグ、画像URLを確認してください。
+         */
+        "invalid": string;
+        /**
+         * 親カテゴリを隠すと子も非表示になります。投稿は削除されません。
+         */
+        "help": string;
+        /**
+         * 先に子カテゴリを移動してください。
+         */
+        "children": string;
+        /**
+         * 別の管理者が更新しました。再読み込みしてください。
+         */
+        "conflict": string;
+    };
+    "_communityWorks": {
+        /**
+         * 作品一覧
+         */
+        "works": string;
+        /**
+         * 作品ページ
+         */
+        "work": string;
+        /**
+         * キャラクター
+         */
+        "character": string;
+        /**
+         * 仲間
+         */
+        "fans": string;
+        /**
+         * プロフィールのタグまたは過去7日間の公開投稿でこの話題に参加した人です。
+         */
+        "why": string;
+        /**
+         * 新しい仲間はまだいません。話題に投稿してみましょう。
+         */
+        "empty": string;
+        /**
+         * 作品を追加
+         */
+        "add": string;
+        /**
+         * 作品タグ
+         */
+        "tag": string;
+        /**
+         * ネタバレなしの紹介
+         */
+        "intro": string;
+        /**
+         * キャラクター名（空白区切り、最大12人）
+         */
+        "roles": string;
+        /**
+         * 作品名とキャラクター名で個別タグを作成します。名前を変更しても以前の投稿は移動しません。
+         */
+        "hint": string;
+        /**
+         * タグの形式、重複、上限を確認してください。各カテゴリ12作品までです。
+         */
+        "invalid": string;
+    };
+    "_portfolio": {
+        /**
+         * イラスト
+         */
+        "art": string;
+        /**
+         * マンガ
+         */
+        "comic": string;
+        /**
+         * コスプレ
+         */
+        "cos": string;
+        /**
+         * 写真
+         */
+        "photo": string;
+        /**
+         * レビュー・攻略
+         */
+        "review": string;
+        /**
+         * その他
+         */
+        "other": string;
+        /**
+         * 作品の種類
+         */
+        "kind": string;
+        /**
+         * 創作区分
+         */
+        "rights": string;
+        /**
+         * オリジナル
+         */
+        "original": string;
+        /**
+         * 二次創作
+         */
+        "fan": string;
+        /**
+         * 転載
+         */
+        "repost": string;
+        /**
+         * 原作者と出典（転載には必須）
+         */
+        "credit": string;
+        /**
+         * 作者・出典
+         */
+        "source": string;
+        /**
+         * ギャラリーは公開されます。タイトルにネタバレを含めないでください。
+         */
+        "notice": string;
+        /**
+         * 関連作品
+         */
+        "work": string;
+        /**
+         * 関連キャラ
+         */
+        "character": string;
+        /**
+         * シリーズ
+         */
+        "series": string;
+        /**
+         * 同名のシリーズには公開順で追加されます。
+         */
+        "hint": string;
+        /**
+         * ネタバレあり
+         */
+        "spoiler": string;
+        /**
+         * 内容を表示
+         */
+        "reveal": string;
+        /**
+         * 目次
+         */
+        "directory": string;
+        /**
+         * 前の作品
+         */
+        "prev": string;
+        /**
+         * 次の作品
+         */
+        "next": string;
+        /**
+         * シリーズを保存
+         */
+        "save": string;
+        /**
+         * 保存済み
+         */
+        "saved": string;
+        /**
+         * 保存したシリーズ
+         */
+        "library": string;
+        /**
+         * シリーズに作品がありません
+         */
+        "missing": string;
+        /**
+         * 投稿のメディア
+         */
+        "media": string;
+        /**
+         * 作品一覧
+         */
+        "gallery": string;
+        /**
+         * 関連創作
+         */
+        "creations": string;
+        /**
+         * ギャラリーを開く
+         */
+        "open": string;
+        /**
+         * 選択してください
+         */
+        "choose": string;
+    };
+    "_kuping": {
+        /**
+         * 対象外の投票
+         */
+        "awardInactive": string;
+        /**
+         * 投票状況が変わりました。再度ご確認ください。
+         */
+        "awardUpdated": string;
+        /**
+         * 年間大賞
+         */
+        "awards": string;
+        /**
+         * 年間作品大賞
+         */
+        "awardTitle": string;
+        /**
+         * 今年のお気に入りに一票を
+         */
+        "awardLead": string;
+        /**
+         * 北京時間の年初から12月24日までに{n}人以上が評価すると自動で候補になります。部門ごとに1票、締切まで変更できます。同票は共同受賞、0票は対象外。
+         */
+        "awardRules": ParameterizedString<"n">;
+        /**
+         * 自動選出
+         */
+        "awardNomination": string;
+        /**
+         * 投票
+         */
+        "awardVote": string;
+        /**
+         * 集計中
+         */
+        "awardCount": string;
+        /**
+         * 結果発表
+         */
+        "awardResult": string;
+        /**
+         * 投票する
+         */
+        "awardCast": string;
+        /**
+         * 投票を取り消す
+         */
+        "awardCancel": string;
+        /**
+         * 変更する
+         */
+        "awardChange": string;
+        /**
+         * 投票済み
+         */
+        "awardMine": string;
+        /**
+         * {action}「{title}」？
+         */
+        "awardConfirm": ParameterizedString<"action" | "title">;
+        /**
+         * 受賞
+         */
+        "awardWinner": string;
+        /**
+         * {n}票
+         */
+        "awardVotes": ParameterizedString<"n">;
+        /**
+         * 候補はまだありません
+         */
+        "awardEmpty": string;
+        /**
+         * 年間{category}
+         */
+        "awardYear": ParameterizedString<"category">;
+        /**
+         * 調整後 {score}
+         */
+        "rankWeighted": ParameterizedString<"score">;
+        /**
+         * 作品レビュー
+         */
+        "essays": string;
+        /**
+         * レビューを書く
+         */
+        "writeEssay": string;
+        /**
+         * 作品ページから投稿された #酷评长评 の公開ノートを読もう。
+         */
+        "essayLead": string;
+        /**
+         * まだ公開レビューがありません。
+         */
+        "essayEmpty": string;
+        /**
+         * 最初の行にタイトルを、次の行から感想を書きましょう。
+         */
+        "essayHint": string;
+        /**
+         * 作品リンクとタグを自動追加。公開の通常投稿のみ掲載されます。
+         */
+        "essayPublic": string;
+        /**
+         * この公開範囲ではレビュー一覧に表示されません。
+         */
+        "essayPrivate": string;
+        /**
+         * ステータスと日付を削除しますか？
+         */
+        "journalRemove": string;
+        /**
+         * この記録とメモを削除しますか？
+         */
+        "journalDelete": string;
+        /**
+         * 全ジャンル
+         */
+        "journalCategory": string;
+        /**
+         * 先頭の24件まで選択
+         */
+        "journalPickPage": string;
+        /**
+         * 変更先を選択
+         */
+        "journalBatchStatus": string;
+        /**
+         * マイ記録
+         */
+        "journal": string;
+        /**
+         * ステータス
+         */
+        "journalState": string;
+        /**
+         * 未設定
+         */
+        "noState": string;
+        /**
+         * 保留
+         */
+        "paused": string;
+        /**
+         * 中止
+         */
+        "dropped": string;
+        /**
+         * 開始日
+         */
+        "journalStart": string;
+        /**
+         * 最終完了日
+         */
+        "journalFinish": string;
+        /**
+         * 自分だけのメモ
+         */
+        "journalMemo": string;
+        /**
+         * 日付とメモは自分だけが閲覧できます。
+         */
+        "journalHint": string;
+        /**
+         * 未来の日付や開始日より前の完了日は指定できません。
+         */
+        "journalInvalid": string;
+        /**
+         * 作品名・別名・メモを検索
+         */
+        "journalSearch": string;
+        /**
+         * 最近の更新
+         */
+        "journalRecent": string;
+        /**
+         * 評価の高い順
+         */
+        "journalScore": string;
+        /**
+         * プロフィール掲載
+         */
+        "journalProfile": string;
+        /**
+         * プロフィールには選択したレビューを新しい順に6件まで表示します。
+         */
+        "journalProfileHint": string;
+        /**
+         * 一括編集
+         */
+        "journalBatch": string;
+        /**
+         * 最大24件を選択
+         */
+        "journalSelect": string;
+        /**
+         * {n} 件選択済み
+         */
+        "journalPicked": ParameterizedString<"n">;
+        /**
+         * {n} 件を「{state}」に変更しますか？評価とレビューは保持されます。
+         */
+        "journalBatchAsk": ParameterizedString<"n" | "state">;
+        /**
+         * 該当する記録はありません
+         */
+        "journalEmpty": string;
+        /**
+         * 保留・中止では自動通知を停止します。手動で有効にした通知は継続します。
+         */
+        "journalPauseHint": string;
+        /**
+         * 変更を破棄しますか？
+         */
+        "journalDiscard": string;
+        /**
+         * 記録を残すにはステータスを選択するかメモを入力してください。
+         */
+        "journalOnly": string;
+        /**
+         * 開始・完了日は自動入力され、後で修正できます。
+         */
+        "journalDateHint": string;
+        /**
+         * 放送予定
+         */
+        "episodePlans": string;
+        /**
+         * Bangumi の予定日です。実際の配信日は異なる場合があります。
+         */
+        "episodeSource": string;
+        /**
+         * 本編の日程も同期します。視聴状況は変更しません。
+         */
+        "episodeSync": string;
+        /**
+         * 日程同期 {n} 件・失敗 {f} 件
+         */
+        "episodeStats": ParameterizedString<"n" | "f">;
+        /**
+         * 最終確認
+         */
+        "lastChecked": string;
+        /**
+         * 更新カレンダー
+         */
+        "calendarTitle": string;
+        /**
+         * 中国標準時。予定は変更されることがあります。
+         */
+        "calendarHelp": string;
+        /**
+         * 見たい・視聴中の作品や通知を設定した作品がここに表示されます。
+         */
+        "calendarEmpty": string;
+        /**
+         * この週の予定はありません
+         */
+        "calendarQuiet": string;
+        /**
+         * この日の予定はありません
+         */
+        "calendarDayEmpty": string;
+        /**
+         * 追跡中の作品
+         */
+        "calendarShelf": string;
+        /**
+         * この週の予定
+         */
+        "calendarWeek": string;
+        /**
+         * 前の週
+         */
+        "prevWeek": string;
+        /**
+         * 次の週
+         */
+        "nextWeek": string;
+        /**
+         * 今日に戻る
+         */
+        "calendarToday": string;
+        /**
+         * 公開・発売日
+         */
+        "releaseDay": string;
+        /**
+         * 次回の予定日
+         */
+        "nextDay": string;
+        /**
+         * 第{n}話の予定
+         */
+        "calendarPlan": ParameterizedString<"n">;
+        /**
+         * 第{n}話まで更新
+         */
+        "calendarNew": ParameterizedString<"n">;
+        /**
+         * 日程未定
+         */
+        "calendarUnknown": string;
+        /**
+         * 公開予定日
+         */
+        "calendarRelease": string;
+        /**
+         * 公開日
+         */
+        "calendarMovie": string;
+        /**
+         * 発売日
+         */
+        "calendarGame": string;
+        /**
+         * 放送開始日
+         */
+        "calendarShow": string;
+        /**
+         * 作品の更新
+         */
+        "calendarAlerts": string;
+        /**
+         * 通知中
+         */
+        "bellOn": string;
+        /**
+         * 通知する
+         */
+        "bellOff": string;
+        /**
+         * すべて既読にする
+         */
+        "calendarRead": string;
+        /**
+         * 予定に基づく通知は視聴状況に影響しません。
+         */
+        "calendarHint": string;
+        /**
+         * 第{n}話を視聴済みにする
+         */
+        "calendarContinue": ParameterizedString<"n">;
+        /**
+         * あなたへのおすすめ
+         */
+        "forYou": string;
+        /**
+         * 作品を探そう
+         */
+        "startHere": string;
+        /**
+         * 好きなジャンルを選ぶとおすすめが変わります。
+         */
+        "chooseKinds": string;
+        /**
+         * おすすめ設定
+         */
+        "tune": string;
+        /**
+         * 入れ替え
+         */
+        "nextBatch": string;
+        /**
+         * 興味のあるジャンル
+         */
+        "whyInterest": string;
+        /**
+         * フォロー中の人が最近高評価
+         */
+        "whyFollowing": string;
+        /**
+         * 好みの近い人の高評価
+         */
+        "whyPeer": string;
+        /**
+         * 『{title}』と同ジャンル
+         */
+        "whySimilar": ParameterizedString<"title">;
+        /**
+         * 少数の高評価
+         */
+        "whyGem": string;
+        /**
+         * 新しい出会い
+         */
+        "whyDiscover": string;
+        /**
+         * 優先する
+         */
+        "moreKind": string;
+        /**
+         * 「{name}」を減らす
+         */
+        "lessKind": ParameterizedString<"name">;
+        /**
+         * 少なめ
+         */
+        "lessLabel": string;
+        /**
+         * 興味なし
+         */
+        "skipTitle": string;
+        /**
+         * この作品をおすすめから外しました。
+         */
+        "skipped": string;
+        /**
+         * このジャンルを減らしました。
+         */
+        "lessSaved": string;
+        /**
+         * 元に戻す
+         */
+        "undoFeedback": string;
+        /**
+         * 最近非表示にした作品
+         */
+        "hiddenPicks": string;
+        /**
+         * 今は新しいおすすめがありません。
+         */
+        "noPicks": string;
+        /**
+         * トピックと公開レビューの高評価、フォロー中の人や好みの近い人の公開評価を参考にします。ライブラリの作品は除外されます。設定はおすすめのみに適用されます。
+         */
+        "pickHint": string;
+        /**
+         * 「{title}」のおすすめを調整
+         */
+        "pickFeedback": ParameterizedString<"title">;
+        /**
+         * 設定を保存しました。
+         */
+        "preferSaved": string;
+        /**
+         * フォロー中
+         */
+        "friendsTab": string;
+        /**
+         * フォロー中の{n}人がレビュー
+         */
+        "friendsTotal": ParameterizedString<"n">;
+        /**
+         * {n}人の公開評価の平均
+         */
+        "friendsMean": ParameterizedString<"n">;
+        /**
+         * フォロー中の人の公開レビューはまだありません。
+         */
+        "friendsEmpty": string;
+        /**
+         * 匿名の点数や非公開の記録は表示しません。
+         */
+        "friendsHint": string;
+        /**
+         * 好みの近い人
+         */
+        "peersTitle": string;
+        /**
+         * 同じ作品が好きな人を探そう
+         */
+        "peersLead": string;
+        /**
+         * お互いに公開レビューで8点以上を付けた作品をもとに、まだフォローしていない人を紹介します。匿名の評価は使いません。
+         */
+        "peerRule": string;
+        /**
+         * 共通のお気に入り {n}作品
+         */
+        "peerCount": ParameterizedString<"n">;
+        /**
+         * この人のほかのおすすめ
+         */
+        "peerPicks": string;
+        /**
+         * まだ共通の作品が見つかりません。
+         */
+        "peerEmpty": string;
+        /**
+         * 好きな作品のレビューを書いたり、人気ランキングを見てみましょう。
+         */
+        "peerNext": string;
+        /**
+         * スコア審査
+         */
+        "scoreAudit": string;
+        /**
+         * 過去7日間を10分単位で集計。同じ作品に5人以上が同じ1点か10点を付けた場合、または1人が10作品以上を評価した場合に表示します。自動除外はしません。
+         */
+        "auditHelp": string;
+        /**
+         * 未審査
+         */
+        "auditQueue": string;
+        /**
+         * 承認済み
+         */
+        "auditAllowed": string;
+        /**
+         * 除外済み
+         */
+        "auditExcluded": string;
+        /**
+         * 全評価
+         */
+        "auditAll": string;
+        /**
+         * 最新の評価
+         */
+        "auditCurrent": string;
+        /**
+         * 過去の評価
+         */
+        "auditPast": string;
+        /**
+         * 承認
+         */
+        "auditKeep": string;
+        /**
+         * 集計に戻す
+         */
+        "auditRestore": string;
+        /**
+         * 集計から除外
+         */
+        "auditRemove": string;
+        /**
+         * 理由を入力（管理者のみ）
+         */
+        "auditReason": string;
+        /**
+         * この評価のみが対象です。平均やランキングが変わる場合があります。レビューと個人の記録は残ります。
+         */
+        "auditScope": string;
+        /**
+         * 直近の審査履歴
+         */
+        "auditHistory": string;
+        /**
+         * 作品名・ユーザー名
+         */
+        "auditSearch": string;
+        /**
+         * 同じ点数の人数
+         */
+        "auditBurst": string;
+        /**
+         * 同じ人の評価作品数
+         */
+        "auditBatch": string;
+        /**
+         * 自分の評価は他の管理者が審査します。
+         */
+        "auditSelf": string;
+        /**
+         * 審査で除外された評価は平均とスコアランキングに含まれません。
+         */
+        "auditPublic": string;
+        /**
+         * レビュー
+         */
+        "threadTitle": string;
+        /**
+         * レビューにいいねがつきました
+         */
+        "likeNotice": string;
+        /**
+         * レビューに返信が届きました
+         */
+        "replyNotice": string;
+        /**
+         * 人気順
+         */
+        "popularReviews": string;
+        /**
+         * 新着順
+         */
+        "recentReviews": string;
+        /**
+         * プロフィールにこのレビューを表示
+         */
+        "showcase": string;
+        /**
+         * おすすめ作品とレビュー
+         */
+        "profileReviews": string;
+        /**
+         * 保存後に投稿画面を開く
+         */
+        "shareNote": string;
+        /**
+         * 投稿前に公開範囲と内容を確認できます。投稿は独立して保存されます。
+         */
+        "shareHint": string;
+        /**
+         * 作品カード
+         */
+        "insertWork": string;
+        /**
+         * いいね
+         */
+        "likeReview": string;
+        /**
+         * レビューに返信
+         */
+        "replyReview": string;
+        /**
+         * 返信を削除しますか？
+         */
+        "removeReply": string;
+        /**
+         * レビューと返信を削除
+         */
+        "removeAbuse": string;
+        /**
+         * レビューとすべての返信を削除します。点数は残ります。
+         */
+        "removeHint": string;
+        /**
+         * 返信を書く
+         */
+        "replyHint": string;
+        /**
+         * レビューを表示できません。再読み込みしてください。
+         */
+        "reviewGone": string;
+        /**
+         * 評価、レビュー、返信も削除されます。
+         */
+        "removeAll": string;
+        /**
+         * ランキング
+         */
+        "ranking": string;
+        /**
+         * 高評価
+         */
+        "topRated": string;
+        /**
+         * 人気
+         */
+        "hotRank": string;
+        /**
+         * 月間
+         */
+        "monthRank": string;
+        /**
+         * 年間
+         */
+        "yearRank": string;
+        /**
+         * 集計方法
+         */
+        "rankRules": string;
+        /**
+         * {min}人以上の評価が必要です。対象全体の平均点を{prior}票分加えて順位を計算します。表示は実際の平均点です。
+         */
+        "rankWeight": ParameterizedString<"min" | "prior">;
+        /**
+         * 中国標準時で期間中の各人の最後の評価を集計。取り消しと移行時の評価は除外します。
+         */
+        "rankPeriod": string;
+        /**
+         * まだランクインした作品はありません
+         */
+        "rankQuiet": string;
+        /**
+         * {n}人の評価でランクインできます。
+         */
+        "rankThreshold": ParameterizedString<"n">;
+        /**
+         * {n}人が参加
+         */
+        "rankActive": ParameterizedString<"n">;
+        /**
+         * 前の期間
+         */
+        "rankEarlier": string;
+        /**
+         * 次の期間
+         */
+        "rankLater": string;
+        /**
+         * 全期間
+         */
+        "rankAllTime": string;
+        /**
+         * 過去7日間
+         */
+        "rankWeek": string;
+        /**
+         * 上位50作品を表示
+         */
+        "rankLimit": string;
+        /**
+         * 最近の人気作品
+         */
+        "hotWeek": string;
+        /**
+         * 過去7日間の評価・レビュー人数順。点数は全期間の平均です。
+         */
+        "hotRule": string;
+        /**
+         * 自分の評価履歴
+         */
+        "scoreHistory": string;
+        /**
+         * 評価の変更・取り消しは記録されます。直近20件は自分だけが閲覧できます。
+         */
+        "historyHint": string;
+        /**
+         * 履歴開始時点
+         */
+        "scoreBaseline": string;
+        /**
+         * 評価を取り消しました
+         */
+        "withdrawnScore": string;
+        /**
+         * 評価履歴はまだありません
+         */
+        "emptyScores": string;
+        /**
+         * レビューを見る
+         */
+        "readReview": string;
+        /**
+         * マイライブラリ
+         */
+        "library": string;
+        /**
+         * 記録は自分だけに表示
+         */
+        "privateShelf": string;
+        /**
+         * 見たい
+         */
+        "want": string;
+        /**
+         * 視聴中
+         */
+        "doing": string;
+        /**
+         * 視聴済み
+         */
+        "done": string;
+        /**
+         * 遊びたい
+         */
+        "playWant": string;
+        /**
+         * プレイ中
+         */
+        "playing": string;
+        /**
+         * プレイ済み
+         */
+        "played": string;
+        /**
+         * 聴きたい
+         */
+        "listenWant": string;
+        /**
+         * 再生中
+         */
+        "listening": string;
+        /**
+         * 聴いた
+         */
+        "listened": string;
+        /**
+         * 読みたい
+         */
+        "readWant": string;
+        /**
+         * 読書中
+         */
+        "reading": string;
+        /**
+         * 読了
+         */
+        "finished": string;
+        /**
+         * 予定
+         */
+        "planned": string;
+        /**
+         * 進行中
+         */
+        "activeShelf": string;
+        /**
+         * 完了
+         */
+        "completed": string;
+        /**
+         * 評価済み
+         */
+        "rated": string;
+        /**
+         * 評価する
+         */
+        "rate": string;
+        /**
+         * 自分の評価
+         */
+        "myScore": string;
+        /**
+         * 未評価
+         */
+        "noScore": string;
+        /**
+         * {n}人が評価
+         */
+        "voters": ParameterizedString<"n">;
+        /**
+         * 評価分布
+         */
+        "histogram": string;
+        /**
+         * 評価を取り消す
+         */
+        "clearScore": string;
+        /**
+         * 最新のレビュー
+         */
+        "reviews": string;
+        /**
+         * 感想を書く（任意）
+         */
+        "reviewHint": string;
+        /**
+         * レビューは評価と共に公開されます。点数のみの場合は匿名集計です。
+         */
+        "publicHint": string;
+        /**
+         * ネタバレあり
+         */
+        "spoiler": string;
+        /**
+         * 投稿する
+         */
+        "publishReview": string;
+        /**
+         * 評価とレビューを削除
+         */
+        "deleteReview": string;
+        /**
+         * まだレビューはありません
+         */
+        "noReviews": string;
+        /**
+         * 別の場所で更新されました。再読み込みしてください。
+         */
+        "ratingStale": string;
+        /**
+         * 該当する作品はありません
+         */
+        "emptyShelf": string;
+        /**
+         * 作者・出版元・プラットフォームなど
+         */
+        "mediaInfo": string;
+        /**
+         * 作品分類を補完
+         */
+        "addMedia": string;
+        /**
+         * 提供元を確認できません。後で再試行してください。
+         */
+        "sourceCheckFailed": string;
+        /**
+         * 非公開
+         */
+        "offline": string;
+        /**
+         * 非公開にする
+         */
+        "withdraw": string;
+        /**
+         * 再公開
+         */
+        "restoreWork": string;
+        /**
+         * 作品情報を編集
+         */
+        "editWork": string;
+        /**
+         * 「{title}」を非公開にしますか？元の記録は保持されます。
+         */
+        "withdrawConfirm": ParameterizedString<"title">;
+        /**
+         * 「{title}」を元の審査状態に戻しますか？
+         */
+        "restoreConfirm": ParameterizedString<"title">;
+        /**
+         * ロック中
+         */
+        "locked": string;
+        /**
+         * 同期する
+         */
+        "followSource": string;
+        /**
+         * 変更した項目は自動でロックされます。解除した項目は次回の同期で更新されます。
+         */
+        "lockHelp": string;
+        /**
+         * 表紙の URL（HTTPS）
+         */
+        "coverUrl": string;
+        /**
+         * 情報が変更されました。再読み込みしてから編集してください。
+         */
+        "stale": string;
+        /**
+         * メイン作品、分類、提供元の公開状態を確認してください。
+         */
+        "restricted": string;
+        /**
+         * タイトル、表紙 URL、年、話数を確認してください。
+         */
+        "invalidEdit": string;
+        /**
+         * 作品の照合
+         */
+        "links": string;
+        /**
+         * 確認待ち
+         */
+        "pending": string;
+        /**
+         * 関連付け済み
+         */
+        "linked": string;
+        /**
+         * 別作品
+         */
+        "separate": string;
+        /**
+         * 収録済み
+         */
+        "single": string;
+        /**
+         * 同じ作品として関連付ける
+         */
+        "link": string;
+        /**
+         * 別作品として公開
+         */
+        "split": string;
+        /**
+         * 関連付けを解除
+         */
+        "undoLink": string;
+        /**
+         * 同じ作品を関連付けると検索と詳細ページが統合されます。元の記録は保持されます。
+         */
+        "linkHelp": string;
+        /**
+         * 照合する作品
+         */
+        "incoming": string;
+        /**
+         * メインの作品
+         */
+        "primary": string;
+        /**
+         * Bangumi ID が一致
+         */
+        "sameId": string;
+        /**
+         * 類似するタイトルの版を確認してください
+         */
+        "sameTag": string;
+        /**
+         * メインの作品を探す
+         */
+        "chooseTarget": string;
+        /**
+         * 「{from}」を「{to}」の詳細ページにまとめますか？
+         */
+        "linkConfirm": ParameterizedString<"from" | "to">;
+        /**
+         * 「{title}」を別の作品として公開しますか？
+         */
+        "splitConfirm": ParameterizedString<"title">;
+        /**
+         * 同名または関連作品が見つかりました。管理者の確認をお待ちください。
+         */
+        "queued": string;
+        /**
+         * 関連付けできません。作品の状態と種類を確認してください。
+         */
+        "conflict": string;
+        /**
+         * 該当する作品はありません
+         */
+        "reviewEmpty": string;
+        /**
+         * 手動で照合
+         */
+        "manualMatch": string;
+        /**
+         * メンバーによる検索と登録を許可
+         */
+        "onDemand": string;
+        /**
+         * 作品は公開されます。定期同期を停止してもセンシティブ指定の再確認は続きます。
+         */
+        "demandHint": string;
+        /**
+         * 他の作品を探す
+         */
+        "other": string;
+        /**
+         * 選択した提供元に検索語が送信されます。
+         */
+        "sendTerm": string;
+        /**
+         * 登録して開く
+         */
+        "addTitle": string;
+        /**
+         * 「{title}」を公開カタログに追加しますか？
+         */
+        "confirmTitle": ParameterizedString<"title">;
+        /**
+         * 登録できませんでした。もう一度検索してください。
+         */
+        "unavailable": string;
+        /**
+         * 登録可能な作品がありません。別の名前で検索してください。
+         */
+        "noCandidates": string;
+        /**
+         * 資料提供
+         */
+        "source": string;
+        /**
+         * 作品の自動同期
+         */
+        "sync": string;
+        /**
+         * アニメ分類の公開が必要です。放送カレンダーから毎回最大6件を確認します。他の分類は検索から追加できます。
+         */
+        "calendar": string;
+        /**
+         * 検索語（カンマ区切り）
+         */
+        "terms": string;
+        /**
+         * 検索語を順番に検索し、上位6件までを自動登録します。
+         */
+        "rotate": string;
+        /**
+         * 公開中の分類のみ同期します。同じタグはスキップします。
+         */
+        "notice": string;
+        /**
+         * 同期間隔（1〜168時間）
+         */
+        "hours": string;
+        /**
+         * 保存して同期を予約
+         */
+        "start": string;
+        /**
+         * 同期を停止
+         */
+        "pause": string;
+        /**
+         * 次回の確認
+         */
+        "next": string;
+        /**
+         * 新規 {a} · 更新 {u} · スキップ {s} · 失敗 {f}
+         */
+        "stats": ParameterizedString<"a" | "u" | "s" | "f">;
+        /**
+         * 酷評
+         */
+        "name": string;
+        /**
+         * 表示名
+         */
+        "title": string;
+        /**
+         * 別名
+         */
+        "aliases": string;
+        /**
+         * 公開年
+         */
+        "year": string;
+        /**
+         * 総話数
+         */
+        "total": string;
+        /**
+         * 不明の場合は 0
+         */
+        "unknown": string;
+        /**
+         * 今季のおすすめ
+         */
+        "featured": string;
+        /**
+         * 作品一覧
+         */
+        "all": string;
+        /**
+         * 作品名・別名・キャラクター・作者を検索
+         */
+        "search": string;
+        /**
+         * 作品の話題
+         */
+        "discussion": string;
+        /**
+         * 作品が見つかりません
+         */
+        "missing": string;
+        /**
+         * まだ作品がありません
+         */
+        "empty": string;
+        /**
+         * 該当する作品がありません
+         */
+        "noMatch": string;
+        /**
+         * 今季の作品を探す
+         */
+        "pick": string;
+        /**
+         * 一覧を見る
+         */
+        "view": string;
+        /**
+         * 作品を探す
+         */
+        "explore": string;
+        /**
+         * 追跡中
+         */
+        "track": string;
+        /**
+         * 全{n}話
+         */
+        "episodes": ParameterizedString<"n">;
+        /**
+         * 第{n}話まで
+         */
+        "available": ParameterizedString<"n">;
+        /**
+         * 第{n}話まで視聴
+         */
+        "progress": ParameterizedString<"n">;
+        /**
+         * 話題タグを変えると別の作品になります。名前の変更には表示名を使用してください。
+         */
+        "hint": string;
+        /**
+         * 総話数と公開年を確認してください
+         */
+        "invalid": string;
+    };
+    "_watchlist": {
+        /**
+         * 公開済みの話数（0で非表示）
+         */
+        "episodes": string;
+        /**
+         * 視聴リストに追加
+         */
+        "track": string;
+        /**
+         * アニメを追う
+         */
+        "anime": string;
+        /**
+         * ドラマを追う
+         */
+        "drama": string;
+        /**
+         * 視聴リストから削除
+         */
+        "stop": string;
+        /**
+         * 視聴記録も削除しますか？
+         */
+        "confirm": string;
+        /**
+         * 視聴リスト
+         */
+        "list": string;
+        /**
+         * 第{n}話まで公開
+         */
+        "released": ParameterizedString<"n">;
+        /**
+         * 第{n}話
+         */
+        "episode": ParameterizedString<"n">;
+        /**
+         * 視聴済み
+         */
+        "progress": string;
+        /**
+         * 未視聴
+         */
+        "notStarted": string;
+        /**
+         * 最新話まで視聴済み
+         */
+        "done": string;
+        /**
+         * 未視聴 {n} 話
+         */
+        "left": ParameterizedString<"n">;
+        /**
+         * 各話の感想
+         */
+        "discuss": string;
+        /**
+         * ここまで視聴済みにする
+         */
+        "watched": string;
+        /**
+         * 視聴記録より先の内容です
+         */
+        "ahead": string;
+        /**
+         * 未視聴の話の投稿を折りたたむ
+         */
+        "protect": string;
+        /**
+         * シリーズの更新
+         */
+        "updates": string;
+        /**
+         * 既読にする
+         */
+        "read": string;
+        /**
+         * 保存したシリーズの新着情報は通知に表示されます。
+         */
+        "remind": string;
+        /**
+         * 視聴記録を管理
+         */
+        "more": string;
+        /**
+         * 末尾に _ep と話数は使えません。
+         */
+        "reserved": string;
+    };
+    "_honors": {
+        /**
+         * 実績センター
+         */
+        "title": string;
+        /**
+         * 実績
+         */
+        "short": string;
+        /**
+         * 概要
+         */
+        "summary": string;
+        /**
+         * 表示を管理
+         */
+        "manage": string;
+        /**
+         * 表示中
+         */
+        "wearing": string;
+        /**
+         * 表示する
+         */
+        "wear": string;
+        /**
+         * 外す
+         */
+        "remove": string;
+        /**
+         * 公開した実績を最大3つプロフィールに表示できます。非公開にすると自動で外れます。
+         */
+        "help": string;
+        /**
+         * 表示する実績を選んでください
+         */
+        "none": string;
+        /**
+         * まだ実績がありません
+         */
+        "empty": string;
+        /**
+         * 変更するには先に1つ外してください。
+         */
+        "full": string;
+        /**
+         * 最近の実績
+         */
+        "recent": string;
+        /**
+         * 次の目標
+         */
+        "next": string;
+        /**
+         * 自分のみ
+         */
+        "private": string;
+        /**
+         * 公開中
+         */
+        "visible": string;
+        /**
+         * 表示できる実績はありません
+         */
+        "quiet": string;
+        /**
+         * 表示設定が変更されたため再読み込みしました。
+         */
+        "conflict": string;
+        /**
+         * 実績の表示と公開範囲を管理
+         */
+        "collection": string;
+        /**
+         * 未解除
+         */
+        "locked": string;
+        /**
+         * 左に移動
+         */
+        "left": string;
+        /**
+         * 右に移動
+         */
+        "right": string;
+        /**
+         * 獲得日時
+         */
+        "unlocked": string;
+        /**
+         * フォロー承認制
+         */
+        "approval": string;
+        /**
+         * Bot
+         */
+        "bot": string;
+    };
+    "_accountVerification": {
+        /**
+         * アカウント認証
+         */
+        "title": string;
+        /**
+         * 個人認証
+         */
+        "personal": string;
+        /**
+         * 組織認証
+         */
+        "organization": string;
+        /**
+         * 公式認証
+         */
+        "official": string;
+        /**
+         * 管理者がローカルアカウントに付与します。権限は変わりません。
+         */
+        "help": string;
+        /**
+         * ユーザー名でローカルアカウントを検索
+         */
+        "search": string;
+        /**
+         * 認証済み
+         */
+        "list": string;
+        /**
+         * 認証を付与
+         */
+        "grant": string;
+        /**
+         * 認証を編集
+         */
+        "edit": string;
+        /**
+         * 認証を解除
+         */
+        "revoke": string;
+        /**
+         * 公開する認証内容
+         */
+        "description": string;
+        /**
+         * 個人情報を入力しないでください。
+         */
+        "hint": string;
+        /**
+         * アカウントの状態が変わりました。再確認してください。
+         */
+        "conflict": string;
+        /**
+         * @{user} の認証を変更しますか？
+         */
+        "question": ParameterizedString<"user">;
+    };
+    "_communityPanel": {
+        /**
+         * 要確認の設定
+         */
+        "attention": string;
+        /**
+         * 日常管理
+         */
+        "daily": string;
+        /**
+         * メンバーと権限
+         */
+        "people": string;
+        /**
+         * コンテンツと外観
+         */
+        "creative": string;
+        /**
+         * システムと連合
+         */
+        "infrastructure": string;
+        /**
+         * モデレーション設定
+         */
+        "rules": string;
+        /**
+         * 初期設定ウィザードを開く
+         */
+        "wizard": string;
+        /**
+         * ページが見つからない場合の画像
+         */
+        "notFoundImage": string;
+        /**
+         * 空の状態の画像
+         */
+        "emptyImage": string;
+        /**
+         * エラー時の画像
+         */
+        "errorImage": string;
+        /**
+         * UIのデバッグ
+         */
+        "debug": string;
+        /**
+         * ボタン
+         */
+        "buttons": string;
+        /**
+         * 設定やメニューを検索
+         */
+        "hint": string;
+        /**
+         * 設定が見つかりません
+         */
+        "none": string;
+        /**
+         * 通報通知の送信先
+         */
+        "recipients": string;
+        /**
+         * お知らせを作成
+         */
+        "announcement": string;
+        /**
+         * デコレーションを追加
+         */
+        "decoration": string;
+        /**
+         * 絵文字を追加
+         */
+        "emoji": string;
+        /**
+         * 新しいロール
+         */
+        "role": string;
+        /**
+         * ユーザー名またはURL
+         */
+        "lookup": string;
+        /**
+         * フォーム
+         */
+        "form": string;
+        /**
+         * 表示状態のプレビュー
+         */
+        "status": string;
+        /**
+         * サブメニューの操作
+         */
+        "nested": string;
+        /**
+         * 配送キュー
+         */
+        "deliver": string;
+        /**
+         * 受信キュー
+         */
+        "inbox": string;
+        /**
+         * リスト名
+         */
+        "listName": string;
+        /**
+         * リストを公開
+         */
+        "publicList": string;
+    };
+    "_communityEditor": {
+        /**
+         * メールアドレスの追加検証
+         */
+        "mailValidation": string;
+        /**
+         * 登録禁止メールドメイン
+         */
+        "mailDomains": string;
+        /**
+         * IPアドレスを記録
+         */
+        "ipLogging": string;
+        /**
+         * 接続先
+         */
+        "endpoint": string;
+        /**
+         * シンプル
+         */
+        "simple": string;
+        /**
+         * 縦横比
+         */
+        "ratio": string;
+        /**
+         * ズーム
+         */
+        "zoom": string;
+        /**
+         * 自由
+         */
+        "free": string;
+        /**
+         * 元画像
+         */
+        "before": string;
+        /**
+         * 編集後
+         */
+        "after": string;
+        /**
+         * 完了
+         */
+        "done": string;
+        /**
+         * 訪問者向けプレビュー
+         */
+        "preview": string;
+        /**
+         * まだ何もありません
+         */
+        "empty": string;
+        /**
+         * 読み込めませんでした。接続を確認してください
+         */
+        "failed": string;
+        /**
+         * ページが見つかりません
+         */
+        "missing": string;
+    };
+    "_creator": {
+        /**
+         * 長文の編集
+         */
+        "article": string;
+        /**
+         * 本文
+         */
+        "body": string;
+        /**
+         * 記事をプレビュー
+         */
+        "preview": string;
+        /**
+         * 画像を追加
+         */
+        "picture": string;
+        /**
+         * 作品の編集
+         */
+        "work": string;
+        /**
+         * 作品を投稿
+         */
+        "publish": string;
+        /**
+         * 作品タイトル
+         */
+        "title": string;
+        /**
+         * 作品の説明
+         */
+        "intro": string;
+        /**
+         * 作品を保存
+         */
+        "save": string;
+        /**
+         * 画像編集と透かし
+         */
+        "edit": string;
+        /**
+         * 編集後は新しいファイルとして保存します。
+         */
+        "copy": string;
+        /**
+         * フォルダーへ移動
+         */
+        "move": string;
+        /**
+         * このファイルを使用した投稿
+         */
+        "attached": string;
+        /**
+         * ファイルの詳細
+         */
+        "details": string;
+        /**
+         * 画像の説明
+         */
+        "caption": string;
+        /**
+         * 最近のアップロード
+         */
+        "recent": string;
+        /**
+         * 容量を整理
+         */
+        "clean": string;
+        /**
+         * 使用中
+         */
+        "used": string;
+        /**
+         * ファイルは32件までです
+         */
+        "limit": string;
+        /**
+         * 先頭に移動
+         */
+        "first": string;
+        /**
+         * ブロック編集
+         */
+        "blocks": string;
+        /**
+         * 画像ファイルを選択してください
+         */
+        "images": string;
+    };
+    "_toolbox": {
+        /**
+         * チャットメッセージ
+         */
+        "messageLink": string;
+        /**
+         * メッセージが削除されたか、閲覧できません。
+         */
+        "unavailable": string;
+        /**
+         * チャットを開く
+         */
+        "openChat": string;
+        /**
+         * チャットに戻る
+         */
+        "backToChat": string;
+        /**
+         * 複数選択
+         */
+        "selectMany": string;
+        /**
+         * アンテナを編集
+         */
+        "subscriptionEdit": string;
+        /**
+         * 同じ行の単語はすべて一致、別の行はどれかに一致します。
+         */
+        "subscriptionHint": string;
+        /**
+         * 友達を招待
+         */
+        "inviteFriends": string;
+        /**
+         * 登録受付中です。リンクを友達に共有できます。
+         */
+        "openInvite": string;
+        /**
+         * 招待コードを作成する権限がありません。
+         */
+        "noInvite": string;
+        /**
+         * 無制限
+         */
+        "noInviteLimit": string;
+        /**
+         * 招待コードの発行は無効です。既存のコードは確認・削除できます。
+         */
+        "inviteDisabled": string;
+        /**
+         * 推奨設定は投稿とユーザーの検索を許可し、招待コードの発行を無効にします。この3項目だけを変更し、保存後に適用します。
+         */
+        "defaultAccess": string;
+        /**
+         * 検索と招待を推奨設定に戻す
+         */
+        "restoreAccess": string;
+        /**
+         * 投稿とクリップの推奨上限を入力
+         */
+        "limitPreset": string;
+        /**
+         * 1ファイル100 MiB（サーバーの上限まで）、下書き30件（うち予約投稿5件）、クリップ30個、各1000件。ドライブ容量は変更しません。保存後に適用されます。
+         */
+        "limitPresetHint": string;
+        /**
+         * モデレーターと管理者にも適用されます。一部のユーザーだけに許可する場合は個別のロールで設定してください。
+         */
+        "invitePolicy": string;
+        /**
+         * 広告について
+         */
+        "adInfo": string;
+        /**
+         * 現在表示できる広告はありません。
+         */
+        "adEmpty": string;
+        /**
+         * 上へ移動
+         */
+        "moveUp": string;
+        /**
+         * 下へ移動
+         */
+        "moveDown": string;
+        /**
+         * ピン留めは最大50件です。
+         */
+        "pinLimit": string;
+        /**
+         * この投稿はすでにピン留めされています。
+         */
+        "duplicatePin": string;
+        /**
+         * インストール済みのプラグイン
+         */
+        "installedPlugins": string;
+        /**
+         * 先に保存してください。
+         */
+        "saveFirst": string;
+        /**
+         * 保存済みの作品を表示
+         */
+        "viewSaved": string;
+        /**
+         * 変更するとアカウントに問題が発生する可能性があります。
+         */
+        "registryWarning": string;
+        /**
+         * 今期のアニメ、何を見ていますか？
+         */
+        "sampleText": string;
+        /**
+         * 黒い背景
+         */
+        "black": string;
+        /**
+         * ステータスバーに表示する内容を追加できます。
+         */
+        "statusHint": string;
+        /**
+         * 連絡先が設定されていません。
+         */
+        "noContact": string;
+        /**
+         * テーマを編集
+         */
+        "edit": string;
+        /**
+         * テーマ名
+         */
+        "name": string;
+        /**
+         * 配色
+         */
+        "palette": string;
+        /**
+         * サンプルを見る
+         */
+        "sample": string;
+        /**
+         * カードの色
+         */
+        "panel": string;
+        /**
+         * コピーとして保存して適用
+         */
+        "save": string;
+        /**
+         * カラーパレット
+         */
+        "pick": string;
+        /**
+         * #RRGGBB 形式で入力してください
+         */
+        "hex": string;
+        /**
+         * 使用中のテーマ
+         */
+        "active": string;
+        /**
+         * テーマをインポート
+         */
+        "import": string;
+        /**
+         * プラグイン管理
+         */
+        "plugins": string;
+        /**
+         * 設定のバックアップ
+         */
+        "backup": string;
+        /**
+         * 現在の設定を保存して、あとで復元できます。
+         */
+        "backupHint": string;
+        /**
+         * 連携アプリ
+         */
+        "apps": string;
+        /**
+         * 外部サービス
+         */
+        "connected": string;
+        /**
+         * Webhook を作成
+         */
+        "hook": string;
+        /**
+         * Webhook を編集
+         */
+        "hookEdit": string;
+        /**
+         * カスタムスタイル
+         */
+        "css": string;
+        /**
+         * マルチカラム
+         */
+        "deck": string;
+        /**
+         * ファイルと画像
+         */
+        "drive": string;
+        /**
+         * 削除すると投稿内からも消えます。
+         */
+        "cleanup": string;
+        /**
+         * APIコンソール
+         */
+        "api": string;
+        /**
+         * エンドポイント
+         */
+        "endpoint": string;
+        /**
+         * パラメーター
+         */
+        "params": string;
+        /**
+         * ログイン情報を使用
+         */
+        "credentials": string;
+        /**
+         * レスポンス
+         */
+        "response": string;
+        /**
+         * 送信すると実際にリクエストが実行されます。
+         */
+        "request": string;
+        /**
+         * JSON オブジェクトを入力してください。
+         */
+        "badParams": string;
+        /**
+         * スクリプトの下書き
+         */
+        "pad": string;
+        /**
+         * 実行
+         */
+        "run": string;
+        /**
+         * 信頼できるスクリプトのみ実行してください。
+         */
+        "script": string;
+        /**
+         * UI サンプル
+         */
+        "preview": string;
+        /**
+         * インタラクティブ作品を編集
+         */
+        "playEdit": string;
+        /**
+         * 高度な設定です。変更前にバックアップしてください。
+         */
+        "registry": string;
+        /**
+         * コードを適用してから保存してください。
+         */
+        "unsaved": string;
+        /**
+         * この端末のみ
+         */
+        "local": string;
+    };
+    "_communityTools": {
+        /**
+         * リスト
+         */
+        "lists": string;
+        /**
+         * グループごとにノートを見る
+         */
+        "grouped": string;
+        /**
+         * キーワード購読
+         */
+        "antennas": string;
+        /**
+         * 購読を追加
+         */
+        "addSubscription": string;
+        /**
+         * ミニゲーム
+         */
+        "games": string;
+        /**
+         * クリッカー
+         */
+        "click": string;
+        /**
+         * インタラクティブ作品
+         */
+        "play": string;
+        /**
+         * ギャラリー
+         */
+        "gallery": string;
+        /**
+         * 記事
+         */
+        "pages": string;
+        /**
+         * ファイル
+         */
+        "drive": string;
+        /**
+         * 管理概要
+         */
+        "overview": string;
+        /**
+         * アクティブユーザー
+         */
+        "active": string;
+        /**
+         * 継続率
+         */
+        "retention": string;
+        /**
+         * モデレーター
+         */
+        "moderators": string;
+        /**
+         * 投稿ヒートマップ
+         */
+        "heatmap": string;
+        /**
+         * サーバー
+         */
+        "servers": string;
+        /**
+         * 連合リクエスト
+         */
+        "requests": string;
+    };
+    "_communityPreferences": {
+        /**
+         * テーマ「{name}」をアンインストールしますか？
+         */
+        "uninstallThemeConfirm": ParameterizedString<"name">;
+        /**
+         * すべての通知履歴を削除しますか？この操作は取り消せません。通知の設定は変更されません。
+         */
+        "clearNotificationsConfirm": string;
+        /**
+         * アイコンとテキスト
+         */
+        "full": string;
+        /**
+         * アイコンのみ
+         */
+        "icons": string;
+        /**
+         * 標準
+         */
+        "standard": string;
+        /**
+         * 和音
+         */
+        "chord": string;
+        /**
+         * 二音
+         */
+        "pair": string;
+        /**
+         * 通知の対象
+         */
+        "range": string;
+        /**
+         * 新しいメッセージ
+         */
+        "newMessage": string;
+        /**
+         * スカイブルー
+         */
+        "blue": string;
+        /**
+         * ディープシーブルー
+         */
+        "night": string;
+        /**
+         * 通知設定
+         */
+        "notify": string;
+        /**
+         * テーマと配色
+         */
+        "appearance": string;
+        /**
+         * 閲覧と端末
+         */
+        "reading": string;
+        /**
+         * 絵文字パネル
+         */
+        "emoji": string;
+        /**
+         * アイコンデコレーション
+         */
+        "decorate": string;
+        /**
+         * その他の設定
+         */
+        "advanced": string;
+        /**
+         * 返信
+         */
+        "reply": string;
+        /**
+         * メンション
+         */
+        "mention": string;
+        /**
+         * いいねとリアクション
+         */
+        "reaction": string;
+        /**
+         * リノート
+         */
+        "renote": string;
+        /**
+         * 新しいフォロワー
+         */
+        "follow": string;
+        /**
+         * チャットへの招待
+         */
+        "chatRoomInvitationReceived": string;
+        /**
+         * すべての人
+         */
+        "all": string;
+        /**
+         * フォロー中の人
+         */
+        "following": string;
+        /**
+         * 受け取らない
+         */
+        "never": string;
+        /**
+         * サウンドを有効にする
+         */
+        "sound": string;
+        /**
+         * アクティブな時のみ再生
+         */
+        "active": string;
+        /**
+         * ライトテーマ
+         */
+        "light": string;
+        /**
+         * ダークテーマ
+         */
+        "dark": string;
+        /**
+         * 端末のダークモードと同期
+         */
+        "system": string;
+        /**
+         * テーマを管理
+         */
+        "manage": string;
+        /**
+         * テーマをインストール
+         */
+        "install": string;
+        /**
+         * 文字サイズ
+         */
+        "font": string;
+        /**
+         * 動きを減らす
+         */
+        "reduce": string;
+        /**
+         * リンクプレビューを自動再生
+         */
+        "autoplay": string;
+        /**
+         * デスクトップのナビゲーション
+         */
+        "desktop": string;
+        /**
+         * おすすめサイドバー
+         */
+        "sidebar": string;
+        /**
+         * モバイルのナビゲーション
+         */
+        "mobile": string;
+        /**
+         * 5つのタブ
+         */
+        "five": string;
+        /**
+         * 従来のレイアウト
+         */
+        "classic": string;
+        /**
+         * よく使う絵文字
+         */
+        "common": string;
+        /**
+         * リアクション用
+         */
+        "reactions": string;
+        /**
+         * 絵文字の大きさ
+         */
+        "size": string;
+        /**
+         * 最近使った絵文字を表示
+         */
+        "recent": string;
+        /**
+         * 利用可能な装飾はありません
+         */
+        "empty": string;
+        /**
+         * 装着中
+         */
+        "wearing": string;
+        /**
+         * 回転角度
+         */
+        "angle": string;
+        /**
+         * 水平位置
+         */
+        "offset": string;
+        /**
+         * デッキ
+         */
+        "columns": string;
+        /**
+         * 通知とコンテンツ
+         */
+        "messages": string;
+        /**
+         * 外観と表示
+         */
+        "display": string;
+        /**
+         * 上の設定は自動保存されます。
+         */
+        "instant": string;
+    };
+    "_communityAccount": {
+        /**
+         * 承認をオフにすると、保留中のフォローリクエストも承認条件に従って処理されます。続けますか？
+         */
+        "unlock": string;
+        /**
+         * 認証アプリを追加
+         */
+        "authenticator": string;
+        /**
+         * 本人確認後、認証アプリにアカウントを追加し、アプリの確認コードを入力してください。
+         */
+        "setupHint": string;
+        /**
+         * アカウントのセキュリティ
+         */
+        "security": string;
+        /**
+         * アカウントの切り替え
+         */
+        "accounts": string;
+        /**
+         * 現在のアカウント
+         */
+        "current": string;
+        /**
+         * 既存アカウントを追加
+         */
+        "add": string;
+        /**
+         * パスキー
+         */
+        "keys": string;
+        /**
+         * 二要素認証
+         */
+        "twofa": string;
+        /**
+         * ログイン履歴
+         */
+        "history": string;
+        /**
+         * ログイン成功
+         */
+        "ok": string;
+        /**
+         * ログイン失敗
+         */
+        "failed": string;
+        /**
+         * 認証済みアプリ
+         */
+        "apps": string;
+        /**
+         * フォローに承認が必要
+         */
+        "approve": string;
+        /**
+         * フォロー中のユーザーを自動承認
+         */
+        "auto": string;
+        /**
+         * フォローリスト
+         */
+        "following": string;
+        /**
+         * チャットを開始できる人
+         */
+        "chat": string;
+        /**
+         * 検索エンジンへの登録を許可
+         */
+        "allowSearch": string;
+        /**
+         * 自分のみ
+         */
+        "onlyMe": string;
+        /**
+         * 設定を保存
+         */
+        "save": string;
+        /**
+         * メールアドレス
+         */
+        "address": string;
+        /**
+         * アカウント保護メール
+         */
+        "securityMail": string;
+        /**
+         * アカウント保護メールを受け取るには、メールアドレスを登録して認証してください。
+         */
+        "verifyForAlerts": string;
+        /**
+         * 新しい端末や不審なログイン、パスワードやメールアドレスの変更をメールでお知らせします。
+         */
+        "securityMailHint": string;
+        /**
+         * いいね、返信、フォローはサイト内で通知し、メールは送りません。
+         */
+        "socialMailHint": string;
+        /**
+         * メンションされたとき
+         */
+        "mention": string;
+        /**
+         * 返信されたとき
+         */
+        "reply": string;
+        /**
+         * 引用されたとき
+         */
+        "quote": string;
+        /**
+         * フォローされたとき
+         */
+        "follow": string;
+        /**
+         * フォローリクエスト
+         */
+        "request": string;
+        /**
+         * 変更はすぐに反映されます。
+         */
+        "immediate": string;
+    };
+    "_communityProtection": {
+        /**
+         * 投稿をミュート
+         */
+        "mute": string;
+        /**
+         * ユーザーをブロック
+         */
+        "block": string;
+        /**
+         * ミュート期間
+         */
+        "duration": string;
+        /**
+         * このユーザーをブロックしますか？
+         */
+        "blockConfirm": string;
+        /**
+         * リノートのミュートを解除
+         */
+        "unrenote": string;
+        /**
+         * キーワードを完全に非表示
+         */
+        "hard": string;
+        /**
+         * ミュートとブロック
+         */
+        "title": string;
+        /**
+         * ワードミュート
+         */
+        "words": string;
+        /**
+         * ミュート中のユーザー
+         */
+        "muted": string;
+        /**
+         * ブロック中のユーザー
+         */
+        "blocked": string;
+        /**
+         * リノートをミュート
+         */
+        "renotes": string;
+        /**
+         * ミュート解除
+         */
+        "unmute": string;
+        /**
+         * ブロック解除
+         */
+        "unblock": string;
+        /**
+         * ブロックを解除しますか？
+         */
+        "undoBlock": string;
+        /**
+         * ミュートしたワードを表示
+         */
+        "showWords": string;
+        /**
+         * スパム
+         */
+        "spam": string;
+    };
+    "_communityRelations": {
+        /**
+         * 相互フォロー
+         */
+        "mutual": string;
+        /**
+         * 申請
+         */
+        "requests": string;
+        /**
+         * 承認
+         */
+        "approve": string;
+        /**
+         * フォロー中
+         */
+        "followed": string;
+        /**
+         * チャット
+         */
+        "direct": string;
+    };
+    "_communityDiscovery": {
+        /**
+         * チャンネルを作成
+         */
+        "newChannel": string;
+        /**
+         * おすすめチャンネル
+         */
+        "featuredChannel": string;
+        /**
+         * チャンネルを見る
+         */
+        "enterChannel": string;
+        /**
+         * 自分のチャンネル
+         */
+        "myChannels": string;
+        /**
+         * チャンネル詳細
+         */
+        "channelDetails": string;
+        /**
+         * チャンネルの投稿
+         */
+        "channelFeed": string;
+        /**
+         * チャンネルをフォロー
+         */
+        "followChannel": string;
+        /**
+         * その他のイベント
+         */
+        "moreEvents": string;
+        /**
+         * イベント詳細
+         */
+        "eventDetails": string;
+        /**
+         * イベントを見る
+         */
+        "viewEvent": string;
+        /**
+         * 参加方法
+         */
+        "joinInstructions": string;
+        /**
+         * ハッシュタグ付きで投稿
+         */
+        "joinWithTopic": string;
+        /**
+         * みんなの作品
+         */
+        "entries": string;
+    };
+    "_communityLibrary": {
+        /**
+         * 新規作成
+         */
+        "newFolder": string;
+        /**
+         * お気に入り一覧
+         */
+        "allSaves": string;
+        /**
+         * お気に入りのクリップ
+         */
+        "likedClips": string;
+        /**
+         * クリップの詳細
+         */
+        "clipDetails": string;
+        /**
+         * 履歴を消去
+         */
+        "clearViews": string;
+        /**
+         * ノートを全文表示
+         */
+        "full": string;
+        /**
+         * 表紙を表示
+         */
+        "previews": string;
+    };
+    "_communityProfile": {
+        /**
+         * フォロー
+         */
+        "following": string;
+        /**
+         * フォロワー
+         */
+        "followers": string;
+        /**
+         * プロフィール
+         */
+        "publicPage": string;
+        /**
+         * いいね履歴
+         */
+        "liked": string;
+        /**
+         * 返信履歴
+         */
+        "commented": string;
+        /**
+         * お気に入り
+         */
+        "saved": string;
+        /**
+         * 整理と共有
+         */
+        "folders": string;
+        /**
+         * 購読中のトピック
+         */
+        "topics": string;
+        /**
+         * 購読と更新
+         */
+        "updates": string;
+        /**
+         * 下書き
+         */
+        "drafts": string;
+        /**
+         * 端末とクラウド
+         */
+        "devices": string;
+        /**
+         * 設定を検索
+         */
+        "findSettings": string;
+        /**
+         * アカウント切替
+         */
+        "accounts": string;
+        /**
+         * カバーを変更
+         */
+        "cover": string;
+        /**
+         * 場所
+         */
+        "location": string;
+        /**
+         * 設定を保存
+         */
+        "save": string;
+    };
     "_communityLayout": {
+        /**
+         * 興味のあるトピックを選択してください。後で変更できます。
+         */
+        "pickTopics": string;
+        /**
+         * アニメ イラスト マンガ 二次創作 ゲーム 写真 コスプレ 日常 旅行 音楽
+         */
+        "categories": string;
+        /**
+         * 作品から選ぶ
+         */
+        "chooseWorks": string;
+        /**
+         * 他のトピック
+         */
+        "otherTopics": string;
+        /**
+         * 自己紹介しましょう
+         */
+        "introProfile": string;
+        /**
+         * 自己紹介
+         */
+        "bio": string;
+        /**
+         * 今はスキップ
+         */
+        "skipStep": string;
+        /**
+         * 仲間を見つける
+         */
+        "meet": string;
+        /**
+         * 気に入ったらフォローしてみましょう。
+         */
+        "meetHint": string;
+        /**
+         * ホームへ
+         */
+        "enterHome": string;
+        /**
+         * 興味を選び直す
+         */
+        "reselect": string;
+        /**
+         * ログインに使います。登録後は変更できません。
+         */
+        "setupUsername": string;
+        /**
+         * パスワードを設定
+         */
+        "createPassword": string;
+        /**
+         * 設定の完了を同期できなかったため、次回も案内が表示されることがあります。
+         */
+        "setupSyncFailed": string;
+        /**
+         * アカウントを切り替える
+         */
+        "switchAccount": string;
+        /**
+         * パスキーで指紋や顔認証を使ってログインできます。
+         */
+        "passkeyHint": string;
+        /**
+         * 届かない場合は迷惑メールフォルダーもご確認ください。
+         */
+        "mailHint": string;
+        /**
+         * 他のサイトと異なるパスワードを使用してください。
+         */
+        "newPasswordHint": string;
+        /**
+         * もう一度入力
+         */
+        "repeatPassword": string;
+        /**
+         * パスワードをリセット
+         */
+        "recoverTitle": string;
+        /**
+         * 登録メールアドレスに再設定用リンクを送信します。
+         */
+        "recoverHint": string;
+        /**
+         * リンクを送信
+         */
+        "sendLink": string;
+        /**
+         * 新しいパスワードを設定
+         */
+        "resetTitle": string;
+        /**
+         * ログインに戻る
+         */
+        "returnLogin": string;
+        /**
+         * 保存してログインへ
+         */
+        "saveLogin": string;
+        /**
+         * メールをご確認ください
+         */
+        "checkMail": string;
+        /**
+         * 登録済みであれば再設定リンクが届きます。
+         */
+        "resetSent": string;
+        /**
+         * パスキーを使う
+         */
+        "passkeyLogin": string;
+        /**
+         * パスワードをお忘れですか？
+         */
+        "forgotLink": string;
+        /**
+         * 今日は何をシェアする？
+         */
+        "quickPost": string;
+        /**
+         * ノート、トピック、ユーザーを検索
+         */
+        "searchHint": string;
+        /**
+         * 関連する投稿
+         */
+        "relatedPosts": string;
+        /**
+         * ダークモード
+         */
+        "darkMode": string;
+        /**
+         * ライトモード
+         */
+        "lightMode": string;
+        /**
+         * おかえりなさい
+         */
+        "welcomeTitle": string;
+        /**
+         * ユーザー名またはメールアドレス
+         */
+        "identifier": string;
+        /**
+         * アカウント作成
+         */
+        "newAccount": string;
+        /**
+         * 初めての方は登録
+         */
+        "signupLink": string;
+        /**
+         * アカウントをお持ちの方はログイン
+         */
+        "signinLink": string;
+        /**
+         * 何が好きですか？
+         */
+        "chooseInterests": string;
+        /**
+         * 通信できません。接続を確認してください。
+         */
+        "networkFailure": string;
+        /**
+         * Powered by
+         */
+        "poweredBy": string;
+        /**
+         * 好きをシェアして、仲間と出会おう。
+         */
+        "tagline": string;
+        /**
+         * コミュニティについて
+         */
+        "about": string;
+        /**
+         * 登録
+         */
+        "register": string;
+        /**
+         * みんなの投稿を見る
+         */
+        "seePosts": string;
+        /**
+         * 登録の前にルールを確認してください
+         */
+        "rules": string;
+        /**
+         * このサイトでは他サイトとのやり取りはできません。
+         */
+        "localOnly": string;
+        /**
+         * 見てみる
+         */
+        "browseTopics": string;
+        /**
+         * コミュニティイベント
+         */
+        "eventLabel": string;
+        /**
+         * 話題のトピック
+         */
+        "nowDiscussing": string;
+        /**
+         * すべてのトピック
+         */
+        "allTopics": string;
+        /**
+         * 購読中
+         */
+        "mySubscriptions": string;
+        /**
+         * 参加中
+         */
+        "joinedRoom": string;
+        /**
+         * 申請が必要
+         */
+        "requestRoom": string;
+        /**
+         * 申請済み
+         */
+        "pendingRoom": string;
+        /**
+         * 招待済み
+         */
+        "inviteRoom": string;
+        /**
+         * 自由参加
+         */
+        "openRoom": string;
+        /**
+         * 招待制
+         */
+        "inviteOnlyRoom": string;
+        /**
+         * 仲間
+         */
+        "peers": string;
+        /**
+         * コミュニティのロール
+         */
+        "roles": string;
+        /**
+         * 最近の話題に参加する
+         */
+        "discussions": string;
+        /**
+         * おすすめはここまで。広場も見てみましょう。
+         */
+        "fewPosts": string;
+        /**
+         * 作品
+         */
+        "works": string;
+        /**
+         * 投稿
+         */
+        "posts": string;
+        /**
+         * プロフィール
+         */
+        "profile": string;
+        /**
+         * 元のデータ
+         */
+        "raw": string;
+        /**
+         * インタラクティブ作品（Play）
+         */
+        "play": string;
+        /**
+         * アカウントとセキュリティ
+         */
+        "account": string;
+        /**
+         * 通知とチャット
+         */
+        "messages": string;
+        /**
+         * コンテンツとプライバシー
+         */
+        "privacy": string;
+        /**
+         * 表示
+         */
+        "appearance": string;
+        /**
+         * 端末と高度な設定
+         */
+        "advanced": string;
+        /**
+         * 設定の保存とバックアップ
+         */
+        "backup": string;
+        /**
+         * このブラウザに設定を保持する（クラウドへのバックアップは別途必要です）
+         */
+        "persist": string;
+        /**
+         * キーワード・ミュート・ブロック
+         */
+        "mute": string;
+        /**
+         * 設定プロフィール
+         */
+        "profiles": string;
         /**
          * コミュニティナビゲーション
          */
@@ -13933,6 +17123,62 @@ export interface Locale extends ILocale {
     };
     "_communityViewing": {
         /**
+         * 未送信の添付ファイルを破棄して閉じる
+         */
+        "discardPendingFiles": string;
+        /**
+         * アップロード状況
+         */
+        "uploadStatus": string;
+        /**
+         * 編集に戻る
+         */
+        "backToEditor": string;
+        /**
+         * 待機中
+         */
+        "queuedUpload": string;
+        /**
+         * クラウドに下書きを保存
+         */
+        "saveCloud": string;
+        /**
+         * 投稿を作成
+         */
+        "composerTitle": string;
+        /**
+         * 下書き一覧
+         */
+        "draftBox": string;
+        /**
+         * おすすめタグ
+         */
+        "suggestTopics": string;
+        /**
+         * その他の投稿設定
+         */
+        "moreTools": string;
+        /**
+         * アップロードを再試行
+         */
+        "uploadRetry": string;
+        /**
+         * 投稿の詳細
+         */
+        "detail": string;
+        /**
+         * 元画像を表示
+         */
+        "originalImage": string;
+        /**
+         * そのままリノート
+         */
+        "directRepost": string;
+        /**
+         * 引用してコメント
+         */
+        "quoteRepost": string;
+        /**
          * 投稿本文へ移動
          */
         "skipToNote": string;
@@ -13953,7 +17199,759 @@ export interface Locale extends ILocale {
          */
         "next": string;
     };
+    "_messageCenter": {
+        /**
+         * 「{name}」から退出しますか？
+         */
+        "leaveRoomConfirm": ParameterizedString<"name">;
+        /**
+         * メンバーを退出させる
+         */
+        "kickMember": string;
+        /**
+         * {name} をグループから退出させますか？
+         */
+        "kickMemberConfirm": ParameterizedString<"name">;
+        /**
+         * 所有権を譲渡
+         */
+        "transferOwner": string;
+        /**
+         * {name} にグループの所有権を譲渡しますか？
+         */
+        "transferOwnerConfirm": ParameterizedString<"name">;
+        /**
+         * チャットを選択
+         */
+        "pickChat": string;
+        /**
+         * {count} 人
+         */
+        "people": ParameterizedString<"count">;
+        /**
+         * グループのお知らせ
+         */
+        "bulletin": string;
+        /**
+         * グループ情報
+         */
+        "details": string;
+        /**
+         * グループの作成者
+         */
+        "groupOwner": string;
+        /**
+         * メッセージを入力…
+         */
+        "typeMessage": string;
+        /**
+         * メッセージを入力、@ でメンション
+         */
+        "typeGroup": string;
+        /**
+         * プロフィールを見る
+         */
+        "viewProfile": string;
+        /**
+         * チャットを検索
+         */
+        "findChat": string;
+        /**
+         * マイグループ
+         */
+        "groupHub": string;
+        /**
+         * 未読のチャットはありません
+         */
+        "noUnread": string;
+        /**
+         * 個人チャットはありません
+         */
+        "noDirect": string;
+        /**
+         * グループチャットはありません
+         */
+        "noGroup": string;
+        /**
+         * すべてのチャットを見る
+         */
+        "allChats": string;
+        /**
+         * チャットに戻る
+         */
+        "backToChats": string;
+        /**
+         * すべての個人・グループチャットが既読になります。交流と通知には影響しません。
+         */
+        "chatReadScope": string;
+        /**
+         * 現在の絞り込みに関わらず、すべての交流と通知が既読になります。チャットやグループの申請には影響しません。
+         */
+        "activityReadScope": string;
+        /**
+         * 現在、該当する項目はありません。
+         */
+        "noTasks": string;
+        /**
+         * 承認待ち {count} 件
+         */
+        "pending": ParameterizedString<"count">;
+        /**
+         * 承認
+         */
+        "accept": string;
+        /**
+         * 却下
+         */
+        "decline": string;
+        /**
+         * 参加
+         */
+        "join": string;
+        /**
+         * 無視
+         */
+        "ignore": string;
+        /**
+         * 申請を読み込めませんでした。
+         */
+        "queueError": string;
+        /**
+         * マイグループ
+         */
+        "groupName": string;
+        /**
+         * グループは満員です。
+         */
+        "roomFull": string;
+        /**
+         * このユーザーは参加禁止です。
+         */
+        "banned": string;
+    };
+    "_communitySafety": {
+        /**
+         * 一時非表示の管理
+         */
+        "manage": string;
+        /**
+         * このブラウザの現在のアカウントのみ。設定で解除できます。
+         */
+        "scope": string;
+        /**
+         * 興味がない・ネタバレ対策
+         */
+        "less": string;
+        /**
+         * この投稿を7日間隠す
+         */
+        "post": string;
+        /**
+         * #{tag}の投稿を減らす
+         */
+        "topic": ParameterizedString<"tag">;
+        /**
+         * このタグの投稿を7日間折りたたみます
+         */
+        "topicHint": string;
+        /**
+         * 作品名で24時間隠す
+         */
+        "phrase": string;
+        /**
+         * 本文や注意書きにこの語句を含む投稿を折りたたみます。
+         */
+        "phraseHint": string;
+        /**
+         * この作者の投稿を7日間隠す
+         */
+        "author": string;
+        /**
+         * フォロー、通知、チャットは変わりません
+         */
+        "authorHint": string;
+        /**
+         * このメッセージを7日間隠す
+         */
+        "message": string;
+        /**
+         * 一時的に非表示にしました
+         */
+        "hidden": string;
+        /**
+         * 今回だけ表示
+         */
+        "showOnce": string;
+        /**
+         * 取り消す
+         */
+        "undo": string;
+        /**
+         * 一時非表示はありません
+         */
+        "noRules": string;
+        /**
+         * 解除予定
+         */
+        "expires": string;
+        /**
+         * このブラウザで非表示にしました
+         */
+        "savedHere": string;
+        /**
+         * 保存できませんでした。ブラウザのストレージ設定を確認してください。
+         */
+        "storeFailed": string;
+        /**
+         * 作品名や語句を入力してください。
+         */
+        "phraseBlank": string;
+        /**
+         * 語句（1行に1つ）
+         */
+        "literal": string;
+        /**
+         * 第 12 話
+         */
+        "example": string;
+        /**
+         * 空白も含めて1つの語句として照合します。
+         */
+        "literalHint": string;
+        /**
+         * 高度なルール（複数語・正規表現）
+         */
+        "advanced": string;
+        /**
+         * 1行の空白区切りの語句をすべて含む場合、または /pattern/i に一致する場合に適用します。
+         */
+        "advancedHint": string;
+        /**
+         * 高度なルールの{line}行目の正規表現を確認してください。変更は保存されていません。
+         */
+        "invalidRule": ParameterizedString<"line">;
+        /**
+         * このスレッドの通知を止める
+         */
+        "thread": string;
+        /**
+         * このスレッドの通知を再開
+         */
+        "unthread": string;
+        /**
+         * 通報理由
+         */
+        "reason": string;
+        /**
+         * 嫌がらせ
+         */
+        "harassment": string;
+        /**
+         * 権利侵害
+         */
+        "rights": string;
+        /**
+         * ネタバレ表示なし
+         */
+        "spoiler": string;
+        /**
+         * その他
+         */
+        "other": string;
+        /**
+         * 添付するリンク
+         */
+        "evidence": string;
+        /**
+         * 投稿の通報
+         */
+        "noteReport": string;
+        /**
+         * メッセージの通報
+         */
+        "chatReport": string;
+        /**
+         * ユーザーの通報
+         */
+        "userReport": string;
+        /**
+         * コンテンツの通報
+         */
+        "contentReport": string;
+        /**
+         * 投稿のリンクは添付済みです。必要に応じて問題の箇所をお知らせください。
+         */
+        "noteHint": string;
+        /**
+         * 問題の行為や発生した場所をお知らせください。
+         */
+        "userHint": string;
+        /**
+         * このメッセージへのリンクのみ添付します。他の会話は自動送信しません。
+         */
+        "chatHint": string;
+        /**
+         * リンクは添付済みです。問題の箇所をお知らせください。
+         */
+        "contentHint": string;
+        /**
+         * 補足説明
+         */
+        "details": string;
+        /**
+         * 説明を入力してください
+         */
+        "required": string;
+        /**
+         * 文字数の上限を超えています。説明を短くしてください。
+         */
+        "tooLong": string;
+        /**
+         * 通報を送信
+         */
+        "submit": string;
+        /**
+         * 送信中…
+         */
+        "sending": string;
+        /**
+         * 通報を受け付けました
+         */
+        "sent": string;
+        /**
+         * 進捗と最新の結果は「自分の通報」で確認できます。
+         */
+        "sentHint": string;
+        /**
+         * 通報番号
+         */
+        "reportId": string;
+        /**
+         * 送信を確認できません。通報履歴を確認してから再試行してください。
+         */
+        "reportFailed": string;
+    };
+    "_communityPulse": {
+        /**
+         * 運営評価
+         */
+        "title": string;
+        /**
+         * 毎週月曜更新 · 上海時間
+         */
+        "subtitle": string;
+        /**
+         * 4週間の比較
+         */
+        "compare": string;
+        /**
+         * 週次記録
+         */
+        "weekly": string;
+        /**
+         * 直近4週間
+         */
+        "current": string;
+        /**
+         * 前の4週間
+         */
+        "base": string;
+        /**
+         * 今週の途中経過
+         */
+        "live": string;
+        /**
+         * 新規ユーザーの定着
+         */
+        "newcomers": string;
+        /**
+         * 24時間以内の活性化
+         */
+        "activation": string;
+        /**
+         * 初投稿への有効な返信
+         */
+        "answer": string;
+        /**
+         * 翌日の閲覧
+         */
+        "reading": string;
+        /**
+         * 翌日の訪問
+         */
+        "opened": string;
+        /**
+         * 翌日の投稿
+         */
+        "posted": string;
+        /**
+         * 有効な返信のない初投稿
+         */
+        "quiet": string;
+        /**
+         * 新規登録
+         */
+        "signups": string;
+        /**
+         * おすすめの品質
+         */
+        "quality": string;
+        /**
+         * ホームの表示回数
+         */
+        "reach": string;
+        /**
+         * 20表示あたりの投稿者数
+         */
+        "diversity": string;
+        /**
+         * ホームと発見の重複率
+         */
+        "overlap": string;
+        /**
+         * 千表示あたりの非表示
+         */
+        "hides": string;
+        /**
+         * 千表示あたりの通報
+         */
+        "reports": string;
+        /**
+         * 作品募集とイベント
+         */
+        "events": string;
+        /**
+         * 応募者
+         */
+        "entries": string;
+        /**
+         * 掲載者
+         */
+        "shown": string;
+        /**
+         * 取り下げ
+         */
+        "withdrawn": string;
+        /**
+         * 異議あり
+         */
+        "disputes": string;
+        /**
+         * モデレーションの評価
+         */
+        "safety": string;
+        /**
+         * 受信した通報
+         */
+        "received": string;
+        /**
+         * 対応済み
+         */
+        "handled": string;
+        /**
+         * 再審査済み
+         */
+        "reviewed": string;
+        /**
+         * 判断の変更
+         */
+        "changed": string;
+        /**
+         * 役立った割合
+         */
+        "satisfied": string;
+        /**
+         * 作業時間（分）
+         */
+        "cost": string;
+        /**
+         * 初投稿の返信を抽出
+         */
+        "audit": string;
+        /**
+         * 抽出数
+         */
+        "sampled": string;
+        /**
+         * 有効数
+         */
+        "valid": string;
+        /**
+         * 対応は役に立ちましたか？
+         */
+        "question": string;
+        /**
+         * 役に立った
+         */
+        "yes": string;
+        /**
+         * 解決していない
+         */
+        "no": string;
+        /**
+         * 評価を取り消す
+         */
+        "undo": string;
+        /**
+         * 記録しました
+         */
+        "thanks": string;
+        /**
+         * 集計用です。再審査は開始されません。
+         */
+        "hint": string;
+        /**
+         * 保存できません。再読み込みしてください。
+         */
+        "saveError": string;
+        /**
+         * 週次振り返り
+         */
+        "record": string;
+        /**
+         * イベントや当番、判断の根拠を記入します。個人情報や通報の詳細は含めないでください。
+         */
+        "memo": string;
+        /**
+         * 観察を続ける
+         */
+        "observe": string;
+        /**
+         * 維持
+         */
+        "keep": string;
+        /**
+         * 調整
+         */
+        "adjust": string;
+        /**
+         * 拡大を停止
+         */
+        "pause": string;
+        /**
+         * 千表示あたりの通報が増加しました。拡大を止め通報を確認してください。
+         */
+        "warning": string;
+        /**
+         * データ不足です。観察期間を延長してください。
+         */
+        "short": string;
+        /**
+         * 抽出結果、異議、運営コストを合わせて確認してください。
+         */
+        "ready": string;
+        /**
+         * 5人未満または観察期間やデータが不足する場合は — を表示します。
+         */
+        "privacy": string;
+        /**
+         * 集計方法
+         */
+        "rules": string;
+        /**
+         * 登録24時間以内にフォローまたは購読し、他者へのリアクションまたは返信を行った割合です。翌日は上海時間のウェブ訪問・閲覧と公開投稿・返信です。
+         */
+        "rule1": string;
+        /**
+         * 現存する初の公開オリジナル投稿から24時間以内の他者による公開返信です。短文、重複、解除目的の定型文を除外します。削除により結果は変わります。
+         */
+        "rule2": string;
+        /**
+         * おすすめはログイン中のセッション単位で重複を除き、作品は作者ごと、通報は受信日ごとに最新結果を集計します。
+         */
+        "rule3": string;
+    };
+    "_communityEvent": {
+        /**
+         * 展示アルバム
+         */
+        "album": string;
+        /**
+         * 作品募集
+         */
+        "call": string;
+        /**
+         * イベントを複製
+         */
+        "copyEvent": string;
+        /**
+         * 自分の応募
+         */
+        "mine": string;
+        /**
+         * 応募の審査
+         */
+        "review": string;
+        /**
+         * 展示を許可
+         */
+        "grant": string;
+        /**
+         * 展示を承認
+         */
+        "approve": string;
+        /**
+         * 許可を撤回
+         */
+        "withdraw": string;
+        /**
+         * 展示を停止
+         */
+        "pause": string;
+        /**
+         * 異議を申し立てる
+         */
+        "dispute": string;
+        /**
+         * 再審査を依頼
+         */
+        "appeal": string;
+        /**
+         * 応募可能
+         */
+        "available": string;
+        /**
+         * 審査待ち
+         */
+        "pending": string;
+        /**
+         * 展示中
+         */
+        "shown": string;
+        /**
+         * 停止中
+         */
+        "paused": string;
+        /**
+         * 異議を審査中
+         */
+        "disputed": string;
+        /**
+         * 撤回済み
+         */
+        "withdrawn": string;
+        /**
+         * 展示する権利を持ち、このイベント内でのみ原投稿の画像・作者名・リンクを掲載することを許可します。撤回可能で、転載は許可しません。
+         */
+        "consent": string;
+        /**
+         * 話題付きの公開画像を投稿し、自分の応募から許可してください。審査後に作者名付きで展示します。
+         */
+        "how": string;
+        /**
+         * 自分がアップロードした公開画像のみ。閲覧注意、センシティブ、返信限定、時限非公開の投稿は対象外です。
+         */
+        "eligible": string;
+        /**
+         * 展示作品はまだありません
+         */
+        "noEntries": string;
+        /**
+         * 理由を300文字以内で入力
+         */
+        "reason": string;
+        /**
+         * 送信後は展示を停止して審査します。権利や作者名の問題を説明してください。
+         */
+        "disputeHint": string;
+        /**
+         * 原投稿は残ります。再応募には再審査が必要です。
+         */
+        "withdrawHint": string;
+        /**
+         * 状態が変わりました。更新して再試行してください。
+         */
+        "changed": string;
+        /**
+         * 話の続き
+         */
+        "continueTitle": string;
+        /**
+         * 参加した話題
+         */
+        "participated": string;
+        /**
+         * 新しい返信
+         */
+        "newReplies": string;
+        /**
+         * 作品全体の話題
+         */
+        "general": string;
+        /**
+         * ここまで視聴
+         */
+        "trackHere": string;
+        /**
+         * 第{n}話まで視聴済みにしますか？
+         */
+        "trackConfirm": ParameterizedString<"n">;
+        /**
+         * 参加した最近の話題を優先します。既読は通知と別です。
+         */
+        "continueHint": string;
+        /**
+         * この話を購読
+         */
+        "subscriptions": string;
+        /**
+         * この話を購読中
+         */
+        "subscribed": string;
+        /**
+         * 内容を開くとコメントを表示します
+         */
+        "episodeGuard": string;
+    };
     "_communityGrowth": {
+        /**
+         * コミュニティのおすすめ
+         */
+        "feedBasis": string;
+        /**
+         * 最近の反応から選び、公開投稿の少ない作者の新作も加えます。同じ作者が続かないように表示します。
+         */
+        "feedInfo": string;
+        /**
+         * このページで購読トピックを優先
+         */
+        "tune": string;
+        /**
+         * 20件・5人以上の候補がある場合は閲覧履歴の投稿を後ろに回します。
+         */
+        "tuneInfo": string;
+        /**
+         * 現在は通常のおすすめです
+         */
+        "baseline": string;
+        /**
+         * このタブの直近{n}件 • 作者{authors}人 • 見つけると重複{repeat}件 • 非表示{hidden}%
+         */
+        "reach": ParameterizedString<"n" | "authors" | "repeat" | "hidden">;
+        /**
+         * 並び順について
+         */
+        "rankingRule": string;
+        /**
+         * 最近の話題の投稿
+         */
+        "hotTitle": string;
+        /**
+         * 話題の投稿{n}件 · {time}更新
+         */
+        "snapshot": ParameterizedString<"n" | "time">;
+        /**
+         * 話題の投稿や反応が少ないため、タグなしを含む公開投稿を新着順で表示します。
+         */
+        "latest": string;
+        /**
+         * 過去24時間
+         */
+        "dayRange": string;
+        /**
+         * 過去7日間
+         */
+        "weekRange": string;
         /**
          * 興味のあるトピック
          */
@@ -13963,7 +17961,7 @@ export interface Locale extends ILocale {
          */
         "intro": string;
         /**
-         * 写真 日常 読書 技術 ゲーム 音楽 旅行 グルメ ペット アニメ
+         * 今期アニメ ファンアート ゲーム コスプレ 漫画 アニメ イラスト 写真 音楽 日常
          */
         "seeds": string;
         /**
@@ -13971,9 +17969,33 @@ export interface Locale extends ILocale {
          */
         "people": string;
         /**
-         * 選択したトピックをプロフィールに含むアクティブなローカルユーザーを優先します。
+         * 最近の公開投稿、プロフィールのタグの順に優先し、最近アクティブな人も紹介します。
          */
         "why": string;
+        /**
+         * 最近の投稿 #{tag}
+         */
+        "creatorPost": ParameterizedString<"tag">;
+        /**
+         * プロフィールに #{tag}
+         */
+        "creatorProfile": ParameterizedString<"tag">;
+        /**
+         * 最近アクティブ
+         */
+        "activeCreator": string;
+        /**
+         * 興味を編集
+         */
+        "editInterests": string;
+        /**
+         * 作品の好みが近い人
+         */
+        "reviewPeers": string;
+        /**
+         * 一致する人がいないため、最近アクティブな人を紹介します。
+         */
+        "noMatches": string;
         /**
          * 最近アクティブなローカルユーザー
          */
@@ -13999,6 +18021,30 @@ export interface Locale extends ILocale {
          */
         "eventsTitle": string;
         /**
+         * 参加先
+         */
+        "target": string;
+        /**
+         * 本文から自動判定
+         */
+        "legacy": string;
+        /**
+         * 参加先と公開済みの話数を確認してください。
+         */
+        "invalid": string;
+        /**
+         * 現在参加できません。他のイベントを見る
+         */
+        "unavailable": string;
+        /**
+         * 話数
+         */
+        "number": string;
+        /**
+         * 期限なし
+         */
+        "noDeadline": string;
+        /**
          * 全体向けのお知らせのタイトルを【活动】で始めると、アーカイブまでイベントに掲載されます。
          */
         "eventHint": string;
@@ -14023,7 +18069,7 @@ export interface Locale extends ILocale {
          */
         "week": string;
         /**
-         * 話題のトピックの直近50件の公開投稿を返信・リアクション・リノートの合計順で表示します。
+         * 話題のトピックの直近50件の公開投稿を返信・リアクション・リノートの合計順で表示します。返信限定の投稿の返信数は除外します。
          */
         "rank": string;
         /**
@@ -14124,6 +18170,222 @@ export interface Locale extends ILocale {
          * 未送信ファイルは下書きに保存されません
          */
         "pending": string;
+        /**
+         * 投稿アカウントにログインしてから下書きを保存してください
+         */
+        "switchDraftAccount": string;
+        /**
+         * 添付ファイルをアップロードして下書きを保存
+         */
+        "uploadDraft": string;
+        /**
+         * 本文とアップロード済みのファイルだけを保存
+         */
+        "skipPending": string;
+        /**
+         * 未送信のファイル {count} 件は下書きに保存されていません
+         */
+        "pendingCount": ParameterizedString<"count">;
+        /**
+         * アップロードが完了しなかったため下書きは更新されていません。再試行してください。
+         */
+        "draftUploadFailed": string;
+        /**
+         * ログイン試行が多すぎます。{seconds} 秒後に再試行してください。
+         */
+        "loginRetry": ParameterizedString<"seconds">;
+        /**
+         * 添付ファイルが利用できません。削除するか、再選択してください
+         */
+        "chatFileUnavailable": string;
+        /**
+         * 引用元のメッセージは利用できません
+         */
+        "chatReplyUnavailable": string;
+        /**
+         * 元のメッセージを表示
+         */
+        "chatShowOriginal": string;
+        /**
+         * グループで固定
+         */
+        "chatPinGroup": string;
+        /**
+         * グループでの固定を解除
+         */
+        "chatUnpinGroup": string;
+        /**
+         * このグループでは発言を制限されています
+         */
+        "chatMuted": string;
+        /**
+         * 再送しない
+         */
+        "stopRetry": string;
+        /**
+         * 元のメッセージは削除済みか内容が異なります。再送できません。
+         */
+        "chatConflict": string;
+        /**
+         * 現在検索できる範囲は{scope}です。
+         */
+        "searchScope": ParameterizedString<"scope">;
+        /**
+         * トピックを探す
+         */
+        "searchTopics": string;
+        /**
+         * 確認した{count}件にはまだ画像や動画がありません。
+         */
+        "noMediaYet": ParameterizedString<"count">;
+        /**
+         * 確認した{count}件にはまだ投票がありません。
+         */
+        "noPollYet": ParameterizedString<"count">;
+        /**
+         * さらに探す
+         */
+        "keepSearching": string;
+        /**
+         * まずは見てみる
+         */
+        "browseNow": string;
+        /**
+         * #{tag} を見る
+         */
+        "visitTopic": ParameterizedString<"tag">;
+        /**
+         * ログインしました。引き続き閲覧・返信できます。
+         */
+        "resumeNote": string;
+        /**
+         * 先ほどの返信を見る
+         */
+        "findComment": string;
+        /**
+         * ログインしました。「{action}」をもう一度選択してください。
+         */
+        "resumeAction": ParameterizedString<"action">;
+        /**
+         * お気に入りの状態を確認
+         */
+        "favoriteUnknown": string;
+        /**
+         * クリップに追加
+         */
+        "addCollection": string;
+        /**
+         * 公開クリップ「{name}」に追加しますか？
+         */
+        "publicCollection": ParameterizedString<"name">;
+        /**
+         * リアクションを変更
+         */
+        "changeReaction": string;
+        /**
+         * いいねのみ
+         */
+        "onlyLikes": string;
+        /**
+         * リアクションした投稿はありません
+         */
+        "noReactions": string;
+        /**
+         * 公開範囲が変更されました。クリップを選び直してください。
+         */
+        "clipChanged": string;
+        /**
+         * このリアクションは使用できません。別のものを選択してください。
+         */
+        "reactionUnavailable": string;
+        /**
+         * 幅に合わせる
+         */
+        "readWidth": string;
+        /**
+         * 全体を表示
+         */
+        "readFull": string;
+        /**
+         * 原寸
+         */
+        "readActual": string;
+        /**
+         * 長い画像の表示
+         */
+        "readMode": string;
+        /**
+         * 広場ですべての返信を表示
+         */
+        "plazaReplies": string;
+        /**
+         * 広場でリノートを表示
+         */
+        "plazaRenotes": string;
+        /**
+         * 返信一覧
+         */
+        "discussion": string;
+        /**
+         * 返信先
+         */
+        "replyContext": string;
+        /**
+         * 返信先の投稿で見る
+         */
+        "viewParent": string;
+        /**
+         * 選択した返信
+         */
+        "locatedReply": string;
+        /**
+         * この返信は表示できません
+         */
+        "replyMissing": string;
+        /**
+         * コメント一覧
+         */
+        "allComments": string;
+        /**
+         * リノート一覧
+         */
+        "repostList": string;
+        /**
+         * 最初のコメントを書いてみましょう
+         */
+        "firstComment": string;
+        /**
+         * 新しい返信 {count} 件
+         */
+        "newReplies": ParameterizedString<"count">;
+        /**
+         * 続き
+         */
+        "continuation": string;
+        /**
+         * 返信を個別に表示
+         */
+        "viewComment": string;
+        /**
+         * オフラインです。入力内容を保持しています。再接続後に履歴を確認してください。
+         */
+        "chatOffline": string;
+        /**
+         * 送信結果を確認できません。再送する前に履歴を確認してください。
+         */
+        "chatFailed": string;
+        /**
+         * この会話に送信できません。権限を確認してください。
+         */
+        "chatForbidden": string;
+        /**
+         * 参加申請は承認されませんでした。
+         */
+        "requestRejected": string;
+        /**
+         * メッセージの状態を更新できませんでした
+         */
+        "syncFailed": string;
         /**
          * 話題のトピック
          */
@@ -14247,7 +18509,7 @@ export interface Locale extends ILocale {
          */
         "latest": string;
         /**
-         * 読み込み済みの投稿のみ対象
+         * リアクション、返信、リノートの合計順。同数の場合は新しい投稿が先です。返信限定の投稿の返信数は除外します。
          */
         "filterHint": string;
         /**
@@ -14509,6 +18771,10 @@ export interface Locale extends ILocale {
          */
         "groupError": string;
         /**
+         * 別の端末で下書きが更新されました。変更を保護するため、操作を中止しました。最新のクラウド下書きを開き直してください。
+         */
+        "cloudDraftChanged": string;
+        /**
          * この下書きには端末に保存された変更があります。端末の内容を復元しますか？
          */
         "draftConflict": string;
@@ -14544,6 +18810,10 @@ export interface Locale extends ILocale {
          * 投稿者のみ
          */
         "authorOnly": string;
+        /**
+         * 投稿者の返信はまだありません
+         */
+        "noAuthorComments": string;
         /**
          * 新しい順
          */
@@ -14716,5 +18986,1230 @@ export interface Locale extends ILocale {
          * いいね
          */
         "like": string;
+    };
+    "_team": {
+        /**
+         * 管理チーム
+         */
+        "title": string;
+        /**
+         * メンバーを追加
+         */
+        "add": string;
+        /**
+         * 任命を解除
+         */
+        "remove": string;
+        /**
+         * モデレーター
+         */
+        "staff": string;
+        /**
+         * サーバー設定とチームの管理を含むすべての権限
+         */
+        "admin": string;
+        /**
+         * サーバー所有者
+         */
+        "owner": string;
+        /**
+         * ユーザーを選択
+         */
+        "select": string;
+        /**
+         * このロールのみ解除します。他のロールは残ります。
+         */
+        "revoked": string;
+        /**
+         * 通報、投稿、返信、作品レビューとユーザーの管理
+         */
+        "hint": string;
+        /**
+         * 任命済みです
+         */
+        "duplicate": string;
+    };
+    "_mediaManager": {
+        /**
+         * 端末から選択
+         */
+        "device": string;
+        /**
+         * 既存のファイル
+         */
+        "existing": string;
+        /**
+         * 64 KiB 以内の UTF-8 CSV または JSON を選択してください。
+         */
+        "badImport": string;
+        /**
+         * この端末の音声
+         */
+        "localTone": string;
+        /**
+         * このブラウザーにのみ保存します。音声は 1 MiB 以下、10 秒以内です。
+         */
+        "soundHint": string;
+        /**
+         * 未管理メディアの参照調査
+         */
+        "report": string;
+        /**
+         * 20 件ずつ読み取り専用で調査します。外部サイトや端末内の下書きは判定できません。
+         */
+        "reportHint": string;
+        /**
+         * 参照あり
+         */
+        "linked": string;
+        /**
+         * 参照未確認
+         */
+        "unknown": string;
+        /**
+         * 調査を開始
+         */
+        "scan": string;
+        /**
+         * カスタム通知音
+         */
+        "custom": string;
+        /**
+         * メディア管理
+         */
+        "media": string;
+        /**
+         * ストレージと回収
+         */
+        "storage": string;
+        /**
+         * 投稿やチャットで追加した画像と動画を管理します。
+         */
+        "description": string;
+        /**
+         * 縦長の漫画は読みやすさを優先し、動画は小さくなる場合のみ変換します。
+         */
+        "hint": string;
+        /**
+         * バケットの現在の使用量
+         */
+        "bucket": string;
+        /**
+         * サイトのファイル容量
+         */
+        "logical": string;
+        /**
+         * オブジェクト数
+         */
+        "objects": string;
+        /**
+         * 自動回収対象外のファイル
+         */
+        "retained": string;
+        /**
+         * 回収候補
+         */
+        "pending": string;
+        /**
+         * 削除待ち・再試行
+         */
+        "queued": string;
+        /**
+         * 回収履歴
+         */
+        "history": string;
+        /**
+         * 保護する
+         */
+        "protect": string;
+        /**
+         * 自動回収の対象から外しますか？
+         */
+        "confirm": string;
+        /**
+         * 使用量を取得できません。バケットの一覧権限を確認してください。
+         */
+        "unavailable": string;
+        /**
+         * バケット全体の現在値です。請求額ではありません。更新時に一覧操作が発生します。
+         */
+        "note": string;
+        /**
+         * 各一覧は最大50件。履歴は90日間保存されます。
+         */
+        "recent": string;
+        /**
+         * 画像と動画のみアップロードできます。
+         */
+        "only": string;
+    };
+    "_groupChat": {
+        /**
+         * 全員宛てのメンションがあります
+         */
+        "mentionedAll": string;
+        /**
+         * 全員
+         */
+        "everyone": string;
+        /**
+         * 画像の上限に達しました
+         */
+        "imageLimit": string;
+        /**
+         * 1件に添付できる画像は{n}枚までです。
+         */
+        "images": ParameterizedString<"n">;
+        /**
+         * リアクション
+         */
+        "react": string;
+        /**
+         * 内容をコピー
+         */
+        "copyText": string;
+        /**
+         * グループオーナー
+         */
+        "owner": string;
+        /**
+         * {n}人
+         */
+        "members": ParameterizedString<"n">;
+        /**
+         * 参加中
+         */
+        "joined": string;
+        /**
+         * 招待済み
+         */
+        "invited": string;
+        /**
+         * 申請済み
+         */
+        "applied": string;
+        /**
+         * 保留中
+         */
+        "pending": string;
+        /**
+         * 招待制
+         */
+        "inviteOnly": string;
+        /**
+         * 承認制
+         */
+        "approval": string;
+        /**
+         * 自由参加
+         */
+        "open": string;
+        /**
+         * 非公開
+         */
+        "privateGroup": string;
+        /**
+         * 限定公開
+         */
+        "hidden": string;
+        /**
+         * 検索可能
+         */
+        "listed": string;
+        /**
+         * 公開グループのページから参加や申請ができます。
+         */
+        "discover": string;
+        /**
+         * グループ名や説明で検索
+         */
+        "searchGroup": string;
+        /**
+         * 検索
+         */
+        "search": string;
+        /**
+         * 更新
+         */
+        "refresh": string;
+        /**
+         * 公開グループはありません
+         */
+        "noPublic": string;
+        /**
+         * 公開グループを読み込めませんでした。しばらくしてから再試行してください。
+         */
+        "failed": string;
+        /**
+         * もっと見る
+         */
+        "more": string;
+        /**
+         * グループはありません
+         */
+        "noGroups": string;
+        /**
+         * すべて
+         */
+        "all": string;
+        /**
+         * 作成したグループ
+         */
+        "created": string;
+        /**
+         * 管理中
+         */
+        "managed": string;
+        /**
+         * グループを作成
+         */
+        "create": string;
+        /**
+         * グループ名
+         */
+        "name": string;
+        /**
+         * 参加方法
+         */
+        "policy": string;
+        /**
+         * 申請・承認制
+         */
+        "requestOnly": string;
+        /**
+         * 誰でも参加可能
+         */
+        "publicJoin": string;
+        /**
+         * 公開範囲
+         */
+        "visibility": string;
+        /**
+         * 限定公開（リンクのみ）
+         */
+        "linkOnly": string;
+        /**
+         * グループ名を入力してください。
+         */
+        "enterName": string;
+        /**
+         * 自由参加のグループは非公開にできません。限定公開か検索可能を選択してください。
+         */
+        "restriction": string;
+        /**
+         * リンクで参加
+         */
+        "joinLink": string;
+        /**
+         * 招待リンク全体を貼り付けてください
+         */
+        "paste": string;
+        /**
+         * 無効なリンクです。招待リンク全体を貼り付けてください。
+         */
+        "invalid": string;
+        /**
+         * 招待を受ける
+         */
+        "accept": string;
+        /**
+         * 無視
+         */
+        "ignore": string;
+        /**
+         * 申請なし
+         */
+        "noRequests": string;
+        /**
+         * チャットが読み取り専用のため参加できません。
+         */
+        "readOnly": string;
+        /**
+         * このアカウントまたはサーバーではチャットを利用できません。
+         */
+        "disabled": string;
+        /**
+         * 申請を取り消す
+         */
+        "cancelRequest": string;
+        /**
+         * 参加申請は審査中です。
+         */
+        "reviewing": string;
+        /**
+         * グループに参加
+         */
+        "join": string;
+        /**
+         * 参加申請
+         */
+        "request": string;
+        /**
+         * 招待のみ
+         */
+        "invitation": string;
+        /**
+         * 申請受付停止中
+         */
+        "closed": string;
+        /**
+         * 参加には招待が必要です。
+         */
+        "requiresInvite": string;
+        /**
+         * 現在、参加申請を受け付けていません。
+         */
+        "notAccepting": string;
+        /**
+         * 発言が制限されています
+         */
+        "mutedHint": string;
+        /**
+         * 送信
+         */
+        "send": string;
+        /**
+         * 添付できるファイルは1つだけです。
+         */
+        "oneFile": string;
+        /**
+         * ファイルを選択
+         */
+        "chooseFile": string;
+        /**
+         * グループアイコン
+         */
+        "avatar": string;
+        /**
+         * 正方形の画像を推奨します。円形に切り抜かれます。
+         */
+        "square": string;
+        /**
+         * アイコンを設定
+         */
+        "setIcon": string;
+        /**
+         * アイコンを削除
+         */
+        "removeIcon": string;
+        /**
+         * アイコンを保存
+         */
+        "saveIcon": string;
+        /**
+         * メンバー数の上限
+         */
+        "limit": string;
+        /**
+         * メンバーによる招待を許可
+         */
+        "allowInvite": string;
+        /**
+         * 参加申請を許可
+         */
+        "allowRequest": string;
+        /**
+         * 管理者権限
+         */
+        "permissions": string;
+        /**
+         * オーナーには常にすべての権限があります。以下の設定は管理者にのみ適用されます。
+         */
+        "ownerRights": string;
+        /**
+         * 設定を保存
+         */
+        "save": string;
+        /**
+         * グループのお知らせ
+         */
+        "announcement": string;
+        /**
+         * お知らせを保存
+         */
+        "saveAnnouncement": string;
+        /**
+         * 招待リンクを作成
+         */
+        "createLink": string;
+        /**
+         * 招待リンクなし
+         */
+        "noLinks": string;
+        /**
+         * 使用回数
+         */
+        "used": string;
+        /**
+         * 使用回数：{n}回
+         */
+        "usage": ParameterizedString<"n">;
+        /**
+         * 有効期限
+         */
+        "expires": string;
+        /**
+         * コピー
+         */
+        "copy": string;
+        /**
+         * 取り消す
+         */
+        "revoke": string;
+        /**
+         * グループを削除
+         */
+        "deleteGroup": string;
+        /**
+         * メンバーを招待
+         */
+        "invite": string;
+        /**
+         * 申請を審査
+         */
+        "approveRequests": string;
+        /**
+         * メンバーを削除
+         */
+        "kick": string;
+        /**
+         * メンバーを禁止
+         */
+        "banMember": string;
+        /**
+         * 発言を制限
+         */
+        "muteMember": string;
+        /**
+         * お知らせを管理
+         */
+        "manageAnnouncement": string;
+        /**
+         * メッセージを固定
+         */
+        "pin": string;
+        /**
+         * 取り消し済み
+         */
+        "revoked": string;
+        /**
+         * 期限切れ
+         */
+        "expired": string;
+        /**
+         * 使用上限に到達
+         */
+        "usedUp": string;
+        /**
+         * 有効
+         */
+        "available": string;
+        /**
+         * 有効日数（空欄で無期限）
+         */
+        "days": string;
+        /**
+         * 例：7
+         */
+        "seven": string;
+        /**
+         * 使用上限（空欄で無制限）
+         */
+        "uses": string;
+        /**
+         * 例：20
+         */
+        "twenty": string;
+        /**
+         * 正の整数を入力してください。
+         */
+        "positive": string;
+        /**
+         * 管理者
+         */
+        "admin": string;
+        /**
+         * メンバー
+         */
+        "member": string;
+        /**
+         * 発言制限中
+         */
+        "muted": string;
+        /**
+         * 解除日時：
+         */
+        "until": string;
+        /**
+         * 無期限の発言制限
+         */
+        "forever": string;
+        /**
+         * 理由：
+         */
+        "reason": string;
+        /**
+         * 操作した人：
+         */
+        "operator": string;
+        /**
+         * 管理者にする
+         */
+        "promote": string;
+        /**
+         * 管理者を解除
+         */
+        "demote": string;
+        /**
+         * 発言を制限
+         */
+        "mute": string;
+        /**
+         * 発言制限を解除
+         */
+        "unmute": string;
+        /**
+         * 参加禁止
+         */
+        "ban": string;
+        /**
+         * メンバーをもっと見る
+         */
+        "moreMembers": string;
+        /**
+         * 参加申請
+         */
+        "requests": string;
+        /**
+         * 保留中の申請はありません
+         */
+        "noPending": string;
+        /**
+         * 承認
+         */
+        "approve": string;
+        /**
+         * 拒否
+         */
+        "reject": string;
+        /**
+         * 申請をもっと見る
+         */
+        "moreRequests": string;
+        /**
+         * 送信済みの招待
+         */
+        "sent": string;
+        /**
+         * 送信済みの招待はありません
+         */
+        "noInvites": string;
+        /**
+         * キャンセル
+         */
+        "cancel": string;
+        /**
+         * 招待をもっと見る
+         */
+        "moreInvites": string;
+        /**
+         * 参加禁止リスト
+         */
+        "banList": string;
+        /**
+         * 参加禁止のユーザーはいません
+         */
+        "noBans": string;
+        /**
+         * 利用できないユーザー
+         */
+        "unavailable": string;
+        /**
+         * 有効期限：
+         */
+        "expiry": string;
+        /**
+         * 無期限の参加禁止
+         */
+        "permanent": string;
+        /**
+         * 参加禁止を解除
+         */
+        "unban": string;
+        /**
+         * 履歴をもっと見る
+         */
+        "moreBans": string;
+        /**
+         * メンバー数が上限に達しています。
+         */
+        "full": string;
+        /**
+         * 理由（任意）
+         */
+        "optional": string;
+        /**
+         * 期間（時間、空欄で無期限）
+         */
+        "duration": string;
+        /**
+         * 例：24、1.5
+         */
+        "example": string;
+        /**
+         * 0より大きい時間を入力してください。
+         */
+        "invalidHours": string;
+        /**
+         * {name} を参加禁止にする
+         */
+        "banUser": ParameterizedString<"name">;
+        /**
+         * {name} の発言を制限する
+         */
+        "muteUser": ParameterizedString<"name">;
+        /**
+         * メッセージを検索
+         */
+        "find": string;
+        /**
+         * 検索結果
+         */
+        "results": string;
+        /**
+         * 発言制限中のため送信できません。
+         */
+        "mutedNow": string;
+        /**
+         * フォロワーのみ
+         */
+        "dmFollowers": string;
+        /**
+         * フォロー中のみ
+         */
+        "dmFollowing": string;
+        /**
+         * 相互フォローのみ
+         */
+        "dmMutual": string;
+        /**
+         * 個別チャット受付停止中
+         */
+        "dmNone": string;
+        /**
+         * 無効、期限切れ、または取り消された招待です。
+         */
+        "invalidInvite": string;
+        /**
+         * 参加禁止のためリンクから参加できません。
+         */
+        "banned": string;
+        /**
+         * このグループに招待されています。
+         * 今すぐ参加しますか？
+         */
+        "invitePrompt": string;
+        /**
+         * このユーザーは招待済みです。
+         */
+        "alreadyInvited": string;
+        /**
+         * このユーザーは参加済みです。
+         */
+        "alreadyMember": string;
+        /**
+         * 自分自身は招待できません。
+         */
+        "self": string;
+        /**
+         * グループへの参加申請
+         */
+        "joinRequest": string;
+        /**
+         * 申請理由（任意）
+         */
+        "requestReason": string;
+        /**
+         * 自分のグループには申請できません。
+         */
+        "selfRequest": string;
+        /**
+         * すでに参加しています。
+         */
+        "alreadyJoined": string;
+        /**
+         * 招待済みのため申請は不要です。
+         */
+        "invitedAlready": string;
+        /**
+         * 参加申請は処理中です。
+         */
+        "inReview": string;
+        /**
+         * お知らせを管理
+         */
+        "manage": string;
+        /**
+         * システム
+         */
+        "system": string;
+        /**
+         * （{time} まで）
+         */
+        "end": ParameterizedString<"time">;
+        /**
+         * （理由：{text}）
+         */
+        "why": ParameterizedString<"text">;
+        /**
+         * 権限なし
+         */
+        "noPerm": string;
+        /**
+         * {actor} が参加しました
+         */
+        "entered": ParameterizedString<"actor">;
+        /**
+         * {actor} が退出しました
+         */
+        "left": ParameterizedString<"actor">;
+        /**
+         * {actor} が {target} を招待しました
+         */
+        "invitedBy": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が招待リンクを作成しました
+         */
+        "madeLink": ParameterizedString<"actor">;
+        /**
+         * {actor} が {target} の参加を承認しました
+         */
+        "approved": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} を削除しました
+         */
+        "removed": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} を参加禁止にしました{expiry}{reason}
+         */
+        "banEvent": ParameterizedString<"actor" | "target" | "expiry" | "reason">;
+        /**
+         * {actor} が {target} の参加禁止を解除しました
+         */
+        "unbanEvent": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} の発言を制限しました{expiry}{reason}
+         */
+        "muteEvent": ParameterizedString<"actor" | "target" | "expiry" | "reason">;
+        /**
+         * {actor} が {target} の発言制限を解除しました
+         */
+        "unmuteEvent": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} を管理者にしました
+         */
+        "promoted": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} の管理者権限を解除しました
+         */
+        "demoted": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} が {target} に所有権を譲渡しました
+         */
+        "transfer": ParameterizedString<"actor" | "target">;
+        /**
+         * {actor} がお知らせを更新しました
+         */
+        "updated": ParameterizedString<"actor">;
+        /**
+         * {actor} がメッセージを固定しました
+         */
+        "pinned": ParameterizedString<"actor">;
+        /**
+         * {actor} が固定を解除しました
+         */
+        "unpinned": ParameterizedString<"actor">;
+        /**
+         * {actor} が管理者権限を変更しました：{permissions}
+         */
+        "changed": ParameterizedString<"actor" | "permissions">;
+        /**
+         * {actor} がグループの状態を変更しました
+         */
+        "status": ParameterizedString<"actor">;
+        /**
+         * ファイルを送信しました
+         */
+        "file": string;
+        /**
+         * 内容なし
+         */
+        "empty": string;
+    };
+    "_starterInterest": {
+        /**
+         * アニメ
+         */
+        "anime": string;
+        /**
+         * 新作アニメ
+         */
+        "season": string;
+        /**
+         * 中国アニメ
+         */
+        "cn": string;
+        /**
+         * 日本アニメ
+         */
+        "jp": string;
+        /**
+         * 劇場アニメ
+         */
+        "animated": string;
+        /**
+         * ゲーム
+         */
+        "game": string;
+        /**
+         * スマホゲーム
+         */
+        "mobile": string;
+        /**
+         * 家庭用ゲーム
+         */
+        "console": string;
+        /**
+         * インディーゲーム
+         */
+        "indie": string;
+        /**
+         * eスポーツ
+         */
+        "esports": string;
+        /**
+         * 映像作品
+         */
+        "screen": string;
+        /**
+         * 映画
+         */
+        "film": string;
+        /**
+         * ドラマ
+         */
+        "tv": string;
+        /**
+         * 特撮
+         */
+        "toku": string;
+        /**
+         * ドキュメンタリー
+         */
+        "documentary": string;
+        /**
+         * 創作
+         */
+        "creation": string;
+        /**
+         * イラスト
+         */
+        "drawing": string;
+        /**
+         * 二次創作
+         */
+        "art": string;
+        /**
+         * コスプレ
+         */
+        "cos": string;
+        /**
+         * マンガ
+         */
+        "manga": string;
+        /**
+         * 小説
+         */
+        "novel": string;
+        /**
+         * 本
+         */
+        "book": string;
+        /**
+         * 音楽
+         */
+        "music": string;
+        /**
+         * バーチャル文化
+         */
+        "virtual": string;
+        /**
+         * グッズ
+         */
+        "goods": string;
+        /**
+         * 写真
+         */
+        "photo": string;
+        /**
+         * ファッション
+         */
+        "fashion": string;
+        /**
+         * デジタル
+         */
+        "tech": string;
+        /**
+         * 日常
+         */
+        "life": string;
+        /**
+         * 雑談
+         */
+        "talk": string;
+        /**
+         * イベント
+         */
+        "meet": string;
+    };
+    "_accountMail": {
+        /**
+         * メール設定
+         */
+        "settings": string;
+        /**
+         * このメールは自動送信されています。返信しないでください。
+         */
+        "footer": string;
+        /**
+         * ボタンが使えない場合は、次のリンクをブラウザーに貼り付けてください。
+         */
+        "fallback": string;
+        /**
+         * 操作日時（中国標準時）
+         */
+        "time": string;
+        /**
+         * 登録メールアドレスの確認
+         */
+        "signup": string;
+        /**
+         * ようこそ！メールアドレスを確認して登録を完了し、日常を共有したり、好きな作品や仲間を見つけたりしましょう。
+         */
+        "welcome": string;
+        /**
+         * 確認して登録
+         */
+        "register": string;
+        /**
+         * 登録に心当たりがない場合はこのメールを無視してください。リンクは共有しないでください。
+         */
+        "ignore": string;
+        /**
+         * パスワードの再設定
+         */
+        "reset": string;
+        /**
+         * パスワードの再設定を受け付けました。
+         */
+        "request": string;
+        /**
+         * @{name} のパスワード再設定を受け付けました。
+         */
+        "account": ParameterizedString<"name">;
+        /**
+         * 新しいパスワードを設定
+         */
+        "set": string;
+        /**
+         * リンクは申請から30分間有効です。転送しないでください。心当たりがない場合はこのメールを無視してください。
+         */
+        "valid": string;
+        /**
+         * メールアドレスを確認
+         */
+        "verify": string;
+        /**
+         * パスワードの再設定に使えるよう、このメールアドレスを確認してください。
+         */
+        "confirm": string;
+        /**
+         * 心当たりがない場合はリンクを開いたり転送したりしないでください。
+         */
+        "noClick": string;
+        /**
+         * 心当たりがない場合は、ホームからセキュリティ設定を開き、すぐにパスワードを変更してログイン履歴を確認してください。
+         */
+        "check": string;
+        /**
+         * 通常と異なるログイン
+         */
+        "unusual": string;
+        /**
+         * 短時間に何度かログインに失敗した後、ログインに成功しました。
+         */
+        "failures": string;
+        /**
+         * 新しい端末からのログイン
+         */
+        "login": string;
+        /**
+         * 未確認の端末またはブラウザーからログインがありました。ブラウザーデータを消去した場合も通知されます。
+         */
+        "device": string;
+        /**
+         * 管理者がパスワードを再設定しました
+         */
+        "admin": string;
+        /**
+         * パスワードを変更しました
+         */
+        "changed": string;
+        /**
+         * 管理者に再設定を確認し、ログイン後に自分のパスワードを設定してください。
+         */
+        "contact": string;
+        /**
+         * 次回は新しいパスワードでログインしてください。
+         */
+        "next": string;
+        /**
+         * 心当たりがない場合は、すぐにログイン画面からパスワードを再設定するか、管理者に連絡してください。
+         */
+        "recover": string;
+        /**
+         * メールアドレスの登録解除
+         */
+        "removed": string;
+        /**
+         * このメールアドレスでは以前のアカウントのパスワードを再設定できなくなりました。
+         */
+        "removedBody": string;
+        /**
+         * 心当たりがない場合はすぐに管理者に連絡し、ログインできる場合はパスワードを変更してください。
+         */
+        "removedHint": string;
+        /**
+         * メールアドレスを確認しました
+         */
+        "verified": string;
+        /**
+         * このメールアドレスでパスワードを再設定できるようになりました。
+         */
+        "verifiedBody": string;
+        /**
+         * アカウント削除完了
+         */
+        "deleted": string;
+        /**
+         * アカウントが削除されました。
+         */
+        "deletedBody": string;
+        /**
+         * 削除に心当たりがない場合は管理者に連絡してください。
+         */
+        "deletedHint": string;
+        /**
+         * 新しい通報
+         */
+        "report": string;
+        /**
+         * コントロールパネルで新しい通報を確認してください。
+         */
+        "review": string;
+        /**
+         * モデレーターの活動に関する警告
+         */
+        "warning": string;
+        /**
+         * {n}日
+         */
+        "days": ParameterizedString<"n">;
+        /**
+         * {n}時間
+         */
+        "hours": ParameterizedString<"n">;
+        /**
+         * あと{time}モデレーターの活動がなければ招待制に切り替わります。
+         */
+        "warningBody": ParameterizedString<"time">;
+        /**
+         * 現在の登録方式を維持するにはログインしてください。
+         */
+        "warningHint": string;
+        /**
+         * 招待制に切り替わりました
+         */
+        "invite": string;
+        /**
+         * {days}日間モデレーターの活動がなかったため招待制に切り替わりました。
+         */
+        "inviteBody": ParameterizedString<"days">;
+        /**
+         * 登録方式はコントロールパネルで変更できます。
+         */
+        "inviteHint": string;
+    };
+    "_communityRecovery": {
+        /**
+         * JavaScriptを有効にしてください。
+         */
+        "noScript": string;
+        /**
+         * サービスを一時的に利用できません
+         */
+        "title": string;
+        /**
+         * 時間をおいて再試行してください。解決しない場合は管理者にエラーIDをお知らせください。
+         */
+        "serverError": string;
+        /**
+         * 再読み込み
+         */
+        "reload": string;
+        /**
+         * 詳細と復旧方法
+         */
+        "otherOption": string;
+        /**
+         * 設定とキャッシュを消去
+         */
+        "otherOption1": string;
+        /**
+         * 簡易版を開く
+         */
+        "otherOption2": string;
+        /**
+         * 修復ツールを開く
+         */
+        "otherOption3": string;
+        /**
+         * セーフモードで開く
+         */
+        "otherOption4": string;
+        /**
+         * オフラインです
+         */
+        "offline": string;
+        /**
+         * サーバーに接続できません
+         */
+        "connect": string;
+        /**
+         * ネットワーク接続を確認して再読み込みしてください。
+         */
+        "connection": string;
+        /**
+         * 時間をおいて再試行してください。
+         */
+        "retry": string;
+        /**
+         * ページを読み込めませんでした
+         */
+        "failed": string;
+        /**
+         * 再読み込みしてください。解決しない場合はセーフモードをお試しください。
+         */
+        "hint": string;
     };
 }

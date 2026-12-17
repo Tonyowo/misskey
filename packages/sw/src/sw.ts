@@ -46,15 +46,14 @@ async function respondToNavigation(request: Request): Promise<Response> {
 async function offlineContentHTML(serverError: boolean) {
 	// Do not start a second network request while offline.
 	const lang = await get<string>('lang').catch(() => undefined) || globalThis.navigator.language;
-	const zh = lang.startsWith('zh');
-	const cached = await caches.match(`/assets/locales/${lang}.${_VERSION_}.json`)
+	const code = /^zh-(TW|HK|MO|Hant)/i.test(lang) ? 'zh-TW' : lang.startsWith('zh') ? 'zh-CN' : lang.startsWith('ja') ? 'ja-JP' : 'en-US';
+	const local = _RECOVERY_LOCALES_[code];
+	const cached = code === 'en-US' && !lang.startsWith('en') ? await caches.match(`/assets/locales/${lang}.${_VERSION_}.json`)
 		.then(response => response?.json() as Promise<Locale> | undefined)
-		.catch(() => undefined);
-	const title = serverError ? (zh ? '服务暂时不可用' : 'Service temporarily unavailable') :
-		(zh ? '暂时无法连接' : cached?._offlineScreen?.header ?? 'Could not connect to the server');
-	const hint = serverError ? (zh ? '服务暂时没有响应，请稍后再试。' : 'Please try again in a moment.') :
-		(zh ? '请检查无线网络或移动数据，然后重新加载。' : 'Check your connection and try again.');
-	const retry = zh ? '重新加载' : cached?.reload ?? 'Reload';
+		.catch(() => undefined) : undefined;
+	const title = serverError ? local.title : cached?._offlineScreen?.header ?? local.connect;
+	const hint = serverError ? local.retry : local.connection;
+	const retry = cached?.reload ?? local.reload;
 	const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 	return `<!DOCTYPE html>
 <html lang="${/^[a-zA-Z-]+$/.test(lang) ? lang : 'en'}">
@@ -72,7 +71,7 @@ async function offlineContentHTML(serverError: boolean) {
 		</svg>
 	</div>
 	<h1>${escapeText(title)}</h1>
-	<p>${hint}</p>
+	<p>${escapeText(hint)}</p>
 	<button onclick="location.reload()">${escapeText(retry)}</button>
 </main>
 </body>
@@ -210,6 +209,10 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						switch (data.body.type) {
 							case 'receiveFollowRequest':
 								client = await swos.openClient('push', '/my/follow-requests', loginId);
+								break;
+							case 'workLike':
+							case 'workReply':
+								client = await swos.openClient('push', data.body.workPath, loginId);
 								break;
 							case 'reaction':
 								client = await swos.openNote(data.body.note.id, loginId);

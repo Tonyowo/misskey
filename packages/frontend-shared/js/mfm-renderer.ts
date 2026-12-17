@@ -50,6 +50,7 @@ export type MfmEvents = {
 
 export type MfmRendererConfig = {
 	replyVisibleLabel: () => string;
+	hashtagLabel?: (tag: string) => string;
 	/**
 	 * 描画時に呼ばれる
 	 * 循環インポートを防ぐために、単純なkey-valueではなく関数を採用
@@ -435,7 +436,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						to: isNote ? `/tags/${encodeURIComponent(token.props.hashtag)}` : `/user-tags/${encodeURIComponent(token.props.hashtag)}`,
 						style: 'color:var(--MI_THEME-hashtag);',
 						...hashtagProps,
-					}, { default: () => `#${token.props.hashtag}` })];
+					}, { default: () => `#${isNote && config.hashtagLabel ? config.hashtagLabel(token.props.hashtag) : token.props.hashtag}` })];
 				}
 
 				case 'blockCode': {

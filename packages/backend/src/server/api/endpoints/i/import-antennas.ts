@@ -11,6 +11,7 @@ import type { AntennasRepository, DriveFilesRepository, UsersRepository, MiAnten
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { validateExportedAntenna } from '@/queue/processors/ImportAntennasProcessorService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -24,6 +25,7 @@ export const meta = {
 		max: 1,
 	},
 	errors: {
+		invalidData: { message: 'Invalid antenna export.', code: 'INVALID_IMPORT', id: 'e73c63b1-2857-4d7c-9a66-2268cf946167' },
 		noSuchFile: {
 			message: 'No such file.',
 			code: 'NO_SUCH_FILE',
@@ -50,9 +52,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		contents: { type: 'string', maxLength: 65536 },
 		fileId: { type: 'string', format: 'misskey:id' },
 	},
-	required: ['fileId'],
+	required: [],
 } as const;
 
 @Injectable() // eslint-disable-next-line import/no-default-export
@@ -74,15 +77,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		super(meta, paramDef, async (ps, me) => {
 			const userExist = await this.usersRepository.exists({ where: { id: me.id } });
 			if (!userExist) throw new ApiError(meta.errors.noSuchUser);
-			const file = await this.driveFilesRepository.findOneBy({ id: ps.fileId, userId: me.id });
-			if (file === null) throw new ApiError(meta.errors.noSuchFile);
-			if (file.size === 0) throw new ApiError(meta.errors.emptyFile);
-			const antennas: (_Antenna & { userListAccts: string[] | null })[] = JSON.parse(await this.downloadService.downloadTextFile(file.url));
+			let source = ps.contents;
+			if (source == null) {
+				if (!ps.fileId) throw new ApiError(meta.errors.noSuchFile);
+				const file = await this.driveFilesRepository.findOneBy({ id: ps.fileId, userId: me.id });
+				if (!file) throw new ApiError(meta.errors.noSuchFile);
+				if (!file.size) throw new ApiError(meta.errors.emptyFile);
+				source = await this.downloadService.downloadTextFile(file.url);
+			} else if (ps.fileId || Buffer.byteLength(source) > 65536) {
+				throw new ApiError(meta.errors.invalidData);
+			}
+			let antennas: Antenna;
+			try {
+				antennas = JSON.parse(source);
+				if (!Array.isArray(antennas) || !antennas.length || !antennas.every(item => validateExportedAntenna(item))) throw new Error();
+			} catch {
+				throw new ApiError(meta.errors.invalidData);
+			}
 			const currentAntennasCount = await this.antennasRepository.countBy({ userId: me.id });
-			if (currentAntennasCount + antennas.length >= (await this.roleService.getUserPolicies(me.id)).antennaLimit) {
+			if (currentAntennasCount + antennas.length > (await this.roleService.getUserPolicies(me.id)).antennaLimit) {
 				throw new ApiError(meta.errors.tooManyAntennas);
 			}
-			this.queueService.createImportAntennasJob(me, antennas);
+			await this.queueService.createImportAntennasJob(me, antennas);
 		});
 	}
 }

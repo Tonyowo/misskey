@@ -449,6 +449,10 @@ function renderEditorContent(selection: SelectionRange | null = focused.value ? 
 		fragment.append(createTokenCaretAnchorNode());
 	}
 
+	// A final newline alone has no visible caret position in contenteditable.
+	// Reuse the zero-length token anchor so serialization and offsets stay in sync.
+	if (renderedText.value.endsWith('\n')) fragment.append(createTokenCaretAnchorNode());
+
 	const scrollLeft = editorEl.value.scrollLeft;
 	const scrollTop = editorEl.value.scrollTop;
 	editorEl.value.replaceChildren(fragment);
@@ -460,13 +464,32 @@ function renderEditorContent(selection: SelectionRange | null = focused.value ? 
 	}
 }
 
+// Native editing can create sibling blocks instead of inserting a text newline.
+function isLineBlock(node: Node | null) {
+	return node !== editorEl.value && (node instanceof HTMLDivElement || node instanceof HTMLParagraphElement);
+}
+
+function startsNewLine(node: Node) {
+	return node !== editorEl.value && node.previousSibling != null &&
+		(isLineBlock(node) || isLineBlock(node.previousSibling));
+}
+
+function breakText(node: HTMLBRElement) {
+	// A solitary BR holds the caret in an otherwise empty block.
+	return isLineBlock(node.parentNode) && !node.previousSibling && !node.nextSibling ? '' : '\n';
+}
+
 function serializeNode(node: Node): string {
+	return (startsNewLine(node) ? '\n' : '') + serializeContent(node);
+}
+
+function serializeContent(node: Node): string {
 	if (node.nodeType === Node.TEXT_NODE) {
 		return stripCaretAnchors(node.textContent ?? '');
 	}
 
 	if (node instanceof HTMLBRElement) {
-		return '\n';
+		return breakText(node);
 	}
 
 	if (node instanceof HTMLElement && node.dataset.raw != null) {
@@ -481,28 +504,13 @@ function getCurrentText(): string {
 	return Array.from(editorEl.value.childNodes).map(serializeNode).join('');
 }
 
-function getNodeRawLength(node: Node): number {
-	if (node.nodeType === Node.TEXT_NODE) {
-		return getRawTextLength(node.textContent ?? '');
-	}
-
-	if (node instanceof HTMLBRElement) {
-		return 1;
-	}
-
-	if (node instanceof HTMLElement && node.dataset.raw != null) {
-		return node.dataset.raw.length;
-	}
-
-	return Array.from(node.childNodes).reduce((sum, child) => sum + getNodeRawLength(child), 0);
-}
-
 function getPointOffset(container: Node, offset: number): number {
 	if (editorEl.value == null) return 0;
 
 	let total = 0;
 
 	const walk = (node: Node): number | null => {
+		if (startsNewLine(node)) total++;
 		if (node === container) {
 			if (node.nodeType === Node.TEXT_NODE) {
 				return total + getRawTextLength(node.textContent ?? '', offset);
@@ -514,7 +522,7 @@ function getPointOffset(container: Node, offset: number): number {
 
 			let partial = total;
 			for (let i = 0; i < Math.min(offset, node.childNodes.length); i++) {
-				partial += getNodeRawLength(node.childNodes[i]);
+				partial += serializeNode(node.childNodes[i]).length;
 			}
 			return partial;
 		}
@@ -525,7 +533,7 @@ function getPointOffset(container: Node, offset: number): number {
 		}
 
 		if (node instanceof HTMLBRElement) {
-			total += 1;
+			total += breakText(node).length;
 			return null;
 		}
 
@@ -580,6 +588,12 @@ function getPointForOffset(targetOffset: number): { node: Node; offset: number }
 	let remaining = Math.max(0, Math.min(targetOffset, getCurrentText().length));
 
 	const walk = (node: Node): { node: Node; offset: number } | null => {
+		if (startsNewLine(node)) {
+			if (remaining === 0 && node.parentNode) {
+				return { node: node.parentNode, offset: Array.from(node.parentNode.childNodes).findIndex(child => child === node) };
+			}
+			remaining--;
+		}
 		if (node.nodeType === Node.TEXT_NODE) {
 			const text = node.textContent ?? '';
 			const length = getRawTextLength(text);
@@ -593,10 +607,11 @@ function getPointForOffset(targetOffset: number): { node: Node; offset: number }
 		if (node instanceof HTMLBRElement) {
 			const parent = node.parentNode ?? editor;
 			const index = Array.from(parent.childNodes).indexOf(node);
-			if (remaining <= 1) {
+			const length = breakText(node).length;
+			if (remaining <= length) {
 				return { node: parent, offset: remaining === 0 ? index : index + 1 };
 			}
-			remaining -= 1;
+			remaining -= length;
 			return null;
 		}
 

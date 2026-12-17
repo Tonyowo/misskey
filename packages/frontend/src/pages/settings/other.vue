@@ -4,149 +4,156 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/other" :label="i18n.ts.other" :keywords="['other']" icon="ti ti-dots">
-	<div class="_gaps_m">
-		<!--
-		<MkSwitch v-model="$i.injectFeaturedNote" @update:model-value="onChangeInjectFeaturedNote">
-			<template #label>{{ i18n.ts.showFeaturedNotesInTimeline }}</template>
-		</MkSwitch>
-		-->
+<SearchMarker v-slot="{ isParentOfTarget }" path="/settings/other" :label="i18n.ts._communityPreferences.advanced" :keywords="['other']" icon="ti ti-dots">
+	<MkA v-for="item in links" :key="item.to" :class="ui.row" :to="item.to">
+		<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+	</MkA>
+	<details :class="ui.details" :open="isParentOfTarget">
+		<summary>{{ i18n.ts.advancedSettings }}</summary>
+		<div class="_gaps_m">
+			<!--
+			<MkSwitch v-model="$i.injectFeaturedNote" @update:model-value="onChangeInjectFeaturedNote">
+				<template #label>{{ i18n.ts.showFeaturedNotesInTimeline }}</template>
+			</MkSwitch>
+			-->
 
-		<!--
-		<MkSwitch v-model="reportError">{{ i18n.ts.sendErrorReports }}<template #caption>{{ i18n.ts.sendErrorReportsDescription }}</template></MkSwitch>
-		-->
+			<!--
+			<MkSwitch v-model="reportError">{{ i18n.ts.sendErrorReports }}<template #caption>{{ i18n.ts.sendErrorReportsDescription }}</template></MkSwitch>
+			-->
 
-		<div class="_gaps_s">
-			<SearchMarker :keywords="['account', 'info']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.accountInfo }}</SearchLabel></template>
+			<div class="_gaps_s">
+				<SearchMarker :keywords="['account', 'info']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.accountInfo }}</SearchLabel></template>
 
-					<div class="_gaps_m">
-						<MkKeyValue>
-							<template #key>ID</template>
-							<template #value><span class="_monospace">{{ $i.id }}</span></template>
-						</MkKeyValue>
+						<div class="_gaps_m">
+							<MkKeyValue>
+								<template #key>ID</template>
+								<template #value><span class="_monospace">{{ $i.id }}</span></template>
+							</MkKeyValue>
 
-						<MkKeyValue>
-							<template #key>{{ i18n.ts.registeredDate }}</template>
-							<template #value><MkTime :time="$i.createdAt" mode="detail"/></template>
-						</MkKeyValue>
+							<MkKeyValue>
+								<template #key>{{ i18n.ts.registeredDate }}</template>
+								<template #value><MkTime :time="$i.createdAt" mode="detail"/></template>
+							</MkKeyValue>
 
-						<SearchMarker :keywords="['role', 'policy']">
-							<MkFolder>
-								<template #icon><i class="ti ti-badges"></i></template>
-								<template #label><SearchLabel>{{ i18n.ts._role.policies }}</SearchLabel></template>
+							<SearchMarker :keywords="['role', 'policy']">
+								<MkFolder>
+									<template #icon><i class="ti ti-badges"></i></template>
+									<template #label><SearchLabel>{{ i18n.ts._role.policies }}</SearchLabel></template>
 
-								<div class="_gaps_s">
-									<div v-for="policy in Object.keys($i.policies)" :key="policy">
-										{{ policy }} ... {{ $i.policies[policy as keyof typeof $i.policies] }}
+									<div class="_gaps_s">
+										<div v-for="policy in Object.keys($i.policies)" :key="policy">
+											{{ policy }} ... {{ $i.policies[policy as keyof typeof $i.policies] }}
+										</div>
 									</div>
-								</div>
-							</MkFolder>
-						</SearchMarker>
-					</div>
-				</MkFolder>
-			</SearchMarker>
+								</MkFolder>
+							</SearchMarker>
+						</div>
+					</MkFolder>
+				</SearchMarker>
 
-			<SearchMarker :keywords="['roles']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-badges"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.rolesAssignedToMe }}</SearchLabel></template>
+				<SearchMarker :keywords="['roles']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-badges"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.rolesAssignedToMe }}</SearchLabel></template>
 
-					<div class="_gaps_s">
-						<MkRolePreview v-for="role in $i.roles" :key="role.id" :role="role" :forModeration="false"/>
-					</div>
-				</MkFolder>
-			</SearchMarker>
+						<div class="_gaps_s">
+							<MkRolePreview v-for="role in $i.roles" :key="role.id" :role="role" :forModeration="false"/>
+						</div>
+					</MkFolder>
+				</SearchMarker>
 
-			<SearchMarker :keywords="['account', 'move', 'migration']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-plane"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.accountMigration }}</SearchLabel></template>
+				<SearchMarker :keywords="['account', 'move', 'migration']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-plane"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.accountMigration }}</SearchLabel></template>
 
-					<XMigration/>
-				</MkFolder>
-			</SearchMarker>
+						<XMigration/>
+					</MkFolder>
+				</SearchMarker>
 
-			<SearchMarker :keywords="['account', 'close', 'delete']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-alert-triangle"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.closeAccount }}</SearchLabel></template>
+				<SearchMarker :keywords="['account', 'close', 'delete']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-alert-triangle"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.closeAccount }}</SearchLabel></template>
 
-					<div class="_gaps_m">
-						<FormInfo warn>{{ i18n.ts._accountDelete.mayTakeTime }}</FormInfo>
-						<FormInfo>{{ i18n.ts._accountDelete.sendEmail }}</FormInfo>
-						<MkButton v-if="!$i.isDeleted" danger @click="deleteAccount"><SearchText>{{ i18n.ts._accountDelete.requestAccountDelete }}</SearchText></MkButton>
-						<MkButton v-else disabled>{{ i18n.ts._accountDelete.inProgress }}</MkButton>
-					</div>
-				</MkFolder>
-			</SearchMarker>
+						<div class="_gaps_m">
+							<FormInfo warn>{{ i18n.ts._accountDelete.mayTakeTime }}</FormInfo>
+							<FormInfo>{{ i18n.ts._accountDelete.sendEmail }}</FormInfo>
+							<MkButton v-if="!$i.isDeleted" danger @click="deleteAccount"><SearchText>{{ i18n.ts._accountDelete.requestAccountDelete }}</SearchText></MkButton>
+							<MkButton v-else disabled>{{ i18n.ts._accountDelete.inProgress }}</MkButton>
+						</div>
+					</MkFolder>
+				</SearchMarker>
 
-			<SearchMarker :keywords="['experimental', 'feature', 'flags']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-flask"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.experimentalFeatures }}</SearchLabel></template>
+				<SearchMarker :keywords="['experimental', 'feature', 'flags']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-flask"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.experimentalFeatures }}</SearchLabel></template>
 
-					<div class="_gaps_m">
-						<MkSwitch v-model="skipNoteRender">
-							<template #label>Enable note render skipping</template>
-						</MkSwitch>
-						<MkSwitch v-model="stackingRouterView">
-							<template #label>Enable stacking router view</template>
-						</MkSwitch>
-						<MkSwitch v-model="enableFolderPageView">
-							<template #label>Enable folder page view</template>
-						</MkSwitch>
-						<MkSwitch v-model="enableHapticFeedback">
-							<template #label>Enable haptic feedback</template>
-						</MkSwitch>
-						<MkSwitch v-model="enableWebTranslatorApi">
-							<template #label>Enable in-browser translator API</template>
-						</MkSwitch>
-					</div>
-				</MkFolder>
-			</SearchMarker>
+						<div class="_gaps_m">
+							<MkSwitch v-model="skipNoteRender">
+								<template #label>Enable note render skipping</template>
+							</MkSwitch>
+							<MkSwitch v-model="stackingRouterView">
+								<template #label>Enable stacking router view</template>
+							</MkSwitch>
+							<MkSwitch v-model="enableFolderPageView">
+								<template #label>Enable folder page view</template>
+							</MkSwitch>
+							<MkSwitch v-model="enableHapticFeedback">
+								<template #label>Enable haptic feedback</template>
+							</MkSwitch>
+							<MkSwitch v-model="enableWebTranslatorApi">
+								<template #label>Enable in-browser translator API</template>
+							</MkSwitch>
+						</div>
+					</MkFolder>
+				</SearchMarker>
 
-			<SearchMarker :keywords="['developer', 'mode', 'debug']">
-				<MkFolder>
-					<template #icon><SearchIcon><i class="ti ti-code"></i></SearchIcon></template>
-					<template #label><SearchLabel>{{ i18n.ts.developer }}</SearchLabel></template>
+				<SearchMarker :keywords="['developer', 'mode', 'debug']">
+					<MkFolder>
+						<template #icon><SearchIcon><i class="ti ti-code"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts.developer }}</SearchLabel></template>
 
-					<div class="_gaps_m">
-						<MkSwitch v-model="devMode">
-							<template #label>{{ i18n.ts.devMode }}</template>
-						</MkSwitch>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-		</div>
-
-		<hr>
-
-		<FormLink to="/registry"><template #icon><i class="ti ti-adjustments"></i></template>{{ i18n.ts.registry }}</FormLink>
-
-		<hr>
-
-		<MkButton @click="resetAllTips"><i class="ti ti-bulb"></i> {{ i18n.ts.redisplayAllTips }}</MkButton>
-		<MkButton @click="hideAllTips"><i class="ti ti-bulb-off"></i> {{ i18n.ts.hideAllTips }}</MkButton>
-
-		<hr>
-
-		<template v-if="$i.policies.chatAvailability !== 'unavailable'">
-			<MkButton @click="readAllChatMessages">{{ i18n.ts.readAllChatMessages }}</MkButton>
+						<div class="_gaps_m">
+							<MkSwitch v-model="devMode">
+								<template #label>{{ i18n.ts.devMode }}</template>
+							</MkSwitch>
+						</div>
+					</MkFolder>
+				</SearchMarker>
+			</div>
 
 			<hr>
-		</template>
 
-		<MkButton v-if="storagePersistenceSupported && !storagePersisted" @click="enableStoragePersistence">{{ i18n.ts._settings.settingsPersistence_title }}</MkButton>
+			<FormLink to="/registry"><template #icon><i class="ti ti-adjustments"></i></template>{{ i18n.ts.registry }}</FormLink>
 
-		<MkButton @click="forceCloudBackup">{{ i18n.ts._preferencesBackup.forceBackup }}</MkButton>
-	</div>
+			<hr>
+
+			<MkButton @click="resetAllTips"><i class="ti ti-bulb"></i> {{ i18n.ts.redisplayAllTips }}</MkButton>
+			<MkButton @click="hideAllTips"><i class="ti ti-bulb-off"></i> {{ i18n.ts.hideAllTips }}</MkButton>
+
+			<hr>
+
+			<template v-if="$i.policies.chatAvailability !== 'unavailable'">
+				<MkButton @click="readAllChatMessages">{{ i18n.ts.readAllChatMessages }}</MkButton>
+
+				<hr>
+			</template>
+
+			<MkButton v-if="storagePersistenceSupported && !storagePersisted" @click="enableStoragePersistence">{{ i18n.ts._settings.settingsPersistence_title }}</MkButton>
+
+			<MkButton @click="forceCloudBackup">{{ i18n.ts._preferencesBackup.forceBackup }}</MkButton>
+		</div>
+	</details>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
+import ui from './account.module.scss';
 import { computed, watch } from 'vue';
 import XMigration from './migration.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -167,9 +174,11 @@ import MkRolePreview from '@/components/MkRolePreview.vue';
 import { signout } from '@/signout.js';
 import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/tips.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
-import { cloudBackup } from '@/preferences/utility.js';
+import { backupCurrentProfile } from '@/preferences/utility.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { emitChatHomeInvalidated } from '@/pages/chat/state.js';
+
+const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();
 
@@ -191,6 +200,8 @@ async function deleteAccount() {
 	{
 		const { canceled } = await os.confirm({
 			type: 'warning',
+			danger: true,
+			okText: i18n.ts.continue,
 			text: i18n.ts.deleteAccountConfirm,
 		});
 		if (canceled) return;
@@ -230,8 +241,7 @@ async function readAllChatMessages() {
 }
 
 async function forceCloudBackup() {
-	await cloudBackup();
-	os.success();
+	await backupCurrentProfile();
 }
 
 const headerActions = computed(() => []);
@@ -239,7 +249,18 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.other,
+	title: labels.advanced,
 	icon: 'ti ti-dots',
 }));
+const links = [
+	{ title: i18n.ts._settings.accountData, to: '/settings/account-data', icon: 'ti-folder' },
+	{ title: i18n.ts._settings.serviceConnection, to: '/settings/connect', icon: 'ti-link' },
+	{ title: i18n.ts._communityLayout.profiles, to: '/settings/profiles', icon: 'ti-device-mobile' },
+	{ title: i18n.ts.statusbar, to: '/settings/statusbar', icon: 'ti-layout-bottombar' },
+	{ title: labels.columns, to: '/settings/deck', icon: 'ti-layout-grid' },
+	{ title: i18n.ts.plugins, to: '/settings/plugin', icon: 'ti-plug' },
+	{ title: i18n.ts.customCss, to: '/settings/custom-css', icon: 'ti-edit' },
+	{ title: i18n.ts._webhookSettings.createWebhook, to: '/settings/webhook/new', icon: 'ti-webhook' },
+];
+
 </script>

@@ -83,3 +83,8 @@ vite.config.local-dev.ts.timestamp-*
 
 # Affinity
 *.af~lock~
+
+# Local recovery archives
+*.dump
+*.dump.sha256
+/backups/

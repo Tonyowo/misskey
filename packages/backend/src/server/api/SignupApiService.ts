@@ -14,8 +14,9 @@ import { CaptchaService } from '@/core/CaptchaService.js';
 import { IdService } from '@/core/IdService.js';
 import { SignupService } from '@/core/SignupService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { EmailService } from '@/core/EmailService.js';
-import { createSignupEmail } from '@/core/email/EmailTemplates.js';
+import { createSignupEmail, mailLanguage } from '@/core/email/EmailTemplates.js';
 import { MiLocalUser } from '@/models/User.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
 import { bindThis } from '@/decorators.js';
@@ -56,6 +57,7 @@ export class SignupApiService {
 		private signupService: SignupService,
 		private signinService: SigninService,
 		private emailService: EmailService,
+		private registry: RegistryApiService,
 	) {
 	}
 
@@ -213,8 +215,8 @@ export class SignupApiService {
 
 				const link = `${this.config.url}/signup-complete/${code}`;
 
-				const email = createSignupEmail(link);
-				this.emailService.sendEmail(emailAddress!, email.subject, email.html, email.text);
+				const email = createSignupEmail(link, request.headers['accept-language']);
+				this.emailService.sendAccountEmail(emailAddress!, email);
 
 				if (ticket) {
 					await this.registrationTicketsRepository.update(ticket.id, {
@@ -247,6 +249,7 @@ export class SignupApiService {
 					});
 				}
 
+				await this.registry.set(account.id, null, ['wowcool'], 'emailLanguage', mailLanguage(request.headers['accept-language'])).catch(() => undefined);
 				const res = await this.userEntityService.pack(account, account, {
 					schema: 'MeDetailed',
 					includeSecrets: true,
@@ -372,7 +375,8 @@ export class SignupApiService {
 				});
 			}
 
-			return this.signinService.signin(request, reply, account as MiLocalUser);
+			await this.registry.set(account.id, null, ['wowcool'], 'emailLanguage', mailLanguage(request.headers['accept-language'])).catch(() => undefined);
+			return this.signinService.signin(request, reply, account as MiLocalUser, true);
 		} catch (err) {
 			throw new FastifyReplyError(400, typeof err === 'string' ? err : (err as Error).toString());
 		}

@@ -4,22 +4,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal
+<MkModalWindow
 	ref="modal"
-	:preferType="'dialog'"
+	:width="424"
+	:height="null"
+	branded
 	@click="onClose"
-	@closed="emit('closed')"
+	@close="onClose"
+	@esc="onClose"
+	@closed="onClosed"
 >
-	<div :class="$style.root">
-		<div :class="$style.header">
-			<div :class="$style.headerText"><i class="ti ti-login-2"></i> {{ i18n.ts.login }}</div>
-			<button :class="$style.closeButton" class="_button" @click="onClose"><i class="ti ti-x"></i></button>
-		</div>
-		<div :class="$style.content">
-			<MkSignin :autoSet="autoSet" :message="message" :openOnRemote="openOnRemote" :initialUsername="initialUsername" @login="onLogin"/>
-		</div>
+	<template #header>{{ i18n.ts._communityLayout.welcomeTitle }}</template>
+	<div :class="$style.content" role="dialog" aria-modal="true" :aria-label="i18n.ts.login">
+		<MkSignin ref="form" :autoSet="autoSet" :message="message" :openOnRemote="openOnRemote" :initialUsername="initialUsername" @login="onLogin"/>
+		<button v-if="autoSet && !$i" type="button" class="_textButton" :class="$style.signup" :disabled="form?.waiting" data-testid="signin-to-signup" @click="openSignup">{{ i18n.ts._communityLayout.signupLink }}</button>
 	</div>
-</MkModal>
+</MkModalWindow>
 </template>
 
 <script lang="ts" setup>
@@ -27,7 +27,8 @@ import * as Misskey from 'misskey-js';
 import { useTemplateRef } from 'vue';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import MkSignin from '@/components/MkSignin.vue';
-import MkModal from '@/components/MkModal.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 
 withDefaults(defineProps<{
@@ -46,11 +47,27 @@ const emit = defineEmits<{
 	(ev: 'done', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
 	(ev: 'closed'): void;
 	(ev: 'cancelled'): void;
+	(ev: 'signup'): void;
 }>();
 
+const form = useTemplateRef('form');
 const modal = useTemplateRef('modal');
 
+let switching = false;
+
+function openSignup() {
+	if (form.value?.waiting || switching) return;
+	switching = true;
+	modal.value?.close();
+}
+
+function onClosed() {
+	if (switching) emit('signup');
+	emit('closed');
+}
+
 function onClose() {
+	if (switching || form.value?.waiting) return;
 	emit('cancelled');
 	if (modal.value) modal.value.close();
 }
@@ -62,48 +79,14 @@ function onLogin(res: Misskey.entities.SigninFlowResponse & { finished: true }) 
 </script>
 
 <style lang="scss" module>
-.root {
-	overflow: auto;
-	margin: auto;
-	position: relative;
-	width: 100%;
-	max-width: 400px;
-	height: 100%;
-	max-height: 450px;
-	box-sizing: border-box;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
-}
-
-.header {
-	position: sticky;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 50px;
-	box-sizing: border-box;
-	display: flex;
-	align-items: center;
-	font-weight: bold;
-	backdrop-filter: var(--MI-blur, blur(15px));
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	z-index: 1;
-}
-
-.headerText {
-	padding: 0 20px;
-	box-sizing: border-box;
-}
-
-.closeButton {
-	margin-left: auto;
-	padding: 16px;
-	font-size: 16px;
-	line-height: 16px;
-}
-
 .content {
-	padding: 32px;
-	box-sizing: border-box;
+	padding: 16px var(--MI-authPadding) var(--MI-authBottom);
+}
+
+.signup {
+	display: block;
+	min-height: 44px;
+	margin: 0 auto;
+	font-weight: 500;
 }
 </style>

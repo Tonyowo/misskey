@@ -13,7 +13,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<details v-if="announcementsStatus === 'active'">
 				<summary style="cursor: pointer;">{{ i18n.ts._communitySeason.create }}</summary>
 				<p>{{ i18n.ts._communitySeason.hint }}</p>
+				<MkSelect v-model="category" :items="categoryItems">
+					<template #label>{{ i18n.ts.category }}</template>
+				</MkSelect>
 				<div class="_buttons">
+					<MkButton :disabled="loading" rounded @click="add(category ? '【活动】【' + category + '】' : '【活动】')"><i class="ti ti-calendar-event"></i> {{ i18n.ts._communityLayout.eventLabel }}</MkButton>
 					<MkButton v-for="kind in seasonCategories" :key="kind.key" :disabled="loading" rounded @click="add(kind.prefix)">
 						<i :class="kind.icon" aria-hidden="true"></i> {{ i18n.ts._communitySeason[kind.key] }}
 					</MkButton>
@@ -37,18 +41,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #caption>
 						<span :class="$style.announcementText">{{ announcement.text }}</span>
-					</template>
-					<template #suffix>
 						<span v-if="announcement.autoArchiveAt" :class="$style.autoArchiveAt">
-							<i class="ti ti-calendar-time"></i> {{ i18n.ts._announcement.autoArchiveAt }}: <MkTime :key="announcement.autoArchiveAt" :time="announcement.autoArchiveAt" mode="absolute"/>
+							<i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts._announcement.autoArchiveAt }} · {{ announcement.autoArchiveAt.replace('T', ' ') }}
 						</span>
 					</template>
 					<template #footer>
-						<div class="_buttons">
-							<MkButton rounded primary @click="save(announcement)"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
-							<MkButton v-if="announcement.id != null && announcement.isActive" rounded @click="archive(announcement)"><i class="ti ti-check"></i> {{ i18n.ts._announcement.end }} ({{ i18n.ts.archive }})</MkButton>
-							<MkButton v-if="announcement.id != null && !announcement.isActive" rounded @click="unarchive(announcement)"><i class="ti ti-restore"></i> {{ i18n.ts.unarchive }}</MkButton>
-							<MkButton v-if="announcement.id != null" rounded danger @click="del(announcement)"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+						<div :class="$style.actions">
+							<MkButton rounded primary full @click="save(announcement)"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+							<MkButton v-if="announcement.id != null" rounded :aria-label="i18n.ts.more" @click="manage(announcement, $event)"><i class="ti ti-dots"></i> {{ i18n.ts.more }}</MkButton>
 						</div>
 					</template>
 
@@ -60,6 +60,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkTextarea v-model="announcement.text" mfmAutocomplete :mfmPreview="true">
 							<template #label>{{ i18n.ts.text }}</template>
 						</MkTextarea>
+						<XEventTarget v-if="!announcement.userId && announcement.title.startsWith('【活动】')" v-model="announcement.eventTarget" :text="announcement.text" :existing="announcement.forExistingUsers" :ends="announcement.autoArchiveAt"/>
+						<MkA v-if="announcement.id && announcement.eventTarget?.startsWith('album:')" class="_link" :to="'/announcements/' + announcement.id">{{ i18n.ts._communityEvent.review }}</MkA>
 						<MkInput v-model="announcement.imageUrl" type="url">
 							<template #label>{{ i18n.ts.imageUrl }}</template>
 						</MkInput>
@@ -67,6 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #label>{{ i18n.ts._announcement.autoArchiveAt }}</template>
 							<template #caption>{{ i18n.ts._announcement.autoArchiveAtDescription }}</template>
 						</MkInput>
+						<h3 :class="$style.section">{{ i18n.ts.advancedSettings }}</h3>
 						<MkRadios
 							v-model="announcement.icon"
 							:options="[
@@ -121,12 +124,15 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import { instance } from '@/instance.js';
+import { starterCategories } from '@/utility/interest-directory.js';
 import { seasonCategories } from '@/utility/community-growth.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkFolder from '@/components/MkFolder.vue';
+import XEventTarget from './event-target.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -143,10 +149,18 @@ const {
 	initialValue: 'active',
 });
 
+const categories = (instance.interestCategories ?? starterCategories()).filter(row => !row.hidden);
+const { model: category, def: categoryItems } = useMkSelect({
+	items: [{ label: i18n.ts._communityLayout.eventLabel, value: '' }, ...categories.map(row => ({ label: row.name, value: row.name }))],
+	initialValue: '' as string,
+});
+
 const loading = ref(true);
 const loadingMore = ref(false);
 
-const createAnnouncementErrors: ApiWithDialogCustomErrors = {
+const announcementErrors: ApiWithDialogCustomErrors = {
+	'2989e0fa-ca07-4633-91b1-a997e00d1d13': { title: i18n.ts._communityGrowth.target, text: i18n.ts._communityGrowth.invalid },
+	'896abaf2-edb6-4117-9dfa-e11260c7e01f': { title: i18n.ts._communityGrowth.target, text: i18n.ts._communityGrowth.invalid },
 	'2a892bd5-487d-46a2-a5fe-3d85ad51defe': {
 		title: i18n.ts._announcement.autoArchiveAt,
 		text: i18n.ts._announcement.autoArchiveAtMustBeInFuture,
@@ -194,8 +208,9 @@ function add(prefix = '') {
 	announcements.value.unshift({
 		_id: genId(),
 		id: null,
-		title: prefix || 'New announcement',
+		title: prefix || i18n.ts._communityPanel.announcement,
 		text: '',
+		eventTarget: null,
 		imageUrl: null,
 		icon: 'info',
 		display: 'normal',
@@ -208,52 +223,67 @@ function add(prefix = '') {
 	});
 }
 
+function manage(item: EditableAnnouncement, ev: MouseEvent) {
+	os.popupMenu([
+		!item.userId && item.title.startsWith('【活动】') ? {
+			icon: 'ti ti-copy', text: i18n.ts._communityEvent.copyEvent,
+			action: () => {
+				add(item.title);
+				Object.assign(announcements.value[0], { title: item.title, text: item.text, imageUrl: item.imageUrl, eventTarget: item.eventTarget, forExistingUsers: item.forExistingUsers });
+			},
+		} : null,
+		item.isActive
+			? { icon: 'ti ti-archive', text: i18n.ts.archive, action: () => archive(item) }
+			: { icon: 'ti ti-restore', text: i18n.ts.unarchive, action: () => unarchive(item) },
+		{ icon: 'ti ti-trash', text: i18n.ts.delete, danger: true, action: () => del(item) },
+	], ev.currentTarget as HTMLElement);
+}
+
 async function del(announcement: (typeof announcements)['value'][number]) {
 	if (announcement.id == null) return;
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.deleteAreYouSure({ x: announcement.title }),
 	});
 	if (canceled) return;
+	await os.apiWithDialog('admin/announcements/delete', { id: announcement.id });
 	announcements.value = announcements.value.filter(x => x !== announcement);
-	misskeyApi('admin/announcements/delete', {
-		id: announcement.id,
-	});
 }
 
 async function archive(announcement: (typeof announcements)['value'][number]) {
 	if (announcement.id == null) return;
-	const { _id, id, autoArchiveAt, originalAutoArchiveAt, ...data } = announcement; // APIに不要な項目を消す
-	await os.apiWithDialog('admin/announcements/update', {
-		...data,
-		id,
-		isActive: false,
-		autoArchiveAt: toAutoArchiveAt(autoArchiveAt, originalAutoArchiveAt),
-	});
+	const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._announcement.end, text: announcement.title, plainText: true, okText: i18n.ts.archive });
+	if (canceled) return;
+	await os.apiWithDialog('admin/announcements/update', { id: announcement.id, isActive: false });
 	refresh();
 }
 
 async function unarchive(announcement: (typeof announcements)['value'][number]) {
 	if (announcement.id == null) return;
-	const { _id, id, autoArchiveAt, originalAutoArchiveAt, ...data } = announcement; // APIに不要な項目を消す
-	const autoArchiveAtMs = toAutoArchiveAt(autoArchiveAt, originalAutoArchiveAt);
+	const ends = announcement.originalAutoArchiveAt;
 	await os.apiWithDialog('admin/announcements/update', {
-		...data,
-		id,
+		id: announcement.id,
 		isActive: true,
-		autoArchiveAt: autoArchiveAtMs != null && autoArchiveAtMs <= Date.now() ? null : autoArchiveAtMs,
-	});
+		autoArchiveAt: ends && Date.parse(ends) <= Date.now() ? null : undefined,
+	}, undefined, announcementErrors);
 	refresh();
 }
 
 async function save(announcement: (typeof announcements)['value'][number]) {
-	if (seasonCategories.some(kind => announcement.title.trim() === kind.prefix)) {
+	if (!announcement.title.startsWith('【活动】')) announcement.eventTarget = null;
+	if (announcement.eventTarget === '') {
+		await os.alert({ type: 'warning', text: i18n.ts._communityGrowth.invalid });
+		return;
+	}
+	if (/^【活动】(?:【[^】]+】)?$/.test(announcement.title.trim()) || seasonCategories.some(kind => announcement.title.trim() === kind.prefix)) {
 		await os.alert({ type: 'warning', text: i18n.ts._communitySeason.hint });
 		return;
 	}
 	const { _id, id, isActive, reads, autoArchiveAt, originalAutoArchiveAt, ...data } = announcement; // APIに不要な項目を消す
 	const autoArchiveAtMs = toAutoArchiveAt(autoArchiveAt, originalAutoArchiveAt);
-	if (id == null) {
+	if (id == null || (isActive && announcement.eventTarget != null)) {
 		if (autoArchiveAtMs != null && (Number.isNaN(autoArchiveAtMs) || autoArchiveAtMs <= Date.now())) {
 			await os.alert({
 				type: 'error',
@@ -262,11 +292,12 @@ async function save(announcement: (typeof announcements)['value'][number]) {
 			});
 			return;
 		}
-
+	}
+	if (id == null) {
 		await os.apiWithDialog('admin/announcements/create', {
 			...data,
 			autoArchiveAt: autoArchiveAtMs,
-		}, undefined, createAnnouncementErrors);
+		}, undefined, announcementErrors);
 		refresh();
 	} else {
 		await os.apiWithDialog('admin/announcements/update', {
@@ -274,7 +305,7 @@ async function save(announcement: (typeof announcements)['value'][number]) {
 			id,
 			isActive,
 			autoArchiveAt: autoArchiveAtMs,
-		});
+		}, undefined, announcementErrors);
 	}
 }
 
@@ -316,6 +347,13 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.section {
+	border-top: 1px solid var(--MI_THEME-divider);
+	margin: 4px 0 0;
+	padding-top: 16px;
+	font-size: 15px;
+}
+
 .announcementText {
 	display: block;
 	overflow: hidden;
@@ -324,6 +362,19 @@ definePage(() => ({
 }
 
 .autoArchiveAt {
-	white-space: nowrap;
+	display: block;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-size: 12px;
+	margin-top: 3px;
+}
+
+.actions {
+	display: flex;
+	gap: 10px;
+	max-width: 440px;
+	@media (max-width: 767px) { padding-bottom: 12px; }
+	> :first-child { flex: 1; }
+	> :last-child:not(:first-child) { flex: none; }
 }
 </style>

@@ -4,236 +4,113 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div>
-	<div v-if="achievements" :class="$style.root">
-		<div v-for="achievement in achievements" :key="achievement.name" :class="$style.achievement" class="_panel">
-			<div :class="$style.icon">
-				<div
-					:class="[$style.iconFrame, {
-						[$style.iconFrame_bronze]: ACHIEVEMENT_BADGES[achievement.name].frame === 'bronze',
-						[$style.iconFrame_silver]: ACHIEVEMENT_BADGES[achievement.name].frame === 'silver',
-						[$style.iconFrame_gold]: ACHIEVEMENT_BADGES[achievement.name].frame === 'gold',
-						[$style.iconFrame_platinum]: ACHIEVEMENT_BADGES[achievement.name].frame === 'platinum',
-					}]"
-				>
-					<div :class="[$style.iconInner]" :style="{ background: ACHIEVEMENT_BADGES[achievement.name].bg ?? '' }">
-						<img :class="$style.iconImg" :src="ACHIEVEMENT_BADGES[achievement.name].img">
-					</div>
-				</div>
+<div class="_panel" :class="$style.panel">
+	<MkError v-if="failed" @retry="load"/>
+	<MkLoading v-else-if="!earned"/>
+	<template v-else>
+		<div v-if="!earned.length" :class="$style.empty">{{ h.quiet }}</div>
+		<div v-for="item in earned" :key="item.name" :class="$style.row">
+			<img :src="ACHIEVEMENT_BADGES[item.name].img" alt="" loading="lazy"/>
+			<div :class="$style.copy">
+				<strong>{{ titles[`_${item.name}`].title }}</strong>
+				<small v-if="withDescription">{{ titles[`_${item.name}`].description }}</small>
+				<small><MkTime :time="item.unlockedAt" mode="absolute"/></small>
 			</div>
-			<div :class="$style.body">
-				<div :class="$style.header">
-					<span :class="$style.title">{{ i18n.ts._achievements._types[`_${achievement.name}`].title }}</span>
-					<span :class="$style.time">
-						<time v-tooltip="new Date(achievement.unlockedAt).toLocaleString()">{{ new Date(achievement.unlockedAt).getFullYear() }}/{{ new Date(achievement.unlockedAt).getMonth() + 1 }}/{{ new Date(achievement.unlockedAt).getDate() }}</time>
-					</span>
-				</div>
-				<div :class="$style.description">{{ withDescription ? i18n.ts._achievements._types[`_${achievement.name}`].description : '???' }}</div>
-				<div v-if="'flavor' in i18n.ts._achievements._types[`_${achievement.name}`] && withDescription" :class="$style.flavor">{{ (i18n.ts._achievements._types[`_${achievement.name}`] as { flavor: string; }).flavor }}</div>
-			</div>
+			<button v-if="hidden" class="_button" :class="$style.visibility" :disabled="busy" :aria-label="titles[`_${item.name}`].title + ' · ' + (hidden.includes(item.name) ? h.private : h.visible)" @click="emit('toggle', item.name)">
+				<i :class="hidden.includes(item.name) ? 'ti ti-lock' : 'ti ti-world'" aria-hidden="true"></i>
+				{{ hidden.includes(item.name) ? h.private : h.visible }}
+			</button>
 		</div>
-		<template v-if="withLocked">
-			<div v-for="achievement in lockedAchievements" :key="achievement" :class="[$style.achievement, $style.locked]" class="_panel" @click="achievement === 'clickedClickHere' ? clickHere() : () => {}">
-				<div :class="$style.icon">
-				</div>
-				<div :class="$style.body">
-					<div :class="$style.header">
-						<span :class="$style.title">???</span>
-					</div>
-					<div :class="$style.description">???</div>
-				</div>
+		<details v-if="withLocked && locked.length" :class="$style.locked">
+			<summary>{{ h.locked }} · {{ locked.length }}</summary>
+			<div :class="$style.grid">
+				<template v-for="name in locked" :key="name">
+					<button v-if="name === 'clickedClickHere'" class="_button" @click="clickHere">???</button>
+					<span v-else>???</span>
+				</template>
 			</div>
-		</template>
-	</div>
-	<div v-else>
-		<MkLoading/>
-	</div>
+		</details>
+	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
-import * as Misskey from 'misskey-js';
-import { onMounted, ref, computed } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
+import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { ACHIEVEMENT_TYPES, ACHIEVEMENT_BADGES, claimAchievement } from '@/utility/achievements.js';
 
 const props = withDefaults(defineProps<{
-	user: Misskey.entities.User;
+	user: entities.User;
 	withLocked?: boolean;
 	withDescription?: boolean;
-}>(), {
-	withLocked: true,
-	withDescription: true,
-});
+	records?: entities.Achievement[];
+	hidden?: string[];
+	busy?: boolean;
+}>(), { withLocked: true, withDescription: true });
+const emit = defineEmits<{ toggle: [name: entities.AchievementName]; refresh: [] }>();
+const h = i18n.ts._honors;
+const titles = i18n.ts._achievements._types;
+const fetched = shallowRef<entities.Achievement[]>();
+const failed = ref(false);
+const earned = computed(() => (props.records ?? fetched.value)?.filter(a => ACHIEVEMENT_TYPES.includes(a.name)).sort((a, b) => b.unlockedAt - a.unlockedAt));
+const locked = computed(() => ACHIEVEMENT_TYPES.filter(name => !earned.value?.some(a => a.name === name)));
 
-const achievements = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
-const lockedAchievements = computed(() => ACHIEVEMENT_TYPES.filter(x => !(achievements.value ?? []).some(a => a.name === x)));
-
-function _fetch_() {
-	misskeyApi('users/achievements', { userId: props.user.id }).then(res => {
-		achievements.value = [];
-		for (const t of ACHIEVEMENT_TYPES) {
-			const a = res.find(x => x.name === t);
-			if (a) achievements.value.push(a);
-		}
-		//achievements = res.sort((a, b) => b.unlockedAt - a.unlockedAt);
-	});
+async function load() {
+	if (props.records) return;
+	const userId = props.user.id;
+	fetched.value = undefined;
+	failed.value = false;
+	const controller = new AbortController();
+	const timeout = window.setTimeout(() => controller.abort(), 15000);
+	try {
+		const rows = await misskeyApi('users/achievements', { userId }, undefined, controller.signal);
+		if (props.user.id === userId) fetched.value = rows;
+	} catch {
+		if (props.user.id === userId) failed.value = true;
+	} finally {
+		window.clearTimeout(timeout);
+	}
 }
 
-function clickHere() {
-	claimAchievement('clickedClickHere');
-	_fetch_();
+async function clickHere() {
+	await claimAchievement('clickedClickHere');
+	if (props.records) emit('refresh');
+	else await load();
 }
 
-onMounted(() => {
-	_fetch_();
-});
+watch(() => props.user.id, load, { immediate: true });
 </script>
 
 <style lang="scss" module>
-.root {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, min(380px, 100%));
-	grid-gap: 12px;
-	place-content: center;
-}
-
-.achievement {
+.panel { padding: 0 18px; }
+.row {
 	display: flex;
-	padding: 16px;
-
-	&.locked {
-		opacity: 0.5;
-	}
+	align-items: center;
+	gap: 12px;
+	padding: 15px 0;
+	& + & { border-top: 1px solid var(--MI_THEME-divider); }
+	img { width: 42px; height: 42px; object-fit: contain; }
 }
-
-.icon {
-	flex-shrink: 0;
-	margin-right: 12px;
-}
-
-@keyframes shine {
-	0% { translate: -30px; }
-	100% { translate: -130px; }
-}
-
-.iconFrame {
-	position: relative;
-	width: 58px;
-	height: 58px;
-	padding: 6px;
-	border-radius: 100%;
-	box-sizing: border-box;
-	pointer-events: none;
-	user-select: none;
-	filter: drop-shadow(0px 2px 2px #00000044);
-	box-shadow: 0 1px 0px #ffffff88 inset;
-	overflow: clip;
-}
-.iconFrame_bronze {
-	background: linear-gradient(0deg, #703827, #d37566);
-
-	> .iconInner {
-		background: linear-gradient(0deg, #d37566, #703827);
-	}
-}
-.iconFrame_silver {
-	background: linear-gradient(0deg, #7c7c7c, #e1e1e1);
-
-	> .iconInner {
-		background: linear-gradient(0deg, #e1e1e1, #7c7c7c);
-	}
-}
-.iconFrame_gold {
-	background: linear-gradient(0deg, rgba(255,182,85,1) 0%, rgba(233,133,0,1) 49%, rgba(255,243,93,1) 51%, rgba(255,187,25,1) 100%);
-
-	> .iconInner {
-		background: linear-gradient(0deg, #ffee20, #eb7018);
-	}
-
-	&::before {
-		content: "";
-		display: block;
-		position: absolute;
-    top: 30px;
-    width: 200px;
-    height: 8px;
-    rotate: -45deg;
-    translate: -30px;
-		background: #ffffff88;
-		animation: shine 2s infinite;
-	}
-}
-.iconFrame_platinum {
-	background: linear-gradient(0deg, rgba(154,154,154,1) 0%, rgba(226,226,226,1) 49%, rgba(255,255,255,1) 51%, rgba(195,195,195,1) 100%);
-
-	> .iconInner {
-		background: linear-gradient(0deg, #e1e1e1, #7c7c7c);
-	}
-
-	&::before {
-		content: "";
-		display: block;
-		position: absolute;
-    top: 30px;
-    width: 200px;
-    height: 8px;
-    rotate: -45deg;
-    translate: -30px;
-		background: #ffffffee;
-		animation: shine 2s infinite;
-	}
-}
-
-.iconInner {
-	position: relative;
-	width: 100%;
-	height: 100%;
-	border-radius: 100%;
-	box-shadow: 0 1px 0px #ffffff88 inset;
-}
-
-.iconImg {
-	width: calc(100% - 12px);
-	height: calc(100% - 12px);
-	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	margin: auto;
-	filter: drop-shadow(0px 1px 2px #000000aa);
-}
-
-.body {
-	flex: 1;
+.copy {
 	min-width: 0;
+	flex: 1;
+	overflow-wrap: anywhere;
+	small { display: block; margin-top: 4px; line-height: 1.5; }
 }
-
-.header {
-	margin-bottom: 8px;
-	display: flex;
+.visibility {
+	color: var(--MI_THEME-accent);
+	font-size: .86rem;
+	min-height: 44px;
 }
-
-.title {
-	font-weight: bold;
+.locked summary { cursor: pointer; padding: 16px 0; }
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+	gap: 8px;
+	padding-bottom: 16px;
+	> * { text-align: center; line-height: 44px; background: var(--MI_THEME-bg); border-radius: 10px; }
 }
-
-.time {
-	margin-left: auto;
-	font-size: 85%;
-	opacity: 0.7;
-}
-
-.description {
-	font-size: 85%;
-}
-
-.flavor {
-	opacity: 0.7;
-	transform: skewX(-15deg);
-	font-size: 85%;
-	margin-top: 8px;
-}
+.empty { padding: 20px 0; text-align: center; }
 </style>

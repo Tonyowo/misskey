@@ -4,54 +4,91 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer _gaps" style="--MI_SPACER-w: 740px;">
-		<section v-if="tagName" class="_panel _gaps_s" :class="$style.panel">
+<PageWithHeader>
+	<template #header>
+		<div :class="feed.bar">
+			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<strong>{{ episode ? i18n.ts._watchlist.discuss : match ? match.character ? hub.character : hub.work : i18n.ts._community.topic }}</strong>
+			<MkA to="/search" :aria-label="i18n.ts.search"><i class="ti ti-search" aria-hidden="true"></i></MkA>
+		</div>
+	</template>
+	<div :class="feed.feed">
+		<section v-if="tagName" class="_panel" :class="$style.panel">
 			<div :class="$style.heading">
-				<h2>#{{ tag }}</h2>
-				<MkButton v-if="$i" rounded :primary="!followed" :disabled="loading || saving || failed" :aria-pressed="followed" :aria-label="followed ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic" @click="toggle(tagName)">
+				<img v-if="image && broken !== image" :class="feed.cover" :src="image" alt="" referrerpolicy="no-referrer" @error="broken = image"/>
+				<i v-else :class="[feed.cover, match ? categoryIcon(match.category.icon) : 'ti ti-hash']" aria-hidden="true"></i>
+				<div :class="$style.name">
+					<h2>{{ episode ? part?.work : match ? match.character ?? match.work.tag : '# ' + tag }} <template v-if="episode">· {{ i18n.tsx._watchlist.episode({ n: episode }) }}</template></h2>
+					<button class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+				</div>
+				<button v-if="$i" type="button" class="_button" :class="feed.pill" :disabled="loading || saving || failed" :aria-pressed="followed" :aria-label="followed ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic" @click="toggle(tagName)">
 					<i :class="followed ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i>
-					{{ followed ? i18n.ts._community.followingTopic : i18n.ts._community.followTopic }}
-				</MkButton>
+					{{ followed ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
+				</button>
+			</div>
+			<p v-if="match && !match.character && !episode && match.work.description" :class="$style.intro">{{ match.work.description }}</p>
+			<MkA v-if="episode && match" :to="topicPath(match.tags[0])" class="_link"><i class="ti ti-books" aria-hidden="true"></i> {{ match.work.tag }}</MkA>
+			<XProgress v-if="match?.work.episodes && !match.character" :key="match.tags[0]" :tag="match.tags[0]" :total="match.work.episodes" :category="match.category.parent || match.category.id" :episode="episode"/>
+			<div v-if="match && !episode && match.work.characters.length" :class="$style.roles">
+				<MkA v-if="match.character" :to="topicPath(match.work.tag)"><i class="ti ti-books" aria-hidden="true"></i> {{ match.work.tag }}</MkA>
+				<strong v-else>{{ hub.character }}</strong>
+				<MkA v-for="name in match.work.characters" :key="name" :to="topicPath(match.work.tag + '_' + name)" :aria-current="match.character === name ? 'page' : undefined">{{ name }}</MkA>
 			</div>
 			<div v-if="failed" class="_buttons" role="alert">
 				{{ i18n.ts._community.topicSyncError }}
 				<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 			</div>
-			<MkA v-if="$i" to="/explore#subscriptions" :class="$style.link">{{ i18n.ts._community.myTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-			<MkA v-else to="/explore#topics" :class="$style.link">{{ i18n.ts._community.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		</section>
-		<MkTab
-			v-model="filter"
-			:tabs="[
-				{ key: 'latest', label: i18n.ts._community.latestPosts },
-				{ key: 'media', label: i18n.ts._community.topicMedia },
-				{ key: 'polls', label: i18n.ts.poll },
-			]"
-		/>
-		<MkNotesTimeline :key="filter + ':' + tag" :paginator="paginator" :withControl="false"/>
-	</div>
-	<template v-if="$i && tagName" #footer>
-		<div :class="$style.footer">
-			<div class="_spacer" style="--MI_SPACER-w: 800px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-				<MkButton rounded primary :class="$style.button" @click="post()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</MkButton>
+			<div :class="$style.hint">
+				<i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communitySeason.spoiler }}
+				<button v-if="$i" class="_textButton" :aria-label="i18n.ts._community.topicPost" :title="i18n.ts._community.topicPost" @click="post"><i class="ti ti-pencil" aria-hidden="true"></i></button>
 			</div>
+		</section>
+		<div :class="[feed.tabs, $style.filters]" role="group" :aria-label="i18n.ts.filter">
+			<button v-for="item in visibleFilters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="filter = item.key">{{ item.label }}</button>
 		</div>
-	</template>
+		<MkPagination v-if="filter === 'creations'" :key="feedKey" :paginator="gallery">
+			<template #default="{ items }">
+				<div :class="$style.gallery">
+					<MkGalleryPostPreview v-for="item in items" :key="item.id" :post="item" compact/>
+				</div>
+			</template>
+		</MkPagination>
+		<section v-else-if="filter === 'fans'" class="_panel _gaps" :class="$style.panel">
+			<small>{{ hub.why }}</small>
+			<MkLoading v-if="busy"/>
+			<MkError v-else-if="error" @retry="recommend"/>
+			<div v-else-if="people.length">
+				<MkCreatorRow v-for="item in people" :key="item.user.id + (item.note?.id ?? '')" :item="item"/>
+			</div>
+			<button v-else type="button" class="_textButton" @click="post">{{ hub.empty }}</button>
+		</section>
+		<XResults v-else-if="filter === 'popular' && tagName" :key="feedKey" :topicTags="tags" topicFeed :query="'#' + tagName" tab="notes" filter="popular" :tabs="[{ key: 'notes', title: i18n.ts.notes }]"/>
+		<MkNotesTimeline v-else :key="feedKey" :homeCard="communityHome" :dateSeparators="false" :paginator="paginator" :withControl="false"/>
+	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
-import type { PageHeaderItem } from '@/types/page-header.js';
+import { computed, defineAsyncComponent, inject, ref } from 'vue';
+import { instance } from '@/instance.js';
+import { categoryIcon, findWork } from '@/utility/interest-directory.js';
+import MkPagination from '@/components/MkPagination.vue';
+import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
+import MkCreatorRow from '@/components/MkCreatorRow.vue';
+import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
+import XProgress from './watch-progress.vue';
+import { parseEpisode } from '@/utility/watchlist.js';
+import feed from './community-feed.module.scss';
+import { mainRouter, useRouter } from '@/router.js';
+import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkButton from '@/components/MkButton.vue';
 import { definePage } from '@/page.js';
+import { discussionPost } from '@/utility/discussion-post.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { topicName } from '@/utility/community-topics.js';
-import MkTab from '@/components/MkTab.vue';
+import { topicName, topicPath, topicQuery } from '@/utility/community-topics.js';
 import * as os from '@/os.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -63,40 +100,69 @@ const props = defineProps<{
 const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
 const tagName = computed(() => topicName(props.tag));
 const followed = computed(() => tagName.value != null && topics.value.includes(tagName.value));
-const filter = ref<'latest' | 'media' | 'polls'>('latest');
+const communityHome = inject('communityHome', ref(false));
+const covers = useTopicCovers();
+const hub = i18n.ts._communityWorks;
+const part = computed(() => parseEpisode(tagName.value ?? ''));
+const match = computed(() => {
+	const rows = instance.interestCategories ?? [];
+	if (part.value) {
+		const parent = findWork(rows, part.value.work);
+		if (parent && !parent.character && part.value.number <= (parent.work.episodes ?? 0)) return parent;
+	}
+	return findWork(rows, tagName.value);
+});
+const episode = computed(() => (!match.value || part.value?.work === match.value.tags[0]) ? part.value?.number : undefined);
+const tags = computed<string[]>(previous => {
+	const next = match.value && !episode.value && !match.value.character ? match.value.tags : [tagName.value ?? props.tag];
+	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
+});
+const cover = computed(() => covers.value.get(match.value?.tags[0] ?? tagName.value ?? ''));
+const image = computed(() => cover.value?.image || match.value?.category.cover);
+const broken = ref<string>();
+const router = useRouter();
+const XResults = defineAsyncComponent(() => import('./search.results.vue'));
+const filters = [
+	{ key: 'latest', label: i18n.ts._communitySearch.latest },
+	{ key: 'popular', label: i18n.ts._communitySearch.popular },
+	{ key: 'media', label: i18n.ts._community.topicMedia },
+	{ key: 'creations', label: i18n.ts._portfolio.creations },
+	{ key: 'polls', label: i18n.ts.poll },
+	{ key: 'fans', label: hub.fans },
+] as const;
+const visibleFilters = computed(() => filters.filter(item => (item.key !== 'fans' || $i) && (item.key !== 'creations' || (match.value && !episode.value))));
+const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: { topic: tagName.value ?? props.tag } }));
+const filter = ref<typeof filters[number]['key']>('latest');
+const feedKey = computed(() => JSON.stringify([filter.value, tags.value]));
+const { people, busy, error, recommend } = useCreatorSuggestions(() => filter.value === 'fans' && tagName.value ? tags.value : null, true);
+
 const paginator = computed(() => new Paginator('notes/search-by-tag', {
 	limit: 15,
 	params: {
-		tag: props.tag,
-		...(filter.value === 'media' ? { withFiles: true } : {}),
+		query: topicQuery(tags.value),
+		...(filter.value === 'media' ? { searchMode: 'media' as const } : {}),
 		...(filter.value === 'polls' ? { poll: true } : {}),
 	},
 }));
 
 async function post() {
 	if (!$i || !tagName.value) return;
-	await os.post({
-		initialText: '#' + tagName.value + ' ',
-		localDraftKey: `topic:${encodeURIComponent(tagName.value)}:${$i.id}`,
-	});
-	await paginator.value.reload();
+	const parent = episode.value ? part.value?.work : match.value?.character ? match.value.tags[0] : undefined;
+	await os.post(discussionPost(tagName.value, $i.id, parent, episode.value));
+	if (['latest', 'media', 'polls'].includes(filter.value)) await paginator.value.reload();
 }
 
-const headerActions = computed<PageHeaderItem[]>(() => [{
-	icon: 'ti ti-dots',
-	text: i18n.ts.more,
-	handler: (ev) => {
-		os.popupMenu([{
-			text: i18n.ts.embed,
-			icon: 'ti ti-code',
-			action: () => {
-				genEmbedCode('tags', props.tag);
-			},
-		}], ev.currentTarget ?? ev.target);
-	},
-}]);
+function back() {
+	if (router === mainRouter && window.history.length > 1) window.history.back();
+	else router.push('/explore', { hash: 'topics' });
+}
 
-const headerTabs = computed(() => []);
+function more(ev: PointerEvent) {
+	os.popupMenu([
+		{ type: 'link', text: $i ? i18n.ts._community.myTopics : i18n.ts._community.findTopics, to: $i ? '/explore#subscriptions' : '/explore#topics' },
+		{ text: i18n.ts.embed, icon: 'ti ti-code', action: () => genEmbedCode('tags', props.tag) },
+	], ev.currentTarget ?? ev.target);
+}
 
 definePage(() => ({
 	title: props.tag,
@@ -105,39 +171,88 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.filters button {
+	padding-inline: clamp(6px, 2vw, 16px);
+}
+
+.gallery {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.intro {
+	line-height: 1.7;
+	overflow-wrap: anywhere;
+}
+
+.roles {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-top: 12px;
+	font-size: .93rem;
+	a {
+		display: block;
+		line-height: 1.6;
+		padding: 8px 12px;
+		border-radius: 18px;
+		overflow-wrap: anywhere;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		&[aria-current=page] {
+			box-shadow: inset 0 0 0 1px currentColor;
+		}
+	}
+}
+
 .panel {
 	padding: 16px;
-	background: linear-gradient(120deg, var(--MI_THEME-accentedBg), transparent), var(--MI_THEME-panel);
+	box-shadow: var(--home-shadow);
 }
 
 .heading {
 	display: flex;
-	gap: 10px;
+	gap: 12px;
 	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
+}
+
+.name {
+	flex: 1;
+	min-width: 0;
 
 	h2 {
-		font-size: 1.2em;
+		font-size: 1.29rem;
 		margin: 0;
 		overflow-wrap: anywhere;
 	}
 }
 
-.link {
-	font-size: .9em;
-	width: fit-content;
+.more {
+	font-size: .86rem;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	min-height: 24px;
 }
 
-.footer {
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	background: color(from var(--MI_THEME-bg) srgb r g b / 0.5);
-	border-top: solid 0.5px var(--MI_THEME-divider);
+.hint {
+	margin-top: 17px;
+	border-radius: 8px;
+	padding-inline: 10px 0;
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: .86rem;
 	display: flex;
-}
+	gap: 6px;
+	align-items: center;
+	min-height: 41px;
 
-.button {
-	margin: 0 auto;
+	button {
+		margin-left: auto;
+		flex: none;
+		width: 44px;
+		min-height: 41px;
+		font-size: 16px;
+	}
 }
 </style>

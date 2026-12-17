@@ -13,15 +13,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkA>
 	<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
 	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
-	<div :class="$style.username"><MkAcct :user="note.user"/></div>
-	<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
-		<img v-for="(role, i) in note.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.badgeRole" :src="role.iconUrl!"/>
-	</div>
+	<slot name="replyTarget"/>
+	<div v-if="!comment || note.user.host" :class="$style.username"><MkAcct :user="note.user"/></div>
 	<div :class="$style.info">
 		<div v-if="mock">
 			<MkTime :time="note.createdAt" colored/>
 		</div>
-		<MkA v-else :to="notePage(note)">
+		<MkA v-else :to="noteUrl ?? notePage(note)">
 			<MkTime :time="note.createdAt" colored/>
 		</MkA>
 		<span v-if="isEdited" :class="$style.edited">{{ i18n.ts.edited }}</span>
@@ -30,15 +28,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
 			<i v-else-if="note.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
 		</span>
-		<span v-if="note.localOnly" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+		<span v-if="note.localOnly && instance.federation !== 'none'" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 		<span v-if="note.channel" style="margin-left: 0.5em;" :title="note.channel.name"><i class="ti ti-device-tv"></i></span>
 	</div>
+	<slot name="actions"></slot>
 </header>
 </template>
 
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
 import * as Misskey from 'misskey-js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
@@ -47,6 +47,8 @@ import { DI } from '@/di.js';
 const props = defineProps<{
 	note: Misskey.entities.Note;
 	isPostAuthor?: boolean;
+	comment?: boolean;
+	noteUrl?: string;
 }>();
 
 const mock = inject(DI.mock, false);
@@ -77,7 +79,7 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	padding: 0;
 	overflow: hidden;
 	font-size: 1em;
-	font-weight: bold;
+	font-weight: var(--note-name-weight, bold);
 	text-decoration: none;
 	text-overflow: ellipsis;
 
@@ -96,7 +98,12 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	border-radius: 3px;
 }
 
+.username, .info {
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
 .username {
+	font-size: var(--note-account-size, inherit);
 	flex-shrink: 9999999;
 	margin: 0 .5em 0 0;
 	overflow: hidden;
@@ -112,18 +119,5 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 .edited {
 	margin-left: 0.5em;
 	opacity: 0.7;
-}
-
-.badgeRoles {
-	margin: 0 .5em 0 0;
-}
-
-.badgeRole {
-	height: 1.3em;
-	vertical-align: -20%;
-
-	& + .badgeRole {
-		margin-left: 0.2em;
-	}
 }
 </style>

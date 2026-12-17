@@ -33,6 +33,7 @@ import { FederatedInstanceService } from './FederatedInstanceService.js';
 import { FetchInstanceMetadataService } from './FetchInstanceMetadataService.js';
 import { GlobalEventService } from './GlobalEventService.js';
 import { HashtagService } from './HashtagService.js';
+import { WorkSyncService } from './WorkSyncService.js';
 import { HttpRequestService } from './HttpRequestService.js';
 import { IdService } from './IdService.js';
 import { ImageProcessingService } from './ImageProcessingService.js';
@@ -335,6 +336,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FetchInstanceMetadataService,
 		GlobalEventService,
 		HashtagService,
+		WorkSyncService,
 		HttpRequestService,
 		IdService,
 		ImageProcessingService,
@@ -640,6 +642,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		FetchInstanceMetadataService,
 		GlobalEventService,
 		HashtagService,
+		WorkSyncService,
 		HttpRequestService,
 		IdService,
 		ImageProcessingService,

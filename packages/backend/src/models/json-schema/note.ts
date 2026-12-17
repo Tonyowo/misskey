@@ -241,6 +241,11 @@ export const packedNoteSchema = {
 				}],
 			},
 		},
+		searchScore: {
+			type: 'number',
+			optional: true, nullable: false,
+			description: 'Ranking cursor for popular search results only.',
+		},
 		reactionCount: {
 			type: 'number',
 			optional: false, nullable: false,

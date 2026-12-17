@@ -4,58 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/drive" :label="i18n.ts.drive" :keywords="['drive']" icon="ti ti-cloud">
+<SearchMarker path="/settings/drive" :label="i18n.ts._mediaManager.media" :keywords="['drive', 'media']" icon="ti ti-photo">
 	<div class="_gaps_m">
-		<MkFeatureBanner icon="/fluent-emoji/2601.png" color="#0059ff">
-			<SearchText>{{ i18n.ts._settings.driveBanner }}</SearchText>
-		</MkFeatureBanner>
-
-		<SearchMarker :keywords="['capacity', 'usage']">
-			<FormSection first>
-				<template #label><SearchLabel>{{ i18n.ts.usageAmount }}</SearchLabel></template>
-
-				<div v-if="!fetching" class="_gaps_m">
-					<div>
-						<div :class="$style.meter"><div :class="$style.meterValue" :style="meterStyle"></div></div>
-					</div>
-					<FormSplit>
-						<MkKeyValue>
-							<template #key>{{ i18n.ts.capacity }}</template>
-							<template #value>{{ bytes(capacity, 1) }}</template>
-						</MkKeyValue>
-						<MkKeyValue>
-							<template #key>{{ i18n.ts.inUse }}</template>
-							<template #value>{{ bytes(usage, 1) }}</template>
-						</MkKeyValue>
-					</FormSplit>
-				</div>
-			</FormSection>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['statistics', 'usage']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.statistics }}</SearchLabel></template>
-				<MkChart src="per-user-drive" :args="{ user: $i }" span="day" :limit="7 * 5" :bar="true" :stacked="true" :detailed="false" :aspectRatio="6"/>
-			</FormSection>
-		</SearchMarker>
+		<p class="_caption">
+			<span v-if="$i.isAdmin">{{ i18n.ts._settings.driveBanner }}</span>
+			<SearchText v-else>{{ i18n.ts._mediaManager.hint }}</SearchText>
+		</p>
 
 		<SearchMarker :keywords="['general']">
-			<FormSection>
+			<FormSection first>
 				<template #label><SearchLabel>{{ i18n.ts.general }}</SearchLabel></template>
 
 				<div class="_gaps_m">
-					<SearchMarker :keywords="['default', 'upload', 'folder']">
-						<FormLink @click="chooseUploadFolder()">
-							<SearchLabel>{{ i18n.ts.uploadFolder }}</SearchLabel>
-							<template #suffix>{{ uploadFolder ? uploadFolder.name : '-' }}</template>
-							<template #icon><i class="ti ti-folder"></i></template>
-						</FormLink>
-					</SearchMarker>
-
-					<FormLink to="/settings/drive/cleaner">
-						{{ i18n.ts.drivecleaner }}
-					</FormLink>
-
 					<SearchMarker :keywords="['keep', 'original', 'filename']">
 						<MkPreferenceContainer k="keepOriginalFilename">
 							<MkSwitch v-model="keepOriginalFilename">
@@ -77,6 +37,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #caption><SearchText>{{ i18n.ts.enableAutoSensitiveDescription }}</SearchText></template>
 						</MkSwitch>
 					</SearchMarker>
+					<SearchMarker v-if="$i.isAdmin" :keywords="['default', 'upload', 'folder', 'drive-upload-folder']">
+						<FormLink @click="chooseUploadFolder()">
+							<SearchLabel>{{ i18n.ts.uploadFolder }}</SearchLabel>
+							<template #suffix>{{ uploadFolder ? uploadFolder.name : '-' }}</template>
+							<template #icon><i class="ti ti-folder"></i></template>
+						</FormLink>
+					</SearchMarker>
+
+					<FormLink to="/settings/drive/cleaner">
+						{{ i18n.ts._mediaManager.media }}
+					</FormLink>
 				</div>
 			</FormSection>
 		</SearchMarker>
@@ -86,6 +57,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label><SearchLabel>{{ i18n.ts.image }}</SearchLabel></template>
 
 				<div class="_gaps_m">
+					<SearchMarker :keywords="['default', 'image', 'compression']">
+						<MkPreferenceContainer k="defaultImageCompressionLevel">
+							<MkSelect
+								v-model="defaultImageCompressionLevel" :items="[
+									{ label: i18n.ts.none, value: 0 },
+									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
+									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
+									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
+								]"
+							>
+								<template #label><SearchLabel>{{ i18n.ts.defaultCompressionLevel }}</SearchLabel></template>
+								<template #caption><div v-html="i18n.ts.defaultCompressionLevel_description"></div></template>
+							</MkSelect>
+						</MkPreferenceContainer>
+					</SearchMarker>
 					<SearchMarker :keywords="['watermark', 'credit']">
 						<MkFolder v-if="$i.policies.watermarkAvailable">
 							<template #icon><i class="ti ti-copyright"></i></template>
@@ -152,21 +138,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkFolder>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['default', 'image', 'compression']">
-						<MkPreferenceContainer k="defaultImageCompressionLevel">
-							<MkSelect
-								v-model="defaultImageCompressionLevel" :items="[
-									{ label: i18n.ts.none, value: 0 },
-									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
-									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
-									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
-								]"
-							>
-								<template #label><SearchLabel>{{ i18n.ts.defaultCompressionLevel }}</SearchLabel></template>
-								<template #caption><div v-html="i18n.ts.defaultCompressionLevel_description"></div></template>
-							</MkSelect>
-						</MkPreferenceContainer>
-					</SearchMarker>
 				</div>
 			</FormSection>
 		</SearchMarker>
@@ -194,6 +165,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</FormSection>
 		</SearchMarker>
+		<SearchMarker :keywords="['capacity', 'usage']">
+			<FormSection>
+				<template #label><SearchLabel>{{ i18n.ts.usageAmount }}</SearchLabel></template>
+
+				<div v-if="!fetching" class="_gaps_m">
+					<div>
+						<div :class="$style.meter"><div :class="$style.meterValue" :style="meterStyle"></div></div>
+					</div>
+					<FormSplit>
+						<MkKeyValue>
+							<template #key>{{ i18n.ts.capacity }}</template>
+							<template #value>{{ bytes(capacity, 1) }}</template>
+						</MkKeyValue>
+						<MkKeyValue>
+							<template #key>{{ i18n.ts.inUse }}</template>
+							<template #value>{{ bytes(usage, 1) }}</template>
+						</MkKeyValue>
+					</FormSplit>
+				</div>
+			</FormSection>
+		</SearchMarker>
+
+		<SearchMarker :keywords="['statistics', 'usage']">
+			<FormSection>
+				<template #label><SearchLabel>{{ i18n.ts.statistics }}</SearchLabel></template>
+				<MkChart src="per-user-drive" :args="{ user: $i }" span="day" :limit="7 * 5" :bar="true" :stacked="true" :detailed="false" :aspectRatio="6"/>
+			</FormSection>
+		</SearchMarker>
+
 	</div>
 </SearchMarker>
 </template>
@@ -221,7 +221,6 @@ import { definePage } from '@/page.js';
 import { ensureSignin } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
-import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import { selectDriveFolder } from '@/utility/drive.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -287,11 +286,13 @@ misskeyApi('drive').then(info => {
 	fetching.value = false;
 });
 
-if (prefer.s.uploadFolder) {
+if ($i.isAdmin && prefer.s.uploadFolder) {
 	misskeyApi('drive/folders/show', {
 		folderId: prefer.s.uploadFolder,
 	}).then(response => {
 		uploadFolder.value = response;
+	}).catch(err => {
+		if (err?.code === 'NO_SUCH_FOLDER') prefer.commit('uploadFolder', null);
 	});
 }
 
@@ -401,7 +402,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.drive,
+	title: $i.isAdmin ? i18n.ts._toolbox.drive : i18n.ts._mediaManager.media,
 	icon: 'ti ti-cloud',
 }));
 </script>

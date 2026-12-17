@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div v-if="note == null" :class="$style.deleted">
 	{{ i18n.ts.deletedNote }}
 </div>
+<MkContentHidden v-else-if="hidden" :rule="hidden" @reveal="reveal"/>
 <div v-else-if="!muted" :class="[$style.root, { [$style.children]: depth > 1 }]">
 	<div :class="$style.main">
 		<div v-if="note.channel" :class="$style.colorBar" :style="{ background: note.channel.color }"></div>
@@ -15,7 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkNoteHeader :class="$style.header" :note="note" :mini="true"/>
 			<div>
 				<p v-if="hasCw" :class="$style.cw">
-					<Mfm v-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw ?? ''" :author="note.user" :nyaize="'respect'"/>
+					<span v-if="episodeWarning">{{ i18n.ts._watchlist.ahead }} </span>
+					<Mfm v-else-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw ?? ''" :author="note.user" :nyaize="'respect'"/>
 					<MkCwButton v-model="showContent" :text="note.text" :files="note.files" :poll="note.poll"/>
 				</p>
 				<div v-show="!hasCw || showContent">
@@ -43,13 +45,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { useEpisodeWarning } from '@/composables/use-watchlist.js';
+import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import { notePage } from '@@/js/note.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import MkContentHidden from '@/components/MkContentHidden.vue';
+import { useTemporaryHide } from '@/utility/temporary-hide.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { userPage } from '@@/js/user.js';
@@ -65,10 +70,15 @@ const props = withDefaults(defineProps<{
 	depth: 1,
 });
 
-const muted = ref(props.note && $i ? checkWordMute(props.note, $i, $i.mutedWords) : false);
+const { hidden, reveal } = useTemporaryHide(() => props.note);
+const muted = ref(false);
+watch(() => props.note && $i ? checkWordMute(props.note, $i, $i.mutedWords) : false, result => {
+	muted.value = !!result;
+}, { immediate: true });
 
 const showContent = ref(false);
-const hasCw = computed(() => props.note?.cw != null);
+const episodeWarning = useEpisodeWarning(() => props.note?.tags, showContent);
+const hasCw = computed(() => episodeWarning.value || props.note?.cw != null);
 const replies = ref<Misskey.entities.Note[]>([]);
 
 if (props.detail && props.note) {

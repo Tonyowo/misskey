@@ -79,8 +79,10 @@ export async function signIn(page: Page, baseUrl: string, username: string, pass
 	await page.getByTestId('signin').click();
 	await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10_000 });
 	await locateMkInput(page, 'signin-username').fill(username);
-	await page.keyboard.press('Enter');
-	await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10_000 });
+	if (!await page.getByTestId('signin-password').isVisible()) {
+		await page.keyboard.press('Enter');
+		await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10_000 });
+	}
 	await locateMkInput(page, 'signin-password').fill(password);
 	const signinResponse = waitApiResponse(page, '/api/signin-flow');
 	await page.keyboard.press('Enter');
@@ -88,12 +90,15 @@ export async function signIn(page: Page, baseUrl: string, username: string, pass
 }
 
 export async function acceptSignupRules(page: Page): Promise<void> {
-	await page.getByTestId('signup-rules-continue').waitFor({ state: 'visible' });
-	if (await page.getByTestId('signup-rules-server-agree').isVisible()) {
-		await locateMkSwitch(page, 'signup-rules-server-agree').click();
+	const rules = page.getByTestId('signup-rules-continue');
+	await rules.or(page.getByTestId('signup-username')).first().waitFor({ state: 'visible' });
+	if (!await rules.isVisible()) return;
+	for (const key of ['signup-rules-server-agree', 'signup-rules-tos-privacy-agree']) {
+		if (!await page.getByTestId(key).isVisible()) continue;
+		await locateMkSwitch(page, key).click();
 		await page.getByTestId('modal-dialog-ok').click();
 	}
-	await page.getByTestId('signup-rules-continue').click();
+	await rules.click();
 }
 
 export async function signupThroughUi(
@@ -119,12 +124,14 @@ export async function signupThroughUi(
 
 // 表示に時間がかかるのでPlaywrightのデフォルトのタイムアウトだと間に合わない
 export async function closeUserSetupDialog(page: Page, timeout = 30_000): Promise<void> {
-	await page.locator('[data-testid="user-setup-dialog"] [data-testid="modal-window-close"]').click({ timeout });
-	await page.getByTestId('modal-dialog-ok').click();
+	// The modal wrapper has no layout box. Its visible close button tracks the real transition.
+	const close = page.getByTestId('user-setup-dialog').getByTestId('modal-window-close');
+	await close.click({ timeout });
+	await close.waitFor({ state: 'hidden', timeout });
 }
 
 export async function closeUserSetupDialogIfVisible(page: Page): Promise<void> {
-	if (await page.getByTestId('user-setup-dialog').isVisible()) {
+	if (await page.getByTestId('user-setup-dialog').getByTestId('modal-window-close').isVisible()) {
 		await closeUserSetupDialog(page);
 	}
 }

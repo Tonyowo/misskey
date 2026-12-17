@@ -64,7 +64,7 @@ export class ApiServerService {
 
 		// Prevent cache
 		fastify.addHook('onRequest', (request, reply, done) => {
-			reply.header('Cache-Control', 'private, max-age=0, must-revalidate');
+			reply.header('Cache-Control', 'private, no-store');
 			done();
 		});
 

@@ -9,6 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-ripple="canToggle"
 	class="_button"
 	:class="[$style.root, { [$style.reacted]: myReaction == reaction, [$style.canToggle]: canToggle, [$style.small]: prefer.s.reactionsDisplaySize === 'small', [$style.large]: prefer.s.reactionsDisplaySize === 'large' }]"
+	:disabled="likePending"
+	:aria-pressed="myReaction === reaction"
 	@click="toggleReaction()"
 	@contextmenu.prevent.stop="menu"
 >
@@ -28,16 +30,16 @@ import XDetails from '@/components/MkReactionsViewer.details.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
+import { pleaseLogin } from '@/utility/please-login.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
 import { $i } from '@/i.js';
 import MkReactionEffect from '@/components/MkReactionEffect.vue';
 import { i18n } from '@/i18n.js';
-import * as sound from '@/utility/sound.js';
 // import { checkReactionPermissions } from '@/utility/check-reaction-permissions.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
-import { noteEvents } from '@/composables/use-note-capture.js';
+import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import { mute as muteEmoji, unmute as unmuteEmoji, checkMuted as isEmojiMuted } from '@/utility/emoji-mute.js';
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
 import { haptic } from '@/utility/haptic.js';
@@ -71,92 +73,18 @@ const canToggle = computed(() => {
 	return $i != null && emoji != null;
 });
 
+const { likePending, submit } = useNoteReaction(props.noteId, () => props.myReaction);
+
 async function toggleReaction() {
-	if (!canToggle.value) return;
-	if ($i == null) return;
-
-	const me = $i;
-
-	const oldReaction = props.myReaction;
-	if (oldReaction) {
-		const confirm = await os.confirm({
-			type: 'warning',
-			text: oldReaction !== props.reaction ? i18n.ts.changeReactionConfirm : i18n.ts.cancelReactionConfirm,
-		});
-		if (confirm.canceled) return;
-
-		if (oldReaction !== props.reaction) {
-			sound.playMisskeySfx('reaction');
-			haptic();
-		}
-
-		if (mock) {
-			emit('reactionToggled', props.reaction, (props.count - 1));
-			return;
-		}
-
-		misskeyApi('notes/reactions/delete', {
-			noteId: props.noteId,
-		}).then(() => {
-			noteEvents.emit(`unreacted:${props.noteId}`, {
-				userId: me.id,
-				reaction: oldReaction,
-			});
-			if (oldReaction !== props.reaction) {
-				misskeyApi('notes/reactions/create', {
-					noteId: props.noteId,
-					reaction: props.reaction,
-				}).then(() => {
-					const emoji = customEmojisMap.get(emojiName.value);
-					if (emoji == null && getUnicodeEmojiOrNull(props.reaction) == null) {
-						return;
-					}
-					noteEvents.emit(`reacted:${props.noteId}`, {
-						userId: me.id,
-						reaction: props.reaction,
-						emoji: emoji,
-					});
-				});
-			}
-		});
-	} else {
-		if (prefer.s.confirmOnReact) {
-			const confirm = await os.confirm({
-				type: 'question',
-				text: i18n.tsx.reactAreYouSure({ emoji: props.reaction.replace('@.', '') }),
-			});
-
-			if (confirm.canceled) return;
-		}
-
-		sound.playMisskeySfx('reaction');
-		haptic();
-
-		if (mock) {
-			emit('reactionToggled', props.reaction, (props.count + 1));
-			return;
-		}
-
-		misskeyApi('notes/reactions/create', {
-			noteId: props.noteId,
-			reaction: props.reaction,
-		}).then(() => {
-			const emoji = customEmojisMap.get(emojiName.value);
-			if (emoji == null && getUnicodeEmojiOrNull(props.reaction) == null) {
-				return;
-			}
-
-			noteEvents.emit(`reacted:${props.noteId}`, {
-				userId: me.id,
-				reaction: props.reaction,
-				emoji: emoji,
-			});
-		});
-		// TODO: 上位コンポーネントでやる
-		//if (props.note.text && props.note.text.length > 100 && (Date.now() - new Date(props.note.createdAt).getTime() < 1000 * 3)) {
-		//	claimAchievement('reactWithoutRead');
-		//}
+	if (!$i && !mock) {
+		await pleaseLogin({ noteId: props.noteId, action: 'reaction' });
+		return;
 	}
+	if (!canToggle.value || !$i) return;
+	const sent = await submit(props.reaction, mock ? emoji => {
+		emit('reactionToggled', emoji, props.count + (emoji === props.myReaction ? -1 : 1));
+	} : undefined);
+	if (sent) haptic();
 }
 
 async function menu(ev: PointerEvent) {
@@ -310,6 +238,7 @@ if (!mock) {
 	}
 
 	&.reacted, &.reacted:hover {
+		--chip-background: var(--MI_THEME-accentedBg);
 		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);
 		box-shadow: 0 0 0 1px var(--MI_THEME-accent) inset;

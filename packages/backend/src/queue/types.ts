@@ -85,9 +85,8 @@ export type DbUserDeleteJobData = {
 
 export type DbUserImportJobData = {
 	user: ThinUser;
-	fileId: MiDriveFile['id'];
 	withReplies?: boolean;
-};
+} & ({ fileId: MiDriveFile['id']; csv?: never } | { csv: string; fileId?: never });
 
 export type DBAntennaImportJobData = {
 	user: ThinUser,

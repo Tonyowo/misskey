@@ -10,9 +10,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</EmA>
 	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 	<div :class="$style.username"><EmAcct :user="note.user"/></div>
-	<div v-if="note.user.badgeRoles" :class="$style.badgeRoles">
-		<img v-for="(role, i) in note.user.badgeRoles" :key="i" :class="$style.badgeRole" :src="role.iconUrl!"/>
-	</div>
 	<div :class="$style.info">
 		<EmA :to="notePage(note)">
 			<EmTime :time="note.createdAt" colored/>
@@ -87,18 +84,5 @@ defineProps<{
 	flex-shrink: 0;
 	margin-left: auto;
 	font-size: 0.9em;
-}
-
-.badgeRoles {
-	margin: 0 .5em 0 0;
-}
-
-.badgeRole {
-	height: 1.3em;
-	vertical-align: -20%;
-
-	& + .badgeRole {
-		margin-left: 0.2em;
-	}
 }
 </style>

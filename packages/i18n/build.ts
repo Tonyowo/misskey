@@ -67,7 +67,13 @@ function copyLocales(): void {
  */
 async function writeFrontendLocalesJson(): Promise<void> {
 	// 動的 import でビルド済みモジュールから読み込み（循環参照回避）
-	const { writeFrontendLocalesJson: write } = await import('./built/index.js');
+	const { writeFrontendLocalesJson: write, recoveryLocales, mailLocales } = await import('./built/index.js');
+	// Bundled servers cannot resolve the YAML files relative to their own chunks.
+	fs.writeFileSync(resolve(_dirname, 'built/community.js'), [
+		`export const recoveryLocales = ${JSON.stringify(recoveryLocales)};`,
+		`export const mailLocales = ${JSON.stringify(mailLocales)};`,
+	].join('\n'));
+	fs.writeFileSync(resolve(_dirname, 'built/community.d.ts'), "export { recoveryLocales, mailLocales } from './index.js';\n");
 	await write(_frontendLocalesDir, _rootPackage.version);
 	console.log(`[${_package.name}] frontend locales JSON written to ${_frontendLocalesDir}`);
 }

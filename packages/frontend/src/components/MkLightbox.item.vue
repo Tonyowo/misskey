@@ -12,7 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<div
 		ref="mainEl"
-		:class="$style.main"
+		:class="[$style.main, { [$style.reader]: reading, [$style.actual]: reading && mode === 'actual' }]"
+		:tabindex="reading ? 0 : undefined"
+		:aria-label="reading ? i18n.ts._communityContent.tall : undefined"
+		:data-reading-mode="hasReader ? mode : undefined"
 		@pointerdown.passive="onPointerdown"
 		@pointermove.passive="onPointermove"
 		@pointerup.passive="onPointerup"
@@ -21,12 +24,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@touchmove="onTouchmove"
 		@touchcancel.passive="cancelPointerGesture"
 		@contextmenu="cancelPointerGesture"
+		@keydown.left="onReaderArrow"
+		@keydown.right="onReaderArrow"
 		@wheel="onWheel"
 		@click="onClick"
 	>
 		<div
 			:class="[$style.transformer, { [$style.transition]: enableTransition }]"
-			:style="{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }"
+			:style="reading ? undefined : { transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }"
 			@transitionend.self="enableTransition = false"
 			@transitioncancel.self="enableTransition = false"
 		>
@@ -147,8 +152,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div :class="[$style.header, { [$style.infoShowing]: infoShowing && !isZooming }]">
-		<div :class="$style.title" class="_acrylic">
+		<div v-if="photo && !hasReader" :class="$style.photoBar">
+			<button class="_button" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x" aria-hidden="true"></i></button>
+			<b>{{ position }} / {{ total }}</b>
+			<div>
+				<button class="_button" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<button v-if="!hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
+			</div>
+		</div>
+		<div v-else :class="$style.title" class="_acrylic">
 			<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots"></i></button>
+			<template v-if="hasReader">
+				<div :class="$style.modes" role="group" :aria-label="i18n.ts._communityContent.readMode">
+					<button v-for="item in modes" :key="item.key" class="_button" :aria-pressed="mode === item.key" @click="setMode(item.key)">{{ item.label }}</button>
+				</div>
+			</template>
 			<div :class="$style.titleText">
 				<b>{{ position }} / {{ total }}</b>
 			</div>
@@ -157,6 +175,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
+		<div v-if="photo" :class="$style.photoBar">
+			<button class="_button" :disabled="position <= 1" @click="emit('prev')">{{ i18n.ts._communityViewing.previous }}</button>
+			<a v-if="!hide && remoteImage" :href="content.url" target="_blank" rel="noopener noreferrer">{{ i18n.ts._communityViewing.originalImage }}</a>
+			<button class="_button" :disabled="position >= total" @click="emit('next')">{{ i18n.ts._communityViewing.next }}</button>
+		</div>
 		<div v-if="isMediaControlledByMisskey && !hide" :class="$style.mediaControl">
 			<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :externalVolumeControl="isVolumeHandledByVisualizer"/>
 		</div>
@@ -229,7 +252,9 @@ import { i18n } from '@/i18n.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { makeDoubleTapDetector } from '@/utility/double-tap.js';
 import { deviceKind } from '@/utility/device-kind.js';
+import { shareUrl } from '@/utility/share-url.js';
 import { isTouchUsing } from '@/utility/touch.js';
+import { isTallImage } from '@/utility/community-content.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
 
 const props = withDefaults(defineProps<{
@@ -301,6 +326,28 @@ const thumbnailContentLoaded = ref(false);
 const enableTransition = ref(false);
 const infoShowing = ref(false);
 const hide = ref(true);
+const modes = [
+	{ key: 'width', label: i18n.ts._communityContent.readWidth },
+	{ key: 'full', label: i18n.ts._communityContent.readFull },
+	{ key: 'actual', label: i18n.ts._communityContent.readActual },
+] as const;
+type ReadingMode = typeof modes[number]['key'];
+const mode = ref<ReadingMode>('width');
+const hasReader = computed(() => !hide.value && props.content.type === 'image' && isTallImage(props.content));
+const reading = computed(() => hasReader.value && mode.value !== 'full');
+
+async function setMode(next: ReadingMode) {
+	const el = mainEl.value;
+	if (!el || mode.value === next) return;
+	const position = reading.value ? el.scrollTop / el.scrollHeight : 0;
+	cancelPointerGesture();
+	resetToNeutral(false);
+	mode.value = next;
+	await nextTick();
+	el.scrollTop = position * el.scrollHeight;
+	el.scrollLeft = 0;
+}
+
 const isMediaControlledByMisskey = computed(() => ['video', 'audio'].includes(props.content.type) && !prefer.s.useNativeUiForVideoAudioPlayer);
 // ビジュアライザー使用時は音量の適用をGainNode側が担当する (メディア要素は100%固定にして、波形が音量レベルに依存しないようにするため)
 const isVolumeHandledByVisualizer = computed(() => props.content.type === 'audio' && !prefer.s.useNativeUiForVideoAudioPlayer);
@@ -351,10 +398,12 @@ function onVideoLoadedMetadata() {
 	videoAspectRatio.value = videoEl.value.videoWidth / videoEl.value.videoHeight;
 }
 
-const headerSize = 44;
-const footerSize = isMediaControlledByMisskey.value ? 80 : 0;
+const photo = props.content.type === 'image';
+const remoteImage = computed(() => /^https?:\/\//i.test(props.content.url));
+const headerSize = photo ? 64 : 44;
+const footerSize = photo ? 64 : isMediaControlledByMisskey.value ? 80 : 0;
 
-const padding = deviceKind === 'smartphone' ? {
+const padding = deviceKind === 'smartphone' || photo ? {
 	top: Math.max(0, headerSize + 10),
 	right: 0,
 	bottom: Math.max(0, footerSize + 10),
@@ -539,7 +588,13 @@ function closeThis() {
 	}
 }
 
+function onReaderArrow(event: KeyboardEvent) {
+	const el = mainEl.value;
+	if (reading.value && el && el.scrollWidth > el.clientWidth) event.stopPropagation();
+}
+
 function onWheel(event: WheelEvent) {
+	if (reading.value) return;
 	event.preventDefault();
 
 	const delta = event.deltaY;
@@ -684,6 +739,7 @@ function isOutsideContent(x: number, y: number): boolean {
 }
 
 function onPointerdown(ev: PointerEvent) {
+	if (reading.value) return;
 	if (mainEl.value == null) return;
 	pointerEventCache.set(ev.pointerId, ev);
 	mainEl.value.setPointerCapture(ev.pointerId);
@@ -899,6 +955,7 @@ function cancelPointerGesture() {
 }
 
 function onTouchstart(ev: TouchEvent) {
+	if (reading.value) return;
 	if ((props.content.type === 'image' || props.content.type === 'video') && (ev.touches.length !== 1 || isOutsideContent(ev.touches[0].clientX, ev.touches[0].clientY))) {
 		doubleTapDetector.reset();
 		return;
@@ -907,6 +964,7 @@ function onTouchstart(ev: TouchEvent) {
 }
 
 function onTouchmove(ev: TouchEvent) {
+	if (reading.value) return;
 	doubleTapDetector.onTouchmove(ev);
 
 	// スワイプ操作中は、ブラウザがタッチを慣性スクロールとして認識するのを防ぐためにpreventDefaultする必要がある
@@ -989,6 +1047,7 @@ watch(rootEl, (newRootEl) => {
 }, { immediate: true });
 
 function onClick(ev: MouseEvent) {
+	if (reading.value) return;
 	const wasClick = isClick;
 	const wasBackgroundTap = isBackgroundTap;
 	const action = clickAction ?? resolveClickAction(ev.target);
@@ -1160,6 +1219,61 @@ defineExpose({
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+}
+
+.reader {
+	box-sizing: border-box;
+	top: calc(48px + env(safe-area-inset-top, 0px));
+	bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+	height: auto;
+	overflow: auto;
+	overscroll-behavior: contain;
+	touch-action: pan-x pan-y pinch-zoom;
+	overflow-anchor: none;
+
+	.transformer {
+		padding: 0;
+	}
+
+	.contentWrapper {
+		container-type: normal;
+		margin-inline: auto;
+		max-width: 960px;
+	}
+
+	.content {
+		position: static;
+		height: auto;
+	}
+
+	.thumbnail {
+		position: absolute;
+		inset: 0 0 auto;
+		z-index: -1;
+	}
+
+	&.actual .contentWrapper {
+		width: v-bind("content.width + 'px'");
+		max-width: none;
+	}
+}
+
+.modes {
+	display: flex;
+	margin-inline: 3px;
+
+	button {
+		min-height: 44px;
+		min-width: 44px;
+		padding-inline: 5px;
+		border-radius: 8px;
+
+		&[aria-pressed="true"] {
+			color: var(--MI_THEME-fg);
+			background: var(--MI_THEME-buttonBg);
+			font-weight: bold;
+		}
+	}
 }
 
 .pixelatedZoom {
@@ -1349,8 +1463,9 @@ defineExpose({
 	opacity: 0;
 	transition: opacity 200ms ease, bottom 200ms ease;
 }
+.footer:focus-within,
 .footer.infoShowing {
-	bottom: 0px;
+	bottom: env(safe-area-inset-bottom, 0px);
 	opacity: 1;
 }
 .header {
@@ -1416,5 +1531,28 @@ defineExpose({
 	.mediaControl {
 		padding: 8px 12px;
 	}
+}
+
+.photoBar {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	box-sizing: border-box;
+	height: 100%;
+	padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+	color: white;
+	background: #101821;
+	font-size: 14px;
+
+	button, a {
+		min-width: 44px;
+		min-height: 44px;
+		display: inline-grid;
+		place-items: center;
+	}
+	button:disabled { opacity: .5; }
+	i { font-size: 19px; }
+	> :first-child { justify-self: start; }
+	> :last-child { grid-column: 3; justify-self: end; }
 }
 </style>

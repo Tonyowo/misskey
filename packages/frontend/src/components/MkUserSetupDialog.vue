@@ -6,141 +6,50 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
-	:width="500"
-	:height="550"
+	:width="424"
+	branded
+	:height="null"
 	data-testid="user-setup-dialog"
-	@close="close(true)"
+	@close="close"
+	@esc="close"
 	@closed="emit('closed')"
 >
-	<template v-if="page === 1" #header><i class="ti ti-user-edit"></i> {{ i18n.ts._initialAccountSetting.profileSetting }}</template>
-	<template v-else-if="page === 2" #header><i class="ti ti-lock"></i> {{ i18n.ts._initialAccountSetting.privacySetting }}</template>
-	<template v-else-if="page === 3" #header><i class="ti ti-user-plus"></i> {{ i18n.ts._communityGrowth.start }}</template>
-	<template v-else-if="page === 4" #header><i class="ti ti-bell-plus"></i> {{ i18n.ts.pushNotification }}</template>
-	<template v-else-if="page === 5" #header>{{ i18n.ts.done }}</template>
-	<template v-else #header>{{ i18n.ts.initialAccountSetting }}</template>
-
-	<div style="overflow-x: clip;">
-		<div :class="$style.progressBar">
-			<div :class="$style.progressBarValue" :style="{ width: `${(page / 5) * 100}%` }"></div>
+	<template #header>{{ title }}</template>
+	<div :class="$style.pageRoot">
+		<button v-if="!privacyVisible" type="button" class="_button" :class="$style.more" :disabled="busy" :aria-label="i18n.ts.more" data-testid="user-setup-more" @click="more">
+			<i class="ti ti-dots" aria-hidden="true"></i>
+		</button>
+		<template v-if="privacyVisible">
+			<XPrivacy ref="privacy"/>
+			<MkButton primary full rounded large :class="$style.primary" :disabled="busy" data-testid="user-setup-continue" @click="leavePrivacy">{{ i18n.ts.done }}</MkButton>
+		</template>
+		<div v-show="!privacyVisible" v-if="page !== 2" :key="page">
+			<div :class="$style.steps" aria-hidden="true">
+				<span v-for="step in 3" :key="step" :class="{ [$style.current]: step <= (page === 3 ? 3 : page + 1) }"></span>
+			</div>
+			<XProfile v-if="page === 1" ref="profile"/>
+			<XFollow v-else :people="page === 3" :expanded="expanded" @selection="selectTopic"/>
+			<MkButton full large primary rounded :class="$style.primary" :disabled="busy" data-testid="user-setup-continue" @click="advance">
+				{{ page === 3 ? labels.enterHome : i18n.ts.continue }}
+			</MkButton>
+			<button v-if="page === 0" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-browse" @click="browse">{{ labels.browse }}</button>
+			<button v-else-if="page === 1" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-skip" @click="skipProfile">{{ labels.skipStep }}</button>
+			<button v-else type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-back" @click="back">{{ labels.reselect }}</button>
 		</div>
-		<Transition
-			mode="out-in"
-			:enterActiveClass="$style.transition_x_enterActive"
-			:leaveActiveClass="$style.transition_x_leaveActive"
-			:enterFromClass="$style.transition_x_enterFrom"
-			:leaveToClass="$style.transition_x_leaveTo"
-		>
-			<template v-if="page === 0">
-				<div :class="$style.centerPage">
-					<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-confetti" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.accountCreated }}</div>
-							<div>{{ i18n.ts._initialAccountSetting.letsStartAccountSetup }}</div>
-							<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" data-testid="user-setup-continue" @click="page++">{{ i18n.ts._initialAccountSetting.profileSetting }} <i class="ti ti-arrow-right"></i></MkButton>
-							<MkButton style="margin: 0 auto;" transparent rounded @click="later(true)">{{ i18n.ts.later }}</MkButton>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XProfile/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XPrivacy/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 3">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XFollow/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate style="" data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 4">
-				<div :class="$style.centerPage">
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-bell-ringing-2" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts.pushNotification }}</div>
-							<div style="padding: 0 16px;">{{ i18n.tsx._initialAccountSetting.pushNotificationDescription({ name: instance.name ?? host }) }}</div>
-							<MkPushNotificationAllowButton primary showOnlyToRegister style="margin: 0 auto;"/>
-							<div class="_buttonsCenter" style="margin-top: 16px;">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 5">
-				<div :class="$style.centerPage">
-					<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-check" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.initialAccountSettingCompleted }}</div>
-							<div>{{ i18n.tsx._initialAccountSetting.youCanContinueTutorial({ name: instance.name ?? host }) }}</div>
-							<div class="_buttonsCenter" style="margin-top: 16px;">
-								<MkButton rounded primary gradate data-testid="user-setup-continue" @click="launchTutorial()">{{ i18n.ts._initialAccountSetting.startTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton rounded primary data-testid="user-setup-continue" @click="setupComplete()">{{ i18n.ts.close }}</MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-		</Transition>
 	</div>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef, watch, nextTick, defineAsyncComponent } from 'vue';
-import { host } from '@@/js/config.js';
+import { computed, ref, useTemplateRef, watch, nextTick } from 'vue';
+import { mainRouter } from '@/router.js';
+import { topicPath } from '@/utility/community-topics.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import XProfile from '@/components/MkUserSetupDialog.Profile.vue';
 import XFollow from '@/components/MkUserSetupDialog.Follow.vue';
 import XPrivacy from '@/components/MkUserSetupDialog.Privacy.vue';
-import MkAnimBg from '@/components/MkAnimBg.vue';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
-import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
 
@@ -148,34 +57,131 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
+const profile = useTemplateRef('profile');
+const submitting = ref(false);
 const dialog = useTemplateRef('dialog');
 
-const page = ref(store.s.accountSetupWizard);
+// Keep legacy value 2 for users resuming privacy. Step 3 is the recommendation page.
+const page = ref([1, 2, 3].includes(store.s.accountSetupWizard) ? store.s.accountSetupWizard : 0);
+const privacy = useTemplateRef('privacy');
+const editingPrivacy = ref(false);
+const privacyVisible = computed(() => editingPrivacy.value || page.value === 2);
+const expanded = ref(false);
+const labels = i18n.ts._communityLayout;
+const title = computed(() => privacyVisible.value ? i18n.ts._initialAccountSetting.privacySetting
+	: page.value === 1 ? labels.introProfile : page.value === 3 ? labels.meet : labels.chooseInterests);
+const topic = ref<string>();
+const saving = ref(false);
+const busy = computed(() => submitting.value || saving.value || profile.value?.saving === true || privacy.value?.saving === true);
+
+function more(ev: PointerEvent) {
+	os.popupMenu([
+		page.value === 1 ? {
+			icon: 'ti ti-arrow-left', text: labels.reselect, action: back,
+		} : {
+			icon: page.value === 0 ? 'ti ti-search' : 'ti ti-users',
+			text: page.value === 0 ? i18n.ts._community.topicsSearch : i18n.ts.popularUsers,
+			action: () => { expanded.value = !expanded.value; },
+		},
+		{
+			icon: 'ti ti-lock', text: i18n.ts._initialAccountSetting.privacySetting,
+			action: () => { editingPrivacy.value = true; },
+		},
+		page.value === 0 && topic.value ? {
+			icon: 'ti ti-hash', text: i18n.tsx._communityContent.visitTopic({ tag: topic.value }), action: visitTopic,
+		} : null,
+		{
+			icon: 'ti ti-help-circle', text: i18n.ts._initialAccountSetting.startTutorial,
+			action: async () => { if (await canLeave()) await launchTutorial(); },
+		},
+	], ev.currentTarget ?? ev.target);
+}
+
+async function leavePrivacy() {
+	if (busy.value) return;
+	if (page.value === 2) await setupComplete();
+	else editingPrivacy.value = false;
+}
+
+async function skipProfile() {
+	if (await canLeave()) page.value = 3;
+}
+
+function selectTopic(tag: string | undefined, busy: boolean) {
+	topic.value = tag;
+	saving.value = busy;
+}
+
+async function browse() {
+	if (!await setupComplete()) return;
+	if (mainRouter.currentRoute.value.name === 'index') mainRouter.push('/explore');
+}
+
+async function visitTopic() {
+	const selected = topic.value;
+	if (!selected || !await setupComplete()) return;
+	mainRouter.pushByPath(topicPath(selected));
+}
 
 watch(page, () => {
-	store.set('accountSetupWizard', page.value);
+	expanded.value = false;
+	void store.set('accountSetupWizard', page.value).catch(() => { /* The next step retries persistence. */ });
 });
 
-async function close(skip: boolean) {
-	if (skip) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts._initialAccountSetting.skipAreYouSure,
-		});
-		if (canceled) return;
+async function advance() {
+	if (busy.value) return;
+	if (page.value === 0) {
+		page.value = 1;
+		return;
 	}
-
-	dialog.value?.close();
-	store.set('accountSetupWizard', -1);
+	if (page.value === 3) {
+		if (await setupComplete()) mainRouter.push('/');
+		return;
+	}
+	if (!profile.value) return;
+	submitting.value = true;
+	try {
+		await profile.value.save();
+		page.value = 3;
+	} catch {
+		// apiWithDialog reports the error. Keep the form and all unsaved inputs.
+	} finally {
+		submitting.value = false;
+	}
 }
 
-function setupComplete() {
-	store.set('accountSetupWizard', -1);
-	dialog.value?.close();
+async function canLeave() {
+	if (busy.value) return false;
+	if (!profile.value?.dirty) return true;
+	const { canceled } = await os.confirm({ type: 'warning', danger: true, text: i18n.ts._imageEffector.discardChangesConfirm, okText: i18n.ts.discard });
+	return !canceled;
 }
 
-function launchTutorial() {
-	setupComplete();
+async function back() {
+	if (await canLeave()) page.value = 0;
+}
+
+async function close() {
+	if (privacyVisible.value) return leavePrivacy();
+	if (await canLeave()) await setupComplete();
+}
+
+async function setupComplete(): Promise<boolean> {
+	if (busy.value) return false;
+	submitting.value = true;
+	try {
+		// Persist completion before the next page or tab reads the account registry.
+		await store.set('accountSetupWizard', -1);
+	} catch {
+		// The registry may be offline. The optional wizard must still be dismissible.
+		os.toast(labels.setupSyncFailed);
+	}
+	dialog.value?.close();
+	return true;
+}
+
+async function launchTutorial() {
+	if (!await setupComplete()) return;
 	nextTick(async () => {
 		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {
 			initialPage: 1,
@@ -184,79 +190,53 @@ function launchTutorial() {
 		});
 	});
 }
-
-async function later(later: boolean) {
-	if (later) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts._initialAccountSetting.laterAreYouSure,
-		});
-		if (canceled) return;
-	}
-
-	dialog.value?.close();
-	store.set('accountSetupWizard', 0);
-}
 </script>
 
 <style lang="scss" module>
-.transition_x_enterActive,
-.transition_x_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0,0,.35,1), transform 0.3s cubic-bezier(0,0,.35,1);
-}
-.transition_x_enterFrom {
-	opacity: 0;
-	transform: translateX(50px);
-}
-.transition_x_leaveTo {
-	opacity: 0;
-	transform: translateX(-50px);
+.pageRoot {
+	padding: 14px var(--MI-authPadding) var(--MI-authBottom);
 }
 
-.progressBar {
+.more {
 	position: absolute;
-	top: 0;
-	left: 0;
-	z-index: 10;
-	width: 100%;
-	height: 4px;
+	inset: 10px auto auto 10px;
+	width: 44px;
+	height: 44px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: 18px;
 }
 
-.progressBarValue {
-	height: 100%;
-	background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
-	transition: all 0.5s cubic-bezier(0,.5,.5,1);
-}
-
-.centerPage {
+.steps {
 	display: flex;
 	justify-content: center;
-	align-items: center;
-	height: 100cqh;
-	padding-bottom: 30px;
-	box-sizing: border-box;
+	gap: 5px;
+	margin-bottom: 17px;
+
+	@media (max-width: 600px) {
+		margin-bottom: 7px;
+	}
+
+	> span {
+		width: 22px;
+		height: 4px;
+		background: var(--MI_THEME-divider);
+		border-radius: 4px;
+	}
+
+	.current {
+		background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+	}
 }
 
-.pageRoot {
-	display: flex;
-	flex-direction: column;
-	min-height: 100%;
+.primary {
+	margin-block: 12px 4px;
+	min-height: 45px;
 }
 
-.pageMain {
-	flex-grow: 1;
-	padding-bottom: 72px;
-}
-
-.pageFooter {
-	position: sticky;
-	z-index: 10;
-	bottom: 0;
-	left: 0;
-	flex-shrink: 0;
-	padding: 12px;
-	border-top: solid 0.5px var(--MI_THEME-divider);
-	-webkit-backdrop-filter: blur(15px);
-	backdrop-filter: blur(15px);
+.link {
+	display: block;
+	min-height: 42px;
+	margin: 0 auto;
+	font-weight: 500;
 }
 </style>

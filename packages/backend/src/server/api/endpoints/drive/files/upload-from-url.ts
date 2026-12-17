@@ -5,6 +5,8 @@
 
 import ms from 'ms';
 import { Injectable } from '@nestjs/common';
+import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { ApiError } from '@/server/api/error.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
@@ -25,6 +27,9 @@ export const meta = {
 	prohibitMoved: true,
 
 	kind: 'write:drive',
+	errors: {
+		unallowedFileType: { message: 'Unsupported media type.', code: 'UNALLOWED_FILE_TYPE', id: 'c8a8242d-f418-4570-aa64-5f1101dca397' },
+	},
 } as const;
 
 export const paramDef = {
@@ -48,14 +53,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private globalEventService: GlobalEventService,
 	) {
 		super(meta, paramDef, async (ps, user, _1, _2, _3, ip, headers) => {
-			this.driveService.uploadFromUrl({ url: ps.url, user, folderId: ps.folderId, sensitive: ps.isSensitive, force: ps.force, comment: ps.comment, anonymizeImageName: true, requestIp: ip, requestHeaders: headers }).then(file => {
-				this.driveFileEntityService.pack(file, { self: true }).then(packedFile => {
-					this.globalEventService.publishMainStream(user.id, 'urlUploadFinished', {
-						marker: ps.marker,
-						file: packedFile,
-					});
-				});
+			const file = await this.driveService.uploadFromUrl({
+				mediaOnly: true, url: ps.url, user, folderId: ps.folderId, sensitive: ps.isSensitive, force: ps.force,
+				comment: ps.comment, anonymizeImageName: true, requestIp: ip, requestHeaders: headers,
+			}).catch(err => {
+				if (err instanceof IdentifiableError && err.id === 'bd71c601-f9b0-4808-9137-a330647ced9b') throw new ApiError(meta.errors.unallowedFileType);
+				throw err;
 			});
+			const packedFile = await this.driveFileEntityService.pack(file, { self: true });
+			this.globalEventService.publishMainStream(user.id, 'urlUploadFinished', { marker: ps.marker, file: packedFile });
 		});
 	}
 }

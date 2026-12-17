@@ -3,15 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, assert, beforeEach, describe, test } from 'vitest';
+import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import '../setup.unit.js';
+import * as account from '@/i.js';
 import MkMenu from '@/components/MkMenu.vue';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
 import { popups } from '@/os.js';
 import { preferState } from '../setup.unit.js';
-import { getUploadName, IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
+import { useUploader, getUploadName, IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import { getDragData, setDragData } from '@/drag-and-drop.js';
 import { i18n } from '@/i18n.js';
@@ -139,6 +140,22 @@ describe('menu and uploader regressions', () => {
 
 		assert.strictEqual(dragged.item.file, file);
 		assert.strictEqual(dragged.item.file.type, 'image/jpeg');
+	});
+
+	test('a stale attachment action cannot remove the last queued file', () => {
+		const signIn = vi.spyOn(account, 'ensureSignin').mockReturnValue({} as ReturnType<typeof account.ensureSignin>);
+		let queue: ReturnType<typeof useUploader>;
+		render(defineComponent({
+			setup() {
+				queue = useUploader({ multiple: true });
+				return () => h('div');
+			},
+		}));
+		signIn.mockRestore();
+		const file = { id: 'kept', objectUrl: 'blob:kept', thumbnail: null } as UploaderItem;
+		queue!.items.value = [file];
+		queue!.removeItem({ ...file, id: 'removed' });
+		assert.deepEqual(queue!.items.value.map(item => item.id), ['kept']);
 	});
 
 	test('uploader items render queued image previews', () => {

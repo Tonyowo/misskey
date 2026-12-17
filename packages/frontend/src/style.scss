@@ -6,8 +6,19 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+@media (prefers-contrast: more) {
+	html[data-wowcool-theme] body {
+		--MI_THEME-primaryButton: var(--MI_THEME-primaryButtonHover);
+	}
+}
+
 :root {
-	--MI-radius: 12px;
+	--MI-radius: 16px;
+	--MI-controlRadius: 11px;
+	--MI-controlHeight: 40px;
+	--MI-touchTarget: 44px;
+	--MI-cardPadding: clamp(16px, 3vw, 26px);
+	--MI-panelShadow: 0 4px 18px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 5%, transparent);
 	--MI-marginFull: 16px;
 	--MI-marginHalf: 10px;
 
@@ -48,6 +59,10 @@ html {
 
 	&.f-3 {
 		font-size: 17px;
+	}
+
+	&:lang(zh) {
+		font-family: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 	}
 
 	&.useSystemFont {
@@ -318,15 +333,15 @@ rt {
 
 ._buttonPrimary {
 	@extend ._button;
-	color: var(--MI_THEME-fgOnAccent);
-	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
 
 	&:not(:disabled):hover {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
+		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 	}
 
 	&:not(:disabled):active {
-		background: hsl(from var(--MI_THEME-accent) h s calc(l - 5));
+		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 	}
 }
 
@@ -360,6 +375,17 @@ rt {
 	&:not(:disabled):hover {
 		text-decoration: underline;
 	}
+}
+
+._communityMark {
+	display: inline-grid;
+	place-items: center;
+	aspect-ratio: 1;
+	font-size: 20px;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	border-end-start-radius: 4px !important;
+	box-shadow: 3px -2px 0 var(--MI_THEME-brand, var(--MI_THEME-accent));
 }
 
 ._panel {

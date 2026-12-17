@@ -5,18 +5,19 @@
 
 import { createTransport } from 'nodemailer';
 import type { SendMailOptions } from 'nodemailer';
-import juice from 'juice';
-import sanitizeHtml from 'sanitize-html';
+import { renderEmailLayout } from '@/core/email/EmailLayout.js';
+import { createPasswordChangedEmail } from '@/core/email/EmailTemplates.js';
+import type { RenderedEmail } from '@/core/email/EmailTemplates.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type Logger from '@/logger.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { escapeHtml } from '@/misc/escape-html.js';
 import { isAccountEmailUsed, normalizeAccountEmail } from '@/misc/account-email.js';
 
 @Injectable()
@@ -24,6 +25,7 @@ export class EmailService {
 	private logger: Logger;
 	private embeddedLogoCache: {
 		url: string;
+		expires: number;
 		content: Buffer;
 		contentType: string;
 	} | null = null;
@@ -41,28 +43,49 @@ export class EmailService {
 		private loggerService: LoggerService,
 		private utilityService: UtilityService,
 		private httpRequestService: HttpRequestService,
+		private registry: RegistryApiService,
 	) {
 		this.logger = this.loggerService.getLogger('email');
 	}
 
+	// Public profile language and private UI preference are independent.
+	public async preferredLanguage(userId: string, fallback?: string | null): Promise<string | null> {
+		const item = await this.registry.getItem(userId, null, ['wowcool'], 'emailLanguage').catch(() => null);
+		return typeof item?.value === 'string' && item.value.trim() ? item.value : fallback ?? null;
+	}
+
+	// An SMTP failure must not undo or obscure a completed account operation.
+	public sendAccountEmail(to: string, email: RenderedEmail): void {
+		void this.sendEmail(to, email.subject, email.html, email.text, email.lang).catch(() => {
+			this.logger.warn('Account email delivery failed');
+		});
+	}
+
+	public async notifyPasswordChanged(profile: { userId: string; email: string | null; emailVerified: boolean; lang: string | null } | undefined, byAdmin = false, fallbackLanguage?: string): Promise<void> {
+		if (profile?.emailVerified && profile.email) {
+			this.sendAccountEmail(profile.email.trim(), createPasswordChangedEmail(byAdmin, await this.preferredLanguage(profile.userId, profile.lang ?? fallbackLanguage)));
+		}
+	}
+
 	@bindThis
-	public async sendEmail(to: string, subject: string, html: string, text: string) {
+	public async sendEmail(to: string, subject: string, html: string, text: string, lang?: string) {
 		if (!this.meta.enableEmail) return;
 
-		const iconUrl = `${this.config.url}/static-assets/mi-white.png`;
+		const iconUrl = `${this.config.url}/vite/wowcool.png`;
 		const headerLogoUrl = this.meta.logoImageUrl ?? this.meta.iconUrl ?? iconUrl;
-		const emailSettingUrl = `${this.config.url}/settings/email`;
 		const { src: headerLogoSrc, attachments } = await this.resolveHeaderLogo(headerLogoUrl);
 
 		const enableAuth = this.meta.smtpUser != null && this.meta.smtpUser !== '';
-
-		const sanitizedHtml = sanitizeHtml(html);
 
 		const transporter = createTransport({
 			host: this.meta.smtpHost ?? undefined,
 			port: this.meta.smtpPort ?? undefined,
 			secure: this.meta.smtpSecure,
-			ignoreTLS: !enableAuth,
+			connectionTimeout: 10000,
+			greetingTimeout: 10000,
+			socketTimeout: 30000,
+			disableFileAccess: true,
+			disableUrlAccess: true,
 			proxy: this.config.proxySmtp,
 			auth: enableAuth ? {
 				user: this.meta.smtpUser!,
@@ -70,92 +93,15 @@ export class EmailService {
 			} : undefined,
 		});
 
-		const htmlContent = `<!doctype html>
-<html>
-	<head>
-		<meta charset="utf-8">
-		<title>${ escapeHtml(subject) }</title>
-		<style>
-			html {
-				background: #eee;
-			}
-
-			body {
-				padding: 16px;
-				margin: 0;
-				font-family: sans-serif;
-				font-size: 14px;
-			}
-
-			a {
-				text-decoration: none;
-				color: #3498db;
-			}
-			a:hover {
-				text-decoration: underline;
-			}
-
-			main {
-				max-width: 500px;
-				margin: 0 auto;
-				background: #fff;
-				color: #555;
-			}
-				main > header {
-					padding: 24px 32px;
-					background: #f7f8fa;
-					border-bottom: solid 1px #e9edf2;
-				}
-					main > header > img {
-						display: block;
-						max-width: 180px;
-						max-height: 56px;
-						width: auto;
-						height: auto;
-						vertical-align: bottom;
-					}
-				main > article {
-					padding: 32px;
-				}
-					main > article > h1 {
-						margin: 0 0 1em 0;
-					}
-				main > footer {
-					padding: 32px;
-					border-top: solid 1px #eee;
-				}
-
-			nav {
-				box-sizing: border-box;
-				max-width: 500px;
-				margin: 16px auto 0 auto;
-				padding: 0 32px;
-			}
-				nav > a {
-					color: #888;
-				}
-		</style>
-	</head>
-	<body>
-		<main>
-			<header>
-				<img src="${ escapeHtml(headerLogoSrc) }" alt="${ escapeHtml(this.meta.name ?? this.config.host) }"/>
-			</header>
-			<article>
-				<h1>${ escapeHtml(subject) }</h1>
-				<div>${ sanitizedHtml }</div>
-			</article>
-			<footer>
-				<a href="${ escapeHtml(emailSettingUrl) }">${ '邮件设置' }</a>
-			</footer>
-		</main>
-		<nav>
-			<a href="${ escapeHtml(this.config.url) }">${ escapeHtml(this.config.host) }</a>
-		</nav>
-	</body>
-</html>`;
-
-		const inlinedHtml = juice(htmlContent);
+		const inlinedHtml = renderEmailLayout({
+			lang,
+			name: this.meta.name ?? this.config.host,
+			url: this.config.url,
+			host: this.config.host,
+			logo: headerLogoSrc,
+			subject,
+			html,
+		});
 
 		try {
 			const info = await transporter.sendMail({
@@ -172,7 +118,7 @@ export class EmailService {
 
 			this.logger.info(`Message sent: ${info.messageId}`);
 		} catch (err) {
-			this.logger.error(err as Error);
+			this.logger.error('SMTP delivery failed');
 			throw err;
 		}
 	}
@@ -183,19 +129,20 @@ export class EmailService {
 		attachments: SendMailOptions['attachments'];
 	}> {
 		try {
-			if (this.embeddedLogoCache?.url !== logoUrl) {
+			if (this.embeddedLogoCache?.url !== logoUrl || this.embeddedLogoCache.expires <= Date.now()) {
 				const res = await this.httpRequestService.send(logoUrl, {
 					method: 'GET',
-					timeout: 10000,
+					timeout: 3000,
 					size: 1024 * 1024,
 					isLocalAddressAllowed: true,
 				});
 
-				this.embeddedLogoCache = {
-					url: logoUrl,
-					content: Buffer.from(await res.arrayBuffer()),
-					contentType: res.headers.get('content-type') ?? 'image/png',
-				};
+				const contentType = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+				const content = Buffer.from(await res.arrayBuffer());
+				if (!contentType || !/^image\/(png|jpeg|gif|webp|avif)$/.test(contentType) || !content.length || content.length > 1024 * 1024) {
+					throw new Error('Unsupported mail logo');
+				}
+				this.embeddedLogoCache = { url: logoUrl, content, contentType, expires: Date.now() + 60 * 60 * 1000 };
 			}
 
 			const cache = this.embeddedLogoCache;
@@ -213,8 +160,8 @@ export class EmailService {
 					contentDisposition: 'inline',
 				}],
 			};
-		} catch (err) {
-			this.logger.warn(`Failed to embed email logo: ${(err as Error).message}`);
+		} catch {
+			this.logger.warn('Failed to embed email logo');
 			return {
 				src: logoUrl,
 				attachments: [],

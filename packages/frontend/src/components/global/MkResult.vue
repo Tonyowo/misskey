@@ -5,15 +5,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition :name="prefer.s.animation ? '_transition_zoom' : ''" appear>
-	<div :class="$style.root" class="_gaps">
-		<img v-if="type === 'empty' && instance.infoImageUrl" :src="instance.infoImageUrl" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'empty'" type="info" :class="$style.icon"/>
-		<img v-if="type === 'notFound' && instance.notFoundImageUrl" :src="instance.notFoundImageUrl" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'notFound'" type="question" :class="$style.icon"/>
-		<img v-if="type === 'error' && instance.serverErrorImageUrl" :src="instance.serverErrorImageUrl" draggable="false" :class="$style.img"/>
-		<MkSystemIcon v-else-if="type === 'error'" type="error" :class="$style.icon"/>
+	<div :class="$style.root" class="_gaps" :role="type === 'error' ? 'alert' : 'status'">
+		<img v-if="type === 'empty' && instance.infoImageUrl" :src="instance.infoImageUrl" alt="" draggable="false" :class="$style.img"/>
+		<i v-else-if="type === 'empty'" class="ti ti-compass" :class="$style.icon" aria-hidden="true"></i>
+		<img v-if="type === 'notFound' && instance.notFoundImageUrl" :src="instance.notFoundImageUrl" alt="" draggable="false" :class="$style.img"/>
+		<i v-else-if="type === 'notFound'" class="ti ti-eye-off" :class="$style.icon" aria-hidden="true"></i>
+		<img v-if="type === 'error' && instance.serverErrorImageUrl" :src="instance.serverErrorImageUrl" alt="" draggable="false" :class="$style.img"/>
+		<i v-else-if="type === 'error'" class="ti ti-refresh" :class="$style.icon" aria-hidden="true"></i>
 
-		<div style="opacity: 0.7;">{{ props.text ?? (type === 'empty' ? i18n.ts.nothing : type === 'notFound' ? i18n.ts.notFound : type === 'error' ? i18n.ts.somethingHappened : null) }}</div>
+		<div :class="$style.message">{{ props.text ?? (type === 'empty' ? i18n.ts._communityEditor.empty : type === 'notFound' ? i18n.ts.notFound : type === 'error' ? i18n.ts._communityEditor.failed : null) }}</div>
 		<slot></slot>
 	</div>
 </Transition>
@@ -35,19 +35,25 @@ const props = defineProps<{
 .root {
 	position: relative;
 	text-align: center;
-	padding: 32px;
+	padding: 48px 22px;
+	overflow-wrap: anywhere;
+}
+
+.message {
+	color: var(--MI_THEME-fgTransparentWeak, var(--MI_THEME-fg));
+	line-height: 1.65;
 }
 
 .img {
 	vertical-align: bottom;
-	height: 128px;
+	max-width: 100%;
+	max-height: 128px;
 	margin: auto auto 16px;
 	border-radius: 16px;
 }
 
 .icon {
-	width: 65px;
-	height: 65px;
+	font-size: 30px;
 	margin: 0 auto;
 }
 </style>

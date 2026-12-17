@@ -153,7 +153,7 @@ export class AbuseReportService {
 				id: report.id, resolved: true, resolvedAt: Not(IsNull()), reviewedAt: IsNull(),
 			}, {
 				resolvedAs: decision,
-				reviewedAt: new Date(),
+				reviewedAt: new Date(), helpful: null,
 				reviewerId: moderator.id,
 				reviewReason: reason.trim(),
 			});

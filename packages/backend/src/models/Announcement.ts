@@ -23,6 +23,9 @@ export class MiAnnouncement {
 	})
 	public text: string;
 
+	@Column('varchar', { length: 256, nullable: true })
+	public eventTarget: string | null;
+
 	@Column('varchar', {
 		length: 256, nullable: false,
 	})

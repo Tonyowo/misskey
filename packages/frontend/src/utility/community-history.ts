@@ -4,10 +4,11 @@
  */
 
 import type { entities } from 'misskey-js';
+import { randomId } from '@/utility/random-id.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 export type HistoryKind = 'views' | 'searches';
-export type HistoryEntry = { value: string; time: number };
+export type HistoryEntry = { value: string; time: number; id?: string };
 type HistoryState = { enabled: boolean; items: HistoryEntry[] };
 const limits = { views: 100, searches: 20 };
 
@@ -32,7 +33,7 @@ export function localHistory(userId: string, kind: HistoryKind) {
 	function read(): HistoryState {
 		const raw = miLocalStorage.getItemAsJson(key);
 		const items = Array.isArray(raw?.items) ? raw.items.filter((item: HistoryEntry) =>
-			typeof item?.value === 'string' && valid(kind, item.value) && Number.isSafeInteger(item.time),
+			typeof item?.value === 'string' && valid(kind, item.value) && Number.isSafeInteger(item.time) && Number.isFinite(new Date(item.time).getTime()),
 		).slice(0, limits[kind]) : [];
 		return { enabled: raw?.enabled !== false, items };
 	}
@@ -51,7 +52,9 @@ export function localHistory(userId: string, kind: HistoryKind) {
 			if (!state.enabled || !valid(kind, value)) return state;
 			return update(next => {
 				if (!next.enabled) return;
-				next.items = [{ value, time: Date.now() }, ...next.items.filter(item => item.value !== value)].slice(0, limits[kind]);
+				const item: HistoryEntry = { value, time: Date.now() };
+				if (kind === 'searches') item.id = next.items.find(entry => entry.value === value)?.id ?? randomId();
+				next.items = [item, ...next.items.filter(item => item.value !== value)].slice(0, limits[kind]);
 			});
 		},
 		remove: (value: string) => update(state => {
@@ -59,6 +62,8 @@ export function localHistory(userId: string, kind: HistoryKind) {
 		}),
 		toggle: () => update(state => {
 			state.enabled = !state.enabled;
+			// A later opt-in must not reactivate old browser history entries.
+			if (!state.enabled && kind === 'searches') state.items = state.items.map(({ value, time }) => ({ value, time }));
 		}),
 		clear() {
 			// Allow recovery even if a previous storage entry is corrupt.

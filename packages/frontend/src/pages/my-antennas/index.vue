@@ -5,25 +5,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
-		<div>
-			<MkResult v-if="antennas.length === 0" type="empty"/>
-
-			<MkButton type="routerLink" to="/my/antennas/create" primary :class="$style.add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-
-			<div v-if="antennas.length > 0" class="_gaps">
-				<MkA v-for="antenna in antennas" :key="antenna.id" :class="$style.antenna" :to="`/timeline/antenna/${antenna.id}`">
-					<div class="name">{{ antenna.name }}</div>
-				</MkA>
-			</div>
-		</div>
+	<div :class="tools.page">
+		<MkA v-for="antenna in antennas" :key="antenna.id" :class="ui.row" :to="`/timeline/antenna/${antenna.id}`">
+			<i class="ti ti-antenna" aria-hidden="true"></i>
+			<span>{{ antenna.name }}<small v-if="antenna.keywords.length" class="_caption _nowrap" style="display: block;">{{ antenna.keywords.map(group => group.join(' ')).join(' · ') }}</small></span>
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
+		<MkA to="/my/antennas/create" :class="ui.row"><i class="ti ti-plus" aria-hidden="true"></i><span>{{ i18n.ts._communityTools.addSubscription }}</span></MkA>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import tools from '../tools.module.scss';
 import { onActivated, computed } from 'vue';
-import MkButton from '@/components/MkButton.vue';
+import ui from '@/pages/settings/account.module.scss';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { antennasCache } from '@/cache.js';
@@ -49,7 +45,7 @@ const headerActions = computed(() => [{
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.manageAntennas,
+	title: i18n.ts._communityTools.antennas,
 	icon: 'ti ti-antenna',
 }));
 
@@ -57,25 +53,3 @@ onActivated(() => {
 	antennasCache.fetch();
 });
 </script>
-
-<style lang="scss" module>
-.add {
-	margin: 0 auto 16px auto;
-}
-
-.antenna {
-	display: block;
-	padding: 16px;
-	border: solid 1px var(--MI_THEME-divider);
-	border-radius: 6px;
-
-	&:hover {
-		border: solid 1px var(--MI_THEME-accent);
-		text-decoration: none;
-	}
-}
-
-.name {
-	font-weight: bold;
-}
-</style>

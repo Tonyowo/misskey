@@ -3,25 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { computed } from 'vue';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 
-export const notesSearchAvailable = (
-	// FIXME: instance.policies would be null in Vitest
-	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-	($i == null && instance.policies != null && instance.policies.canSearchNotes) ||
-	($i != null && $i.policies.canSearchNotes) ||
-	false
-) as boolean;
-
-export const canSearchNonLocalNotes = (
-	instance.noteSearchableScope === 'global'
-);
-
-export const usersSearchAvailable = (
-	// FIXME: instance.policies would be null in Vitest
-	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-	($i == null && instance.policies != null && instance.policies.canSearchUsers) ||
-	($i != null && $i.policies.canSearchUsers) ||
-	false
-);
+// A signed-in user must never inherit guest rights while account policies refresh.
+const policies = computed(() => $i == null ? instance.policies : $i.policies);
+export const notesSearchAvailable = computed(() => policies.value?.canSearchNotes === true);
+export const usersSearchAvailable = computed(() => policies.value?.canSearchUsers === true);
+export const canSearchNonLocalNotes = computed(() => instance.noteSearchableScope === 'global');

@@ -102,7 +102,8 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
-	const target = evt.target! as HTMLElement;
+	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	const target = evt.currentTarget as HTMLElement;
 	const rect = target.getBoundingClientRect();
 
 	const ripple = window.document.createElement('div');
@@ -146,12 +147,12 @@ function onMousedown(evt: MouseEvent): void {
 	width: max-content;
 	padding: 7px 14px;
 	text-align: center;
-	font-weight: normal;
-	font-size: 95%;
+	font-weight: 500;
+	font-size: 1em;
 	box-shadow: none;
 	text-decoration: none;
 	background: var(--MI_THEME-buttonBg);
-	border-radius: 5px;
+	border-radius: var(--MI-controlRadius);
 	overflow: clip;
 	box-sizing: border-box;
 	transition: background 0.1s ease;
@@ -178,8 +179,13 @@ function onMousedown(evt: MouseEvent): void {
 		padding: 6px 12px;
 	}
 
-	&.large {
-		font-size: 100%;
+	&:not(.small, .inline, .iconOnly) {
+		min-height: var(--MI-controlHeight);
+	}
+
+	&.large:not(.small) {
+		min-height: var(--MI-touchTarget);
+		font-size: 1.07em;
 		padding: 8px 16px;
 	}
 
@@ -191,47 +197,35 @@ function onMousedown(evt: MouseEvent): void {
 		border-radius: 999px;
 	}
 
-	&.primary {
-		font-weight: bold;
-		color: var(--MI_THEME-fgOnAccent) !important;
-		background: var(--MI_THEME-accent);
+	&.primary,
+	:where(html[data-wowcool-theme]) &.gradate {
+		font-weight: 600;
+		color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent)) !important;
+		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
 
-		&:not(:disabled):hover {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
-		}
-
-		&:not(:disabled):active {
-			background: hsl(from var(--MI_THEME-accent) h s calc(l + 5));
+		&:not(:disabled):is(:hover, :active) {
+			background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
 		}
 	}
 
 	&.asLike {
-		background: rgba(255, 86, 125, 0.07);
-		color: #ff002f;
+		color: var(--MI_THEME-love);
+		background: color-mix(in srgb, var(--MI_THEME-love) 6%, transparent);
 
-		&:not(:disabled):hover {
-			background: rgba(255, 74, 116, 0.11);
+		&:not(:disabled):is(:hover, :active) {
+			background: color-mix(in srgb, var(--MI_THEME-love) 10%, transparent);
 		}
 
-		&:not(:disabled):active {
-			background: rgba(224, 57, 96, 0.125);
-		}
-
-		> .ripples {
-			> .ripple {
-				background: rgba(255, 60, 106, 0.15);
-			}
+		> .ripples > .ripple {
+			background: color-mix(in srgb, var(--MI_THEME-love) 15%, transparent);
 		}
 
 		&.primary {
-			background: rgb(241 97 132);
+			color: var(--MI_THEME-fgOnAccent) !important;
+			background: var(--MI_THEME-love);
 
-			&:not(:disabled):hover {
-				background: rgb(241 92 128);
-			}
-
-			&:not(:disabled):active {
-				background: rgb(241 92 128);
+			&:not(:disabled):is(:hover, :active) {
+				background: color-mix(in srgb, var(--MI_THEME-love) 92%, var(--MI_THEME-fg));
 			}
 		}
 	}
@@ -240,17 +234,17 @@ function onMousedown(evt: MouseEvent): void {
 		background: transparent;
 	}
 
-	&.gradate {
+	:where(html:not([data-wowcool-theme])) &.gradate {
 		font-weight: bold;
 		color: var(--MI_THEME-fgOnAccent) !important;
 		background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
 
 		&:not(:disabled):hover {
-			background: linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB) h s calc(l + 5)));
+			background: linear-gradient(90deg, color-mix(in srgb, var(--MI_THEME-buttonGradateA) 90%, var(--MI_THEME-fg)), color-mix(in srgb, var(--MI_THEME-buttonGradateB) 90%, var(--MI_THEME-fg)));
 		}
 
 		&:not(:disabled):active {
-			background: linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB) h s calc(l + 5)));
+			background: linear-gradient(90deg, color-mix(in srgb, var(--MI_THEME-buttonGradateA) 90%, var(--MI_THEME-fg)), color-mix(in srgb, var(--MI_THEME-buttonGradateB) 90%, var(--MI_THEME-fg)));
 		}
 	}
 
@@ -259,20 +253,16 @@ function onMousedown(evt: MouseEvent): void {
 		color: var(--MI_THEME-error);
 
 		&.primary {
-			color: #fff;
-			background: var(--MI_THEME-error);
+			color: var(--MI_THEME-dangerButtonFg, var(--MI_THEME-fgOnError, var(--MI_THEME-fgOnAccent))) !important;
+			background: var(--MI_THEME-dangerButton, var(--MI_THEME-error));
 
-			&:not(:disabled):hover {
-				background: hsl(from var(--MI_THEME-error) h s calc(l + 10));
-			}
-
-			&:not(:disabled):active {
-				background: hsl(from var(--MI_THEME-error) h s calc(l - 10));
+			&:not(:disabled):is(:hover, :active) {
+				background: var(--MI_THEME-dangerButtonHover, var(--MI_THEME-error));
 			}
 		}
 	}
 
-	&.active {
+	&.active:not(.primary, .gradate) {
 		color: var(--MI_THEME-accent) !important;
 	}
 

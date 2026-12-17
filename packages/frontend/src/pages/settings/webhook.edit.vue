@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>URL</template>
 	</MkInput>
 
-	<MkInput v-model="secret">
+	<MkInput v-model="secret" type="password" autocomplete="new-password">
 		<template #prefix><i class="ti ti-lock"></i></template>
 		<template #label>{{ i18n.ts._webhookSettings.secret }}</template>
 	</MkInput>
@@ -22,34 +22,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>{{ i18n.ts._webhookSettings.trigger }}</template>
 
 		<div class="_gaps">
-			<div class="_gaps_s">
+			<div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_follow">{{ i18n.ts._webhookSettings._events.follow }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_follow)" @click="test('follow')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.follow" :class="$style.testButton" :disabled="!(active && event_follow)" @click="test('follow')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_followed">{{ i18n.ts._webhookSettings._events.followed }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_followed)" @click="test('followed')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.followed" :class="$style.testButton" :disabled="!(active && event_followed)" @click="test('followed')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_note">{{ i18n.ts._webhookSettings._events.note }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_note)" @click="test('note')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.note" :class="$style.testButton" :disabled="!(active && event_note)" @click="test('note')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_reply">{{ i18n.ts._webhookSettings._events.reply }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_reply)" @click="test('reply')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.reply" :class="$style.testButton" :disabled="!(active && event_reply)" @click="test('reply')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_renote">{{ i18n.ts._webhookSettings._events.renote }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_renote)" @click="test('renote')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.renote" :class="$style.testButton" :disabled="!(active && event_renote)" @click="test('renote')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_reaction" :disabled="true">{{ i18n.ts._webhookSettings._events.reaction }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_reaction)" @click="test('reaction')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.reaction" :class="$style.testButton" :disabled="!(active && event_reaction)" @click="test('reaction')"><i class="ti ti-send"></i></MkButton>
 				</div>
 				<div :class="$style.switchBox">
 					<MkSwitch v-model="event_mention">{{ i18n.ts._webhookSettings._events.mention }}</MkSwitch>
-					<MkButton transparent :class="$style.testButton" :disabled="!(active && event_mention)" @click="test('mention')"><i class="ti ti-send"></i></MkButton>
+					<MkButton transparent :aria-label="i18n.ts.send + ' · ' + i18n.ts._webhookSettings._events.mention" :class="$style.testButton" :disabled="!(active && event_mention)" @click="test('mention')"><i class="ti ti-send"></i></MkButton>
 				</div>
 			</div>
 
@@ -62,13 +62,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkSwitch v-model="active">{{ i18n.ts._webhookSettings.active }}</MkSwitch>
 
 	<div class="_buttons">
-		<MkButton primary inline @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+		<MkButton primary rounded :class="ui.primary" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 		<MkButton danger inline @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
+import ui from '../tools.module.scss';
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
@@ -127,6 +128,8 @@ function save() {
 async function del(): Promise<void> {
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.deleteAreYouSure({ x: webhook.name }),
 	});
 	if (canceled) return;
@@ -154,7 +157,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: 'Edit webhook',
+	title: i18n.ts._toolbox.hookEdit,
 	icon: 'ti ti-webhook',
 }));
 </script>
@@ -165,8 +168,10 @@ definePage(() => ({
 	align-items: center;
 	justify-content: start;
 
+	> :first-child { flex: 1; min-width: 0; }
+
 	.testButton {
-		$buttonSize: 28px;
+		$buttonSize: 44px;
 		padding: 0;
 		width: $buttonSize;
 		min-width: $buttonSize;

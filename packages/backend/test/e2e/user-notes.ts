@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { beforeAll, describe, test, vi } from 'vitest';
-import { api, post, signup, uploadUrl } from '../utils.js';
+import { api, post, signup, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
@@ -20,8 +20,8 @@ describe('users/notes', () => {
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
-		const jpg = await uploadUrl(alice, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.jpg');
-		const png = await uploadUrl(alice, 'https://raw.githubusercontent.com/misskey-dev/misskey/develop/packages/backend/test/resources/192.png');
+		const jpg = (await uploadFile(alice, { path: '192.jpg' })).body!;
+		const png = (await uploadFile(alice, { path: '192.png' })).body!;
 		jpgNote = await post(alice, {
 			fileIds: [jpg.id],
 		});

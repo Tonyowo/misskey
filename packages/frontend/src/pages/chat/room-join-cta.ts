@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { i18n } from '@/i18n.js';
 type ChatAvailability = 'available' | 'readonly' | 'unavailable';
 
 type RoomJoinState = {
@@ -24,14 +25,14 @@ export type RoomJoinCta = {
 export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvailability): RoomJoinCta {
 	const chatDisabled = chatAvailability !== 'available';
 	const chatUnavailableNotice = chatAvailability === 'readonly'
-		? '聊天功能当前为只读，无法加入群聊。'
-		: '当前账号或服务器不可使用聊天功能。';
+		? i18n.ts._groupChat.readOnly
+		: i18n.ts._groupChat.disabled;
 
 	if (room.isJoined) {
 		return {
 			action: 'none',
 			icon: 'ti ti-check',
-			text: '已加入',
+			text: i18n.ts._groupChat.joined,
 			primary: false,
 			disabled: true,
 			notice: null,
@@ -42,10 +43,10 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 		return {
 			action: 'cancel-request',
 			icon: 'ti ti-x',
-			text: '取消申请',
+			text: i18n.ts._groupChat.cancelRequest,
 			primary: false,
 			disabled: false,
-			notice: '入群申请正在处理中。',
+			notice: i18n.ts._groupChat.reviewing,
 		};
 	}
 
@@ -53,7 +54,7 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 		return {
 			action: 'join',
 			icon: 'ti ti-plus',
-			text: '加入群聊',
+			text: i18n.ts._groupChat.join,
 			primary: true,
 			disabled: chatDisabled,
 			notice: chatDisabled ? chatUnavailableNotice : null,
@@ -64,7 +65,7 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 		return {
 			action: 'request',
 			icon: 'ti ti-user-plus',
-			text: '申请加入',
+			text: i18n.ts._groupChat.request,
 			primary: true,
 			disabled: chatDisabled,
 			notice: chatDisabled ? chatUnavailableNotice : null,
@@ -74,9 +75,9 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 	return {
 		action: 'none',
 		icon: 'ti ti-lock',
-		text: room.joinPolicy === 'invite_only' ? '仅邀请加入' : '当前不接受申请',
+		text: room.joinPolicy === 'invite_only' ? i18n.ts._groupChat.invitation : i18n.ts._groupChat.closed,
 		primary: false,
 		disabled: true,
-		notice: room.joinPolicy === 'invite_only' ? '该群仅可通过邀请加入。' : '该群当前不接受入群申请。',
+		notice: room.joinPolicy === 'invite_only' ? i18n.ts._groupChat.requiresInvite : i18n.ts._groupChat.notAccepting,
 	};
 }

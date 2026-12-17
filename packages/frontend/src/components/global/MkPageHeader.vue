@@ -4,9 +4,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="show" ref="el" :class="[$style.root]">
+<div v-if="show" ref="el" :class="[$style.root, { [$style.panel]: communityPanel, [$style.home]: communityHome && hasTabs }]">
 	<div :class="[$style.upper, { [$style.slim]: narrow, [$style.thin]: thin_ }]">
-		<button v-if="!thin_ && mobileMenu && props.displayMyAvatar && $i" class="_button" :class="$style.button" :aria-label="i18n.ts.menu" @click="mobileMenu()"><i class="ti ti-menu-2" aria-hidden="true"></i></button>
+		<button v-if="communityPanel" type="button" class="_button" :class="$style.button" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+		<button v-else-if="!thin_ && mobileMenu && props.displayMyAvatar && $i" class="_button" :class="$style.button" :aria-label="i18n.ts.menu" @click="mobileMenu()">
+			<MkAvatar v-if="communityHome" :class="$style.avatar" :user="$i" :link="false"/>
+			<i v-else class="ti ti-menu-2" aria-hidden="true"></i>
+		</button>
 		<div v-else-if="!thin_ && (narrow || deviceKind === 'smartphone') && props.displayMyAvatar && $i" class="_button" @click="openAccountMenu">
 			<MkAvatar :class="$style.avatar" :user="$i"/>
 		</div>
@@ -27,15 +31,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</div>
-			<XTabs v-if="!narrow || hideTitle" :class="$style.tabs" :tab="tab" :tabs="tabs" :rootEl="el" @update:tab="key => emit('update:tab', key)" @tabClick="onTabClick"/>
+			<XTabs v-if="(!narrow && !communityPanel) || hideTitle" :class="$style.tabs" :tab="tab" :tabs="tabs" :rootEl="el" @update:tab="key => emit('update:tab', key)" @tabClick="onTabClick"/>
 		</template>
 		<div v-if="(!thin_ && narrow && !hideTitle) || (actions && actions.length > 0)" :class="$style.buttons">
 			<template v-for="action in actions">
-				<button v-tooltip.noDelay="action.text" :aria-label="action.text" class="_button" :class="[$style.button, { [$style.highlighted]: action.highlighted }]" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon"></i></button>
+				<button v-tooltip.noDelay="action.text" :aria-label="action.text" :disabled="action.disabled" class="_button" :class="[$style.button, { [$style.highlighted]: action.highlighted }]" @click.stop="action.handler" @touchstart="preventDrag"><i :class="action.icon"></i></button>
 			</template>
 		</div>
 	</div>
-	<div v-if="(narrow && !hideTitle) && hasTabs" :class="[$style.lower, { [$style.slim]: narrow, [$style.thin]: thin_ }]">
+	<div v-if="(narrow || communityPanel) && !hideTitle && hasTabs" :class="[$style.lower, { [$style.slim]: narrow, [$style.thin]: thin_ }]">
 		<XTabs :class="$style.tabs" :tab="tab" :tabs="tabs" :rootEl="el" @update:tab="key => emit('update:tab', key)" @tabClick="onTabClick"/>
 	</div>
 </div>
@@ -55,6 +59,8 @@ export type PageHeaderProps = {
 	hideTitle?: boolean;
 	canOmitTitle?: boolean;
 	displayMyAvatar?: boolean;
+	communityHome?: boolean;
+	communityPanel?: boolean;
 };
 </script>
 
@@ -66,12 +72,25 @@ import { getAccountMenu } from '@/accounts.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { mainRouter, useRouter } from '@/router.js';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
 
 const props = withDefaults(defineProps<PageHeaderProps>(), {
 	tabs: () => ([] as Tab[]),
 });
+
+const router = useRouter();
+
+function goBack() {
+	if (router === mainRouter && window.history.state?.fromApp) {
+		window.history.back();
+	} else if (router.currentRoute.value.path === '/admin' && router.currentRef.value.child?.route.name !== 'overview') {
+		router.replace('/admin');
+	} else {
+		router.replace('/');
+	}
+}
 
 const emit = defineEmits<{
 	(ev: 'update:tab', key: string): void;
@@ -82,7 +101,7 @@ const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null))
 const injectedPageMetadata = inject(DI.pageMetadata, ref(null));
 const pageMetadata = computed(() => props.overridePageMetadata ?? injectedPageMetadata.value);
 
-const hideTitle = computed(() => inject('shouldOmitHeaderTitle', false) || props.hideTitle || (props.canOmitTitle && props.tabs.length > 0));
+const hideTitle = computed(() => inject('shouldOmitHeaderTitle', false) || props.hideTitle || (!props.communityPanel && props.canOmitTitle && props.tabs.length > 0));
 const thin_ = props.thin || inject('shouldHeaderThin', false);
 
 const el = useTemplateRef('el');
@@ -150,6 +169,32 @@ onUnmounted(() => {
 	}
 }
 
+.panel {
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	.upper {
+		--height: 64px;
+		--margin: 0;
+		display: grid;
+		grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+		padding-inline: 6px;
+		box-sizing: border-box;
+		@media (max-width: 710px) { --height: 56px; }
+	}
+
+	.titleContainer {
+		margin: auto;
+		max-width: 100%;
+		font-size: 1.07rem;
+	}
+
+	.titleIcon { display: none; }
+	.buttons { justify-self: end; min-width: 0; }
+	.button { width: 44px; font-size: 18px; }
+}
+
 .upper,
 .lower {
 	width: 100%;
@@ -175,7 +220,7 @@ onUnmounted(() => {
 	}
 
 	&.thin {
-		--height: 40px;
+		--height: 44px;
 		--margin: 8px;
 
 		> .buttons {
@@ -196,7 +241,7 @@ onUnmounted(() => {
 }
 
 .lower {
-	--height: 40px;
+	--height: 44px;
 	height: var(--height);
 }
 
@@ -225,7 +270,7 @@ onUnmounted(() => {
 	align-items: center;
 	justify-content: center;
 	height: var(--height);
-	width: calc(var(--height) - 8px);
+	width: max(44px, calc(var(--height) - 8px));
 	box-sizing: border-box;
 	position: relative;
 	border-radius: 5px;
@@ -299,6 +344,68 @@ onUnmounted(() => {
 		> .chevron {
 			display: inline-block;
 			margin-left: 6px;
+		}
+	}
+}
+
+.root.home {
+	max-width: var(--home-width);
+	margin-inline: auto;
+	background: var(--MI_THEME-panel);
+	border: 0;
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+
+	.upper {
+		--height: 58px;
+		--margin: 0;
+		display: grid;
+		grid-template-columns: var(--height) minmax(0, 1fr) var(--height);
+	}
+
+	.upper > .tabs {
+		grid-column: 2;
+		width: 100%;
+		padding: 0;
+		font-size: 1.07rem;
+		--home-tab-padding: 17px;
+		--home-underline-inset: 11px;
+		--home-underline: var(--MI_THEME-brand, var(--MI_THEME-accent));
+		--home-tab-color: var(--home-ink);
+		--home-tab-weight: 400;
+	}
+
+	.button {
+		width: var(--height);
+		color: var(--home-ink);
+		font-size: 18px;
+	}
+
+	@media (max-width: 960px) {
+		border-radius: 0;
+	}
+
+	@media (max-width: 600px) {
+
+		.upper {
+			--height: 54px;
+
+			> .button {
+				padding-left: 10px;
+			}
+		}
+
+		.upper > .tabs {
+			font-size: 1rem;
+			--home-tab-padding: clamp(7px, 3vw, 11.5px);
+			--home-underline-inset: 8.5px;
+		}
+	}
+
+	@media (max-width: 374px) {
+		.upper > .tabs {
+			font-size: .93rem;
+			--home-tab-padding: 8.5px;
+			--home-underline-inset: 5.5px;
 		}
 	}
 }

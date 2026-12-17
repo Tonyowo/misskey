@@ -24,9 +24,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:show="hide"
 		/>
 		<img
-			v-show="!hide"
+			v-show="!hide || loading === 'lazy'"
 			key="img"
 			ref="img"
+			:style="hide ? { position: 'absolute', inset: 0, opacity: 0 } : undefined"
 			:height="imgHeight ?? undefined"
 			:width="imgWidth ?? undefined"
 			:class="$style.img"
@@ -34,11 +35,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:title="title ?? undefined"
 			:alt="alt ?? undefined"
 			:data-marker="marker ?? undefined"
-			loading="eager"
+			:loading="loading"
+			:fetchpriority="fetchpriority"
 			decoding="async"
 			draggable="false"
 			tabindex="-1"
 			style="-webkit-user-drag: none;"
+			@load="onLoad"
 		/>
 	</TransitionGroup>
 </div>
@@ -50,6 +53,8 @@ import { prefer } from '@/preferences.js';
 import MkBlurhash from '@/components/MkBlurhash.vue';
 
 const props = withDefaults(defineProps<{
+	loading?: 'lazy' | 'eager';
+	fetchpriority?: 'high' | 'low' | 'auto';
 	transition?: {
 		duration?: number | { enter: number; leave: number; };
 		enterActiveClass?: string;
@@ -70,6 +75,7 @@ const props = withDefaults(defineProps<{
 	onlyAvgColor?: boolean; // 軽量化のためにBlurhashを使わずに平均色だけを描画
 	marker?: string;
 }>(), {
+	loading: 'eager',
 	transition: null,
 	src: null,
 	alt: '',
@@ -88,7 +94,15 @@ const imgWidth = ref(props.width);
 const imgHeight = ref(props.height);
 const hide = computed(() => !loaded.value || props.forceBlurhash);
 
+function onLoad() {
+	if (props.loading === 'lazy' && img.value?.complete && img.value.naturalWidth > 0) loaded.value = true;
+}
+
 function waitForDecode() {
+	if (props.loading === 'lazy') {
+		loaded.value = false;
+		return;
+	}
 	if (props.src != null && props.src !== '') {
 		nextTick()
 			.then(() => img.value?.decode())

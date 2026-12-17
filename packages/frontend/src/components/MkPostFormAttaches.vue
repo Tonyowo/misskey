@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-	<div v-show="props.modelValue.length !== 0" ref="rootEl" :class="$style.root">
+	<div v-show="props.modelValue.length !== 0" ref="rootEl" :class="[$style.root, { [$style.composer]: composer }]">
 	<MkDraggable
 		:modelValue="props.modelValue"
 		:class="$style.files"
 		direction="horizontal"
 		@update:modelValue="v => emit('update:modelValue', v)"
 	>
-		<template #default="{ item }">
+		<template #default="{ item, index }">
 			<div
 				:data-grid-sort-id="item.id"
 				:class="[
@@ -48,6 +48,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-settings"></i>
 				</button>
 			</div>
+			<template v-if="composer">
+				<span :class="$style.position">{{ index + 1 }}</span>
+				<button type="button" class="_button" :class="$style.remove" :disabled="locked" :aria-label="i18n.ts.remove + ' ' + item.name" @touchstart.stop @pointerdown.stop @click.stop="detachMedia(item.id)"><i class="ti ti-x" aria-hidden="true"></i></button>
+			</template>
 		</template>
 		<template v-if="props.showAddButton && props.modelValue.length > 0" #footer>
 			<button
@@ -55,11 +59,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="[$style.file, $style.addButton]"
 				@click="emit('add', $event)"
 			>
-				<i class="ti ti-plus"></i>
+				<template v-if="composer"><i class="ti ti-photo-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</template>
+				<i v-else class="ti ti-plus"></i>
 			</button>
 		</template>
 	</MkDraggable>
 	<p
+		v-if="!composer || props.modelValue.length > props.maxFiles"
 		:class="[$style.remain, {
 			[$style.exceeded]: props.modelValue.length > props.maxFiles,
 		}]"
@@ -89,6 +95,8 @@ import { isPreviewable, getType } from '@/utility/lightbox.js';
 const props = withDefaults(defineProps<{
 	modelValue: Misskey.entities.DriveFile[];
 	detachMediaFn?: (id: string) => void;
+	composer?: boolean;
+	locked?: boolean;
 	showAddButton?: boolean;
 	maxFiles?: number;
 }>(), {
@@ -133,18 +141,22 @@ function detachMedia(id: string) {
 async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
 	if (mock) return;
 
-	detachMedia(file.id);
-
 	const { canceled } = await os.confirm({
 		type: 'warning',
+		danger: true,
+		okText: i18n.ts.delete,
 		text: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
 	});
 	if (canceled) return;
 
-	await os.apiWithDialog('drive/files/delete', {
-		fileId: file.id,
-	});
+	try {
+		await os.apiWithDialog('drive/files/delete', { fileId: file.id });
+	} catch {
+		// apiWithDialog displays the error. Keep the attachment available for retry.
+		return;
+	}
 
+	detachMedia(file.id);
 	globalEvents.emit('driveFilesDeleted', [file]);
 }
 
@@ -297,6 +309,7 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 </script>
 
 <style lang="scss" module>
+@use './composer-tiles.scss' as tiles;
 .root {
 	--tile-size: 104px;
 	--tile-gap: 8px;
@@ -433,4 +446,7 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 		color: var(--MI_THEME-error);
 	}
 }
+
+.root.composer { padding: 0 var(--compose-pad); }
+@include tiles.composer-tiles(files);
 </style>

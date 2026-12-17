@@ -90,6 +90,10 @@ export class MiChatMessage {
 	})
 	public type: ChatMessageType;
 
+	// Keep the reference after deletion, never a copy of the original content.
+	@Column({ ...id(), nullable: true })
+	public replyId: string | null;
+
 	@Column('varchar', {
 		length: 4096, nullable: true,
 	})
@@ -139,4 +143,14 @@ export class MiChatMessage {
 		default: null,
 	})
 	public systemEvent: ChatMessageSystemEvent | null;
+}
+
+type Conversation = { fromUserId: string; toUserId?: string | null; toRoomId?: string | null };
+
+export function canQuoteMessage(message: Conversation, original: Conversation & { type: ChatMessageType }): boolean {
+	if (original.type !== 'message') return false;
+	if (message.toRoomId != null) return original.toRoomId === message.toRoomId && original.toUserId == null;
+	if (original.toRoomId != null || message.toUserId == null) return false;
+	return (message.fromUserId === original.fromUserId && message.toUserId === original.toUserId)
+		|| (message.fromUserId === original.toUserId && message.toUserId === original.fromUserId);
 }

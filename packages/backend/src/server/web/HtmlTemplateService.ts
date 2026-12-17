@@ -5,6 +5,7 @@
 
 import { resolve } from 'node:path';
 import { promises as fsp } from 'node:fs';
+import { recoveryLocales } from 'i18n/community';
 import { languages } from 'i18n/const';
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
@@ -24,6 +25,8 @@ export class HtmlTemplateService {
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
 	public frontendBootloaderJs: string | null = null;
+	public errorPageCss = '';
+	public errorPageJs = '';
 	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
 	public frontendEmbedBootloaderJs: string | null = null;
@@ -100,15 +103,21 @@ export class HtmlTemplateService {
 			bootJs,
 			bootCss,
 			errorCss,
+			errorJs,
 			embedBootJs,
 			embedBootCss,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.css'), 'utf-8').catch(() => ''),
+			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.js'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
 		]);
+
+		this.errorPageCss = errorCss;
+		const localizeRecovery = (script: string) => script.replace('/*__RECOVERY__*/{}', () => htmlSafeJsonStringify(recoveryLocales));
+		this.errorPageJs = localizeRecovery(errorJs);
 
 		let feViteManifest: Manifest | null = null;
 		let embedFeViteManifest: Manifest | null = null;
@@ -128,7 +137,7 @@ export class HtmlTemplateService {
 		}
 
 		if (bootJs != null) {
-			this.frontendBootloaderJs = bootJs;
+			this.frontendBootloaderJs = localizeRecovery(bootJs);
 		}
 
 		if (bootCss != null) {
@@ -140,7 +149,7 @@ export class HtmlTemplateService {
 		}
 
 		if (embedBootJs != null) {
-			this.frontendEmbedBootloaderJs = embedBootJs;
+			this.frontendEmbedBootloaderJs = localizeRecovery(embedBootJs);
 		}
 
 		if (embedBootCss != null) {

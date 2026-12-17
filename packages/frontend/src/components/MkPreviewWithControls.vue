@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<div :class="$style.container">
-		<div :class="[$style.preview, prefer.s.animation ? $style.animatedBg : null]">
+		<div :class="$style.preview">
 			<div :class="$style.previewContent">
 				<slot name="preview"></slot>
 			</div>
@@ -22,7 +22,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
 	previewLoading?: boolean;
@@ -45,14 +44,17 @@ defineSlots<{
 .container {
 	height: 100%;
 	display: grid;
-	grid-template-columns: 1fr 400px;
+	grid-template-columns: minmax(0, 1fr) minmax(330px, 40%);
 }
 
 .preview {
 	position: relative;
 	background-color: var(--MI_THEME-bg);
-	background-image: linear-gradient(135deg, transparent 30%, var(--MI_THEME-panel) 30%, var(--MI_THEME-panel) 50%, transparent 50%, transparent 80%, var(--MI_THEME-panel) 80%, var(--MI_THEME-panel) 100%);
-	background-size: 20px 20px;
+	border-radius: 14px;
+	overflow: clip;
+	margin: 16px;
+	min-height: 0;
+	min-width: 0;
 }
 
 .previewContent {
@@ -71,23 +73,16 @@ defineSlots<{
 	align-items: center;
 }
 
-.animatedBg {
-	animation: bg 1.2s linear infinite;
-}
-
-@keyframes bg {
-	0% { background-position: 0 0; }
-	100% { background-position: -20px -20px; }
-}
-
 .controls {
-	overflow-y: scroll;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
-@container (max-width: 800px) {
+@container (max-width: 700px) {
 	.container {
 		grid-template-columns: 1fr;
-		grid-template-rows: 1fr 1fr;
+		grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
 	}
 }
 </style>

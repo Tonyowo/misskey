@@ -5,11 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<div v-if="state === 'done'" class="_buttonsCenter">
-			<MkButton @click="close">{{ i18n.ts.close }}</MkButton>
-			<MkButton @click="goToMisskey">{{ i18n.ts.goToMisskey }}</MkButton>
-		</div>
+	<div :class="tools.page">
+		<form v-if="state === 'done'" class="_gaps_m" @submit.prevent="lookup">
+			<MkInput v-model="query" :placeholder="i18n.ts._communityPanel.lookup" autofocus>
+				<template #label>{{ i18n.ts._communityPanel.lookup }}</template>
+				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+			</MkInput>
+			<MkButton type="submit" primary full rounded :disabled="!query.trim()">{{ i18n.ts.lookup }}</MkButton>
+			<div class="_buttonsCenter">
+				<MkButton type="button" rounded @click="close">{{ i18n.ts.close }}</MkButton>
+				<MkButton type="button" rounded @click="goToMisskey">{{ i18n.ts.home }}</MkButton>
+			</div>
+		</form>
 		<div v-else class="_fullInfo">
 			<MkLoading/>
 		</div>
@@ -18,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import tools from './tools.module.scss';
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
@@ -25,20 +33,22 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { mainRouter } from '@/router.js';
+import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 
 const state = ref<'fetching' | 'done'>('fetching');
 
-function _fetch_() {
-	const params = new URL(window.location.href).searchParams;
+const params = new URL(window.location.href).searchParams;
+const query = ref(params.get('uri') ?? params.get('acct') ?? '');
 
-	// acctのほうはdeprecated
-	let uri = params.get('uri') ?? params.get('acct');
-	if (uri == null) {
+function lookup() {
+	let uri = query.value.trim();
+	if (!uri) {
 		state.value = 'done';
 		return;
 	}
 
+	state.value = 'fetching';
 	let promise: Promise<unknown>;
 
 	if (uri.startsWith('https://')) {
@@ -60,7 +70,7 @@ function _fetch_() {
 			} else {
 				os.alert({
 					type: 'error',
-					text: 'Not a user',
+					text: i18n.ts.noSuchUser,
 				});
 			}
 		});
@@ -77,7 +87,9 @@ function _fetch_() {
 		});
 	}
 
-	os.promiseDialog(promise, null, null, i18n.ts.fetchingAsApObject);
+	os.promiseDialog(promise.finally(() => {
+		state.value = 'done';
+	}), null, null, i18n.ts.fetchingAsApObject);
 }
 
 function close(): void {
@@ -93,7 +105,7 @@ function goToMisskey(): void {
 	window.location.href = '/';
 }
 
-_fetch_();
+lookup();
 
 const headerActions = computed(() => []);
 

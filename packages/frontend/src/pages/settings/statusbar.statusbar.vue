@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkInput>
 
 	<MkSwitch v-model="statusbar.black">
-		<template #label>Black</template>
+		<template #label>{{ i18n.ts._toolbox.black }}</template>
 	</MkSwitch>
 
 	<MkRadios
@@ -113,7 +113,7 @@ const statusbarTypeDef = computed(() => {
 		{ label: 'RSS', value: 'rss' },
 	] satisfies MkSelectItem[];
 	if (instance.federation !== 'none') {
-		items.push({ label: 'Federation', value: 'federation' });
+		items.push({ label: i18n.ts.federation, value: 'federation' });
 	}
 	if (props.userLists != null) {
 		items.push({ label: i18n.ts.userList, value: 'userList' });

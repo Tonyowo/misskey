@@ -4,62 +4,74 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps" :aria-label="labels.results">
-	<MkA v-if="mixed && tag && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="$style.item">
+<div ref="rootEl" class="_gaps" :class="$style.results" :aria-label="labels.results">
+	<MkA v-if="mixed && tag && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="[$style.item, $style.fallback]">
 		<span class="_nowrap"><i class="ti ti-hash" aria-hidden="true"></i> {{ tag }}</span>
 		<span>{{ i18n.ts._community.topic }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 	</MkA>
-	<div v-if="tab === 'notes'" class="_gaps_s">
+	<div v-if="tab === 'notes' && !topicFeed" class="_gaps_s">
 		<div :class="$style.filters">
-			<button v-for="item in filters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="filter = item.key">{{ item.title }}</button>
+			<button v-for="item in filters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="emit('filter', item.key)">{{ item.title }}</button>
 		</div>
-		<small v-if="filter !== 'latest'">{{ labels.filterHint }}</small>
+		<small v-if="filter === 'popular'">{{ labels.filterHint }}</small>
 	</div>
 	<MkLoading v-if="pending && !sections.length"/>
 	<MkResult v-else-if="!pending && !sections.length" type="empty" :text="labels.empty"/>
-	<section v-for="section in sections" :key="section.key" class="_gaps_s">
+	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
-			<strong>{{ section.title }}</strong>
-			<button class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<strong>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
+			<button class="_textButton" @click="emit('select', section.key)">{{ section.key === 'notes' ? i18n.ts.filter : labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 		<template v-if="section.key === 'topics'">
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
-			<div v-for="tag in topicNames(tags.items)" :key="tag" class="_panel" :class="$style.item">
-				<MkA class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
-				<button v-if="$i" class="_textButton" :aria-pressed="topics.includes(tag)" :disabled="saving || loading || failed" :aria-label="(topics.includes(tag) ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic) + ' #' + tag" @click="toggle(tag)">
+			<div v-for="(tag, index) in topicNames(tags.items)" :key="tag" :data-scroll-anchor="`topic-${index}`" :class="$style.item">
+				<MkA :class="$style.topic" :to="topicPath(tag)">
+					<img v-if="covers?.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="feed.cover" alt="" referrerpolicy="no-referrer"/>
+					<i v-else class="ti ti-hash" :class="feed.cover" aria-hidden="true"></i>
+					<span class="_nowrap">
+						<strong># {{ tag }}</strong>
+						<small v-if="covers?.get(tag)">{{ covers.get(tag)?.label }}</small>
+					</span>
+				</MkA>
+				<button v-if="$i" class="_button" :class="feed.pill" :aria-pressed="topics.includes(tag)" :disabled="saving || loading || failed" :aria-label="(topics.includes(tag) ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic) + ' #' + tag" @click="toggle(tag)">
+					<i v-if="!topics.includes(tag)" class="ti ti-plus" aria-hidden="true"></i>
 					{{ topics.includes(tag) ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
 			</div>
 		</template>
 		<template v-else-if="section.key === 'users'">
-			<div v-for="user in users.items" :key="user.id" class="_panel" :class="$style.item">
+			<div v-for="user in users.items" :key="user.id" :data-scroll-anchor="user.id" :class="$style.item">
 				<MkAvatar :user="user" :class="$style.avatar"/>
 				<MkA :to="userPage(user)" :class="$style.name">
 					<div class="_nowrap"><MkUserName :user="user"/></div>
-					<MkAcct :user="user" class="_nowrap"/>
+					<small v-if="'description' in user && user.description" class="_nowrap">{{ user.description }}</small>
+					<MkAcct v-else :user="user" class="_nowrap"/>
 				</MkA>
-				<MkFollowButton v-if="$i && user.id !== $i.id && 'isLocked' in user" :user="user" full/>
+				<MkFollowButton v-if="$i && user.id !== $i.id && 'isLocked' in user" :user="user" suggested full/>
 			</div>
 		</template>
 		<template v-else-if="section.key === 'notes'">
-			<MkNote v-for="note in posts" :key="note.id" class="_panel" :note="note" withHardMute/>
-			<MkResult v-if="!posts.length && notes.items.length" type="empty" :text="labels.empty"/>
+			<MkNote v-for="note in notes.items" :key="note.id" :homeCard="communityHome" :data-scroll-anchor="note.id" class="_panel" :note="note" withHardMute/>
 		</template>
 		<template v-else-if="section.key === 'channels'">
-			<MkChannelPreview v-for="channel in channels.items" :key="channel.id" :channel="channel"/>
+			<MkChannelPreview v-for="channel in channels.items" :key="channel.id" :data-scroll-anchor="channel.id" :channel="channel"/>
 		</template>
 		<template v-else-if="section.key === 'groups'">
-			<XRoom v-for="room in groups.items" :key="room.id" :room="room"/>
+			<XRoom v-for="room in groups.items" :key="room.id" :data-scroll-anchor="room.id" :room="room"/>
 		</template>
 		<MkError v-if="section.error" @retry="section.load"/>
-		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key === 'notes' ? labels.morePosts : i18n.ts.loadMore }}</MkButton>
+		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
 	</section>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive } from 'vue';
+import feed from './community-feed.module.scss';
+import type { TopicCover } from '@/composables/use-topic-covers.js';
+import { computed, inject, ref, shallowReactive, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
+import type { SearchFilter } from '@/utility/search-session.js';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { userPage } from '@@/js/user.js';
 import XRoom from './chat/XRoom.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -68,19 +80,20 @@ import MkNote from '@/components/MkNote.vue';
 import MkChannelPreview from '@/components/MkChannelPreview.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { topicName, topicNames, topicPath } from '@/utility/community-topics.js';
+import { topicName, topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 
 // The parent keys each search by term and tab so delayed responses stay in their original page.
-const props = defineProps<{ query: string; tab: string; tabs: { key: string; title: string }[] }>();
-const emit = defineEmits<{ select: [tab: string] }>();
+const communityHome = inject('communityHome', ref(false));
+const props = defineProps<{ covers?: Map<string, TopicCover>; topicFeed?: boolean; topicTags?: string[]; query: string; tab: string; filter: SearchFilter; session?: string; tabs: { key: string; title: string }[] }>();
+const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter] }>();
 const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 2 : 15;
-const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions();
+const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => mixed || props.tab === 'topics');
 const tag = topicName(props.query);
 const query = props.query.startsWith('#') && tag ? tag : props.query;
 const filters = [
@@ -88,12 +101,12 @@ const filters = [
 	{ key: 'popular', title: labels.popular },
 	{ key: 'media', title: labels.media },
 	{ key: 'poll', title: i18n.ts.poll },
-];
-const filter = ref('latest');
+] as const;
 
-function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, untilId?: string) => Promise<T[]>) {
+function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, last?: T) => Promise<T[]>) {
 	const title = props.tabs.find(t => t.key === key)?.title;
 	let offset = 0;
+	let cursor: T | undefined;
 	const state = shallowReactive({
 		key, title, busy: false, error: false, more: false, items: [] as T[],
 		async load() {
@@ -101,8 +114,8 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 			state.busy = true;
 			state.error = false;
 			try {
-				const last = state.items.at(-1);
-				const page = await fetchPage(offset, typeof last === 'string' ? undefined : last?.id);
+				const page = await fetchPage(offset, cursor);
+				cursor = page.at(-1);
 				offset += limit;
 				// A user may match both their name and their profile.
 				const unique = new Map([...state.items, ...page].map(item => [typeof item === 'string' ? item : item.id, item]));
@@ -123,42 +136,63 @@ const users = section('users', offset => misskeyApi('users/search', {
 	query, limit, offset, detail: true, origin: instance.federation === 'none' ? 'local' : 'combined',
 }));
 const tags = section('topics', offset => tag ? misskeyApi('hashtags/search', { query: tag, limit, offset }) : Promise.resolve([] as string[]));
-const notes = section('notes', (_, untilId) => props.query.startsWith('#') && tag
-	? misskeyApi('notes/search-by-tag', { tag, limit, untilId })
-	: misskeyApi('notes/search', {
-		query, limit, untilId, host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
-	}));
-const channels = section('channels', (_, untilId) => misskeyApi('channels/search', { query, limit, untilId, type: 'nameAndDescription' }));
-const groups = section('groups', (_, untilId) => misskeyApi('chat/rooms/discover', { query, limit, untilId }));
+const notes = section<entities.Note>('notes', (_, last) => {
+	const searchMode = mixed ? 'latest' : props.filter;
+	const params = {
+		limit, searchMode, untilId: last?.id,
+		untilScore: searchMode === 'popular' ? last?.searchScore : undefined,
+	};
+	return props.query.startsWith('#') && tag
+		? misskeyApi('notes/search-by-tag', props.topicTags ? { query: topicQuery(props.topicTags), ...params } : { tag, ...params })
+		: misskeyApi('notes/search', {
+			query, ...params, host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
+		});
+});
+const channels = section<entities.Channel>('channels', (_, last) => misskeyApi('channels/search', { query, limit, untilId: last?.id, type: 'nameAndDescription' }));
+const groups = section<entities.ChatRoom>('groups', (_, last) => misskeyApi('chat/rooms/discover', { query, limit, untilId: last?.id }));
 const results = [tags, users, notes, channels, groups];
 const sections = computed(() => results.filter(s => s.items.length || s.error));
 const pending = computed(() => results.some(s => s.busy));
 
-function score(note: entities.Note) {
-	return note.reactionCount + note.repliesCount + note.renoteCount;
-}
-
-const posts = computed(() => {
-	switch (filter.value) {
-		case 'media': return notes.items.filter(note => note.files?.some(file => /^(image|video)\//u.test(file.type)));
-		case 'poll': return notes.items.filter(note => note.poll != null);
-		case 'popular': return [...notes.items].sort((a, b) => score(b) - score(a));
-		default: return notes.items;
-	}
+useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
+	const current = results.find(item => item.key === props.tab);
+	if (current?.more && !current.busy && !current.error) return current.load();
+	return undefined;
 });
 </script>
 
 <style lang="scss" module>
+.results, .list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--home-gap, 12px);
+}
+
+.panel {
+	padding: 4px 16px 15px;
+	box-shadow: var(--home-shadow);
+	--MI-marginHalf: 0px;
+}
+
+.row {
+	font-size: 1.07rem;
+	button { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+}
+
+.list .row { margin: 0 5px -16px; }
+.fallback { padding-inline: 16px; }
+
 .row, .item, .filters {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
 
-	button {
-		flex: none;
-		min-height: 44px;
-	}
+	button { flex: none; }
+}
+
+.row, .filters {
+	button { min-height: 44px; }
 }
 
 .filters {
@@ -172,23 +206,48 @@ const posts = computed(() => {
 		background: var(--MI_THEME-buttonBg);
 
 		&[aria-pressed=true] {
-			color: var(--MI_THEME-fgOnAccent);
-			background: var(--MI_THEME-accent);
+			color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+			background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
 		}
 	}
 }
 
 .item {
-	padding: 10px 16px;
+	min-height: 47px;
+	margin-top: 0 !important;
+	& + & { padding-top: 12px; }
+}
+
+.topic {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	font-size: 1.07rem;
+
+	small {
+		display: block;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		margin-top: 4px;
+	}
 }
 
 .name {
 	flex: 1;
+	font-weight: 600;
+
+	small {
+		display: block;
+		margin-top: 3px;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-weight: 400;
+	}
 	min-width: 0;
 }
 
 .avatar {
-	width: 44px;
-	height: 44px;
+	width: 46px;
+	height: 46px;
+	flex: none;
 }
 </style>

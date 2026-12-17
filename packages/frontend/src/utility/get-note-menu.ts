@@ -5,7 +5,8 @@
 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
-import { changeFavorite, rememberFavorite } from '@/composables/use-note-favorite.js';
+import { getHideMenu } from '@/utility/hide-actions.js';
+import { changeFavorite } from '@/composables/use-note-favorite.js';
 import { claimAchievement } from './achievements.js';
 import type { Ref, ShallowRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -21,6 +22,7 @@ import { getUserMenu } from '@/utility/get-user-menu.js';
 import { clipsCache } from '@/cache.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { isSupportShare } from '@/utility/navigator.js';
+import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
@@ -48,57 +50,54 @@ export async function getNoteClipMenu(props: {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 
 	const clips = await clipsCache.fetch();
-	const menu: MenuItem[] = [...clips.map(clip => ({
-		text: getClipName(clip),
-		action: () => {
-			claimAchievement('noteClipped1');
-			os.promiseDialog(
-				misskeyApi('clips/add-note', { clipId: clip.id, noteId: appearNote.id }),
+
+	async function addToClip(clip: Misskey.entities.Clip, allowPublic: boolean) {
+		try {
+			await os.promiseDialog(
+				misskeyApi('clips/add-note', { clipId: clip.id, noteId: appearNote.id, allowPublic }),
 				null,
-				async (err) => {
-					if (err.id === '734806c4-542c-463a-9311-15c512803965') {
+				async err => {
+					if (err.code === 'PUBLIC_CLIP_CONFIRMATION_REQUIRED') {
+						clipsCache.delete();
+						os.alert({ type: 'warning', text: i18n.ts._communityContent.clipChanged });
+					} else if (err.id === '734806c4-542c-463a-9311-15c512803965') {
 						const confirm = await os.confirm({
 							type: 'warning',
 							text: i18n.tsx.confirmToUnclipAlreadyClippedNote({ name: clip.name }),
 						});
 						if (!confirm.canceled) {
-							os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id }).then(() => {
-								clipsCache.set(clips.map(c => {
-									if (c.id === clip.id) {
-										return {
-											...c,
-											notesCount: Math.max(0, ((c.notesCount ?? 0) - 1)),
-										};
-									} else {
-										return c;
-									}
-								}));
-							});
+							os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id })
+								.then(() => {
+									clipsCache.delete();
+									globalEvents.emit('noteRemovedFromClip', clip.id, appearNote.id);
+								}, () => { /* handled by apiWithDialog */ });
 						}
-					} else if (err.id === 'f0dba960-ff73-4615-8df4-d6ac5d9dc118') {
-						os.alert({
-							type: 'error',
-							text: i18n.ts.clipNoteLimitExceeded,
-						});
 					} else {
 						os.alert({
 							type: 'error',
-							text: err.message + '\n' + err.id,
+							text: err.id === 'f0dba960-ff73-4615-8df4-d6ac5d9dc118' ? i18n.ts.clipNoteLimitExceeded : err.message ?? i18n.ts.somethingHappened,
 						});
 					}
 				},
-			).then(() => {
-				clipsCache.set(clips.map(c => {
-					if (c.id === clip.id) {
-						return {
-							...c,
-							notesCount: (c.notesCount ?? 0) + 1,
-						};
-					} else {
-						return c;
-					}
-				}));
-			});
+			);
+		} catch {
+			// The dialog handles API errors, including duplicate membership.
+			return;
+		}
+		clipsCache.delete();
+		claimAchievement('noteClipped1');
+	}
+
+	const menu: MenuItem[] = [...clips.map(clip => ({
+		text: getClipName(clip),
+		icon: clip.isPublic ? 'ti ti-world' : 'ti ti-lock',
+		caption: clip.isPublic ? i18n.ts.public : i18n.ts.private,
+		action: async () => {
+			const allowPublic = clip.isPublic;
+			if (allowPublic && (await os.confirm({
+				type: 'question', text: i18n.tsx._communityContent.publicCollection({ name: clip.name }),
+			})).canceled) return;
+			await addToClip(clip, allowPublic);
 		},
 	})), { type: 'divider' }, {
 		icon: 'ti ti-plus',
@@ -125,12 +124,14 @@ export async function getNoteClipMenu(props: {
 			});
 			if (canceled) return;
 
-			const clip = await os.apiWithDialog('clips/create', result);
+			if (result.isPublic && (await os.confirm({
+				type: 'question', text: i18n.tsx._communityContent.publicCollection({ name: result.name ?? '' }),
+			})).canceled) return;
 
+			const clip = await os.apiWithDialog('clips/create', result).catch(() => null);
+			if (!clip) return;
 			clipsCache.delete();
-
-			claimAchievement('noteClipped1');
-			os.apiWithDialog('clips/add-note', { clipId: clip.id, noteId: appearNote.id });
+			await addToClip(clip, result.isPublic);
 		},
 	}];
 
@@ -142,13 +143,21 @@ export function getAbuseNoteMenu(note: Misskey.entities.Note, text: string): Men
 		icon: 'ti ti-exclamation-circle',
 		text,
 		action: async (): Promise<void> => {
-			const localUrl = `${url}/notes/${note.id}`;
-			let noteInfo = '';
-			if (note.url ?? note.uri != null) noteInfo = `Note: ${note.url ?? note.uri}\n`;
-			noteInfo += `Local Note: ${localUrl}\n`;
+			const { checkNoteWordMute } = await import('@/composables/use-note.js');
+			const { hideList, matchHiddenNote } = await import('@/utility/temporary-hide.js');
+			const { shouldHideFileByDefault } = await import('@/utility/sensitive-file.js');
+			const preview = $i && !note.isHidden && !note.deletedAt && note.cw == null && !note.hasReplyVisibleContent
+				&& !note.channel?.isSensitive && !note.files?.some(file => file.isSensitive)
+				&& !checkNoteWordMute(note, $i, $i.mutedWords) && !checkNoteWordMute(note, $i, $i.hardMutedWords)
+				&& !matchHiddenNote(note, $i.id, hideList()?.rules.value ?? []);
+			const file = note.files?.[0];
 			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
 				user: note.user,
-				initialComment: `${noteInfo}-----\n`,
+				preview: preview ? {
+					text: note.text?.slice(0, 120),
+					image: file && !shouldHideFileByDefault(file) ? file.thumbnailUrl : null,
+				} : undefined,
+				evidence: { kind: 'note', id: note.id, remote: note.url ?? note.uri ?? undefined },
 			}, {
 				closed: () => dispose(),
 			});
@@ -194,6 +203,8 @@ export function getNoteMenu(props: {
 	function del(): void {
 		os.confirm({
 			type: 'warning',
+			danger: true,
+			okText: i18n.ts.delete,
 			text: i18n.ts.noteDeleteConfirm,
 		}).then(({ canceled }) => {
 			if (canceled) return;
@@ -243,7 +254,10 @@ export function getNoteMenu(props: {
 
 	async function unclip(): Promise<void> {
 		if (!props.currentClip) return;
-		os.apiWithDialog('clips/remove-note', { clipId: props.currentClip.id, noteId: appearNote.id });
+		const clipId = props.currentClip.id;
+		await os.apiWithDialog('clips/remove-note', { clipId, noteId: appearNote.id });
+		clipsCache.delete();
+		globalEvents.emit('noteRemovedFromClip', clipId, appearNote.id);
 	}
 
 	async function removeFromAntenna(): Promise<void> {
@@ -341,9 +355,6 @@ export function getNoteMenu(props: {
 	if ($i) {
 		const statePromise = misskeyApi('notes/state', {
 			noteId: appearNote.id,
-		}).then(state => {
-			rememberFavorite(appearNote.id, state.isFavorited);
-			return state;
 		});
 
 		if (props.currentClip?.userId === $i.id) {
@@ -411,7 +422,13 @@ export function getNoteMenu(props: {
 		} : {
 			icon: 'ti ti-star',
 			text: i18n.ts.favorite,
-			action: () => changeFavorite(appearNote.id, true),
+			action: () => changeFavorite(appearNote.id, true, async () => {
+				try {
+					await os.popupMenu(await getNoteClipMenu(props));
+				} catch {
+					os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+				}
+			}),
 		}));
 
 		menuItems.push({
@@ -421,13 +438,15 @@ export function getNoteMenu(props: {
 			children: () => getNoteClipMenu(props),
 		});
 
+		if (appearNote.userId !== $i.id) menuItems.push(getHideMenu(appearNote));
+
 		menuItems.push(statePromise.then(state => state.isMutedThread ? {
 			icon: 'ti ti-message-off',
-			text: i18n.ts.unmuteThread,
+			text: i18n.ts._communitySafety.unthread,
 			action: () => toggleThreadMute(false),
 		} : {
 			icon: 'ti ti-message-off',
-			text: i18n.ts.muteThread,
+			text: i18n.ts._communitySafety.thread,
 			action: () => toggleThreadMute(true),
 		}));
 
@@ -671,8 +690,15 @@ export function getRenoteMenu(props: {
 	}
 
 	if (!appearNote.channel || appearNote.channel.allowRenoteToExternal) {
+		const getVisibility = () => {
+			const configured = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
+			const visibility = smallerVisibility(appearNote.visibility, configured);
+			return appearNote.channel?.isSensitive ? smallerVisibility(visibility, 'home') : visibility;
+		};
+
 		normalRenoteItems.push(...[{
-			text: i18n.ts.renote,
+			text: i18n.ts._communityViewing.directRepost,
+			caption: i18n.ts._visibility[getVisibility()],
 			icon: 'ti ti-repeat',
 			action: () => {
 				const el = props.renoteButton.value;
@@ -685,14 +711,9 @@ export function getRenoteMenu(props: {
 					});
 				}
 
-				const configuredVisibility = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
 				const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
 
-				let visibility = appearNote.visibility;
-				visibility = smallerVisibility(visibility, configuredVisibility);
-				if (appearNote.channel?.isSensitive) {
-					visibility = smallerVisibility(visibility, 'home');
-				}
+				const visibility = getVisibility();
 
 				if (!props.mock) {
 					misskeyApi('notes/create', {
@@ -706,7 +727,7 @@ export function getRenoteMenu(props: {
 				}
 			},
 		}, ...(props.mock ? [] : [{
-			text: i18n.ts.quote,
+			text: i18n.ts._communityViewing.quoteRepost,
 			icon: 'ti ti-quote',
 			action: () => {
 				os.post({
@@ -752,8 +773,13 @@ export function getRenoteMenu(props: {
 		});
 	}
 
-	const renoteItems = [
-		...normalRenoteItems,
+	const renoteItems: MenuItem[] = [{
+		type: 'link',
+		text: appearNote.user.name || appearNote.user.username,
+		avatar: appearNote.user,
+		caption: getNoteSummary(appearNote, { showReply: false, showRenote: false }).slice(0, 100),
+		to: `/notes/${appearNote.id}`,
+	}, ...normalRenoteItems,
 		...(channelRenoteItems.length > 0 && normalRenoteItems.length > 0) ? [{ type: 'divider' }] as MenuItem[] : [],
 		...channelRenoteItems,
 		...(normalExternalChannelRenoteItems.length > 0 && (normalRenoteItems.length > 0 || channelRenoteItems.length > 0)) ? [{ type: 'divider' }] as MenuItem[] : [],

@@ -18,6 +18,9 @@ export class MiNoteDraft {
 	@PrimaryColumn(id())
 	public id: string;
 
+	@Column('integer', { default: 1 })
+	public revision: number;
+
 	@Index('IDX_NOTE_DRAFT_REPLY_ID')
 	@Column({
 		...id(),

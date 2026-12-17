@@ -18,8 +18,10 @@ export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
-	requireModerator: true,
-	kind: 'write:admin:unset-mfa',
+	requireAdmin: true,
+	secure: true,
+	limit: { duration: 60 * 60 * 1000, max: 20 },
+	description: 'Requires a first-party administrator session. Third-party access tokens are not accepted.',
 
 	errors: {
 		noSuchUser: {
@@ -58,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
 
-			if (user == null) {
+			if (user == null || user.host != null) {
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 
@@ -77,12 +79,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					twoFactorEnabled: false,
 					usePasswordLessLogin: false,
 				});
-			}).then(() => {
-				this.moderationLogService.log(me, 'unsetMfa', {
+				await this.moderationLogService.log(me, 'unsetMfa', {
 					userId: user.id,
 					userUsername: user.username,
 					userHost: user.host,
-				});
+				}, transactionalEntityManager);
 			});
 		});
 	}

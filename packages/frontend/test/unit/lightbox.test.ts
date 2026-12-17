@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
+import { i18n } from '@/i18n.js';
 import { preferState } from '../setup.unit.js';
 import MkLightboxItem from '@/components/MkLightbox.item.vue';
 import type { Content } from '@/components/MkLightbox.item.vue';
@@ -26,7 +27,7 @@ vi.mock('@/components/MkBlurhash.vue', () => ({ default: { template: '<div />' }
 function setup(content: Partial<Content> = {}) {
 	const result = render(MkLightboxItem, {
 		props: {
-			content: { id: 'image', type: 'image', url: '/image.png', width: 200, height: 400, ...content },
+			content: { id: 'image', type: 'image', url: '/image.png', width: 201, height: 400, ...content },
 			position: 10,
 			total: 18,
 			activated: true,
@@ -92,6 +93,56 @@ test('shows the current position instead of the raw upload name', () => {
 	expect(view.container.textContent).not.toContain('undefined');
 });
 
+test('offers the original and both navigation controls for a gallery image', async () => {
+	const url = 'https://example.com/art.png';
+	const view = setup({ url });
+	const original = view.getByRole('link', { name: i18n.ts._communityViewing.originalImage });
+	expect(original.getAttribute('href')).toBe(url);
+	expect(original.getAttribute('rel')).toContain('noreferrer');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityViewing.next }));
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityViewing.previous }));
+	expect(view.emitted('next')).toHaveLength(1);
+	expect(view.emitted('prev')).toHaveLength(1);
+});
+
+test('does not offer a direct link or share action for hidden images', () => {
+	state.hidden = true;
+	const view = setup({ url: 'https://example.com/private.png', file: {} as NonNullable<Content['file']> });
+	expect(view.queryByRole('link')).toBeNull();
+	expect(view.queryByRole('button', { name: i18n.ts.share })).toBeNull();
+});
+
+describe('tall image reading', () => {
+	test.each([2, 5, 10])('reads %d:1 images from the top without hijacking wheel or swipe', async ratio => {
+		const view = setup({ width: 800, height: 800 * ratio });
+		expect(view.main.dataset.readingMode).toBe('width');
+		const wheel = new WheelEvent('wheel', { deltaY: 120, cancelable: true });
+		await fireEvent(view.main, wheel);
+		expect(wheel.defaultPrevented).toBe(false);
+		await pointer(view.main, 'pointerdown', 260, 300);
+		await pointer(view.main, 'pointermove', 50, 80);
+		await pointer(view.main, 'pointerup', 50, 80);
+		expect(view.emitted('close')).toBeUndefined();
+		expect(view.emitted('horizontalSwipe')).toBeUndefined();
+		await fireEvent.click(view.getByText(i18n.ts._communityContent.readActual));
+		expect(view.main.dataset.readingMode).toBe('actual');
+		await fireEvent.click(view.getByText(i18n.ts._communityContent.readFull));
+		expect(view.main.dataset.readingMode).toBe('full');
+		await fireEvent.wheel(view.main, { deltaY: -1, clientX: 200, clientY: 200 });
+		expect(view.transformer.style.transform).toContain('scale(1.1)');
+	});
+
+	test('does not expose a hidden image or its reader before reveal', async () => {
+		state.hidden = true;
+		const view = setup({ width: 200, height: 1000, file: {} as NonNullable<Content['file']> });
+		expect(view.main.dataset.readingMode).toBeUndefined();
+		expect(view.image).toBeNull();
+		await fireEvent.click(view.main.querySelector('[data-gallery-click-action="hidden"]')!);
+		await nextTick();
+		expect(view.main.dataset.readingMode).toBe('width');
+	});
+});
+
 describe('Lightbox pinch zoom', () => {
 	test('closes once when pinching from the default scale to 60%', async () => {
 		const view = setup();
@@ -131,7 +182,7 @@ describe('Lightbox pinch zoom', () => {
 
 describe('Lightbox background taps', () => {
 	test.each([
-		[200, 400, 50, 200],
+		[201, 400, 50, 200],
 		[400, 200, 200, 50],
 	])('closes outside a %s × %s image', async (width, height, x, y) => {
 		const view = setup({ width, height });

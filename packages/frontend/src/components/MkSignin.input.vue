@@ -6,10 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.wrapper" data-testid="signin-page-input">
 	<div :class="$style.root">
-		<div :class="$style.avatar">
-			<i class="ti ti-user"></i>
-		</div>
-
 		<!-- ログイン画面メッセージ -->
 		<MkInfo v-if="message">
 			{{ message }}
@@ -30,64 +26,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 
-		<div :class="$style.loginMethodSwitch" role="tablist" :aria-label="i18n.ts.login">
-			<button
-				type="button"
-				:class="[$style.loginMethodButton, inputMode === 'username' ? $style.loginMethodButtonActive : null]"
-				:aria-selected="inputMode === 'username'"
-				@click="switchInputMode('username')"
-			>
-				{{ i18n.ts.username }}
-			</button>
-			<button
-				type="button"
-				:class="[$style.loginMethodButton, inputMode === 'email' ? $style.loginMethodButtonActive : null]"
-				:aria-selected="inputMode === 'email'"
-				@click="switchInputMode('email')"
-			>
-				{{ i18n.ts.emailAddress }}
-			</button>
-		</div>
-
-		<!-- username / email入力 -->
-		<form class="_gaps_s" @submit.prevent="onSubmit">
+		<form :class="$style.form" @submit.prevent="onSubmit">
 			<MkInput
+				ref="identity"
 				v-model="identifier"
-				:placeholder="inputMode === 'email' ? i18n.ts.emailAddress : i18n.ts.username"
-				:type="inputMode === 'email' ? 'email' : 'text'"
-				:pattern="inputMode === 'email' ? undefined : '^[a-zA-Z0-9_]+$'"
+				large
+				:ariaLabel="i18n.ts._communityLayout.identifier"
 				:spellcheck="false"
-				:autocomplete="inputMode === 'email' ? 'email' : 'username webauthn'"
+				autocomplete="username webauthn"
 				autofocus
 				required
 				data-testid="signin-username"
 			>
-				<template v-if="inputMode === 'username'" #prefix><span :class="$style.identifierPrefix">@</span></template>
-				<template v-else #prefix><i class="ti ti-mail" :class="$style.identifierPrefix"></i></template>
-				<template v-if="inputMode === 'username'" #suffix>@{{ host }}</template>
+				<template #label>{{ i18n.ts._communityLayout.identifier }}</template>
+				<template v-if="instance.federation !== 'none' && !identifier.includes('@')" #suffix>@{{ host }}</template>
 			</MkInput>
-			<MkButton type="submit" large primary rounded style="margin: 0 auto;" data-testid="signin-page-input-continue">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
+			<MkInput v-if="!requiresChallenge" v-model="password" large :ariaLabel="i18n.ts.password" type="password" required autocomplete="current-password" data-testid="signin-password">
+				<template #label>{{ i18n.ts.password }}</template>
+			</MkInput>
+			<div :class="$style.links">
+				<button type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
+				<button type="button" class="_textButton" data-testid="signin-recover" @click="resetPassword">{{ i18n.ts._communityLayout.forgotLink }}</button>
+			</div>
+			<MkButton type="submit" large primary rounded full data-testid="signin-page-input-continue">{{ requiresChallenge ? i18n.ts.continue : i18n.ts.login }}</MkButton>
 		</form>
-
-		<!-- パスワードレスログイン -->
-		<div :class="$style.orHr">
-			<p :class="$style.orMsg">{{ i18n.ts.or }}</p>
-		</div>
-		<div>
-			<MkButton type="submit" style="margin: auto auto;" large rounded primary gradate @click="emit('passkeyClick', $event)">
-				<i class="ti ti-device-usb" style="font-size: medium;"></i>{{ i18n.ts.signinWithPasskey }}
-			</MkButton>
-		</div>
+		<button v-if="supportsPasskey" class="_textButton" :class="$style.passkey" type="button" @click="emit('passkeyClick', $event)">
+			<i class="ti ti-key" aria-hidden="true"></i> {{ i18n.ts._communityLayout.passkeyLogin }}
+		</button>
+		<small v-if="supportsPasskey" :class="$style.hint">{{ i18n.ts._communityLayout.passkeyHint }}</small>
 	</div>
 </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
+import { getAccounts } from '@/accounts.js';
 import { toUnicode } from 'punycode.js';
 
 import { query, extractDomain } from '@@/js/url.js';
 import { host as configHost } from '@@/js/config.js';
+import { instance } from '@/instance.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -109,20 +88,39 @@ const props = withDefaults(defineProps<{
 type SigninInputMode = 'username' | 'email';
 
 const emit = defineEmits<{
-	(ev: 'identifierSubmitted', v: { identifier: string; mode: SigninInputMode }): void;
+	(ev: 'identifierSubmitted', v: { identifier: string; mode: SigninInputMode; password?: string }): void;
 	(ev: 'passkeyClick', v: PointerEvent): void;
 }>();
 
 const host = toUnicode(configHost);
 
-const inputMode = ref<SigninInputMode>(props.initialUsername?.includes('@') ? 'email' : 'username');
 const identifier = ref(props.initialUsername ?? '');
+const password = ref('');
+const identity = useTemplateRef('identity');
+const supportsPasskey = browserSupportsWebAuthn();
+const requiresChallenge = computed(() => instance.enableHcaptcha || instance.enableMcaptcha || instance.enableRecaptcha || instance.enableTurnstile || instance.enableTestcaptcha);
 
-function switchInputMode(mode: SigninInputMode): void {
-	inputMode.value = mode;
-	if (mode === 'username' && identifier.value.includes('@')) {
-		identifier.value = '';
+async function changeAccount(event: MouseEvent) {
+	const target = event.currentTarget as HTMLElement;
+	password.value = '';
+	identifier.value = '';
+	const accounts = (await getAccounts()).filter(account => account.host === configHost);
+	if (!target.isConnected) return;
+	if (accounts.length) {
+		await os.popupMenu(accounts.map(account => ({
+			text: '@' + account.username,
+			action: () => {
+				identifier.value = account.username;
+			},
+		})), target);
 	}
+	identity.value?.focus();
+}
+
+async function resetPassword() {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkForgotPassword.vue').then(x => x.default), {}, {
+		closed: () => dispose(),
+	});
 }
 
 function isValidEmailAddress(value: string): boolean {
@@ -134,8 +132,9 @@ function isValidEmailAddress(value: string): boolean {
 
 function onSubmit(): void {
 	const value = identifier.value.trim();
-	if (value === '') return;
-	if (inputMode.value === 'email' && !isValidEmailAddress(value)) {
+	if (value === '' || (!requiresChallenge.value && !password.value)) return;
+	const mode = value.includes('@') ? 'email' : 'username';
+	if (mode === 'email' && !isValidEmailAddress(value)) {
 		os.alert({
 			type: 'error',
 			title: i18n.ts.signinInvalidEmailTitle,
@@ -145,7 +144,8 @@ function onSubmit(): void {
 	}
 	emit('identifierSubmitted', {
 		identifier: value,
-		mode: inputMode.value,
+		mode,
+		password: requiresChallenge.value ? undefined : password.value,
 	});
 }
 
@@ -212,30 +212,42 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 .root {
 	display: flex;
 	flex-direction: column;
-	gap: 20px;
+	gap: 16px;
 }
 
 .wrapper {
 	display: flex;
 	align-items: center;
 	width: 100%;
-	min-height: 336px;
 
 	> .root {
 		width: 100%;
 	}
 }
 
-.avatar {
-	margin: 0 auto;
-	background-color: color-mix(in srgb, var(--MI_THEME-fg), transparent 85%);
-	color: color-mix(in srgb, var(--MI_THEME-fg), transparent 25%);
-	text-align: center;
-	height: 64px;
-	width: 64px;
-	font-size: 24px;
-	line-height: 64px;
-	border-radius: 50%;
+.form {
+	display: grid;
+	gap: 18px;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	margin-block: -9px -13px;
+	font-weight: 500;
+
+	button {
+		min-height: 44px;
+	}
+}
+
+.passkey {
+	margin: -12px auto 0;
+	font-weight: 500;
+	min-height: 44px;
 }
 
 .instanceManualSelectButton {
@@ -247,46 +259,6 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 	&:hover {
 		text-decoration: underline;
 	}
-}
-
-.identifierPrefix {
-	display: inline-flex;
-	justify-content: center;
-	width: 16px;
-}
-
-.loginMethodSwitch {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
-	padding: 6px;
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI_THEME-fg), transparent 92%);
-}
-
-.loginMethodButton {
-	border: 0;
-	border-radius: 999px;
-	padding: 10px 14px;
-	background: transparent;
-	color: var(--MI_THEME-fg);
-	font-weight: 700;
-	cursor: pointer;
-	transition: background-color .2s ease, color .2s ease, transform .2s ease;
-
-	&:not(.loginMethodButtonActive):hover {
-		background: color-mix(in srgb, var(--MI_THEME-fg), transparent 92%);
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-accent);
-		outline-offset: 2px;
-	}
-}
-
-.loginMethodButtonActive {
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
 }
 
 .orHr {
@@ -304,9 +276,17 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 	padding: 0 1em;
 	background: var(--MI_THEME-panel);
 	font-size: 0.8em;
-	color: var(--MI_THEME-fgOnPanel);
+	color: var(--MI_THEME-muted);
 	margin: 0;
 	left: 50%;
 	transform: translateX(-50%);
+}
+
+.hint {
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: .93rem;
+	line-height: 1.8;
+	text-align: center;
+	margin-block: calc(var(--MI-authHintGap, 8px) - 18px) calc(var(--MI-authHintGap, 8px) - 2px);
 }
 </style>

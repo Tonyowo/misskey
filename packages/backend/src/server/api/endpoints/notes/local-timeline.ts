@@ -11,6 +11,8 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import ActiveUsersChart from '@/core/chart/charts/active-users.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { CacheService } from '@/core/CacheService.js';
+import { isUserRelated } from '@/misc/is-user-related.js';
 import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { MiLocalUser } from '@/models/User.js';
@@ -52,6 +54,7 @@ export const paramDef = {
 		withFiles: { type: 'boolean', default: false },
 		withRenotes: { type: 'boolean', default: true },
 		withReplies: { type: 'boolean', default: false },
+		groupReplies: { type: 'boolean', default: false },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
@@ -75,6 +78,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 		private activeUsersChart: ActiveUsersChart,
 		private idService: IdService,
+		private cacheService: CacheService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
 		private queryService: QueryService,
 		private channelMutingService: ChannelMutingService,
@@ -97,6 +101,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					limit: ps.limit,
 					withFiles: ps.withFiles,
 					withReplies: ps.withReplies,
+					groupReplies: ps.groupReplies,
+					withRenotes: ps.withRenotes,
 				}, me);
 
 				process.nextTick(() => {
@@ -108,6 +114,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				return await this.noteEntityService.packMany(timeline, me);
 			}
 
+			const blocked = me ? await this.cacheService.userBlockingCache.fetch(me.id) : null;
+			const grouped = ps.groupReplies && !ps.withReplies;
 			const timeline = await this.fanoutTimelineEndpointService.timeline({
 				untilId,
 				sinceId,
@@ -118,9 +126,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				redisTimelines:
 					ps.withFiles ? ['localTimelineWithFiles']
 					: ps.withReplies ? ['localTimeline', 'localTimelineWithReplies']
-					: me ? ['localTimeline', `localTimelineWithReplyTo:${me.id}`]
+					: me && !ps.groupReplies ? ['localTimeline', `localTimelineWithReplyTo:${me.id}`]
 					: ['localTimeline'],
-				alwaysIncludeMyNotes: true,
+				// Only a direct follow-up by the root author is a continuation.
+				// A commenter replying to their own comment belongs in the thread.
+				alwaysIncludeMyNotes: !grouped,
+				noteFilter: note => {
+					if (blocked && (isUserRelated(note, blocked) || isUserRelated(note.renote, blocked))) return false;
+					return !grouped || note.replyId == null || (note.reply?.userId === note.userId && note.reply.replyId == null);
+				},
 				excludePureRenotes: !ps.withRenotes,
 				dbFallback: async (untilId, sinceId, limit) => await this.getFromDb({
 					untilId,
@@ -128,6 +142,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					limit,
 					withFiles: ps.withFiles,
 					withReplies: ps.withReplies,
+					groupReplies: ps.groupReplies,
+					withRenotes: ps.withRenotes,
 				}, me),
 			});
 
@@ -147,6 +163,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		limit: number,
 		withFiles: boolean,
 		withReplies: boolean,
+		groupReplies: boolean,
+		withRenotes: boolean,
 	}, me: MiLocalUser | null) {
 		const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'),
 			ps.sinceId, ps.untilId)
@@ -161,6 +179,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
 		if (me) {
 			this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
+			this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true });
+			this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true, noteColumn: 'renote' });
 
 			const mutedChannelIds = await this.channelMutingService
 				.list({ requestUserId: me.id }, { idOnly: true })
@@ -177,6 +197,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			query.andWhere('note.fileIds != \'{}\'');
 		}
 
+		if (!ps.withRenotes) {
+			// Keep DB-only and fallback pages consistent with isQuote in the fanout filter.
+			query.andWhere(new Brackets(qb => {
+				qb.where('note.renoteId IS NULL')
+					.orWhere('note.text IS NOT NULL')
+					.orWhere('note.cw IS NOT NULL')
+					.orWhere('note.replyId IS NOT NULL')
+					.orWhere('note.hasPoll')
+					.orWhere("note.fileIds != '{}'")
+					.orWhere("note.replyVisibleContents != '[]'::jsonb");
+			}));
+		}
+
 		if (!ps.withReplies) {
 			query.andWhere(new Brackets(qb => {
 				qb
@@ -185,6 +218,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						qb // 返信だけど投稿者自身への返信
 							.where('note.replyId IS NOT NULL')
 							.andWhere('note.replyUserId = note.userId');
+						if (ps.groupReplies) qb.andWhere('reply.replyId IS NULL');
 					}));
 			}));
 		}

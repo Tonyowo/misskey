@@ -108,4 +108,17 @@ defineProps<{
 		margin-right: 0.75em;
 	}
 }
+@container toolForm (min-width: 0px) {
+	.root .main {
+		border-radius: 0;
+		background: transparent;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+		min-height: 54px;
+		padding-inline: 0;
+		&:hover { color: var(--MI_THEME-accent); }
+	}
+	.icon { color: var(--MI_THEME-accent); }
+	.headerText { font-weight: 600; overflow-wrap: anywhere; }
+	.suffixText { white-space: normal; overflow-wrap: anywhere; }
+}
 </style>

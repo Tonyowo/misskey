@@ -276,6 +276,9 @@ export class MiUserProfile {
 	})
 	public loggedInDates: string[];
 
+	@Column('jsonb', { nullable: true })
+	public honorSettings: { revision: string; hidden: string[]; worn?: string[] } | null;
+
 	@Column('jsonb', {
 		default: [],
 	})

@@ -9,6 +9,7 @@ import { DI } from '@/di-symbols.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import type { RetentionAggregationsRepository, UsersRepository } from '@/models/_.js';
+import { dayMs, shanghaiDay } from '@/misc/community-pulse.js';
 import { deepClone } from '@/misc/clone.js';
 import { IdService } from '@/core/IdService.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
@@ -37,6 +38,7 @@ export class AggregateRetentionProcessorService {
 		this.logger.info('Aggregating retention...');
 
 		const now = new Date();
+		await this.usersRepository.manager.query('DELETE FROM community_pulse WHERE day < $1', [shanghaiDay(now.getTime() - 70 * dayMs)]);
 		const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
 
 		// 過去(だいたい)30日分のレコードを取得
