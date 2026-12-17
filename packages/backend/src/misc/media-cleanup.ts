@@ -42,37 +42,74 @@ function validJob(job: CleanupJob, storage: string) {
 	});
 }
 
-async function referencedIds(tx: EntityManager, tables: string[], jobs: CleanupJob[], queued = false) {
-	const candidates = jobs.map(({ id, keys }) => {
-		const terms = [id, ...keys.map(k => k.split('/').pop()!.split('.')[0])];
-		return { id, terms };
-	});
-	const terms = candidates.flatMap(c => c.terms);
-	if (terms.some(t => !/^[a-zA-Z0-9_-]{6,}$/.test(t))) throw new Error('Unexpected media identifier');
-	const query = tables.map(t => {
-		// Avoid serializing unrelated fields on the busiest tables.
-		const body = t === 'note' ? 'ROW(x."fileIds", x.text, x.cw, x."replyVisibleContents")'
-			: t === 'chat_message' ? 'ROW(x."fileId", x.text, x."systemEvent")'
-			: t === 'user' ? 'ROW(x."avatarId", x."bannerId", x."avatarUrl", x."bannerUrl", x."avatarDecorations")'
-			: 'x';
-		return 'SELECT ' + body + '::text AS body FROM "' + t + '" x';
-	}).join(' UNION ALL ');
-	const hits: { hit: string }[] = await tx.query(
-		'SELECT DISTINCT hit FROM (' + query + ') refs CROSS JOIN unnest($1::text[]) AS t(hit) WHERE body LIKE ANY($2) AND strpos(body, hit) > 0',
-		[terms, terms.map(term => '%' + term + '%')]);
-	const used = new Set(hits.map(row => row.hit));
-	// A separate drive entry may point to the same object through a CDN or a restored backup.
-	const shared: { id: string }[] = await tx.query(`
-		SELECT DISTINCT candidate.id FROM (
-			SELECT f.id, ROW(f.id, f.url, f.uri, f.src, f."thumbnailUrl", f."webpublicUrl",
-				f."accessKey", f."thumbnailAccessKey", f."webpublicAccessKey", f.comment)::text AS body FROM drive_file f
-		) refs
-		CROSS JOIN unnest($1::text[], $2::text[]) AS candidate(id, term)
-		WHERE body LIKE ANY($4) AND ($3 OR refs.id <> candidate.id) AND strpos(body, candidate.term) > 0`,
-	[candidates.flatMap(c => c.terms.map(() => c.id)), terms, queued, terms.map(term => '%' + term + '%')]);
-	const result = new Set(shared.map(row => row.id));
-	for (const c of candidates) if (c.terms.some(t => used.has(t))) result.add(c.id);
-	return result;
+async function referencedIds(tx: EntityManager, tables: string[], jobs: CleanupJob[], queued = false, changes?: Map<string, string[]>) {
+	const used = new Set<string>();
+	if (!jobs.length) return used;
+	const terms = jobs.map(({ id, keys }) => [id, ...keys.map(k => k.split('/').pop()!.split('.')[0])]);
+	if (terms.flat().some(t => !/^[a-zA-Z0-9_-]{6,}$/.test(t))) throw new Error('Unexpected media identifier');
+
+	// Serialize each row once, without a row × search-term cross join.
+	for (const drive of [false, true]) {
+		const args: unknown[] = [];
+		const parts: string[] = [];
+		for (const table of drive ? ['drive_file'] : tables) {
+			const tids = changes?.get(table);
+			if (changes && !tids) continue;
+			const body = table === 'note' ? 'ROW(x."fileIds", x.text, x.cw, x."replyVisibleContents")'
+				: table === 'chat_message' ? 'ROW(x."fileId", x.text, x."systemEvent")'
+				: table === 'user' ? 'ROW(x."avatarId", x."bannerId", x."avatarUrl", x."bannerUrl", x."avatarDecorations")'
+				: drive ? 'ROW(x.id,x.url,x.uri,x.src,x."thumbnailUrl",x."webpublicUrl",x."accessKey",x."thumbnailAccessKey",x."webpublicAccessKey",x.comment)'
+				: 'x';
+			const where = tids ? ' WHERE x.ctid = ANY($' + args.push(tids) + '::tid[])' : '';
+			parts.push('SELECT ' + (drive ? 'x.id, ' : '') + body + '::text AS body FROM "' + table + '" x' + where);
+		}
+		if (!parts.length) continue;
+		const checks = terms.map((tokens, i) => {
+			const matches = tokens.map(token => 'strpos(body, $' + args.push(token) + ') > 0');
+			const exclude = drive && !queued ? 'id <> $' + args.push(jobs[i].id) + ' AND ' : '';
+			return 'bool_or(' + exclude + '(' + matches.join(' OR ') + '))';
+		});
+		const [row]: { hits: boolean[] }[] = await tx.query('SELECT ARRAY[' + checks.join(',') + '] AS hits FROM (' + parts.join(' UNION ALL ') + ' OFFSET 0) refs', args);
+		row.hits.forEach((hit, i) => {
+			if (hit) used.add(jobs[i].id);
+		});
+	}
+	return used;
+}
+
+// Writers never wait on the scan. Transactions already holding the shared advisory
+// lock make us defer. Later writers record new tuple locations in their own transaction.
+// READ COMMITTED is essential: after NOWAIT we must see their commits. AccessShare
+// during the initial scan prevents table rewrites from invalidating tuple locations.
+async function scanReferences(tx: EntityManager, jobs: CleanupJob[], queued: boolean) {
+	const [lock] = await tx.query('SELECT pg_try_advisory_xact_lock(1797501181098) AS acquired');
+	if (!lock.acquired) return null;
+	const tables = [...sources];
+	if ((await tx.query("SELECT to_regclass('messaging_message') AS legacy"))[0].legacy) tables.push('messaging_message');
+	const tracked = [...tables, 'drive_file'];
+	await tx.query("SET LOCAL statement_timeout = '30000ms'");
+	await tx.query('LOCK TABLE ' + tracked.map(t => '"' + t + '"').join(', ') + ' IN ACCESS SHARE MODE NOWAIT');
+	const triggers: { name: string }[] = await tx.query(`SELECT c.relname AS name FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+		WHERE c.oid = ANY($1::regclass[]) AND t.tgname = 'capture_media_change' AND t.tgenabled IN ('O','A')
+		AND t.tgfoid = 'capture_media_change()'::regprocedure AND t.tgtype = 21`, [tracked.map(t => '"' + t + '"')]);
+	if (triggers.length !== tracked.length) throw new Error('Incomplete media write tracking');
+	await tx.query('DELETE FROM media_scan_delta');
+	const used = await referencedIds(tx, tables, jobs, queued);
+
+	await tx.query("SET LOCAL statement_timeout = '150ms'");
+	await tx.query('LOCK TABLE ' + [...tables, 'role_assignment'].map(t => '"' + t + '"').join(', ') + ' IN SHARE MODE NOWAIT');
+	await tx.query('LOCK TABLE drive_file IN SHARE ROW EXCLUSIVE MODE NOWAIT');
+	const rows: { source: string; location: string }[] = await tx.query('SELECT source, location::text FROM media_scan_delta LIMIT 513');
+	if (rows.length > 512) throw new Error('Media scan too busy');
+	const changes = new Map<string, string[]>();
+	for (const row of rows) {
+		const locations = changes.get(row.source) ?? [];
+		locations.push(row.location);
+		changes.set(row.source, locations);
+	}
+	for (const id of await referencedIds(tx, tables, jobs, queued, changes)) used.add(id);
+	await tx.query('DELETE FROM media_scan_delta');
+	return used;
 }
 
 // Separate read-only path. No row claims, cleanup deadlines or storage operations.
@@ -80,7 +117,7 @@ export async function inspectLegacyMedia(manager: EntityManager, untilId?: strin
 	return manager.transaction('REPEATABLE READ', async tx => {
 		await tx.query('SET TRANSACTION READ ONLY');
 		await tx.query('SET LOCAL jit = off');
-		await tx.query("SET LOCAL statement_timeout = '4000ms'");
+		await tx.query("SET LOCAL statement_timeout = '30000ms'");
 		const tables = [...sources];
 		if ((await tx.query("SELECT to_regclass('messaging_message') AS legacy"))[0].legacy) tables.push('messaging_message');
 		const query = tx.createQueryBuilder(MiDriveFile, 'f')
@@ -107,41 +144,37 @@ export async function inspectLegacyMedia(manager: EntityManager, untilId?: strin
 }
 
 export async function claimMedia(manager: EntityManager, ids: string[], storage: string) {
-	return manager.transaction(async tx => {
+	return manager.transaction('READ COMMITTED', async tx => {
 		if (!ids.length) return [];
-		// Avoid PostgreSQL JIT compilation for this infrequent multi-table query.
 		await tx.query('SET LOCAL jit = off');
-		await tx.query("SET LOCAL statement_timeout = '500ms'");
 		await tx.query("SET LOCAL lock_timeout = '50ms'");
-		const tables = [...sources];
-		if ((await tx.query("SELECT to_regclass('messaging_message') AS legacy"))[0].legacy) tables.push('messaging_message');
-		// Do not race a reference writer. Busy or slow databases defer the whole batch.
-		await tx.query('LOCK TABLE ' + [...tables, 'role_assignment'].map(t => '"' + t + '"').join(', ') + ' IN SHARE MODE NOWAIT');
-		await tx.query('LOCK TABLE drive_file IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-		const files = await tx.createQueryBuilder(MiDriveFile, 'f')
+		const eligible = () => tx.createQueryBuilder(MiDriveFile, 'f')
 			.where('f.id IN (:...ids)', { ids })
 			.andWhere('f.mediaCleanupAt <= now() AND f.mediaStorage = :storage', { storage })
 			.andWhere('f.userHost IS NULL AND f.userId IS NOT NULL AND f.folderId IS NULL AND NOT f.isLink AND f.uri IS NULL AND f.src IS NULL')
 			.andWhere("f.type ~ '^(image|video)/' AND f.accessKey IS NOT NULL")
 			.andWhere('NOT EXISTS (SELECT 1 FROM meta WHERE "rootUserId" = f."userId")')
 			.andWhere('NOT EXISTS (SELECT 1 FROM role_assignment a JOIN role r ON r.id = a."roleId" WHERE a."userId" = f."userId" AND (a."expiresAt" IS NULL OR a."expiresAt" > now()) AND (r."isModerator" OR r."isAdministrator"))')
-			.andWhere('f.storedInternal = :local', { local: storage === 'local' })
-			.setLock('pessimistic_write').setOnLocked('skip_locked').getMany();
-		if (!files.length) return [];
-		const candidates = files.filter(file => validJob(objects(file), storage));
+			.andWhere('f.storedInternal = :local', { local: storage === 'local' });
+		const candidates = (await eligible().getMany()).filter(file => validJob(objects(file), storage));
 		if (!candidates.length) return [];
-		const used = await referencedIds(tx, tables, candidates.map(objects));
-		const claimed: MiDriveFile[] = [];
-		for (const file of candidates) {
-			const { keys } = objects(file);
-			if (used.has(file.id)) {
-				// Retain URL-only references indefinitely. A later detach can start a new timer.
-				await tx.update(MiDriveFile, file.id, { mediaCleanupAt: new Date('9999-01-01T00:00:00Z') });
-				continue;
-			}
-			await tx.query('INSERT INTO media_cleanup_job(id, storage, keys) VALUES ($1, $2, $3)', [file.id, storage, keys]);
-			await tx.delete(MiDriveFile, file.id);
-			claimed.push(file);
+		const used = await scanReferences(tx, candidates.map(objects), false);
+		if (!used) return [];
+
+		// Recheck deadlines, ownership, permissions and exact keys under the short final lock.
+		const current = await eligible().setLock('pessimistic_write').setOnLocked('skip_locked').getMany();
+		const files = current.filter(file => candidates.some(old => old.id === file.id && old.userId === file.userId &&
+			JSON.stringify(objects(old).keys) === JSON.stringify(objects(file).keys)));
+		const retained = files.filter(file => used.has(file.id));
+		if (retained.length) {
+			await tx.update(MiDriveFile, retained.map(file => file.id), { mediaCleanupAt: new Date('9999-01-01T00:00:00Z') });
+		}
+		const claimed = files.filter(file => !used.has(file.id));
+		if (claimed.length) {
+			await tx.query(`INSERT INTO media_cleanup_job(id, storage, keys)
+				SELECT id, $1, keys FROM jsonb_to_recordset($2::jsonb) AS jobs(id varchar, keys text[])`,
+			[storage, JSON.stringify(claimed.map(objects))]);
+			await tx.delete(MiDriveFile, claimed.map(file => file.id));
 		}
 		return claimed;
 	});
@@ -149,7 +182,7 @@ export async function claimMedia(manager: EntityManager, ids: string[], storage:
 
 // Recheck even after a failed/partial storage operation. Never hold database locks over network I/O.
 export async function leaseMediaJobs(manager: EntityManager, storage: string): Promise<CleanupJob[]> {
-	return manager.transaction(async tx => {
+	return manager.transaction('READ COMMITTED', async tx => {
 		await tx.query('SET LOCAL jit = off');
 		await tx.query("SET LOCAL statement_timeout = '1500ms'");
 		await tx.query("SET LOCAL lock_timeout = '50ms'");
@@ -158,10 +191,7 @@ export async function leaseMediaJobs(manager: EntityManager, storage: string): P
 			RETURNING id, keys) SELECT * FROM claimed`, [storage]);
 		const valid = jobs.filter(job => validJob(job, storage));
 		if (!valid.length) return [];
-		const tables = [...sources];
-		if ((await tx.query("SELECT to_regclass('messaging_message') AS legacy"))[0].legacy) tables.push('messaging_message');
-		await tx.query('LOCK TABLE ' + [...tables, 'drive_file'].map(t => '"' + t + '"').join(', ') + ' IN SHARE MODE NOWAIT');
-		const used = await referencedIds(tx, tables, valid, true);
-		return valid.filter(job => !used.has(job.id));
+		const used = await scanReferences(tx, valid, true);
+		return used ? valid.filter(job => !used.has(job.id)) : [];
 	});
 }

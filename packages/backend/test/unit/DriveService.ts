@@ -81,6 +81,8 @@ describe('DriveService', () => {
 			const { MediaHistory1797431622903 } = await import('../../migration/1797431622903-MediaHistory.js');
 			await new MediaCleanup1797429908551().installTriggers(db);
 			await new MediaHistory1797431622903().up(db);
+			const { MediaScan1797501181098 } = await import('../../migration/1797501181098-MediaScan.js');
+			await new MediaScan1797501181098().up(db);
 			const meta = app.get<MiMeta>(DI.meta);
 			const original = { ...meta };
 			const endpoint = 'example.r2.cloudflarestorage.com';

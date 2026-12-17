@@ -35,6 +35,8 @@ describe('community upgrade', () => {
 	let bob: Misskey.entities.SignupResponse;
 	beforeAll(async () => {
 		db = await initTestDb(true);
+		const { MediaScan1797501181098 } = await import('../../migration/1797501181098-MediaScan.js');
+		await new MediaScan1797501181098().up(db);
 		rootUser = await signup({ username: 'root' });
 		redis = new Redis(loadConfig().redis);
 		alice = await signup({ username: 'alice' });
@@ -208,6 +210,60 @@ describe('community upgrade', () => {
 			const first = (await api('drive/files', params, user)).body;
 			const next = (await api('drive/files', { ...params, offset: 10 }, user)).body;
 			expect([...first, ...next].map(file => file.id).sort()).toEqual(ids.slice().sort());
+		}
+	});
+
+	test('media cleanup defers to active writers and fails closed if tracking is disabled', async () => {
+		const member = await signup();
+		const file = (await uploadFile(member, { postMedia: true })).body!;
+		await db.manager.update(MiDriveFile, file.id, { mediaCleanupAt: new Date(0) });
+		const claim = () => claimMedia(db.manager, [file.id], 'local');
+		await db.transaction(async writer => {
+			await writer.update(MiUser, member.id, { bannerUrl: file.url });
+			expect(await claim()).toHaveLength(0);
+		});
+		await db.query('ALTER TABLE emoji DISABLE TRIGGER capture_media_change');
+		try {
+			await expect(claim()).rejects.toThrow('Incomplete media write tracking');
+		} finally {
+			await db.query('ALTER TABLE emoji ENABLE TRIGGER capture_media_change');
+		}
+		expect(await db.manager.findOneByOrFail(MiDriveFile, { id: file.id })).toBeDefined();
+		expect(await db.query('SELECT id FROM media_cleanup_job WHERE id=$1', [file.id])).toHaveLength(0);
+	});
+
+	test('media scans allow concurrent writes and catch late references before claiming or leasing', async () => {
+		const member = await signup();
+		const file = (await uploadFile(member, { postMedia: true })).body!;
+		const runner = db.createQueryRunner();
+		await runner.connect();
+		const query = runner.manager.query.bind(runner.manager);
+		let writes = 0;
+		// Use a second connection after both snapshot queries, before the final NOWAIT fence.
+		runner.manager.query = async (sql, ...args) => {
+			if (sql.includes(' IN SHARE MODE NOWAIT')) {
+				await db.transaction(async writer => {
+					await writer.query("SET LOCAL lock_timeout = '100ms'");
+					await writer.update(MiUser, member.id, { bannerUrl: file.url });
+				});
+				writes++;
+			}
+			return query(sql, ...args);
+		};
+		const due = () => db.manager.update(MiDriveFile, file.id, { mediaCleanupAt: new Date(0) });
+		try {
+			await due();
+			expect(await claimMedia(runner.manager, [file.id], 'local')).toHaveLength(0);
+			expect(writes).toBe(1);
+			await db.manager.update(MiUser, member.id, { bannerUrl: null });
+			await due();
+			expect(await claimMedia(db.manager, [file.id], 'local')).toHaveLength(1);
+			expect(await leaseMediaJobs(runner.manager, 'local')).toHaveLength(0);
+			expect(writes).toBe(2);
+			expect(await db.query('SELECT id FROM media_cleanup_job WHERE id=$1', [file.id])).toHaveLength(1);
+		} finally {
+			await runner.release();
+			await db.query('DELETE FROM media_cleanup_job WHERE id=$1', [file.id]);
 		}
 	});
 
