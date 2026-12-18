@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else style="opacity: 0.7;">{{ i18n.ts.noAccountDescription }}</span>
 	</div>
 	<div :class="$style.status">
-		<MkA :class="$style.statusItem" :to="userPage(user, 'notes')">
+		<MkA :class="$style.statusItem" :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
 			<p :class="$style.statusItemLabel">{{ i18n.ts.notes }}</p><span :class="$style.statusItemValue">{{ number(user.notesCount) }}</span>
 		</MkA>
 		<MkA v-if="isFollowingVisibleForMe(user)" :class="$style.statusItem" :to="userPage(user, 'following')">
@@ -39,6 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import * as Misskey from 'misskey-js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import number from '@/filters/number.js';
+import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';

@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { UsersRepository, DriveFilesRepository } from '@/models/_.js';
+import type { UsersRepository, DriveFilesRepository, MiMeta } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import * as Acct from '@/misc/acct.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
@@ -23,6 +23,8 @@ export class ImportFollowingProcessorService {
 	private logger: Logger;
 
 	constructor(
+		@Inject(DI.meta)
+		private meta: MiMeta,
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -68,6 +70,7 @@ export class ImportFollowingProcessorService {
 			const parts = line.split(',');
 			const acct = parts[0].trim();
 			const { username, host } = Acct.parse(acct);
+			if (this.meta.federation === 'none' && host && !this.utilityService.isSelfHost(host)) return;
 			let withReplies: boolean | null = null;
 
 			for (const keyValue of parts.slice(2)) {
@@ -87,7 +90,7 @@ export class ImportFollowingProcessorService {
 				usernameLower: username.toLowerCase(),
 			});
 
-			if (host == null && target == null) return;
+			if ((host == null || this.meta.federation === 'none') && target == null) return;
 
 			if (target == null) {
 				target = await this.remoteUserResolveService.resolveUser(username, host);

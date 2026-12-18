@@ -46,7 +46,7 @@ describe('community upgrade', () => {
 
 	afterAll(async () => { await redis.quit(); await db.destroy(); });
 
-	test('community feed keeps both windows, respects the cursor and checks privacy on cache hits', async () => {
+	test('community feed keeps both windows, respects the cursor and checks privacy on cache hits', async ({ onTestFinished }) => {
 		const reader = await signup();
 		const artist = await signup();
 		const other = await signup();
@@ -56,8 +56,16 @@ describe('community upgrade', () => {
 		await post(artist, { text: '#夏夜 未公开', visibility: 'followers' });
 		await post(artist, { text: '#夏夜 结局', cw: 'spoiler' });
 		const windowId = Math.floor((Date.now() - Date.UTC(2023, 0, 1)) / (3 * 86400000));
-		await redis.zadd('featuredGlobalNotesRanking:' + (windowId - 1), 5, previous.id);
-		await redis.zadd('featuredGlobalNotesRanking:' + windowId, 1, current.id, 3, previous.id);
+		// Redis outlives the test database. Keep both fixtures above stale top-100
+		// entries, and remove only our own IDs even when an assertion fails.
+		const previousKey = 'featuredGlobalNotesRanking:' + (windowId - 1);
+		const currentKey = 'featuredGlobalNotesRanking:' + windowId;
+		onTestFinished(async () => {
+			await redis.zrem(previousKey, previous.id);
+			await redis.zrem(currentKey, current.id);
+		});
+		await redis.zadd(previousKey, Number.MAX_SAFE_INTEGER, previous.id);
+		await redis.zadd(currentKey, Number.MAX_SAFE_INTEGER, current.id);
 		const feed = async (untilId?: string) => {
 			const result = await api('notes/featured', { limit: 2, community: true, untilId }, reader);
 			expect(result.status).toBe(200);
@@ -673,9 +681,12 @@ describe('community upgrade', () => {
 		let offline = false;
 		const service = new WorkSyncService(db, {
 			async send(url: string) {
+				if (url.endsWith('/101/characters')) return { json: async () => [{ id: 88, type: 1, relation: '主角', actors: [{ id: 12, name: '青空声优' }] }] };
+				if (url.endsWith('/characters/88')) return { json: async () => ({ id: 88, type: 1, name: '若葉', nsfw: false }) };
 				if (url.includes('/v0/episodes?')) {
 					if (offline) throw new Error('offline');
-					const data = dates.map((airdate, i) => ({ ep: i + 3, airdate, type: 0, subject_id: subject.id }));
+					const data = dates.map((airdate, i) => ({ ep: i + 3, name_cn: '重逢', airdate, type: 0, subject_id: subject.id }));
+					if (data.length === 2) data.push({ ep: 5, name_cn: '出发', airdate: '2099', type: 0, subject_id: subject.id });
 					return { json: async () => ({ total: data.length, offset: 0, data }) };
 				}
 				if (wrongSubject && !url.endsWith('/calendar')) return { json: async () => ({ ...subject, id: 102, nsfw: true }) };
@@ -698,8 +709,26 @@ describe('community upgrade', () => {
 			await api('i/registry/set', { scope, key: work.id, value: true }, alice);
 			const calendar = async () => (await api('works/calendar', { workId: work.id }, alice)).body.items[0];
 			const detail = async () => (await api('works/show', { workId: work.id })).body;
+			expect((await detail()).cast).toMatchObject([{ id: 88, name: '若葉', actors: [{ name: '青空声优' }] }]);
+			expect((await api('works/search', { query: '青空声优' })).body.map(x => x.id)).toContain(work.id);
+			const sequel = randomUUID();
+			const related = async (characterId: number) => (await api('works/show', { workId: work.id, characterId })).body.relatedWorks;
+			await db.query(`INSERT INTO community_work
+				(id, tag, category, parent, "categoryName", title, aliases, cover, description, year, total, episodes, characters, featured, visible, "searchText", position, "castIds")
+				SELECT $1, 'spring_sequel', category, parent, "categoryName", '续作', aliases, cover, description, year, total, episodes, characters, featured, true, "searchText", position, "castIds"
+				FROM community_work WHERE id = $2`, [sequel, work.id]);
+			try {
+				expect(await related(88)).toMatchObject([{ id: sequel }]);
+				expect(await related(89)).toEqual([]);
+				await db.query('UPDATE community_work SET visible = false WHERE id = $1', [sequel]);
+				expect(await related(88)).toEqual([]);
+			} finally {
+				await db.query('DELETE FROM community_work WHERE id = $1', [sequel]);
+			}
 			const initial = await calendar();
 			expect(initial).toMatchObject({ episodes: 0, watched: 0, unread: 'plan:' + today + ':3|plan:' + today + ':4' });
+			expect((await detail()).episodeGuide).toEqual([{ n: 3, day: today, title: '重逢' }, { n: 4, day: today, title: '重逢' }, { n: 5, day: '', title: '出发' }]);
+			expect(initial.schedule[0]).not.toHaveProperty('title');
 			expect((await detail()).schedule).toEqual([{ n: 3, day: today }, { n: 4, day: today }]);
 			await api('i/registry/set', { scope, key: 'seen:' + work.id, value: initial.receipt }, alice);
 			wrongSubject = true;
@@ -777,6 +806,38 @@ describe('community upgrade', () => {
 			expect(await search()).toEqual([entries[0].title, entries[1].title]);
 		} finally {
 			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [entries.map(entry => 'https://neodb.social/movie/' + entry.uuid)]);
+			await repo.delete({ provider: 'neodb' });
+		}
+	});
+
+	test('discovers verified seasons during a search outage and rejects a mismatched series', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const category = { id: 'tv', parent: '', name: '剧集', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		const repo = db.getRepository(MiWorkSync);
+		const show = { type: 'TVShow', uuid: 'S'.repeat(22) };
+		const seasons = ['K', 'L'].map(c => c.repeat(22));
+		const service = new WorkSyncService(db, {
+			async send(url: string) {
+				if (url.includes('/search?')) throw new Error('unavailable');
+				if (url.includes('/trending/')) return { json: async () => [show] };
+				if (url.endsWith(show.uuid)) return { json: async () => ({ ...show, season_uuids: seasons }) };
+				const uuid = seasons.find(id => url.endsWith(id));
+				return { json: async () => ({
+					type: 'TVSeason', uuid, parent_uuid: uuid === seasons[0] ? show.uuid : 'wrong',
+					year: 2026, cover_image_url: 'https://neodb.social/cover.jpg', title: '海风剧集' + uuid?.[0],
+				}) };
+			},
+		} as unknown as HttpRequestService, redis);
+		try {
+			await repo.insert({ provider: 'neodb', cursor: 4, enabled: true, hours: 2, keywords: '海风', nextRun: new Date(0), revision: randomUUID() });
+			await service.run();
+			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
+			const row = await repo.findOneByOrFail({ provider: 'neodb' });
+			expect(row.cursor).toBe(5);
+			expect(row.history[0]).toMatchObject({ added: 1, failed: 1, skipped: 1 });
+		} finally {
+			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [seasons.map(id => 'https://neodb.social/tv/season/' + id)]);
 			await repo.delete({ provider: 'neodb' });
 		}
 	});

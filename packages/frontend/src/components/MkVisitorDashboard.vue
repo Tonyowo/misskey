@@ -7,10 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.root, { [$style.split]: split && showTimeline }]">
 	<div :class="$style.intro">
 		<h1 :class="$style.brand">
-			<MkA to="/">
-				<img v-if="!iconFailed" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" :class="$style.icon" @error="iconFailed = true"/>
+			<span>
+				<img v-if="!iconFailed" draggable="false" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" :class="$style.icon" @error="iconFailed = true"/>
 				<span v-else :class="$style.name">{{ instanceName }}</span>
-			</MkA>
+			</span>
 		</h1>
 		<!-- eslint-disable-next-line vue/no-v-html -->
 		<div v-if="instance.description" :class="$style.description" v-html="instance.description"></div>
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="instance.disableRegistration">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
 		<div :class="$style.actions">
 			<MkButton type="routerLink" primary rounded large full :class="$style.browse" :to="showTimeline ? '/timeline' : '/explore'">
-				<i class="ti ti-compass" aria-hidden="true"></i> {{ labels.browse }}
+				<i class="ti ti-arrow-right" aria-hidden="true"></i> {{ labels.browse }}
 			</MkButton>
 			<MkButton full rounded data-testid="signup" @click="signup()">{{ labels.register }}</MkButton>
 			<MkButton full rounded data-testid="signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
@@ -130,7 +130,7 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 	font-size: 1.4rem;
 	line-height: 1.3;
 
-	> a {
+	> span {
 		min-width: 0;
 	}
 }

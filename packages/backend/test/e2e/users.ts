@@ -315,7 +315,7 @@ describe('ユーザー', () => {
 		assert.strictEqual(response.name, null);
 		assert.strictEqual(response.username, 'zoe');
 		assert.strictEqual(response.host, null);
-		response.avatarUrl && assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
+		if (response.avatarUrl) assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
 		assert.strictEqual(response.avatarBlurhash, null);
 		assert.deepStrictEqual(response.avatarDecorations, []);
 		assert.strictEqual(response.isBot, false);
@@ -782,7 +782,7 @@ describe('ユーザー', () => {
 		{ label: '自分', parameters: { username: 'alice' }, user: () => [alice] },
 		{ label: '自分かつusernameが大文字', parameters: { username: 'ALICE' }, user: () => [alice] },
 		{ label: 'ローカルのフォロイーでノートなし', parameters: { username: 'userFollowedByAlice' }, user: () => [userFollowedByAlice] },
-		{ label: 'ローカルでノートなしは検索に載らない', parameters: { username: 'userNoNote' }, user: () => [] },
+		{ label: 'ローカルで未投稿のユーザーも検索できる', parameters: { username: 'userNoNote' }, user: () => [userNoNote] },
 		{ label: 'ローカルの他人1', parameters: { username: 'bob' }, user: () => [bob] },
 		{ label: 'ローカルの他人2', parameters: { username: 'bob', host: null }, user: () => [bob] },
 		{ label: 'ローカルの他人3', parameters: { username: 'bob', host: '.' }, user: () => [bob] },

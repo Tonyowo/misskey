@@ -224,20 +224,20 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 	public currentRoute: ShallowRef<RouteDef>;
 	private currentFullPath: string; // /foo/bar?baz=qux#hash
 	private isLoggedIn: boolean;
-	private notFoundPageComponent: Component;
+	private loginPageComponent: Component;
 
 	public navHook: ((fullPath: string, flag?: RouterFlag) => boolean) | null = null;
 
-	constructor(routes: DEF, currentFullPath: Nirax<DEF>['currentFullPath'], isLoggedIn: boolean, notFoundPageComponent: Component) {
+	constructor(routes: DEF, currentFullPath: Nirax<DEF>['currentFullPath'], isLoggedIn: boolean, loginPageComponent: Component) {
 		super();
 
 		this.routes = routes;
-		this.current = this.resolve(currentFullPath)!;
+		this.isLoggedIn = isLoggedIn;
+		this.loginPageComponent = loginPageComponent;
+		this.current = this.forViewer(this.resolve(currentFullPath)!);
 		this.currentRef = shallowRef(this.current);
 		this.currentRoute = shallowRef(this.current.route);
 		this.currentFullPath = currentFullPath;
-		this.isLoggedIn = isLoggedIn;
-		this.notFoundPageComponent = notFoundPageComponent;
 	}
 
 	public init(triggerForceReplace = false) {
@@ -409,15 +409,28 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 		};
 	}
 
+	// Route definitions are shared between views. Never replace their components in place.
+	private forViewer(res: PathResolvedResult): PathResolvedResult {
+		if (this.isLoggedIn) return res;
+		for (let match: PathResolvedResult | undefined = res; match; match = match.child) {
+			if (match.route.loginRequired && 'component' in match.route) {
+				return {
+					...res,
+					route: { path: res.route.path, component: this.loginPageComponent, loginRequired: true },
+					props: new Map([['loginRoute', res.route.path]]),
+					child: undefined,
+				};
+			}
+		}
+		return res;
+	}
+
 	/** 解決された`res`に応じてrouterの状態を更新する。 */
 	private navigate(res: PathResolvedResult, emitChange = true) {
 		const beforeFullPath = this.currentFullPath;
 		this.currentFullPath = res._parsedRoute.fullPath;
 
-		if (res.route.loginRequired && !this.isLoggedIn && 'component' in res.route) {
-			res.route.component = this.notFoundPageComponent;
-			res.props.set('showLoginPopup', true);
-		}
+		res = this.forViewer(res);
 
 		this.current = res;
 		this.currentRef.value = res;

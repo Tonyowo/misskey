@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" @click="openCloud(true)">{{ i18n.ts.scheduled }}</button>
 			<button v-if="drafts.length" class="_button" :class="$style.manage" :aria-label="i18n.ts.manage" :aria-pressed="manage" @click="manage = !manage"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
-		<MkResult v-if="!drafts.length" type="empty" :text="i18n.ts._drafts.noDrafts">
+		<MkResult v-if="!drafts.length" type="empty" emptyIcon="ti-file-pencil" :text="i18n.ts._drafts.noDrafts">
 			<MkButton inline rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
 		</MkResult>
 		<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
@@ -71,8 +71,8 @@ const manage = ref(false);
 const router = useRouter();
 
 function back() {
-	if (router === mainRouter && window.history.length > 1) window.history.back();
-	else router.push('/my');
+	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else router.replace('/my');
 }
 
 function refresh() {
@@ -145,7 +145,7 @@ function openCloud(scheduled: boolean) {
 
 definePage(() => ({
 	title: i18n.ts._communityViewing.draftBox,
-	icon: 'ti ti-file-text',
+	icon: 'ti ti-file-pencil',
 }));
 </script>
 

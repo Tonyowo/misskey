@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="!peers && !events" :communityHome="communityHome" :displayMyAvatar="communityHome && !!mobileMenu" :canOmitTitle="communityHome">
+<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="!peers && !events" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
 	<template v-if="events" #header>
 		<div :class="[feed.bar, frame.bar]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'featured'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
@@ -71,7 +71,7 @@ const headerActions = computed(() => sidebarSearch.value ? [] : [{
 }]);
 
 const communityHome = inject('communityHome', ref(false));
-const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const mobileLayout = inject('communityMobileLayout', ref(false));
 const layout = i18n.ts._communityLayout;
 const people = computed(() => [
 	{ key: 'users', title: i18n.ts._community.explorePeople, icon: 'ti ti-user-search' },
@@ -150,6 +150,8 @@ const headerTabs = computed(() => {
 						text: item.title,
 						action: () => { tab.value = item.key; },
 					})),
+					{ type: 'link', text: i18n.ts._communityTools.gallery, to: '/gallery' },
+					{ type: 'link', text: i18n.ts._communityTools.pages, to: '/pages' },
 					{ type: 'link', text: layout.about, to: '/about' },
 				], ev.currentTarget ?? ev.target);
 			},

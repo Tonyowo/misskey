@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div role="group" :aria-label="kp.all" :class="[feed.tabs, $style.tabs]">
 			<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
-			<button v-for="row in categories" :key="row.id" class="_button" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }} <small v-if="!searchOpen && !featured && counts.has(row.id)">{{ counts.get(row.id) }}</small></button>
+			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
@@ -38,10 +38,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ work.categoryName }}<template v-if="work.year"> · {{ work.year }}</template></small>
 					<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
-					<p v-if="spotlight.length < 3 && (work.mediaInfo || work.description)">{{ work.mediaInfo || work.description }}</p>
+					<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 				</MkA>
 			</div>
 			<small :class="$style.rule">{{ isHot ? kp.hotRule : kp.dailyRule }}</small>
+		</section>
+		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
+			<div :class="$style.heading">
+				<h2><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
+				<small class="_nowrap" :class="$style.rule">{{ kp.freshRule }}</small>
+			</div>
+			<div :class="$style.fresh">
+				<MkA v-for="work in discovery.fresh" :key="work.id" :data-scroll-anchor="'fresh-' + work.id" :to="'/works/' + work.id">
+					<XCover :work="work"/>
+					<div>
+						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
+						<small>{{ work.categoryName }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate }}</time></small>
+						<p v-if="discovery.fresh.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
+					</div>
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+			</div>
+		</section>
+		<section v-if="discovery?.reviews.length || discoveryError" class="_panel" :class="$style.section">
+			<template v-if="discovery?.reviews.length">
+				<h2><i class="ti ti-message-circle" aria-hidden="true"></i> {{ kp.reviews }}</h2>
+				<div v-for="item in discovery.reviews" :key="item.work.id + item.user.id" :data-scroll-anchor="item.work.id + item.user.id" :class="$style.review">
+					<MkAvatar :user="item.user" :class="$style.avatar"/>
+					<div>
+						<div :class="$style.author">
+							<MkUserName :user="item.user" class="_nowrap"/>
+							<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
+							<small><MkTime :time="item.updatedAt"/></small>
+						</div>
+						<MkA :to="'/works/' + item.work.id + '?review=' + item.reviewId">
+							<p v-if="item.spoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ kp.spoiler }} · {{ kp.readReview }}</p>
+							<p v-else>{{ item.review }}</p>
+							<div :class="$style.reviewWork">
+								<XCover :work="item.work"/>
+								<strong class="_nowrap">{{ item.work.title }}</strong>
+								<i class="ti ti-chevron-right" aria-hidden="true"></i>
+							</div>
+						</MkA>
+					</div>
+				</div>
+			</template>
+			<MkError v-if="discoveryError" @retry="discover"/>
 		</section>
 		<section v-if="discovery?.season?.length" :data-scroll-anchor="'season-' + discovery.season[0].id" :class="$style.hero">
 			<svg viewBox="0 0 720 200" :class="$style.land" preserveAspectRatio="none" aria-hidden="true">
@@ -68,20 +110,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-else-if="!featured && !category && !text.trim() && picks.length" to="/works?featured=1" class="_link" :class="$style.editorial">
 			{{ kp.allPicks }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
-		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
-			<div :class="$style.heading">
-				<h2><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
-				<small class="_nowrap" :class="$style.rule">{{ kp.freshRule }}</small>
-			</div>
-			<div :class="[$style.grid, $style.hot, { [$style.shortShelf]: discovery.fresh.length < 3 }]">
-				<MkA v-for="work in discovery.fresh" :key="work.id" :data-scroll-anchor="'fresh-' + work.id" :to="'/works/' + work.id" :class="$style.tile">
-					<XCover :work="work"/>
-					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-					<small>{{ work.categoryName }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate.slice(5) }}</time></small>
-					<p v-if="discovery.fresh.length < 3 && (work.mediaInfo || work.description)">{{ work.mediaInfo || work.description }}</p>
-				</MkA>
-			</div>
-		</section>
 		<XRecommendations v-if="$i && !featured && !category && !text.trim()" :hotIds="shelfIds"/>
 		<MkA v-if="!featured && !category && !text.trim()" to="/works/awards" :class="$style.awards">
 			<strong>{{ kp.awardTitle }}</strong>
@@ -93,30 +121,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<XEssays v-if="!featured && !category && !text.trim()"/>
-		<section v-if="discovery?.reviews.length || discoveryError" class="_panel" :class="$style.section">
-			<template v-if="discovery?.reviews.length">
-				<h2><i class="ti ti-message-circle" aria-hidden="true"></i> {{ kp.reviews }}</h2>
-				<div v-for="item in discovery.reviews" :key="item.work.id + item.user.id" :data-scroll-anchor="item.work.id + item.user.id" :class="$style.review">
-					<MkAvatar :user="item.user" :class="$style.avatar"/>
-					<div>
-						<div :class="$style.author">
-							<MkUserName :user="item.user" class="_nowrap"/>
-							<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
-							<small><MkTime :time="item.updatedAt"/></small>
-						</div>
-						<MkA :to="'/works/' + item.work.id + '?review=' + item.reviewId">
-							<span class="_link">{{ item.work.title }}</span>
-							<p v-if="item.spoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ kp.spoiler }} · {{ kp.readReview }}</p>
-							<p v-else>{{ item.review }}</p>
-						</MkA>
-					</div>
-				</div>
-			</template>
-			<MkError v-if="discoveryError" @retry="discover"/>
-		</section>
 		<section class="_panel" :class="$style.section">
 			<div :class="$style.heading">
-				<h2><i class="ti ti-books" aria-hidden="true"></i> {{ featured ? kp.featured : kp.all }}</h2>
+				<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : kp.all }} <small v-if="category && !text.trim() && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
 				<MkA v-if="!spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div v-if="featured && works.length" :class="$style.selections">
@@ -124,7 +131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<div>
 						<strong>{{ work.title }}</strong>
-						<small><b v-if="work.count">★ {{ work.average.toFixed(1) }}</b> {{ [work.categoryName, work.year || '', work.mediaInfo, work.aliases].filter(Boolean).join(' · ') }}</small>
+						<small><b v-if="work.count">★ {{ work.average.toFixed(1) }}</b> {{ [work.categoryName, work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
 						<p v-if="work.description">{{ work.description }}</p>
 						<span class="_link">{{ hub.work }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 					</div>
@@ -135,7 +142,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ work.categoryName }}<template v-if="work.year"> · {{ work.year }}</template></small>
-					<small v-if="work.mediaInfo" class="_nowrap" :title="work.mediaInfo">{{ work.mediaInfo }}</small>
+					<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
 					<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 				</MkA>
 			</div>
@@ -153,6 +160,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { mediaLine } from './kuping-media.js';
 import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { catalogueCategories } from '@/utility/interest-directory.js';
@@ -354,10 +362,11 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	small, b { flex: none; }
 }
 .rule, .author small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; }
-.section b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); margin-right: 3px; }
+.section b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); margin-right: 3px; }
 .review {
 	display: grid;
 	grid-template-columns: 38px minmax(0, 1fr);
+	min-width: 0;
 	gap: 10px;
 	overflow-wrap: anywhere;
 	& + & { padding-top: 13px; border-top: 1px solid var(--MI_THEME-divider); }
@@ -371,6 +380,18 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		line-height: 1.55;
 		margin: 4px 0 0;
 	}
+}
+.reviewWork {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr) 18px;
+	align-items: center;
+	gap: 10px;
+	margin-top: 10px;
+	background: var(--MI_THEME-bg);
+	padding: 8px 12px;
+	border-radius: 10px;
+	font-size: 14px;
+	i { color: var(--MI_THEME-accent); }
 }
 .author { margin-bottom: 3px; }
 .avatar { width: 38px; height: 38px; }
@@ -471,7 +492,39 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	font-weight: 700;
 	font-size: 13px;
 }
-.tabs small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.fresh {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+	gap: 14px 24px;
+	p {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		margin: 5px 0 0;
+		font-size: 13px;
+	}
+	a {
+		display: grid;
+		grid-template-columns: 42px minmax(0, 1fr) 32px;
+		gap: 12px;
+		align-items: center;
+		min-width: 0;
+		&:hover strong { color: var(--MI_THEME-accent); }
+	}
+	strong { display: block; font-size: 15px; }
+	small { display: block; margin-top: 5px; color: var(--home-muted, var(--MI_THEME-fg)); }
+	i {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 50%;
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+	}
+}
 .hot .tile { position: relative; }
 .heading:has(> small) { flex-wrap: wrap; }
 .heading > small.rule { flex: 0 1 auto; white-space: normal; }

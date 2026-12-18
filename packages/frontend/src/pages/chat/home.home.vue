@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</section>
 
-				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty" :text="i18n.ts._communitySearch.empty">
+				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty">
 					<MkButton rounded :class="$style.retry" @click="clearSearch">{{ i18n.ts._viewFeedback.clear }}</MkButton>
 				</MkResult>
 			</template>

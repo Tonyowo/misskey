@@ -42166,6 +42166,8 @@ export interface operations {
                     withReplies?: boolean;
                     /** @default false */
                     repliesOnly?: boolean;
+                    /** @enum {string} */
+                    profileView?: 'posts' | 'replies';
                     /** @default true */
                     withRenotes?: boolean;
                     /** @default false */
@@ -44697,6 +44699,7 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    characterId?: number;
                     workId: string;
                 };
             };
@@ -44727,6 +44730,30 @@ export interface operations {
                         featured: boolean;
                         average: number;
                         count: number;
+                        cast: {
+                            id: number;
+                            name: string;
+                            original: string;
+                            image: string;
+                            summary: string;
+                            main: boolean;
+                            actors: {
+                                id: number;
+                                name: string;
+                            }[];
+                        }[];
+                        relatedWorks: {
+                            id: string;
+                            title: string;
+                            categoryName: string;
+                            cover: string;
+                            year: number;
+                        }[];
+                        episodeGuide: {
+                            n: number;
+                            day: string;
+                            title: string;
+                        }[];
                         schedule: {
                             n: number;
                             day: string;

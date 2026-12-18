@@ -243,7 +243,7 @@ const pinnedSection = computed<PickerSection[]>(() => {
 		title: props.asReactionPicker ? i18n.ts._communityPreferences.reactions : i18n.ts._communityPreferences.common,
 		emojis,
 		icon: null,
-		iconClass: 'ti ti-star',
+		iconClass: 'ti ti-pin',
 	}];
 });
 const navigationSections = computed<PickerSection[]>(() => [

@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<MkLoading v-if="pending && !sections.length"/>
 	<MkError v-else-if="!sections.length && failures.length" @retry="retryFailures"/>
-	<MkResult v-else-if="!sections.length" type="empty" :text="labels.empty">
+	<MkResult v-else-if="!sections.length" type="empty" :emptyIcon="topicFeed ? 'ti-messages' : 'ti-search'" :text="topicFeed ? i18n.ts.noNotes : labels.empty">
 		<MkButton v-if="!topicFeed && tab === 'notes' && filter !== 'latest'" rounded :class="$style.retry" @click="emit('filter', 'latest')">{{ i18n.ts._viewFeedback.fresh }}</MkButton>
 	</MkResult>
 	<div v-if="mixed && sections.length && failures.length" role="status" :class="$style.partial">

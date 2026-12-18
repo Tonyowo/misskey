@@ -17,9 +17,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="$style.main">
 		<div v-if="narrow && !isRoot" :class="$style.header">
-			<MkA to="/" :class="$style.headerTitle" :aria-label="instanceName">
-				<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.headerIcon"/>
-			</MkA>
+			<span :class="$style.headerTitle">
+				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" draggable="false" :class="$style.headerIcon"/>
+			</span>
 			<MkButton rounded :class="$style.signin" data-testid="signin" @click="signin">{{ i18n.ts.login }}</MkButton>
 			<MkButton primary rounded data-testid="signup" @click="signup">{{ i18n.ts._communityLayout.register }}</MkButton>
 		</div>

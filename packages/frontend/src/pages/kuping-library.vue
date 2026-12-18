@@ -29,6 +29,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 			</div>
 		</section>
+		<div v-if="watchFailed" class="_panel" :class="$style.card" role="alert">{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
+		<section v-if="continuing.length" class="_panel" :class="$style.card">
+			<div :class="$style.heading">
+				<strong><i class="ti ti-player-play" aria-hidden="true"></i> {{ kp.track }}</strong>
+				<MkA class="_link" to="/works/calendar">{{ kp.calendarTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			</div>
+			<div :class="$style.continuing">
+				<div v-for="{ work, watched, length } in continuing" :key="work.id">
+					<MkA :to="'/works/' + work.id">
+						<XCover :work="work"/>
+						<div>
+							<strong class="_nowrap">{{ work.title }}</strong>
+							<small>{{ i18n.tsx._kuping.progress({ n: watched }) }} / {{ length }}</small>
+							<progress :aria-label="work.title" :max="length" :value="watched"></progress>
+						</div>
+					</MkA>
+					<button v-if="watched < work.episodes" class="_button" :aria-label="work.title + ' · ' + i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :title="i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :disabled="progressLoading || savingProgress" @click="advance(work.tag, watched)">+1</button>
+					<MkA v-else :to="'/works/' + work.id" :aria-label="work.title + ' · ' + kp.detailTitle" :class="$style.resume"><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</div>
+			</div>
+		</section>
 		<section class="_panel" :class="$style.card">
 			<div :class="[feed.tabs, $style.tabs]">
 				<button v-for="key in filters" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = key">{{ labels[key] }}</button>
@@ -89,9 +110,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import * as os from '@/os.js';
 import { shelfStates } from '@/utility/work-journal.js';
-import { refreshProgress, watchlist } from '@/composables/use-watchlist.js';
+import { refreshProgress, watchlist, savingProgress, progressLoading, saveProgress, watchFailed } from '@/composables/use-watchlist.js';
 import { openJournal } from './kuping-journal.js';
-import { onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -120,6 +141,23 @@ const result = shallowRef<entities.WorksLibraryResponse>();
 const failed = ref(false);
 const loading = ref(false);
 let current: AbortController | undefined;
+const continuing = computed(() => {
+	if (managing.value || watchFailed.value || query.value || category.value || filter.value !== 'all' || !result.value) return [];
+	return result.value.items.flatMap(({ work, status }) => {
+		const progress = watchlist.value?.get(work.tag);
+		const length = Math.max(work.episodes, work.category === 'anime' || work.category === 'tv' ? work.total : 0);
+		return status === 'doing' && progress && progress.watched < length && (work.episodes || length > 1) ? [{ work, watched: progress.watched, length }] : [];
+	}).slice(0, 2);
+});
+
+async function advance(tag: string, watched: number) {
+	if (progressLoading.value || savingProgress.value) return;
+	await refreshProgress();
+	const progress = watchlist.value?.get(tag);
+	if (!watchFailed.value && progress?.watched === watched) {
+		await saveProgress(tag, { ...progress, watched: watched + 1 });
+	}
+}
 
 async function load(append = false) {
 	current?.abort();
@@ -201,6 +239,41 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	padding: clamp(14px, 3vw, 22px);
 	small { display: block; color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; margin-top: 4px; }
 }
+.heading {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
+	i { color: var(--MI_THEME-accent); }
+	a { font-size: 14px; padding-block: 8px; }
+}
+.continuing {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+	gap: 16px 28px;
+	> div, a:first-child { display: grid; align-items: center; gap: 12px; }
+	> div { grid-template-columns: minmax(0, 1fr) auto; }
+	a:first-child { grid-template-columns: 48px minmax(0, 1fr); }
+	strong { display: block; font-size: 14px; }
+	progress { display: block; width: 100%; margin-top: 5px; height: 6px; accent-color: var(--MI_THEME-accent); }
+	button { min-width: 48px; min-height: 40px; font-weight: 600; }
+}
+.resume {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+}
+.continuing button, .owner button {
+	border-radius: 24px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	padding-inline: 14px;
+}
 .owner { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
 .owner {
 	> div { min-width: 0; }
@@ -212,8 +285,8 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	border-radius: 12px;
 	border: 1px solid transparent;
 	color: inherit;
-	font-size: 14px;
-	min-height: 40px;
+	font-size: 16px;
+	min-height: 42px;
 	padding-inline: 10px;
 	min-width: 0;
 }
@@ -251,10 +324,11 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	[aria-pressed=true] { color: var(--MI_THEME-accent); }
 }
 .tabs {
-	justify-content: flex-start;
+	justify-content: safe center;
 	min-height: 44px;
 	margin-top: -8px;
-	flex-wrap: wrap;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	border-radius: 0;
 	button { padding-inline: 10px; font-size: 14px; min-height: 44px; }
 }
 .grid {

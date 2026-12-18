@@ -12,15 +12,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
 		<template v-if="!prefer.s.showPageTabBarBottom" #tabs>
-			<div :class="feed.tabs">
+			<div :class="[feed.tabs, { [$style.local]: local }]">
 				<button v-for="item in headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="item.onClick ? item.onClick($event) : tab = item.key">
 					{{ item.title }} <i v-if="item.onClick" class="ti ti-chevron-down" aria-hidden="true"></i>
 				</button>
 			</div>
 		</template>
-		<XNotes v-if="tab === 'notes'" :user="user"/>
+		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab" :user="user" :view="tab"/>
+		<XNotes v-else-if="tab === 'notes'" :user="user"/>
 		<template v-else-if="tab === 'files' || tab === 'gallery'">
-			<div v-if="user.host == null" :class="feed.tabs">
+			<div v-if="!local && user.host == null" :class="feed.tabs">
 				<button type="button" class="_button" :aria-pressed="tab === 'gallery'" @click="tab = 'gallery'">{{ i18n.ts._portfolio.gallery }}</button>
 				<button type="button" class="_button" :aria-pressed="tab === 'files'" @click="tab = 'files'">{{ i18n.ts._portfolio.media }}</button>
 			</div>
@@ -42,10 +43,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, watch, ref } from 'vue';
+import { defineAsyncComponent, computed, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import feed from '../community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
+import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { shareUrl } from '@/utility/share-url.js';
 import * as os from '@/os.js';
@@ -58,6 +60,8 @@ import { $i } from '@/i.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 
 const XHome = defineAsyncComponent(() => import('./home.vue'));
+const XTimeline = defineAsyncComponent(() => import('./index.timeline.vue'));
+const subTimeline = useTemplateRef<InstanceType<typeof XTimeline>>('subTimeline');
 const XNotes = defineAsyncComponent(() => import('./notes.vue'));
 const XFiles = defineAsyncComponent(() => import('./files.vue'));
 const XActivity = defineAsyncComponent(() => import('./activity.vue'));
@@ -84,6 +88,8 @@ const router = useRouter();
 const labels = i18n.ts._communityLayout;
 const showSort = ref(false);
 const hasMedia = ref<boolean | null>(null);
+const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
+const local = computed(() => instance.federation === 'none' && user.value?.host == null);
 const tab = computed({
 	get: () => allTabs.value.some(t => t.key === props.page) ? props.page : 'home',
 	set: (page: string) => {
@@ -92,7 +98,6 @@ const tab = computed({
 	},
 });
 
-const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
 const error = ref<any>(null);
 
 // 初回読込時専用（使える場合はサーバーコンテキストから取得する）
@@ -131,7 +136,10 @@ async function refreshUser(): Promise<void> {
 
 	const account = props.acct;
 	const { username, host } = Misskey.acct.parse(account);
-	const updated = await misskeyApi('users/show', { username, host });
+	const [updated] = await Promise.all([
+		misskeyApi('users/show', { username, host }),
+		subTimeline.value?.reload().catch(() => undefined),
+	]);
 	if (props.acct === account) user.value = updated;
 }
 
@@ -139,15 +147,16 @@ const allTabs = computed(() => user.value ? [{
 	key: 'home',
 	title: labels.posts,
 	icon: 'ti ti-home',
-}, {
-	key: 'notes',
-	title: i18n.ts.notes,
-	icon: 'ti ti-pencil',
-}, {
+}, local.value ? { key: 'replies', title: i18n.ts.replies, icon: 'ti ti-message-circle' }
+		: { key: 'notes', title: i18n.ts.notes, icon: 'ti ti-pencil' }, {
 	key: 'files',
-	title: labels.works,
+	title: local.value ? i18n.ts._portfolio.media : labels.works,
 	icon: 'ti ti-photo',
-}, {
+}, ...(local.value ? [{
+	key: 'featured',
+	title: i18n.ts.featured,
+	icon: 'ti ti-flame',
+}] : []), {
 	key: 'about',
 	title: labels.profile,
 	icon: 'ti ti-user',
@@ -166,7 +175,7 @@ const allTabs = computed(() => user.value ? [{
 }] : [], {
 	key: 'clips',
 	title: i18n.ts.clips,
-	icon: 'ti ti-paperclip',
+	icon: 'ti ti-folder-heart',
 }, {
 	key: 'lists',
 	title: i18n.ts.lists,
@@ -181,7 +190,7 @@ const allTabs = computed(() => user.value ? [{
 	icon: 'ti ti-player-play',
 }, {
 	key: 'gallery',
-	title: i18n.ts._communityTools.gallery,
+	title: local.value ? labels.works : i18n.ts._communityTools.gallery,
 	icon: 'ti ti-icons',
 }, {
 	key: 'raw',
@@ -190,14 +199,15 @@ const allTabs = computed(() => user.value ? [{
 }] : []);
 
 const headerTabs = computed(() => {
-	const primary = allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
+	const localTabs = ['home', 'replies', 'files', 'gallery'];
+	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
 		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
-	const more = allTabs.value.filter(item => !['home', 'about', 'files', 'gallery'].includes(item.key) && (item.key !== 'raw' || prefer.s.devMode));
+	const more = allTabs.value.filter(item => !(local.value ? localTabs : ['home', 'about', 'files', 'gallery']).includes(item.key) && (item.key !== 'raw' || prefer.s.devMode));
 	const selected = more.find(item => item.key === tab.value);
 	return [...primary.map(({ key, title }) => ({ key, title, onClick: undefined })), {
 		key: selected?.key ?? '',
-		title: selected?.title ?? i18n.ts.more,
+		title: local.value ? i18n.ts.more : selected?.title ?? i18n.ts.more,
 		onClick: (ev: PointerEvent) => {
 			if (!user.value) return;
 			const account = user.value;
@@ -231,3 +241,11 @@ definePage(() => ({
 	} : {},
 }));
 </script>
+
+<style lang="scss" module>
+.local button {
+	flex: 1 0 auto;
+	padding-inline: clamp(4px, 1.5vw, 14px);
+	min-height: 44px;
+}
+</style>

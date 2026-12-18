@@ -63,12 +63,13 @@ export class FeedService {
 				&& !shouldHideNoteByTime(user.makeNotesFollowersOnlyBefore, createdAt);
 		}));
 
+		const counts = (await this.userEntityService.profileCounts([user])).get(user.id) ?? user;
 		const feed = new Feed({
 			id: author.link,
 			title: `${author.name} (@${user.username}@${this.config.host})`,
 			updated: notes.length !== 0 ? this.idService.parse(notes[0].id).date : undefined,
 			generator: 'Misskey',
-			description: `${user.notesCount} Notes, ${profile.followingVisibility === 'public' ? user.followingCount : '?'} Following, ${profile.followersVisibility === 'public' ? user.followersCount : '?'} Followers${profile.description ? ` · ${profile.description}` : ''}`,
+			description: `${counts.notesCount} Notes, ${profile.followingVisibility === 'public' ? counts.followingCount : '?'} Following, ${profile.followersVisibility === 'public' ? counts.followersCount : '?'} Followers${profile.description ? ` · ${profile.description}` : ''}`,
 			link: author.link,
 			image: (user.avatarId == null ? null : user.avatarUrl) ?? this.userEntityService.getIdenticonUrl(user),
 			feedLinks: {

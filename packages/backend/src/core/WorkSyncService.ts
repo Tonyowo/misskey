@@ -16,8 +16,9 @@ import type { Provider } from '@/models/WorkSync.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import { workSearchText } from '@/misc/community-works.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
+import { collectCast } from '@/misc/work-cast.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record } from '@/misc/work-source.js';
+import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
@@ -222,7 +223,7 @@ export class WorkSyncService {
 				return Array.isArray(items) ? items.map(item => record(item).id) : [];
 			}).filter(id => Number.isSafeInteger(id) && Number(id) > 0);
 			if (!ids.length) throw new Error('No subjects');
-			return Array.from({ length: Math.min(ids.length, 6) }, (_, i) => 'https://bgm.tv/subject/' + ids[(row.cursor * 4 + i) % ids.length]);
+			return Array.from({ length: Math.min(ids.length, 100) }, (_, i) => 'https://bgm.tv/subject/' + ids[(row.cursor * 4 + i) % ids.length]);
 		}
 		const terms = row.keywords.split(',');
 		const term = terms[row.cursor % terms.length];
@@ -233,7 +234,7 @@ export class WorkSyncService {
 			return item && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
 		});
 		const start = Math.floor(row.cursor / terms.length) * 4;
-		return Array.from({ length: Math.min(matches.length, 6) }, (_, i) => matches[(start + i) % matches.length]);
+		return Array.from({ length: Math.min(matches.length, 100) }, (_, i) => matches[(start + i) % matches.length]);
 	}
 
 	private async batch(row: MiWorkSync) {
@@ -266,26 +267,40 @@ export class WorkSyncService {
 			report.failed++;
 			return [];
 		});
-		const urls = [...new Set(primary)];
-		const supplemental = new Set<string>();
 		const feed = discoveryFeed(row.provider, row.cursor);
-		if (row.enabled && !discoveryFailed) {
+		const parents = new Map<string, string>();
+		const candidates: string[] = [];
+		if (row.enabled) {
 			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { interestCategories: true } });
 			if (publicCategory(meta, feed.category)) {
 				await setTimeout(350);
 				const data = await this.json(feed.url).catch(() => null);
-				const candidates = feedCandidates(row.provider, row.cursor, data, feed).filter(url => !urls.includes(url));
-				if (candidates.length) {
-					const known = await worksRepo.find({ where: { sourceUrl: In(candidates) }, select: { sourceUrl: true } });
-					const seen = new Set(known.map(work => work.sourceUrl));
-					for (const url of candidates) {
-						if (!seen.has(url)) supplemental.add(url);
-						if (supplemental.size >= Math.max(2, 6 - urls.length)) break;
+				candidates.push(...feedCandidates(row.provider, row.cursor, data, feed));
+				if (feed.category === 'tv') {
+					for (const id of trendingShows(data, row.cursor)) {
+						await setTimeout(350);
+						const show = await this.json('https://neodb.social/api/tv/' + id).catch(() => null);
+						if (!show) break;
+						for (const url of trendingSeasons(id, show)) {
+							parents.set(url, id);
+							candidates.push(url);
+						}
 					}
-					urls.splice(6 - supplemental.size, supplemental.size, ...supplemental);
 				}
 			}
 		}
+		// Filter before taking slots. The FIFO refresh below remains independent of discovery.
+		const pool = [...new Set([...primary, ...candidates])];
+		const known = pool.length ? await worksRepo.find({ where: { sourceUrl: In(pool) }, select: { sourceUrl: true, visible: true } }) : [];
+		const seen = new Set(known.map(work => work.sourceUrl));
+		const fresh = [...new Set(primary)].filter(url => !seen.has(url));
+		const supplemental = new Set(candidates.filter(url => !seen.has(url)));
+		const urls = [...new Set([...fresh.slice(0, 4), ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
+		// Keep a rotating slot for airing series even after the entire calendar is known.
+		const airing = bgm && primary.find(url => known.some(work => work.sourceUrl === url && work.visible));
+		if (airing) urls.push(airing);
+		// A failed calendar/search must not disable independent rankings or stall their rotation.
+		if (discoveryFailed && urls.length) discoveryFailed = false;
 		for (const work of existing) if (work.sourceUrl) urls.push(work.sourceUrl);
 		// Keep a bounded retry list in the same transaction as the lease history.
 		// Two priority slots leave room for normal rotation even during an outage.
@@ -299,6 +314,11 @@ export class WorkSyncService {
 				pending.delete(source);
 				if (record(data).nsfw === true || record(data).sensitive === true) blocked.push(source);
 				const item = readWork(row.provider, data);
+				const parent = parents.get(source);
+				if (parent && record(data).parent_uuid !== parent) {
+					report.skipped++;
+					continue;
+				}
 				if (item?.sourceUrl === source && (supplemental.has(source)
 					? item.category === feed.category && item.year && item.cover && (!feed.year || item.year === feed.year)
 					: bgm || existing.some(work => work.sourceUrl === source) || matchesWorkTerm(term, item))) items.push(item);
@@ -327,6 +347,31 @@ export class WorkSyncService {
 					pending.delete(item.sourceUrl);
 				} catch {
 					report.scheduleFailed++;
+				}
+			}
+		}
+
+		// Credit lookups have a separate budget and never hold a database lock.
+		const casts = new Map<string, NonNullable<Awaited<ReturnType<typeof collectCast>>>>();
+		if (bgm && row.enabled) {
+			let budget = 8;
+			for (const item of items) {
+				if (budget < 2) break;
+				if (item.category === 'music') continue;
+				const previous = await worksRepo.findOne({
+					where: { sourceUrl: item.sourceUrl }, select: { id: true, visible: true, castData: true },
+				});
+				if (previous && !previous.visible) continue;
+				try {
+					const credits = await collectCast(item.sourceUrl.split('/').pop()!, async url => {
+						budget--;
+						await setTimeout(600);
+						return this.json(url);
+					}, previous?.castData ?? [], Math.min(4, budget - 1));
+					if (credits) casts.set(item.sourceUrl, credits);
+				} catch {
+					// A failed credit response must not replace a known cast or stall the catalogue.
+					continue;
 				}
 			}
 		}
@@ -375,9 +420,12 @@ export class WorkSyncService {
 					}
 				} else {
 					const result = await storeCandidate(manager, item, category);
-					if (result && result !== 'pending') report.added++;
+					if (result && result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) report.added++;
 					else report.skipped++;
 				}
+			}
+			for (const [sourceUrl, credits] of casts) {
+				await works.update({ sourceUrl, visible: true }, credits);
 			}
 			for (const [sourceUrl, episodeSchedule] of schedules) {
 				const update = await works.update({ sourceUrl, category: 'anime', visible: true }, { episodeSchedule });

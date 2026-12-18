@@ -9,8 +9,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-search" aria-hidden="true"></i>
 		<input v-model="query" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 	</form>
+	<section v-if="score && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
+		<div :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
+		<XDistribution v-if="score.count" :ratings="score"/>
+		<small v-else>{{ kp.noScore }}</small>
+	</section>
+	<section v-if="path === '/works/ranking'" class="_panel" :class="$style.panel">
+		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></MkA>
+		<MkA v-for="row in boards" :key="row.id" :to="'/works/ranking?board=' + row.id" :class="$style.heading">
+			<i class="ti" :class="row.icon" aria-hidden="true"></i>{{ row.label }}
+		</MkA>
+	</section>
 	<section v-if="$i" class="_panel" :class="$style.panel">
 		<MkA to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-if="stats" to="/works/library" :class="$style.stats">
+			<span v-for="(label, key) in labels" :key="key"><strong>{{ stats[key] }}</strong>{{ label }}</span>
+		</MkA>
 		<MkA to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA to="/explore#subscriptions" :class="$style.heading">
 			<i class="ti ti-books" aria-hidden="true"></i>
@@ -31,11 +45,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-if="!tracking.length" class="_link" to="/works">{{ kp.explore }}</MkA>
 		</template>
 	</section>
+	<section v-if="ranked.length" class="_panel" :class="$style.panel">
+		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i><strong>{{ kp.topRated }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-for="({ work }, index) in ranked" :key="work.id" :to="'/works/' + work.id" :class="$style.ranked">
+			<b>{{ index + 1 }}</b>
+			<XCover :work="work"/>
+			<div><strong class="_nowrap">{{ work.title }}</strong><small>{{ i18n.tsx._kuping.voters({ n: work.count }) }}</small></div>
+			<b>★ {{ work.average.toFixed(1) }}</b>
+		</MkA>
+	</section>
 	<section class="_panel" :class="$style.panel">
 		<MkA to="/works" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
 		<MkA v-if="$i" to="/works/peers">{{ kp.peersTitle }}</MkA>
 		<MkA to="/works/awards">{{ kp.awards }}</MkA>
-		<MkA to="/works/ranking">{{ kp.ranking }}</MkA>
+		<MkA v-if="path !== '/works/ranking' && !ranked.length" to="/works/ranking">{{ kp.ranking }}</MkA>
 		<MkA v-if="featured" to="/works?featured=1">{{ kp.featured }}</MkA>
 		<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 	</section>
@@ -43,7 +66,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import type { entities } from 'misskey-js';
+import { inject, computed, ref, shallowRef, watch } from 'vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -51,11 +75,47 @@ import { useRouter } from '@/router.js';
 import { watchlist, watchFailed, refreshProgress } from '@/composables/use-watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { workTags } from '@/utility/interest-directory.js';
+import { sidebarScoreKey } from '@/composables/work-score.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import XDistribution from './kuping-distribution.vue';
 import XCover from './kuping-cover.vue';
 
 const kp = i18n.ts._kuping;
 const router = useRouter();
 const query = ref('');
+const score = inject(sidebarScoreKey, null);
+const path = computed(() => router.currentRoute.value.path);
+const boards = [
+	{ id: 'hot', label: kp.hotRank, icon: 'ti-flame' },
+	{ id: 'month', label: kp.monthRank, icon: 'ti-calendar-event' },
+	{ id: 'year', label: kp.yearRank, icon: 'ti-award' },
+];
+const labels = { want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated };
+const stats = shallowRef<Pick<entities.WorksLibraryResponse, keyof typeof labels>>();
+const ranked = shallowRef<entities.WorksRankingResponse['items']>([]);
+
+watch(path, (page, _, onCleanup) => {
+	stats.value = undefined;
+	ranked.value = [];
+	if (page !== '/works' && page !== '/works/ranking') return;
+	const controller = new AbortController();
+	const timer = window.setTimeout(() => controller.abort(), 12000);
+	onCleanup(() => {
+		window.clearTimeout(timer);
+		controller.abort();
+	});
+	if ($i) {
+		misskeyApi('works/library', {}, undefined, controller.signal).then(({ want, doing, done, rated }) => {
+			if (!controller.signal.aborted) stats.value = { want, doing, done, rated };
+		}).catch(() => { /* Keep the library link on failure. */ });
+	}
+	if (page === '/works') {
+		misskeyApi('works/ranking', { board: 'top' }, undefined, controller.signal).then(({ items }) => {
+			if (!controller.signal.aborted) ranked.value = items.slice(0, 5);
+		}).catch(() => { /* Keep the ranking link on failure. */ });
+	}
+}, { immediate: true });
+
 const works = computed(() => instance.interestCategories?.flatMap(row => (row.works ?? []).map(work => ({ ...work, categoryName: row.name }))) ?? []);
 const featured = computed(() => works.value.some(work => work.featured));
 const tracking = computed(() => works.value.flatMap(work => {
@@ -71,6 +131,27 @@ if ($i) refreshProgress();
 </script>
 
 <style lang="scss" module>
+.stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	padding: 6px 0 16px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	text-align: center;
+	font-size: 12px;
+	span + span { border-inline-start: 1px solid var(--MI_THEME-divider); }
+	strong { display: block; font-size: 20px; margin-bottom: 4px; }
+}
+.ranked {
+	display: grid;
+	align-items: center;
+	grid-template-columns: 14px 38px minmax(0, 1fr) auto;
+	gap: 8px;
+	font-size: 14px;
+	strong { display: block; margin-bottom: 4px; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); }
+	b { color: var(--MI_THEME-accent); }
+	b:last-child { color: var(--MI_THEME-warn); white-space: nowrap; }
+}
 .search {
 	display: flex;
 	align-items: center;

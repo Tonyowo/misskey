@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
+import MkFavoriteIcon from '@/components/MkFavoriteIcon.vue';
 import { changeFavorite, useNoteFavorite, vObserveFavorite } from '@/composables/use-note-favorite.js';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn(), emit: vi.fn(), alert: vi.fn() }));
@@ -94,4 +95,17 @@ test('treats a matching concurrent save as success and emits one update', async 
 	expect(card.saved.value).toBe(true);
 	expect(mocks.alert).not.toHaveBeenCalled();
 	expect(mocks.emit).toHaveBeenCalledTimes(1);
+});
+
+test('the same bookmark outline survives pending, saved and unsaved status updates', async () => {
+	const view = render(MkFavoriteIcon, { props: { saved: undefined } });
+	const outline = view.container.querySelector('path');
+	const shape = outline?.getAttribute('d');
+	expect(shape).toBeTruthy();
+	for (const saved of [false, true, undefined, false]) {
+		await view.rerender({ saved });
+		expect(view.container.querySelector('path')).toBe(outline);
+		expect(outline?.getAttribute('d')).toBe(shape);
+		expect(view.container.querySelector('svg')?.getAttribute('fill')).toBe(saved ? 'currentColor' : 'none');
+	}
 });

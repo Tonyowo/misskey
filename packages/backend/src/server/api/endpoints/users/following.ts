@@ -150,6 +150,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('following.followerId = :userId', { userId: user.id })
 				.innerJoinAndSelect('following.followee', 'followee');
+			this.queryService.restrictProfileRelations(query, 'followee', user);
 
 			if (ps.mutualOnly) {
 				query.innerJoin(this.followingsRepository.metadata.targetName, 'reciprocal',

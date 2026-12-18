@@ -4,7 +4,7 @@
  */
 
 import { throttle } from 'throttle-debounce';
-import { nextTick, onActivated, onDeactivated, watch } from 'vue';
+import { nextTick, onActivated, onDeactivated, onUnmounted, watch } from 'vue';
 import type { Ref } from 'vue';
 
 // note render skippingがオンだとズレるため、遷移直前にスクロール範囲に表示されているdata-scroll-anchor要素を特定して、復元時に当該要素までスクロールするようにする
@@ -17,17 +17,27 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 	let anchorContainerLocalY = 0;
 	let savedScrollTop = 0;
 	let ready = true;
+	let generation = 0;
+	let timer: number | undefined;
+
+	function cancelRestore() {
+		generation++;
+		window.clearTimeout(timer);
+		ready = true;
+	}
+
+	onUnmounted(cancelRestore);
 
 	watch(scrollContainerRef, (el, _, cleanup) => {
 		if (!el) return;
 
 		const captureAnchor = () => {
 			if (!el) return;
-			if (!ready) return;
+			if (!ready || !el.isConnected) return;
+			anchorId = null;
 
 			if (el.scrollTop < 100) {
 				// 上部にいるときはanchorを参照するとズレの原因になるし位置復元するメリットも乏しいため設定しない
-				anchorId = null;
 				return;
 			}
 
@@ -55,11 +65,17 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 		el.addEventListener('scroll', captureOnScroll, { passive: true });
 		// スクロール後すぐにクリックするとthrottleによりanchorIdが古いまま残るため、
 		// pointerdownで遷移直前のアンカーを同期的に取得する
-		el.addEventListener('pointerdown', captureAnchor, { passive: true });
+		const beforeInput = () => {
+			cancelRestore();
+			captureAnchor();
+		};
+		el.addEventListener('pointerdown', beforeInput, { passive: true });
+		el.addEventListener('wheel', cancelRestore, { passive: true });
 		cleanup(() => {
 			captureOnScroll.cancel();
 			el.removeEventListener('scroll', captureOnScroll);
-			el.removeEventListener('pointerdown', captureAnchor);
+			el.removeEventListener('pointerdown', beforeInput);
+			el.removeEventListener('wheel', cancelRestore);
 		});
 	}, {
 		immediate: true,
@@ -79,16 +95,20 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 	};
 
 	onDeactivated(() => {
+		cancelRestore();
 		const el = scrollContainerRef.value;
 		if (el) savedScrollTop = el.scrollTop;
 		ready = false;
 	});
 
 	onActivated(() => {
+		if (ready) return;
+		const current = ++generation;
 		restore();
 		nextTick(() => {
+			if (current !== generation) return;
 			restore();
-			window.setTimeout(() => {
+			timer = window.setTimeout(() => {
 				restore();
 
 				// anchor方式が失敗した場合（anchorIdがnullまたは要素が見つからない場合）の

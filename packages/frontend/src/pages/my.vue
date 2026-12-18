@@ -69,9 +69,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="me.hasPendingReceivedFollowRequest" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts.followRequests }}</MkA>
 			</div>
 			<details :class="$style.more">
-				<summary>{{ i18n.ts._socialHub.more }}</summary>
+				<summary>{{ i18n.ts._socialHub.more }}<span v-if="me.hasUnreadAnnouncement" class="_indicatorCircle" :class="$style.dot" :aria-label="i18n.ts.youHaveUnreadAnnouncements" role="img"></span></summary>
 				<div :class="$style.tools">
-					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
+					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}<span v-if="item.to === '/announcements' && me.hasUnreadAnnouncement" class="_indicatorCircle" :class="$style.dot" :aria-label="i18n.ts.youHaveUnreadAnnouncements" role="img"></span></span></MkA>
 				</div>
 			</details>
 		</section>
@@ -83,16 +83,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 import card from './profile-card.module.scss';
 import feed from './community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted, onActivated, onDeactivated, onUnmounted } from 'vue';
 import { userPage } from '@@/js/user.js';
-import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
+import { $i, ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import number from '@/filters/number.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { updateCurrentAccount } from '@/accounts.js';
+import { instance } from '@/instance.js';
 
 const me = ensureSignin();
+let active = false;
+let visit = 0;
+
+function refreshCounts() {
+	if (active || instance.federation !== 'none') return;
+	active = true;
+	const current = ++visit;
+	misskeyApi('users/show', { userId: me.id }).then(user => {
+		if (!active || visit !== current || $i?.id !== me.id || user.id !== me.id) return;
+		const { notesCount, followersCount, followingCount } = user;
+		if (me.notesCount !== notesCount || me.followersCount !== followersCount || me.followingCount !== followingCount) {
+			updateCurrentAccount({ notesCount, followersCount, followingCount });
+		}
+	}).catch(() => { /* Keep cached counts while offline. */ });
+}
+
+onMounted(refreshCounts);
+onActivated(refreshCounts);
+onDeactivated(() => { active = false; });
+onUnmounted(() => { active = false; });
+
 const failedBanner = ref<string | null>(null);
 const banner = computed(() => {
 	if (!me.bannerUrl) return null;
@@ -113,9 +137,9 @@ const creations = [
 
 const content = [
 	{ title: i18n.ts._kuping.library, hint: i18n.ts._kuping.name, icon: 'ti ti-books', to: '/works/library' },
-	{ title: labels.saved, hint: i18n.ts._community.collections, icon: 'ti ti-star', to: '/my/favorites' },
+	{ title: labels.saved, hint: i18n.ts._community.collections, icon: 'ti ti-bookmark', to: '/my/favorites' },
 	{ title: i18n.ts._communityLayout.mySubscriptions, hint: i18n.ts._community.topic, icon: 'ti ti-hash', to: '/explore#subscriptions' },
-	{ title: labels.drafts, hint: labels.devices, icon: 'ti ti-file-text', to: '/my/drafts' },
+	{ title: labels.drafts, hint: labels.devices, icon: 'ti ti-file-pencil', to: '/my/drafts' },
 ];
 
 const tools = [
@@ -125,10 +149,14 @@ const tools = [
 	iAmAdmin ? { title: i18n.ts.drive, icon: 'ti ti-cloud', to: '/my/drive' } : { title: i18n.ts._mediaManager.media, icon: 'ti ti-photo', to: '/settings/drive/cleaner' },
 ];
 
-const extra = [
+const extra = computed(() => [
+	{ title: i18n.ts._communityTools.games, icon: 'ti ti-device-gamepad', to: '/games' },
+	...(!instance.disableRegistration || me.policies.canInvite ? [{ title: i18n.ts._toolbox.inviteFriends, icon: 'ti ti-user-plus', to: '/invite' }] : []),
+	{ title: i18n.ts._communityGuide.news, icon: 'ti ti-speakerphone', to: '/announcements' },
+	{ title: i18n.ts._communityGuide.help, icon: 'ti ti-help-circle', to: '/contact' },
 	{ title: i18n.ts.lists, icon: 'ti ti-list', to: '/my/lists' },
 	{ title: i18n.ts.antennas, icon: 'ti ti-antenna', to: '/my/antennas' },
-];
+]);
 
 definePage(() => ({
 	title: i18n.ts._community.myProfile,
@@ -137,6 +165,15 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.dot {
+	margin-inline-start: 6px;
+	font-size: 8px;
+	color: var(--MI_THEME-indicator);
+	vertical-align: middle;
+}
+
+.more[open] > summary .dot { display: none; }
+
 .more {
 	margin-top: 8px;
 	border-top: 1px solid var(--MI_THEME-divider);

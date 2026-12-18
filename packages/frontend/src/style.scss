@@ -27,7 +27,7 @@
 
 	// switch dynamically
 	--MI-minBottomSpacingMobile: calc(72px + max(12px, env(safe-area-inset-bottom, 0px)));
-	--MI-minBottomSpacing: var(--MI-minBottomSpacingMobile);
+	--MI-minBottomSpacing: 0px;
 
 	@media (max-width: 500px) {
 		--MI-margin: var(--MI-marginHalf);

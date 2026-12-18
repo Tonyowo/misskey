@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, provide, onBeforeUnmount, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, provide, shallowRef, onBeforeUnmount, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
@@ -53,6 +53,7 @@ import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isChatDetail, viewportBounds } from '@/pages/chat/mobile-layout.js';
+import { sidebarScoreKey } from '@/composables/work-score.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
@@ -81,6 +82,7 @@ const tablet = useMedia('(max-width: 960px)');
 const isKuping = computed(() => mainRouter.currentRoute.value.path === '/works' || mainRouter.currentRoute.value.path.startsWith('/works/'));
 const isTopic = computed(() => mainRouter.currentRoute.value.path.startsWith('/tags/'));
 const reading = computed(() => mainRouter.currentRoute.value.path.startsWith('/notes/'));
+provide(sidebarScoreKey, shallowRef());
 provide('readingNote', reading);
 provide('readingAuthor', ref<string | null>(null));
 const pageMetadata = ref<null | PageMetadata>(null);
@@ -157,9 +159,7 @@ provideMetadataReceiver((metadataGetter) => {
 provideReactiveMetadata(pageMetadata);
 
 const drawerMenuShowing = ref(false);
-provide('communityMobileMenu', computed(() => isMobile.value && !mobileChat.value && !editingProfile.value && !libraryDetail.value && !reading.value && prefer.r.communityMobileNavigation.value
-	? () => { drawerMenuShowing.value = true; }
-	: null));
+provide('communityMobileLayout', computed(() => isMobile.value && !mobileChat.value && !editingProfile.value && !libraryDetail.value && !reading.value && prefer.r.communityMobileNavigation.value));
 
 function closeDrawers() {
 	drawerMenuShowing.value = false;

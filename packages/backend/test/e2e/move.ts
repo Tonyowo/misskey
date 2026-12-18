@@ -271,6 +271,8 @@ describe('Account Move', () => {
 		});
 
 		test('Relationships have been properly migrated', async () => {
+			// The next assertions inspect both accounts during the delayed unfollow window.
+			assert.strictEqual((await api('admin/update-meta', { federation: 'all' }, root)).status, 204);
 			const move = await api('i/move', {
 				moveToAccount: `@bob@${url.hostname}`,
 			}, alice);
@@ -351,6 +353,26 @@ describe('Account Move', () => {
 			assert.strictEqual(followers.status, 200);
 			assert.strictEqual(followers.body.length, 2);
 			assert.strictEqual(followers.body[0].followerId, bob.id);
+		});
+
+		test('Local profiles hide the moved account without removing pending relationships', async () => {
+			assert.strictEqual((await api('admin/update-meta', { federation: 'none' }, root)).status, 204);
+			try {
+				const following = await api('users/following', { userId: carol.id }, carol);
+				const followers = await api('users/followers', { userId: frank.id }, frank);
+				assert.strictEqual(following.status, 200);
+				assert.strictEqual(followers.status, 200);
+				assert.deepStrictEqual(following.body.map(row => row.followeeId), [bob.id]);
+				assert.deepStrictEqual(followers.body.map(row => row.followerId), [bob.id]);
+				assert.strictEqual((await api('i', {}, carol)).body.followingCount, following.body.length);
+				assert.strictEqual((await api('i', {}, frank)).body.followersCount, followers.body.length);
+			} finally {
+				assert.strictEqual((await api('admin/update-meta', { federation: 'all' }, root)).status, 204);
+			}
+
+			const pending = await api('users/following', { userId: alice.id }, alice);
+			assert.strictEqual(pending.status, 200);
+			assert.strictEqual(pending.body.length, 3);
 		});
 
 		test('Unfollowed after 10 sec (24 hours in production).', async () => {

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <XColumn :menu="menu" :column="column" :isStacked="isStacked" :refresher="async () => { await paginator.reload() }">
 	<template #header>
-		<i class="ti ti-paperclip"></i><span style="margin-left: 8px;">{{ column.name || column.timelineNameCache || i18n.ts._deck._columns.clip }}</span>
+		<i class="ti ti-folder-heart"></i><span style="margin-left: 8px;">{{ column.name || column.timelineNameCache || i18n.ts._deck._columns.clip }}</span>
 	</template>
 
 	<MkResult v-if="notFound" type="notFound"/>
@@ -178,7 +178,7 @@ const menu: MenuItem[] = [
 		action: setClip,
 	},
 	{
-		icon: 'ti ti-paperclip',
+		icon: 'ti ti-folder-heart',
 		text: i18n.ts.show,
 		action: openClip,
 	},

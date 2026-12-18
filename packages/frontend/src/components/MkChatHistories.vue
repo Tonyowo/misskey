@@ -118,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton rounded @click="fetchHistory"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 	</div>
 </div>
-<MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" :text="emptyTitle">
+<MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
 	<MkButton v-if="emptyActionLabel" rounded :class="$style.retry" @click="emit('emptyAction')">{{ emptyActionLabel }}</MkButton>
 </MkResult>
 <MkLoading v-if="initializing"/>

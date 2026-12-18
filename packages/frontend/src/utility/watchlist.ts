@@ -32,3 +32,32 @@ export function aheadOfProgress(tags: string[], list: Map<string, Progress> | nu
 		return !list || !!progress && progress.protect && episode.number > progress.watched;
 	});
 }
+
+type EpisodeWork = {
+	category: string;
+	total: number;
+	episodes: number;
+	nextEpisodeDate: string;
+	releaseDate: string;
+	schedule: { n: number; day: string }[];
+	episodeGuide?: { n: number; day: string; title: string }[];
+};
+
+export function episodeCount(work: EpisodeWork) {
+	if (!['anime', 'tv'].includes(work.category)) return work.episodes;
+	if (work.total === 1 && !work.episodes) return 0;
+	const last = Math.max(0, ...(work.episodeGuide ?? work.schedule).map(ep => ep.n));
+	// A missing season length is not a reason to hide dated episodes.
+	return Math.min(9999, Math.max(work.episodes, work.total || Math.max(last, work.nextEpisodeDate ? work.episodes + 1 : 0)));
+}
+
+export function episodeInfo(work: EpisodeWork, n: number, today: string) {
+	const entry = work.episodeGuide?.find(ep => ep.n === n);
+	const confirmed = n <= work.episodes;
+	const manual = n === work.episodes + 1 ? work.nextEpisodeDate : '';
+	const day = manual || entry?.day || work.schedule.find(ep => ep.n === n)?.day || '';
+	const future = !confirmed && (work.releaseDate > today || work.nextEpisodeDate > today ||
+		(work.episodeGuide ?? work.schedule).some(ep => ep.n > work.episodes && ep.n <= n && ep.day > today));
+	const state = confirmed ? 'episodeConfirmed' : future ? 'episodeFuture' : day && day < today ? 'episodePast' : day ? 'episodeFuture' : 'episodeUnknown';
+	return { day, title: entry?.title ?? '', state, canMark: !future } as const;
+}

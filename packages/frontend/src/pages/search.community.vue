@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-else-if="tags.length" :class="$style.chips">
 					<MkA v-for="tag in tags" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
 				</div>
-				<MkResult v-else type="empty" :text="i18n.ts._community.topicsEmpty"/>
+				<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
 		</template>
 		<button v-if="instance.federation !== 'none' && (notesSearchAvailable || usersSearchAvailable)" class="_textButton" :class="$style.advanced" @click="emit('advanced', input)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ labels.advanced }}</button>
@@ -131,8 +131,8 @@ const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHisto
 const router = useRouter();
 
 function back() {
-	if (router === mainRouter && window.history.length > 1) window.history.back();
-	else router.push('/explore');
+	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else router.replace('/explore');
 }
 
 function canSave() {

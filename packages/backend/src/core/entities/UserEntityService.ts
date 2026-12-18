@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import _Ajv from 'ajv';
 import { ModuleRef } from '@nestjs/core';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { NotificationReadService } from '@/core/NotificationReadService.js';
 import type { Config } from '@/config.js';
@@ -53,6 +53,9 @@ import type { OnModuleInit } from '@nestjs/common';
 import type { NoteEntityService } from './NoteEntityService.js';
 import type { PageEntityService } from './PageEntityService.js';
 import { toArray } from '@/misc/prelude/array.js';
+import { profileCountsSql } from '@/misc/community-profile.js';
+import type { ProfileCounts } from '@/misc/community-profile.js';
+import { isRenote, isQuote } from '@/misc/is-renote.js';
 
 const Ajv = _Ajv.default;
 const ajv = new Ajv();
@@ -344,6 +347,7 @@ export class UserEntityService implements OnModuleInit {
 	@bindThis
 	public async getHasPendingReceivedFollowRequest(userId: MiUser['id']): Promise<boolean> {
 		const count = await this.followRequestsRepository.countBy({
+			...(this.meta.federation === 'none' ? { followerHost: IsNull() } : {}),
 			followeeId: userId,
 		});
 
@@ -382,6 +386,14 @@ export class UserEntityService implements OnModuleInit {
 		return `${this.config.url}/users/${userId}`;
 	}
 
+	public async profileCounts(users: MiUser[]): Promise<Map<string, ProfileCounts>> {
+		if (this.meta.federation !== 'none') return new Map();
+		const ids = users.filter(u => u.host == null).map(u => u.id);
+		if (!ids.length) return new Map();
+		const rows: ProfileCounts[] = await this.usersRepository.query(profileCountsSql, [ids]);
+		return new Map(rows.map(row => [row.id, row]));
+	}
+
 	public async pack<S extends 'MeDetailed' | 'UserDetailedNotMe' | 'UserDetailed' | 'UserLite' = 'UserLite'>(
 		src: MiUser['id'] | MiUser,
 		me?: { id: MiUser['id']; } | null | undefined,
@@ -391,6 +403,7 @@ export class UserEntityService implements OnModuleInit {
 			userProfile?: MiUserProfile,
 			userRelations?: Map<MiUser['id'], UserRelation>,
 			userMemos?: Map<MiUser['id'], string | null>,
+			profileCounts?: Map<string, ProfileCounts>,
 			pinNotes?: Map<MiUser['id'], MiUserNotePining[]>,
 		},
 	): Promise<Packed<S>> {
@@ -442,14 +455,19 @@ export class UserEntityService implements OnModuleInit {
 			}
 		}
 
+		const counts = isDetailed ? (opts.profileCounts ?? await this.profileCounts([user])).get(user.id) ?? user : user;
+		if (isDetailed && user.host == null && this.meta.federation === 'none') {
+			pins = pins.filter(({ note }) => note && !note.replyId && (note.renoteUserHost == null || !isRenote(note) || isQuote(note)));
+		}
+
 		const followingCount = profile == null ? null :
-			(profile.followingVisibility === 'public') || isMe || iAmModerator ? user.followingCount :
-			(profile.followingVisibility === 'followers') && (relation && relation.isFollowing) ? user.followingCount :
+			(profile.followingVisibility === 'public') || isMe || iAmModerator ? counts.followingCount :
+			(profile.followingVisibility === 'followers') && (relation && relation.isFollowing) ? counts.followingCount :
 			null;
 
 		const followersCount = profile == null ? null :
-			(profile.followersVisibility === 'public') || isMe || iAmModerator ? user.followersCount :
-			(profile.followersVisibility === 'followers') && (relation && relation.isFollowing) ? user.followersCount :
+			(profile.followersVisibility === 'public') || isMe || iAmModerator ? counts.followersCount :
+			(profile.followersVisibility === 'followers') && (relation && relation.isFollowing) ? counts.followersCount :
 			null;
 
 		const isModerator = isMe && isDetailed ? this.roleService.isModerator(user) : undefined;
@@ -528,7 +546,7 @@ export class UserEntityService implements OnModuleInit {
 				verifiedLinks: profile!.verifiedLinks,
 				followersCount: followersCount ?? 0,
 				followingCount: followingCount ?? 0,
-				notesCount: user.notesCount,
+				notesCount: counts.notesCount,
 				pinnedNoteIds: pins.map(pin => pin.noteId),
 				pinnedNotes: this.noteEntityService.packMany(pins.map(pin => pin.note!), me, {
 					detail: true,
@@ -667,6 +685,7 @@ export class UserEntityService implements OnModuleInit {
 
 		// -- 実行者の有無や指定スキーマの種別によって要否が異なる値群を取得
 
+		let profileCounts: Map<string, ProfileCounts> | undefined;
 		let profilesMap: Map<MiUser['id'], MiUserProfile> = new Map();
 		let userRelations: Map<MiUser['id'], UserRelation> = new Map();
 		let userMemos: Map<MiUser['id'], string | null> = new Map();
@@ -674,6 +693,7 @@ export class UserEntityService implements OnModuleInit {
 
 		const schema = (options?.schema ?? 'UserLite') as S;
 		if (schema !== 'UserLite') {
+			profileCounts = await this.profileCounts(_users);
 			profilesMap = await this.userProfilesRepository.findBy({ userId: In(_userIds) })
 				.then(profiles => new Map(profiles.map(p => [p.userId, p])));
 
@@ -715,6 +735,7 @@ export class UserEntityService implements OnModuleInit {
 					userProfile: profilesMap?.get(u.id),
 					userRelations: userRelations,
 					userMemos: userMemos,
+					profileCounts,
 					pinNotes: pinNotes,
 				},
 			)),

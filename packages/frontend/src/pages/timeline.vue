@@ -4,20 +4,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || !!mobileMenu" :communityHome="communityHome" :canOmitTitle="true">
+<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
 	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
 		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
 		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
 		<MkPostForm
-			v-if="quickOpen && $i" v-show="!mobileMenu"
+			v-if="quickOpen && $i" v-show="!mobileLayout"
 			ref="quickForm" quick class="_panel" :class="[$style.postForm, $style.quickForm]"
 			:localDraftKey="'quick:' + $i.id" :initialAction="quickAction" freezeAfterPosted
 			@cancel="closeQuickForm" @esc="closeQuickForm" @posted="finishQuickForm"
 		/>
-		<MkPostForm v-else-if="showFixedPostForm && desktopVisited && $i" v-show="!mobileMenu" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
-		<div v-else-if="communityHome && !mobileMenu && $i" :class="$style.compose" class="_panel">
+		<MkPostForm v-else-if="showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
+		<div v-else-if="communityHome && !mobileLayout && $i" :class="$style.compose" class="_panel">
 			<button ref="quickPrompt" type="button" class="_button" :class="$style.prompt" @click="openQuickForm()">
 				<MkAvatar :user="$i" :class="$style.avatar" :link="false"/>
 				{{ i18n.ts._communityLayout.quickPost }}
@@ -64,6 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-else
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
+			:smartUpdates="src === 'home' || src === 'local'"
 			:homeCard="communityHome"
 			:class="$style.tl"
 			:src="(src.split(':')[0] as (BasicTimelineType | 'list'))"
@@ -88,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">
 				{{ i18n.ts._communityLayout.fewPosts }} <i class="ti ti-arrow-right" aria-hidden="true"></i>
 			</button>
-			<MkA class="_link" to="/explore"><i class="ti ti-compass" aria-hidden="true"></i> {{ i18n.ts._communityLayout.discussions }}</MkA>
+			<MkA class="_link" to="/explore"><i class="ti ti-message-2" aria-hidden="true"></i> {{ i18n.ts._communityLayout.discussions }}</MkA>
 		</div>
 	</div>
 </PageWithHeader>
@@ -143,9 +144,9 @@ const src = computed<TimelinePageSrc>({
 	set: (x) => saveSrc(x),
 });
 // The recommendation tab never replaces the account's stored timeline.
-const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const mobileLayout = inject('communityMobileLayout', ref(false));
 const featured = computed(() => !!$i && selectable.value && props.initialFeed === 'featured');
-const selectable = computed(() => !!mobileMenu.value || prefer.r.communityDesktopNavigation.value);
+const selectable = computed(() => mobileLayout.value || prefer.r.communityDesktopNavigation.value);
 const homeLayout = inject('communityHome', ref(false));
 const communityHome = computed(() => !!$i && homeLayout.value);
 const labels = i18n.ts._communityGrowth;
@@ -262,9 +263,9 @@ provide('tl_withSensitive', withSensitive);
 
 const showFixedPostForm = prefer.model('showFixedPostForm');
 // Keep queued attachments alive when a desktop window crosses the mobile breakpoint.
-const desktopVisited = ref(!mobileMenu.value);
-watch(mobileMenu, menu => {
-	if (!menu) desktopVisited.value = true;
+const desktopVisited = ref(!mobileLayout.value);
+watch(mobileLayout, mobile => {
+	if (!mobile) desktopVisited.value = true;
 });
 const quickOpen = ref(false);
 const quickAction = ref<PostFormProps['initialAction']>();
@@ -379,11 +380,11 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		handler: ev => os.popupMenu(timelineOptions(), ev.currentTarget ?? ev.target),
 	};
 	if (!communityHome.value) return [search, options];
-	return mobileMenu.value ? [search] : [options];
+	return mobileLayout.value ? [search] : [options];
 });
 
 function timelineOptions(): MenuItem[] {
-	const fixedOption: MenuItem[] = mobileMenu.value ? [] : [{
+	const fixedOption: MenuItem[] = mobileLayout.value ? [] : [{
 		type: 'switch',
 		text: i18n.ts.showFixedPostForm,
 		ref: showFixedPostForm,
@@ -445,7 +446,7 @@ const headerTabs = computed(() => selectable.value ? communityTabs.value : heade
 const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map(l => ({
 	key: 'list:' + l.id,
 	title: l.name,
-	icon: 'ti ti-star',
+	icon: 'ti ti-list',
 	iconOnly: true,
 }))), ...availableBasicTimelines().map(tl => ({
 	key: tl,
@@ -481,7 +482,7 @@ function openTimelineMenu(ev: PointerEvent) {
 		active: t.key === selected.value,
 		action: t.onClick ?? (() => { selected.value = t.key as TimelinePageSrc; }),
 	}));
-	if (mobileMenu.value) items.push({ type: 'divider' }, ...timelineOptions());
+	if (mobileLayout.value) items.push({ type: 'divider' }, ...timelineOptions());
 	os.popupMenu(items, ev.currentTarget ?? ev.target);
 }
 

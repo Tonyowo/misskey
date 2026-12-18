@@ -113,7 +113,7 @@ export const navbarItemDef = reactive<{
 	},
 	favorites: {
 		title: i18n.ts.favorites,
-		icon: 'ti ti-star',
+		icon: 'ti ti-bookmark',
 		show: computed(() => $i != null),
 		to: '/my/favorites',
 	},
@@ -134,7 +134,7 @@ export const navbarItemDef = reactive<{
 	},
 	clips: {
 		title: i18n.ts.clip,
-		icon: 'ti ti-paperclip',
+		icon: 'ti ti-folder-heart',
 		show: computed(() => $i != null),
 		to: '/my/clips',
 	},

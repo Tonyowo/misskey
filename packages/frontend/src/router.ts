@@ -15,7 +15,7 @@ import { DI } from '@/di.js';
 export type Router = Nirax<typeof ROUTE_DEF>;
 
 export function createRouter(fullPath: string): Router {
-	return new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/not-found.vue')));
+	return new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/login-required.vue')));
 }
 
 export const mainRouter = createRouter(window.location.pathname + window.location.search + window.location.hash);
@@ -36,8 +36,10 @@ mainRouter.addListener('push', ctx => {
 mainRouter.addListener('replace', ctx => {
 	// Initial navigation and popstate already point at the target history entry.
 	const sameEntry = ctx.fullPath === window.location.pathname + window.location.search + window.location.hash;
-	const rankingFilter = window.location.pathname === '/works/ranking' && ctx.fullPath.split('?')[0] === '/works/ranking';
-	window.history.replaceState(sameEntry ? window.history.state : rankingFilter && window.history.state?.fromApp ? { fromApp: true } : {}, '', ctx.fullPath);
+	// A replacement keeps the previous browser entry. Retain page-specific state only for the same path.
+	const samePage = window.location.pathname === ctx.fullPath.split(/[?#]/u)[0];
+	const state = sameEntry || samePage ? window.history.state : window.history.state?.fromApp ? { fromApp: true } : {};
+	window.history.replaceState(state, '', ctx.fullPath);
 });
 
 mainRouter.addListener('forceReplace', ctx => {

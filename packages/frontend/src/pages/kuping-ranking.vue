@@ -6,10 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<div :class="feed.bar">
+		<div :class="[feed.bar, $style.header]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ kp.ranking }}</strong>
-			<MkA v-if="$i" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
+			<div>
+				<button class="_button" :aria-label="i18n.ts.share" @click="shareBoard"><i class="ti ti-share" aria-hidden="true"></i></button>
+				<MkA v-if="$i" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
+			</div>
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
@@ -47,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.copy">
 					<strong>{{ work.title }}</strong>
 					<small>{{ [work.categoryName, work.year || ''].filter(Boolean).join(' · ') }}</small>
-					<span v-if="work.mediaInfo || work.aliases" class="_nowrap">{{ work.mediaInfo || work.aliases }}</span>
+					<span v-if="mediaLine(work.mediaInfo) || work.aliases || work.description" class="_nowrap">{{ mediaLine(work.mediaInfo) || work.aliases || work.description }}</span>
 				</div>
 				<div :class="$style.value">
 					<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
@@ -58,17 +61,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</section>
 		<section v-else-if="result" class="_panel _gaps" :class="$style.empty">
+			<i class="ti ti-podium" aria-hidden="true"></i>
 			<strong>{{ kp.rankQuiet }}</strong>
 			<small v-if="selected !== 'hot'">{{ fmt.rankThreshold({ n: result.minimum }) }}</small>
 			<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
+		</section>
+		<section v-if="result && !result.items.length && suggestions.length" class="_panel" :class="$style.shelf">
+			<h2><i class="ti ti-sun" aria-hidden="true"></i> {{ kp.dailyShelf }}</h2>
+			<div>
+				<MkA v-for="work in suggestions" :key="work.id" :to="'/works/' + work.id">
+					<XCover :work="work"/>
+					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
+					<small>{{ [work.categoryName, work.year || ''].filter(Boolean).join(' · ') }}</small>
+				</MkA>
+			</div>
 		</section>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import { mediaLine } from './kuping-media.js';
 import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { url } from '@@/js/config.js';
+import { shareUrl } from '@/utility/share-url.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -96,7 +113,15 @@ const rules = ref(false);
 const result = shallowRef<entities.WorksRankingResponse>();
 const loading = ref(true);
 const failed = ref(false);
+const suggestions = shallowRef<entities.WorksDiscoverResponse['daily']>([]);
 let request: AbortController | undefined;
+
+function shareBoard() {
+	const params = new URLSearchParams({ board: selected.value });
+	if (category.value) params.set('category', category.value);
+	if (periodOffset.value) params.set('offset', String(periodOffset.value));
+	void shareUrl(url + '/works/ranking?' + params.toString());
+}
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
@@ -129,6 +154,22 @@ async function load() {
 	}
 }
 
+watch(result, async (page, _, onCleanup) => {
+	suggestions.value = [];
+	if (!page || page.items.length) return;
+	const controller = new AbortController();
+	onCleanup(() => controller.abort());
+	const timer = window.setTimeout(() => controller.abort(), 10000);
+	try {
+		const data = await misskeyApi('works/discover', { category: category.value || undefined }, undefined, controller.signal);
+		if (!controller.signal.aborted) suggestions.value = data.daily ?? [];
+	} catch {
+		// Recommendations are optional. Leave the ranking and its filters usable.
+	} finally {
+		window.clearTimeout(timer);
+	}
+});
+
 let returning = false;
 onDeactivated(() => returning = true);
 onActivated(() => {
@@ -141,13 +182,20 @@ onUnmounted(() => {
 	request?.abort();
 	request = undefined;
 });
-definePage(() => ({ title: kp.ranking, icon: 'ti ti-trophy' }));
+definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 </script>
 
 <style lang="scss" module>
+.header.header {
+	grid-template-columns: 88px minmax(0, 1fr) 88px;
+	> button { width: 48px; }
+	> div { display: flex; justify-content: end; }
+	> div > * { display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; }
+}
 .filters, .list { padding-inline: clamp(14px, 3vw, 22px); }
 .tabs.tabs {
-	justify-content: space-between;
+	justify-content: safe center;
+	gap: clamp(8px, 4vw, 38px);
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	border-radius: 0;
 	min-height: 46px;
@@ -193,7 +241,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-trophy' }));
 .rules { font-size: 14px; line-height: 1.75; padding: 4px 0 14px; }
 .item {
 	display: grid;
-	grid-template-columns: 30px 72px minmax(0, 1fr) auto;
+	grid-template-columns: 30px 66px minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 14px;
 	padding-block: 14px;
@@ -210,16 +258,37 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-trophy' }));
 .item:nth-child(-n+3) .rank { color: var(--MI_THEME-accent); }
 .copy {
 	overflow-wrap: anywhere;
-	span { display: block; margin-top: 8px; font-size: 13px; }
+	span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 8px; font-size: 13px; color: var(--home-muted, var(--MI_THEME-fg)); }
 }
 .value {
 	text-align: right;
-	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); font-size: 18px; }
+	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); font-size: 18px; }
 }
-.empty { padding: 36px 16px; text-align: center; }
+.empty {
+	padding: 28px 16px;
+	text-align: center;
+	i { align-self: center; margin-inline: auto; color: var(--MI_THEME-accent); font-size: 30px; }
+}
+.shelf {
+	padding: clamp(14px, 3vw, 22px);
+	h2 { font-size: 16px; margin: 0 0 14px; }
+	i { color: var(--MI_THEME-accent); }
+	> div {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: calc((100% - 48px) / 5);
+		gap: 12px;
+		overflow-x: auto;
+		scrollbar-width: thin;
+	}
+	strong { display: block; font-size: 14px; margin-block: 8px 4px; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); }
+}
 @media (max-width: 600px) {
 	.item { grid-template-columns: 22px 54px minmax(0, 1fr) auto; gap: 9px; padding-block: 12px; font-size: 14px; }
 	.item small, .copy span { font-size: 12px; }
+	.tabs.tabs { justify-content: space-between; gap: 4px; }
 	.tabs.tabs button { font-size: 14px; }
+	.shelf > div { grid-auto-columns: calc((100% - 24px) / 3); }
 }
 </style>

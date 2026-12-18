@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
 				<button v-if="failed && !items.length" class="_textButton" @click="clear(labels.clearHistory)">{{ library.clearViews }}</button>
 			</div>
-			<MkResult v-if="!items.length && !failed && enabled" type="empty" :text="labels.noViews"/>
+			<MkResult v-if="!items.length && !failed && enabled" type="empty" emptyIcon="ti-history" :text="labels.noViews"/>
 			<template v-for="(entry, index) in visible" :key="entry.value">
 				<div v-if="!index || differentDay(entry.time, visible[index - 1].time)" :class="layout.heading">
 					<span>{{ dayLabel(entry.time) }}</span>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-if="visible.length < items.length" rounded center @click="limit += 5">{{ i18n.ts.loadMore }}</MkButton>
 		</template>
 		<MkPagination v-else :key="tab + likesOnly" :paginator="tab === 'likes' ? likes : comments">
-			<template #empty><MkResult type="empty" :text="tab === 'comments' ? labels.noComments : likesOnly ? labels.noLikes : i18n.ts._communityContent.noReactions"/></template>
+			<template #empty><MkResult type="empty" :emptyIcon="activityIcon" :text="tab === 'comments' ? labels.noComments : likesOnly ? labels.noLikes : i18n.ts._communityContent.noReactions"/></template>
 			<template #default>
 				<div>
 					<template v-for="(entry, index) in records" :key="entry.id">
@@ -170,7 +170,8 @@ onDeactivated(() => {
 	active.value = false;
 	limit.value = 5;
 });
-definePage(() => ({ title: title.value, icon: 'ti ti-history' }));
+const activityIcon = computed(() => tab.value === 'history' ? 'ti-history' : tab.value === 'comments' ? 'ti-message-circle' : likesOnly.value ? 'ti-heart' : 'ti-mood-happy');
+definePage(() => ({ title: title.value, icon: 'ti ' + activityIcon.value }));
 </script>
 
 <style lang="scss" module>

@@ -21,24 +21,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton
 				primary
 				full
-				:disabled="!hasReachedBottom"
+				:disabled="!hasReachedBottom || pendingAnnouncementReads.has(announcement.id)"
 				@click="ok"
 			>{{ hasReachedBottom ? i18n.ts.close : i18n.ts.scrollToClose }}</MkButton>
+			<MkButton v-if="defer" full @click="modal?.close()">{{ i18n.ts.remindMeLater }}</MkButton>
 		</div>
 	</div>
 </MkModal>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
-import { $i } from '@/i.js';
-import { updateCurrentAccount } from '@/accounts.js';
+import { acknowledgeAnnouncement, pendingAnnouncementReads } from '@/utility/announcement-read.js';
 
 const props = defineProps<{
 	announcement: Misskey.entities.Announcement;
@@ -52,21 +50,11 @@ const rootEl = useTemplateRef('rootEl');
 const bottomEl = useTemplateRef('bottomEl');
 const modal = useTemplateRef('modal');
 
-async function ok() {
-	if (props.announcement.needConfirmationToRead) {
-		const confirm = await os.confirm({
-			type: 'question',
-			title: i18n.ts._announcement.readConfirmTitle,
-			text: i18n.tsx._announcement.readConfirmText({ title: props.announcement.title }),
-		});
-		if (confirm.canceled) return;
-	}
+const defer = ref(false);
 
-	modal.value?.close();
-	misskeyApi('i/read-announcement', { announcementId: props.announcement.id });
-	updateCurrentAccount({
-		unreadAnnouncements: $i!.unreadAnnouncements.filter(a => a.id !== props.announcement.id),
-	});
+async function ok() {
+	if (await acknowledgeAnnouncement(props.announcement)) modal.value?.close();
+	else defer.value = true;
 }
 
 function onBgClick() {
@@ -86,6 +74,9 @@ function onBgClick() {
 
 const hasReachedBottom = ref(false);
 
+let observer: IntersectionObserver | undefined;
+onUnmounted(() => observer?.disconnect());
+
 onMounted(() => {
 	if (bottomEl.value && rootEl.value) {
 		const bottomElRect = bottomEl.value.getBoundingClientRect();
@@ -98,11 +89,11 @@ onMounted(() => {
 			return;
 		}
 
-		const observer = new IntersectionObserver(entries => {
+		observer = new IntersectionObserver(entries => {
 			for (const entry of entries) {
 				if (entry.isIntersecting) {
 					hasReachedBottom.value = true;
-					observer.disconnect();
+					observer?.disconnect();
 				}
 			}
 		}, {
@@ -147,6 +138,8 @@ onMounted(() => {
 }
 
 .footer {
+	display: grid;
+	gap: 8px;
 	position: sticky;
 	bottom: 0;
 	left: -32px;

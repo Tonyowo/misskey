@@ -6,11 +6,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { defineComponent, h, ref } from 'vue';
+import { mainRouter } from '@/router.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
 vi.mock('@/router.js', () => {
-	const mainRouter = { getCurrentFullPath: () => window.location.pathname };
+	const mainRouter = { on: vi.fn(), off: vi.fn(), getCurrentFullPath: () => window.location.pathname };
 	return { mainRouter, useRouter: () => mainRouter };
 });
 vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el }));
@@ -96,4 +97,16 @@ test('uses the next visible neighbour if the original post disappeared', async (
 	const { root, resize } = setup('reader', 0, 1, true);
 	resize();
 	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+});
+
+test('returning to the top explicitly cancels delayed reading restoration', async () => {
+	const { root, resize } = setup();
+	resize();
+	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
+	const listener = vi.mocked(mainRouter.on).mock.calls.at(-1);
+	expect(listener?.[0]).toBe('same');
+	(listener?.[1] as () => void)();
+	root.value!.scrollTop = 0;
+	resize();
+	expect(root.value!.scrollTop).toBe(0);
 });

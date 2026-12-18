@@ -220,8 +220,8 @@ watchEffect(cleanup => {
 }, { flush: 'post' });
 
 function goBack() {
-	if (router === mainRouter && window.history.length > 1) window.history.back();
-	else router.push('/');
+	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else router.replace('/');
 }
 
 let pendingNote: AbortController | undefined;
@@ -235,7 +235,7 @@ function fetchNote() {
 	pendingNote?.abort();
 	pendingNote = undefined;
 	error.value = null;
-	canGoBack.value = window.history.length > 1;
+	canGoBack.value = router === mainRouter && window.history.state?.fromApp === true;
 	note.value = null;
 	clips.value = undefined;
 

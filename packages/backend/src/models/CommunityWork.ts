@@ -5,6 +5,8 @@
 
 import { Entity, Column, PrimaryColumn, Index } from 'typeorm';
 
+import type { WorkRole } from '@/misc/work-cast.js';
+
 export const workFields = ['title', 'aliases', 'mediaInfo', 'cover', 'description', 'year', 'total'] as const;
 export type WorkField = typeof workFields[number];
 
@@ -94,6 +96,15 @@ export class MiCommunityWork {
 
 	@Column('text', { array: true })
 	public characters: string[];
+
+	@Column('jsonb', { nullable: true, select: false })
+	public castData: WorkRole[] | null;
+
+	@Column('text', { nullable: true, select: false })
+	public castSearch: string | null;
+
+	@Column('integer', { array: true, nullable: true, select: false })
+	public castIds: number[] | null;
 
 	@Column('boolean')
 	public featured: boolean;

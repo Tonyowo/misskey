@@ -5,13 +5,22 @@
 
 import { describe, expect, test } from 'vitest';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork } from '@/misc/work-source.js';
+import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
 	const movie = {
 		type: 'Movie', title: '千と千尋の神隠し', display_title: '千与千寻', year: '2001',
 		uuid: '5pbd4BxJ5TYmRhqDaWMYoD', rating: 9, cover_image_url: 'https://example.org/image',
 	};
+
+	test('collects category credits without importing ratings or unbounded lists', () => {
+		expect(readWork('neodb', { ...movie, area: ['JP'], duration: 125, director: ['宫崎骏'] })?.mediaInfo).toBe('地区：JP · 时长：125 · 导演：宫崎骏');
+		expect(readWork('neodb', { ...movie, type: 'TVSeason', season_number: 2, actor: ['A', 'B'] })?.mediaInfo).toBe('季：2 · 主演：A、B');
+		const item = { type: 2, nsfw: false, id: 1, name: 'test', infobox: [{ key: '动画制作', value: [{ v: 'Studio' }] }] };
+		expect(readWork('bangumi', item)?.mediaInfo).toBe('制作：Studio');
+		expect(readWork('bangumi', { ...item, type: 1, platform: '漫画', volumes: 4, eps: 38 })?.mediaInfo).toBe('卷数：4 · 话数：38');
+		expect(readWork('neodb', { ...movie, actor: Array(50).fill('长'.repeat(500)), director: [{}] })?.mediaInfo.length).toBeLessThanOrEqual(320);
+	});
 
 	test('only imports exact calendar dates, independently of the year field', () => {
 		expect(readWork('neodb', { ...movie, release_date: '2024-02-29' })?.releaseDate).toBe('2024-02-29');
@@ -38,6 +47,19 @@ describe('catalogue source normalization', () => {
 		expect(feedCandidates('bangumi', 0, { data: [anime, { ...anime, id: 33, date: '2026-01-01' }] }, annual)).toEqual(['https://bgm.tv/subject/33']);
 		expect(readWork('bangumi', anime)?.cover).toBe(anime.images.common);
 		expect(feedCandidates('bangumi', 1, { data: [anime, { ...anime, nsfw: true }] })).toEqual(['https://bgm.tv/subject/32']);
+	});
+
+	test('resolves only public, matching series and rotates a bounded set of season ids', () => {
+		const show = { type: 'TVShow', uuid: movie.uuid };
+		const ids = ['A', 'B', 'C', 'D', 'E'].map(x => x.repeat(22));
+		const data = ids.map(uuid => ({ ...show, uuid }));
+		expect(trendingShows([...data, show], 4)).toEqual(ids.slice(0, 4));
+		expect(trendingShows(data, 9)[0]).toBe(ids[4]);
+		expect(trendingShows([{ ...show, sensitive: true }, movie, { ...show, uuid: '../' }], 4)).toEqual([]);
+		const detail = { ...show, season_uuids: [...ids, '../../'] };
+		expect(trendingSeasons(show.uuid, detail)).toEqual(ids.slice(-3).reverse().map(x => 'https://neodb.social/tv/season/' + x));
+		expect(trendingSeasons(show.uuid, { ...detail, nsfw: true })).toEqual([]);
+		expect(trendingSeasons(ids[0], detail)).toEqual([]);
 	});
 
 	test('filters unrelated recommendations and matches alternate names', () => {
@@ -72,7 +94,7 @@ describe('catalogue source normalization', () => {
 		const book = { ...row, type: 1, infobox: [{ key: '作者', value: '新海诚' }] };
 		expect(readWork('bangumi', book)).toBeNull();
 		expect(readWork('bangumi', { ...book, platform: '漫画' })).toMatchObject({ category: 'manga', total: 0, tag: '你的名字_漫画' });
-		expect(readWork('bangumi', { ...book, platform: '小说' })).toMatchObject({ category: 'novel', mediaInfo: '新海诚', total: 0 });
+		expect(readWork('bangumi', { ...book, platform: '小说' })).toMatchObject({ category: 'novel', mediaInfo: '作者：新海诚 · 话数：20', total: 0 });
 		const album = readWork('bangumi', { ...row, type: 3, infobox: [{ key: '艺术家', value: [{ v: 'RADWIMPS' }] }] })!;
 		expect(album).toMatchObject({ category: 'music', total: 0, tag: '你的名字_音乐' });
 		expect(matchesWorkTerm('radwimps', album)).toBe(true);
@@ -80,9 +102,9 @@ describe('catalogue source normalization', () => {
 
 	test('keeps edition and release credits searchable without importing external ratings', () => {
 		const item = { uuid: movie.uuid, title: '三体', type: 'Edition', author: ['刘慈欣'], publisher: ['重庆出版社'], isbn: '9787536692930', pub_year: 2008 };
-		expect(readWork('neodb', item)).toMatchObject({ category: 'book', year: 2008, mediaInfo: '刘慈欣 · 重庆出版社 · 9787536692930' });
+		expect(readWork('neodb', item)).toMatchObject({ category: 'book', year: 2008, mediaInfo: '作者：刘慈欣 · 出版社：重庆出版社 · ISBN：9787536692930' });
 		expect(readWork('neodb', { ...movie, type: 'Album', artist: ['周杰伦'] })).toMatchObject({ category: 'music', mediaInfo: '周杰伦' });
-		expect(readWork('neodb', { ...movie, type: 'Game', platform: ['switch', 'wiiu'] })?.mediaInfo).toBe('switch、wiiu');
+		expect(readWork('neodb', { ...movie, type: 'Game', platform: ['switch', 'wiiu'] })?.mediaInfo).toBe('平台：switch、wiiu');
 	});
 });
 
@@ -97,10 +119,23 @@ describe('Bangumi episode calendar', () => {
 		expect((await fetch([])).dates).toEqual([]);
 	});
 
+	test('keeps bounded localized titles separate from the public calendar and excludes plot summaries', async () => {
+		const result = await fetch([{ ...episode, name_cn: '  重逢  ', name: '再会' }, { ...episode, ep: 3, name: '山'.repeat(220) }]);
+		expect(result.titles).toEqual({ 2: '重逢', 3: '山'.repeat(160) });
+		expect(JSON.stringify(result)).not.toContain('spoilers');
+		expect(result.dates[0]).toEqual({ n: 2, day: episode.airdate });
+	});
+
 	test('keeps confirmed dates beside Bangumi placeholders without inventing release days', async () => {
 		const pending = { ...episode, ep: 3, airdate: '2099' };
 		expect((await fetch([episode, pending])).dates).toEqual([{ n: 2, day: episode.airdate }]);
 		expect((await fetch([pending])).dates).toEqual([]);
+		const future = await fetch([episode, { ...pending, airdate: '2027', name_cn: 'Next season' }]);
+		expect(future.dates).toEqual([{ n: 2, day: episode.airdate }]);
+		expect(future.titles?.[3]).toBe('Next season');
+		expect((await fetch([{ ...episode, airdate: '2008年8月1日' }])).dates).toEqual([{ n: 2, day: '2008-08-01' }]);
+		expect((await fetch([{ ...episode, airdate: '2011-6-1' }])).dates).toEqual([{ n: 2, day: '2011-06-01' }]);
+		await expect(fetch([{ ...episode, airdate: '2009年2月29日' }])).rejects.toThrow();
 		await expect(fetch([episode, { ...pending, airdate: '2026-13-02' }])).rejects.toThrow();
 	});
 

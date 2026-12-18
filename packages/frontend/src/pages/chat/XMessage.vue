@@ -311,7 +311,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	if (props.allowPin && isRoomMessage.value) {
 		menu.push({
 			text: props.isPinned ? i18n.ts._communityContent.chatUnpinGroup : i18n.ts._communityContent.chatPinGroup,
-			icon: props.isPinned ? 'ti ti-pin-off' : 'ti ti-pin',
+			icon: props.isPinned ? 'ti ti-pinned-off' : 'ti ti-pin',
 			action: () => {
 				emit('togglePin', props.isPinned ? null : props.message.id);
 			},

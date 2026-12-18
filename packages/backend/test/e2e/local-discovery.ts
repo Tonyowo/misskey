@@ -16,7 +16,10 @@ test('local discovery filters before pagination while keeping historical convers
 	const local = await signup({ username: 'soralocal' });
 	const remote = await signup({ username: 'soraremote' });
 	try {
+		await api('following/create', { userId: local.id }, reader);
+		await api('following/create', { userId: reader.id }, local);
 		await api('following/create', { userId: remote.id }, reader);
+		await api('following/create', { userId: reader.id }, remote);
 		const original = await post(local, { text: '夏日 #soratopic' });
 		const away = await post(remote, { text: '夏日 #soratopic #soraaway' });
 		const comment = await post(reader, { text: '喜欢', replyId: away.id });
@@ -35,6 +38,10 @@ test('local discovery filters before pagination while keeping historical convers
 			expect((await api('admin/update-meta', { federation, enableFanoutTimeline }, root)).status).toBe(204);
 		};
 		await setMode('none', false);
+		const sorted = await api('users', { sort: '+follower', origin: 'local' }, reader);
+		expect(sorted.status).toBe(200);
+		expect(sorted.body.find(u => u.id === reader.id)?.followersCount).toBe(1);
+		expect((await api('hashtags/users', { tag: 'soratopic', sort: '+follower' }, reader)).status).toBe(200);
 		const hour = Math.floor((Date.now() - Date.UTC(2023, 0, 1)) / 3600000);
 		await redis.zadd('featuredHashtagsRanking:' + hour, 50, 'soraaway', 1, 'soratopic');
 		await redis.zadd('featuredGlobalNotesRanking:' + Math.floor(hour / 72), 30, away.id, 20, boost.id, 10, original.id);
@@ -63,6 +70,14 @@ test('local discovery filters before pagination while keeping historical convers
 		}
 		for (const fanout of [false, true]) {
 			await setMode('none', fanout);
+			expect((await api('i', {}, reader)).body).toMatchObject({ notesCount: 1, followersCount: 1, followingCount: 1 });
+			expect((await api('users/show', { userId: reader.id }, local)).body).toMatchObject({ notesCount: 1 });
+			expect((await api('users/following', { userId: reader.id, limit: 1 }, reader)).body.map(f => f.followeeId)).toEqual([local.id]);
+			expect((await api('users/followers', { userId: reader.id, limit: 1 }, reader)).body.map(f => f.followerId)).toEqual([local.id]);
+			expect((await api('users/following', { userId: reader.id, mutualOnly: true }, reader)).body.map(f => f.followeeId)).toEqual([local.id]);
+			expect((await api('users/notes', { userId: reader.id, profileView: 'posts', limit: 1 }, local)).body.map(n => n.id)).toEqual([quote.id]);
+			expect((await api('users/notes', { userId: reader.id, profileView: 'replies' }, local)).body.map(n => n.id)).toEqual([comment.id]);
+			expect((await api('users/notes', { userId: reader.id, withReplies: true }, reader)).body.map(n => n.id)).not.toContain(boost.id);
 			for (const endpoint of ['notes/timeline', 'notes/local-timeline', 'notes/hybrid-timeline'] as const) {
 				const res = await api(endpoint, { limit: 10 }, reader);
 				expect(res.status).toBe(200);
@@ -76,7 +91,12 @@ test('local discovery filters before pagination while keeping historical convers
 		expect((await api('notes/show', { noteId: quote.id }, reader)).body.renote?.id).toBe(away.id);
 		expect((await api('notes/show', { noteId: comment.id }, reader)).body.reply?.id).toBe(away.id);
 		expect((await api('notes/replies', { noteId: away.id }, reader)).body.map(n => n.id)).toContain(comment.id);
+		const localBoost = await post(reader, { renoteId: original.id });
+		expect((await api('i', {}, reader)).body.notesCount).toBe(2);
+		expect((await api('notes/delete', { noteId: localBoost.id }, reader)).status).toBe(204);
+		expect((await api('i', {}, reader)).body.notesCount).toBe(1);
 		await setMode('all', false);
+		expect((await api('i', {}, reader)).body).toMatchObject({ notesCount: 3, followersCount: 2, followingCount: 2 });
 		expect((await api('users/search', { query: 'sora' }, reader)).body.map(u => u.id)).toContain(remote.id);
 		expect((await api('notes/search-by-tag', { tag: 'soratopic' }, reader)).body.map(n => n.id)).toContain(away.id);
 	} finally {

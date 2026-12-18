@@ -118,6 +118,7 @@ export function useReadingPosition(
 		const events = new AbortController();
 		const options = { signal: events.signal, passive: true };
 		container.addEventListener('scroll', delayed, options);
+		router.on('same', stop);
 		for (const event of ['pointerdown', 'wheel', 'keydown']) container.addEventListener(event, stop, options);
 		container.addEventListener('pointerdown', capture, options);
 		window.addEventListener('pagehide', capture, options);
@@ -125,6 +126,7 @@ export function useReadingPosition(
 		if (restoring) observer.observe(content);
 		detach = () => {
 			stop();
+			router.off('same', stop);
 			events.abort();
 			window.clearTimeout(timeout);
 			window.clearTimeout(settledCapture);

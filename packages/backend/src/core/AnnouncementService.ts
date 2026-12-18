@@ -15,6 +15,7 @@ import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntitySer
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { resolveEventTarget } from '@/misc/announcement-target.js';
 
 @Injectable()
@@ -288,8 +289,9 @@ export class AnnouncementService implements OnModuleInit {
 				announcementId: announcementId,
 				userId: user.id,
 			});
-		} catch (_) {
-			return;
+		} catch (err) {
+			// Only a repeat acknowledgement of this announcement is idempotent.
+			if (!isDuplicateKeyValueError(err) || !await this.announcementReadsRepository.existsBy({ userId: user.id, announcementId })) throw err;
 		}
 
 		const announcement = await this.announcementsRepository.findOneBy({ id: announcementId });

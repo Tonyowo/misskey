@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA to="/works"><i class="ti ti-star" aria-hidden="true"></i>{{ i18n.ts._kuping.name }}</MkA>
 			<MkA to="/explore#hot"><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._communitySearch.popular }}</MkA>
 			<MkA to="/channels"><i class="ti ti-device-tv" aria-hidden="true"></i>{{ i18n.ts.channel }}</MkA>
-			<MkA v-if="$i" to="/explore#subscriptions"><i class="ti ti-bookmark" aria-hidden="true"></i>{{ i18n.ts._communityLayout.mySubscriptions }}</MkA>
+			<MkA v-if="$i" to="/explore#subscriptions"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._communityLayout.mySubscriptions }}</MkA>
 		</div>
 		<h2 :class="$style.heading">{{ i18n.ts._communityLayout.discussions }}</h2>
 		<div class="_panel" :class="$style.filters">

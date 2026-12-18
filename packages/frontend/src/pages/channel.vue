@@ -270,7 +270,7 @@ function menu(ev: MouseEvent) {
 	}));
 	if ($i) {
 		headerItems.push({
-			icon: 'ti ti-star',
+			icon: favorited.value ? 'ti ti-bookmark-off' : 'ti ti-bookmark',
 			text: favorited.value ? i18n.ts.unfavorite : i18n.ts.favorite,
 			action: favorited.value ? unfavorite : favorite,
 		});

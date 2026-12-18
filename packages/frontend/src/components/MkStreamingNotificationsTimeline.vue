@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
 
 	<div v-else-if="paginator.items.value.length === 0" key="_empty_">
-		<slot name="empty"><MkResult type="empty" :text="i18n.ts.noNotifications"/></slot>
+		<slot name="empty"><MkResult type="empty" emptyIcon="ti-bell" :text="i18n.ts.noNotifications"/></slot>
 	</div>
 
 	<div v-else ref="rootEl">

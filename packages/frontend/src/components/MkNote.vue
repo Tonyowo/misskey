@@ -88,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;"/>
 				</p>
-				<div v-show="!hasCw || showContent" data-preview-scope :data-comment-body="compact ? appearNote.id : undefined" :class="[{ [$style.contentCollapsed]: collapsed }]">
+				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="isLong && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined" :class="[{ [$style.contentCollapsed]: collapsed }]">
 					<div :class="$style.text">
 						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
@@ -210,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkFavoriteIcon :saved="saved"/>
 				</button>
 				<button v-if="$i && !compact && prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="[$style.footerButton, $style.clipShortcut, { [$style.previewEnd]: homeCard }]" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
-					<i class="ti ti-paperclip"></i>
+					<i class="ti ti-folder-heart"></i>
 				</button>
 				<button v-if="visitorPreview && !$i" type="button" class="_button" :class="[$style.footerButton, $style.previewEnd]" :aria-label="i18n.ts._community.savePrivate" @click.stop="pleaseLogin({ noteId: appearNote.id, action: 'favorite' })">
 					<MkFavoriteIcon :saved="false"/>

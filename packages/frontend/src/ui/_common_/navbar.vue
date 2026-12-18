@@ -7,15 +7,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.root, { [$style.iconOnly]: iconOnly, [$style.community]: community }]">
 	<div :class="$style.body">
 		<div :class="$style.top">
-			<button v-tooltip.noDelay.right="withFooter ? null : instance.name ?? i18n.ts.instance" :aria-label="instance.name ?? i18n.ts.instance" class="_button" :class="$style.instance" @click="openInstanceMenu">
-				<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
-			</button>
+			<span :class="$style.instance">
+				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false" style="view-transition-name: navbar-serverIcon;"/>
+			</span>
 			<button v-if="!community && !withFooter && !iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
 		</div>
 		<div :class="$style.middle">
-			<MkA v-if="!withFooter" v-tooltip.noDelay.right="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: home && router.currentRoute.value.path.startsWith('/notes/') }]" :activeClass="$style.active" :aria-label="i18n.ts._community.home" to="/" exact>
+			<MkA v-if="!withFooter" v-tooltip.noDelay.right="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: section === 'home' }]" :aria-label="i18n.ts._community.home" :aria-current="section === 'home' ? 'page' : undefined" to="/">
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw" style="view-transition-name: navbar-homeIcon;"></i><span :class="$style.itemText">{{ (prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline) }}</span>
 			</MkA>
 			<template v-for="item in menu">
@@ -25,8 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-else-if="navbarItemDef[item] && (navbarItemDef[item].show == null || unref(navbarItemDef[item].show))"
 					v-tooltip.noDelay.right="navbarItemDef[item].title"
 					class="_button"
-					:class="[$style.item, { [$style.active]: isSectionActive(item) }]"
-					:activeClass="item === 'events' ? null : $style.active"
+					:class="[$style.item, { [$style.active]: section === item }]"
+					:activeClass="section === null ? $style.active : null"
+					:aria-current="section === item ? 'page' : undefined"
 					:aria-label="navbarItemDef[item].title" :to="navbarItemDef[item].to"
 					v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}"
 				>
@@ -39,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts.more" type="button" :aria-label="i18n.ts.more" class="_button" :class="$style.item" data-testid="navigation-more" @click="more">
 				<i class="ti ti-fw" :class="[$style.itemIcon, community ? 'ti-layout-grid' : 'ti-grid-dots']" aria-hidden="true"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
+				<span v-if="$i?.hasUnreadAnnouncement && !menu.includes('announcements')" :class="$style.itemIndicator" aria-hidden="true"><i class="_indicatorCircle"></i></span>
 			</button>
 			<div :class="$style.divider"></div>
 			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip.noDelay.right="i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin">
@@ -47,8 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-tooltip.noDelay.right="i18n.ts.settings" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.settings" to="/settings">
 				<i :class="$style.itemIcon" class="ti ti-settings ti-fw" style="view-transition-name: navbar-settings;"></i><span :class="$style.itemText">{{ i18n.ts.settings }}</span>
 			</MkA>
-			<button v-if="community" class="_button" :class="$style.item" :aria-label="modeLabel" :title="modeLabel" @click="toggleDarkMode">
-				<i class="ti ti-fw" :class="[$style.itemIcon, store.r.darkMode.value ? 'ti-sun' : 'ti-moon']" aria-hidden="true"></i><span :class="$style.itemText">{{ modeLabel }}</span>
+			<button v-if="community && iconOnly" v-tooltip.noDelay.right="modeLabel" type="button" class="_button" :class="$style.item" :aria-label="modeLabel" @click="toggleDarkMode">
+				<i class="ti ti-fw" :class="[$style.itemIcon, store.r.darkMode.value ? 'ti-sun' : 'ti-moon']" aria-hidden="true"></i>
 			</button>
 		</div>
 		<div :class="$style.bottom">
@@ -58,16 +60,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
 				<i class="ti ti-pencil ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
-			<button v-if="$i != null" v-tooltip.noDelay.right="`${i18n.ts.account}: @${$i.username}`" class="_button" :class="[$style.account]" @click="openAccountMenu">
+			<button v-if="$i != null" v-tooltip.noDelay.right="i18n.ts.switchAccount" type="button" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" class="_button" :class="[$style.account]" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar" style="view-transition-name: navbar-avatar;"/>
 				<template v-if="community && !iconOnly">
 					<span :class="$style.identity">
 						<strong class="_nowrap"><MkUserName :user="$i"/></strong>
 						<MkAcct class="_nowrap" :user="$i"/>
 					</span>
-					<i class="ti ti-dots" aria-hidden="true"></i>
 				</template>
 				<MkAcct v-else class="_nowrap" :class="$style.acct" :user="$i"/>
+			</button>
+			<button v-if="community && !iconOnly" v-tooltip.noDelay.right="modeLabel" type="button" class="_button" :class="$style.themeToggle" :aria-label="modeLabel" @click="toggleDarkMode">
+				<i :class="store.r.darkMode.value ? 'ti ti-sun' : 'ti ti-moon'" aria-hidden="true"></i>
 			</button>
 		</div>
 	</div>
@@ -107,7 +111,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, inject, onUnmounted, ref, unref } from 'vue';
-import { openInstanceMenu } from './common.js';
 import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
 import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
@@ -118,7 +121,7 @@ import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';
 import { $i } from '@/i.js';
-import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
+import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-navigation.js';
 import { getMobileNavigationItems } from '@/utility/mobile-navigation.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 
@@ -132,8 +135,8 @@ const props = defineProps<{
 
 const community = computed(() => !props.asDrawer && prefer.r.communityDesktopNavigation.value);
 const modeLabel = computed(() => store.r.darkMode.value ? i18n.ts._communityLayout.lightMode : i18n.ts._communityLayout.darkMode);
-const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
-const withFooter = computed(() => Boolean(props.asDrawer && mobileMenu.value));
+const mobileLayout = inject('communityMobileLayout', ref(false));
+const withFooter = computed(() => Boolean(props.asDrawer && mobileLayout.value));
 const menu = computed(() => {
 	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value);
 	// The vertical navigation already has a dedicated composer.
@@ -168,22 +171,18 @@ function toggleIconOnly() {
 	}
 }
 
-async function openAccountMenu(ev: PointerEvent) {
+const section = computed(() => {
+	const route = router.currentRef.value;
+	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, route.props.get('initialTab') === 'events');
+});
+
+async function openAccountMenu(ev: MouseEvent) {
+	const anchor = ev.currentTarget;
 	const menuItems = await getAccountMenu({
 		withExtraOperation: true,
 	});
 
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
-}
-
-function isSectionActive(item: string) {
-	const path = router.currentRoute.value.path;
-	if (item === 'kuping') return path.startsWith('/works/');
-	if (item === 'explore') return path.startsWith('/tags/') || (path.startsWith('/channels') && !menu.value.includes('channels'));
-	if (item === 'messages') return path.startsWith('/chat') || (path === '/my/notifications' && !menu.value.includes('notifications'));
-	if (item === 'profile') return path.startsWith('/my/') && !menu.value.some(key => navbarItemDef[key]?.to === path)
-		&& !['/my/messages', '/my/notifications'].includes(path);
-	return false;
+	os.popupMenu(menuItems, anchor);
 }
 
 function menuEdit() {
@@ -277,6 +276,8 @@ async function more(ev: MouseEvent) {
 }
 
 .instance {
+	display: grid;
+	place-items: center;
 	cursor: default;
 }
 
@@ -638,15 +639,6 @@ async function more(ev: MouseEvent) {
 		display: block;
 		text-align: center;
 		width: 100%;
-
-		&:focus-visible {
-			outline: none;
-
-			> .instanceIcon {
-				outline: 2px solid var(--MI_THEME-focus);
-				outline-offset: 2px;
-			}
-		}
 	}
 
 	.instanceIcon {
@@ -907,8 +899,64 @@ async function more(ev: MouseEvent) {
 		vertical-align: middle;
 	}
 
+	.bottom {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 60px;
+		align-items: center;
+		gap: 14px 4px;
+		padding: 20px 0 16px;
+
+		.post {
+			grid-column: 1 / -1;
+		}
+	}
+
 	.account {
-		padding: 25px 32px 26px 26px;
+		min-width: 0;
+		width: auto;
+		margin-inline-start: 16px;
+		padding: 7px 2px 7px 10px;
+		border-radius: 14px;
+
+		&:hover {
+			background: var(--MI_THEME-navHoverBg, var(--MI_THEME-panelHighlight));
+		}
+	}
+
+	.themeToggle {
+		grid-column: 2;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		color: var(--MI_THEME-navFg);
+		font-size: 18px;
+
+		&::before, > i {
+			grid-area: 1 / 1;
+		}
+
+		&::before {
+			content: '';
+			width: 34px;
+			height: 34px;
+			border-radius: 50%;
+			background: color-mix(in srgb, currentColor 7%, transparent);
+		}
+
+		&:hover, &:focus-visible {
+			color: var(--MI_THEME-accent);
+
+			&::before {
+				background: var(--MI_THEME-accentedBg);
+			}
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--MI_THEME-focus);
+			outline-offset: -2px;
+		}
 	}
 
 	.avatar {

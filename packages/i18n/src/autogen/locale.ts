@@ -14845,6 +14845,322 @@ export interface Locale extends ILocale {
          */
         "journalDateHint": string;
         /**
+         * 作品詳細
+         */
+        "detailTitle": string;
+        /**
+         * ロールプレイング
+         */
+        "mediaGenreRpg": string;
+        /**
+         * アクション
+         */
+        "mediaGenreAction": string;
+        /**
+         * 冒険
+         */
+        "mediaGenreAdventure": string;
+        /**
+         * ドラマ
+         */
+        "mediaGenreDrama": string;
+        /**
+         * コメディ
+         */
+        "mediaGenreComedy": string;
+        /**
+         * アニメ
+         */
+        "mediaGenreAnimation": string;
+        /**
+         * ミステリー
+         */
+        "mediaGenreMystery": string;
+        /**
+         * 恋愛
+         */
+        "mediaGenreRomance": string;
+        /**
+         * SF
+         */
+        "mediaGenreSciFi": string;
+        /**
+         * ファンタジー
+         */
+        "mediaGenreFantasy": string;
+        /**
+         * スリラー
+         */
+        "mediaGenreThriller": string;
+        /**
+         * ホラー
+         */
+        "mediaGenreHorror": string;
+        /**
+         * 犯罪
+         */
+        "mediaGenreCrime": string;
+        /**
+         * ドキュメンタリー
+         */
+        "mediaGenreDocumentary": string;
+        /**
+         * 歴史
+         */
+        "mediaGenreHistory": string;
+        /**
+         * 時代劇
+         */
+        "mediaGenrePeriodDrama": string;
+        /**
+         * ファミリー
+         */
+        "mediaGenreFamily": string;
+        /**
+         * 戦争
+         */
+        "mediaGenreWar": string;
+        /**
+         * 災害
+         */
+        "mediaGenreDisaster": string;
+        /**
+         * スポーツ
+         */
+        "mediaGenreSport": string;
+        /**
+         * ロールプレイング
+         */
+        "mediaGenreRolePlaying": string;
+        /**
+         * プレイ時間 {n} 時間
+         */
+        "mediaHoursPlayed": ParameterizedString<"n">;
+        /**
+         * 第{n}巻
+         */
+        "mediaVolumeRead": ParameterizedString<"n">;
+        /**
+         * {name}の詳細
+         */
+        "mediaProfileTitle": ParameterizedString<"name">;
+        /**
+         * スタッフ・キャスト
+         */
+        "mediaScreenTeam": string;
+        /**
+         * 制作スタッフ
+         */
+        "mediaAnimeTeam": string;
+        /**
+         * 出版情報
+         */
+        "mediaBookTeam": string;
+        /**
+         * ゲーム情報
+         */
+        "mediaGameTeam": string;
+        /**
+         * プレイ記録
+         */
+        "mediaPlayLog": string;
+        /**
+         * 読書記録
+         */
+        "mediaReadLog": string;
+        /**
+         * 進捗は自分だけに表示されます
+         */
+        "mediaLogHint": string;
+        /**
+         * プレイ時間（時間）
+         */
+        "mediaPlayHours": string;
+        /**
+         * 章の進捗
+         */
+        "mediaLogChapter": string;
+        /**
+         * 現在の巻
+         */
+        "mediaLogVolume": string;
+        /**
+         * 最終プレイ日
+         */
+        "mediaLogDate": string;
+        /**
+         * {n}分
+         */
+        "mediaMinutesLong": ParameterizedString<"n">;
+        /**
+         * 第{n}期
+         */
+        "mediaSeasonNumber": ParameterizedString<"n">;
+        /**
+         * 地域
+         */
+        "mediaRegion": string;
+        /**
+         * 上映時間
+         */
+        "mediaRuntime": string;
+        /**
+         * シーズン
+         */
+        "mediaSeason": string;
+        /**
+         * ジャンル
+         */
+        "mediaGenre": string;
+        /**
+         * アニメーション制作
+         */
+        "mediaStudio": string;
+        /**
+         * 監督
+         */
+        "mediaDirector": string;
+        /**
+         * 原作
+         */
+        "mediaOriginal": string;
+        /**
+         * 出演
+         */
+        "mediaActors": string;
+        /**
+         * 脚本
+         */
+        "mediaWriter": string;
+        /**
+         * 著者
+         */
+        "mediaAuthor": string;
+        /**
+         * 作画
+         */
+        "mediaArt": string;
+        /**
+         * イラスト
+         */
+        "mediaIllustrator": string;
+        /**
+         * 出版社
+         */
+        "mediaPress": string;
+        /**
+         * 巻数
+         */
+        "mediaVolumes": string;
+        /**
+         * 話数
+         */
+        "mediaChapters": string;
+        /**
+         * ISBN
+         */
+        "mediaIsbn": string;
+        /**
+         * ページ数
+         */
+        "mediaPages": string;
+        /**
+         * 開発
+         */
+        "mediaDeveloper": string;
+        /**
+         * 対応機種
+         */
+        "mediaPlatform": string;
+        /**
+         * 発売元
+         */
+        "mediaPublisher": string;
+        /**
+         * 登場キャラクター
+         */
+        "castTitle": string;
+        /**
+         * キャラクタートピック
+         */
+        "characterTopic": string;
+        /**
+         * 関連キャラクター
+         */
+        "sameCast": string;
+        /**
+         * 関連作品
+         */
+        "castWorks": string;
+        /**
+         * 声優
+         */
+        "voiceCast": string;
+        /**
+         * このキャラクターは現在表示できません
+         */
+        "castMissing": string;
+        /**
+         * メイン
+         */
+        "leadRole": string;
+        /**
+         * 紹介を表示（ネタバレ注意）
+         */
+        "castBio": string;
+        /**
+         * 登場作品
+         */
+        "castFrom": string;
+        /**
+         * 全員を表示
+         */
+        "castMore": string;
+        /**
+         * 同じ声優
+         */
+        "voiceSame": string;
+        /**
+         * 全{n}話
+         */
+        "expandEpisodes": ParameterizedString<"n">;
+        /**
+         * 放送日未定
+         */
+        "episodeUnknown": string;
+        /**
+         * 放送予定日経過
+         */
+        "episodePast": string;
+        /**
+         * 放送予定
+         */
+        "episodeFuture": string;
+        /**
+         * 放送済み
+         */
+        "episodeConfirmed": string;
+        /**
+         * 第{n}話まで視聴済み
+         */
+        "throughEpisode": ParameterizedString<"n">;
+        /**
+         * 感想を見る
+         */
+        "goDiscuss": string;
+        /**
+         * 各話タイトルを表示
+         */
+        "revealTitle": string;
+        /**
+         * 話数の範囲を選択
+         */
+        "episodeRange": string;
+        /**
+         * 視聴記録を更新
+         */
+        "editProgress": string;
+        /**
          * 放送予定
          */
         "episodePlans": string;

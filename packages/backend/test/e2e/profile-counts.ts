@@ -23,6 +23,11 @@ async function counts(id: string) {
 	return [body.notesCount, body.followingCount, body.followersCount];
 }
 
+async function storedCounts(id: string) {
+	const { rows: [row] } = await client.query('SELECT "notesCount", "followingCount", "followersCount" FROM "user" WHERE id=$1', [id]);
+	return [row.notesCount, row.followingCount, row.followersCount];
+}
+
 test('upgrade the historical trigger before repairing local counters, including zero and private posts', async () => {
 	const author = await signup();
 	const empty = await signup();
@@ -37,9 +42,12 @@ test('upgrade the historical trigger before repairing local counters, including 
 		CREATE TRIGGER notes_insert_delete AFTER INSERT OR DELETE ON note FOR EACH ROW EXECUTE FUNCTION sync_user_notes_count();
 	`);
 	const first = await post(author, { text: 'old' });
-	expect(await counts(author.id)).toEqual([2, 0, 0]);
-	await api('notes/delete', { noteId: first.id }, author);
+	// The legacy trigger double-counts writes, but local profiles count actual rows.
+	expect(await storedCounts(author.id)).toEqual([2, 0, 0]);
 	expect(await counts(author.id)).toEqual([1, 0, 0]);
+	await api('notes/delete', { noteId: first.id }, author);
+	expect(await storedCounts(author.id)).toEqual([1, 0, 0]);
+	expect(await counts(author.id)).toEqual([0, 0, 0]);
 	await expect(reconcileProfileCounts(client, true)).rejects.toThrow('legacy');
 	const upgrade = await readFile('scripts/remove_legacy_notes_trigger.sql', 'utf8');
 	await client.query(upgrade);
@@ -48,8 +56,11 @@ test('upgrade the historical trigger before repairing local counters, including 
 	await client.query('UPDATE "user" SET "followingCount"=7, "followersCount"=9, "notesCount"=8 WHERE id=$1', [empty.id]);
 	const audit = await reconcileProfileCounts(client);
 	expect(audit.differences).toEqual({ notesCount: 2, followingCount: 1, followersCount: 1 });
-	expect(await counts(empty.id)).toEqual([8, 7, 9]);
+	expect(await storedCounts(empty.id)).toEqual([8, 7, 9]);
+	expect(await counts(empty.id)).toEqual([0, 0, 0]);
 	expect((await reconcileProfileCounts(client, true)).repaired).toBe(2);
+	expect(await storedCounts(empty.id)).toEqual([0, 0, 0]);
+	expect(await storedCounts(author.id)).toEqual([1, 0, 0]);
 	expect(await counts(empty.id)).toEqual([0, 0, 0]);
 	expect(await counts(author.id)).toEqual([1, 0, 0]);
 	expect((await client.query('SELECT "notesCount", "followingCount", "followersCount" FROM "user" WHERE id=$1', [remote.id])).rows[0])

@@ -41,8 +41,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (term) {
 				const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')
 					.where("alt.matchId = work.id AND alt.matchState = 'linked' AND alt.visible = true")
-					.andWhere('alt.searchText LIKE :term').getQuery();
-				query.andWhere('(work.searchText LIKE :term OR EXISTS ' + linked + ')', { term: '%' + sqlLikeEscape(term) + '%' });
+					.andWhere('(alt.searchText LIKE :term OR alt.castSearch LIKE :term)').getQuery();
+				query.andWhere('(work.searchText LIKE :term OR work.castSearch LIKE :term OR EXISTS ' + linked + ')', { term: '%' + sqlLikeEscape(term) + '%' });
 			}
 			if (ps.category) query.andWhere('(work.category = :category OR work.parent = :category)', { category: ps.category });
 			if (ps.featured != null) query.andWhere('work.featured = :featured', { featured: ps.featured });

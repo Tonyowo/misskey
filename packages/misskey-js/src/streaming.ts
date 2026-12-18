@@ -11,7 +11,7 @@ type ReconnectingWebSocket = {
 };
 
 const ReconnectingWebSocketConstructor = _ReconnectingWebSocket as unknown as new (
-	url: string,
+	url: () => string,
 	protocols?: string | string[],
 	options?: Options,
 ) => ReconnectingWebSocket;
@@ -84,17 +84,16 @@ export default class Stream extends EventEmitter<StreamEvents> implements IStrea
 		// eslint-disable-next-line no-param-reassign
 		options = options ?? { };
 
-		const query = urlQuery({
-			i: user?.token,
-
-			// To prevent cache of an HTML such as error screen
-			_t: Date.now(),
-		});
-
 		const wsOrigin = origin.replace('http://', 'ws://').replace('https://', 'wss://');
+		const token = user?.token;
+		const url = () => wsOrigin + '/streaming?' + urlQuery({ i: token, _t: Date.now() });
 
-		this.stream = new ReconnectingWebSocketConstructor(`${wsOrigin}/streaming?${query}`, '', {
-			minReconnectionDelay: 1, // https://github.com/pladaria/reconnecting-websocket/issues/91
+		this.stream = new ReconnectingWebSocketConstructor(url, '', {
+			// The initial connection is immediate. Stagger retries after an outage.
+			connectionTimeout: 12000,
+			minReconnectionDelay: 1000 + Math.random() * 500,
+			reconnectionDelayGrowFactor: 1.6,
+			maxReconnectionDelay: 15000,
 			WebSocket: options.WebSocket,
 		});
 		if (options.binaryType) {
@@ -155,13 +154,15 @@ export default class Stream extends EventEmitter<StreamEvents> implements IStrea
 		const isReconnect = this.state === 'reconnecting';
 
 		this.state = 'connected';
-		this.emit('_connected_');
 
 		// チャンネル再接続
 		if (isReconnect) {
-			for (const p of this.sharedConnectionPools) p.connect();
+			for (const p of this.sharedConnectionPools) {
+				if (p.users > 0) p.connect();
+			}
 			for (const c of this.nonSharedConnections) c.connect();
 		}
+		this.emit('_connected_');
 	}
 
 	/**
@@ -227,7 +228,7 @@ export default class Stream extends EventEmitter<StreamEvents> implements IStrea
 	}
 
 	public heartbeat(): void {
-		this.stream.send('h');
+		if (this.state === 'connected') this.stream.send('h');
 	}
 
 	/**
@@ -390,7 +391,8 @@ class NonSharedConnection<Channel extends AnyOf<Channels> = AnyOf<Channels>> ext
 		this.params = params;
 		this.id = id;
 
-		this.connect();
+		// onOpen resubscribes all live parameterized channels after a disconnect.
+		if (this.stream.state !== 'reconnecting') this.connect();
 	}
 
 	public connect(): void {

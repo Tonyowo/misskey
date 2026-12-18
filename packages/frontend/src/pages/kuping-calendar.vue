@@ -18,22 +18,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<section class="_panel" :class="$style.card">
 				<div :class="$style.nav">
+					<strong>{{ month }}</strong>
 					<button class="_button" :aria-label="kp.prevWeek" @click="move(-1)"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-					<strong>{{ days[0].slice(0, 7) }}<template v-if="days[6].slice(0, 7) !== days[0].slice(0, 7)"> – {{ days[6].slice(5, 7) }}</template></strong>
+					<button class="_textButton" :aria-label="kp.calendarToday" @click="goToday">{{ i18n.ts.today }}</button>
 					<button class="_button" :aria-label="kp.nextWeek" @click="move(1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-					<button class="_textButton" @click="goToday">{{ kp.calendarToday }}</button>
 				</div>
 				<div :class="$style.week">
 					<button v-for="day in days" :key="day" class="_button" :aria-pressed="selected === day" :aria-current="day === result.today ? 'date' : undefined" :aria-label="day" @click="selected = selected === day ? '' : day">
-						<small>{{ weekday.format(new Date(day)) }}</small>
+						<small>{{ day === result.today ? i18n.ts.today : weekday.format(new Date(day)) }}</small>
 						<strong>{{ Number(day.slice(-2)) }}</strong>
 						<span :class="{ [$style.dot]: scheduled.has(day) }"></span>
 					</button>
 				</div>
-				<small>{{ kp.calendarHelp }}</small>
-			</section>
-			<section class="_panel" :class="$style.card">
-				<div :class="feed.tabs">
+				<div :class="[feed.tabs, $style.filters]">
 					<button class="_button" :aria-pressed="!selected" @click="selected = ''">{{ kp.calendarWeek }}</button>
 					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
 					<button class="_button" :aria-pressed="selected === 'alerts'" @click="selected = 'alerts'">{{ kp.calendarAlerts }} · {{ unread.length }}</button>
@@ -46,11 +43,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-if="items.length && selected !== 'shelf'" class="_textButton" @click="selected = 'shelf'">{{ kp.calendarShelf }}</button>
 					<MkA v-else class="_link" to="/works">{{ kp.explore }}</MkA>
 				</div>
-				<article v-for="{ item, label, key, planned } in rows" :key="key" :class="$style.row">
+			</section>
+			<section v-for="group in groups" :key="group.day" class="_panel" :class="$style.card">
+				<div v-if="group.day" :class="$style.date">
+					<i class="ti ti-calendar-event" aria-hidden="true"></i>
+					<time :datetime="group.day">{{ dayLabel.format(new Date(group.day)) }}</time>
+					<span>{{ group.rows.length }}</span>
+				</div>
+				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :class="$style.row">
 					<MkA :to="'/works/' + item.id" :aria-label="item.title"><XCover :work="item"/></MkA>
 					<div>
-						<small>{{ label }}</small>
 						<MkA :to="'/works/' + item.id"><strong>{{ item.title }}</strong></MkA>
+						<small>{{ label }}</small>
 						<small>{{ item.categoryName }}<template v-if="item.tracking"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">
 							<button v-if="item.unread && selected === 'alerts'" class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
@@ -63,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</button>
 				</article>
 			</section>
+			<small :class="$style.hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.calendarHelp }}</small>
 		</template>
 	</div>
 </PageWithHeader>
@@ -91,19 +96,36 @@ const props = defineProps<{ tab?: string }>();
 const selected = ref(props.tab === 'alerts' ? 'alerts' : '');
 const week = ref(0);
 const days = computed(() => result.value ? calendarWeek(result.value.today, week.value) : []);
+const monthFormat = new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+const dayLabel = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
+const month = computed(() => {
+	const first = monthFormat.format(new Date(days.value[0]));
+	const last = monthFormat.format(new Date(days.value[6]));
+	return first === last ? first : first + ' – ' + last;
+});
 const events = computed(() => calendarEvents(items.value, days.value));
 const scheduled = computed(() => new Set(events.value.map(event => event.day)));
 const rows = computed(() => {
 	if (selected.value === 'alerts' || selected.value === 'shelf') {
 		return (selected.value === 'alerts' ? unread.value : items.value).map(item => {
-			if (selected.value === 'alerts') return { item, key: item.id, planned: item.unread.includes('plan:'), label: unreadLabels(item) };
+			if (selected.value === 'alerts') return { item, day: '', key: item.id, planned: item.unread.includes('plan:'), label: unreadLabels(item) };
 			const dates = calendarEvents([item]);
 			const event = dates.find(e => e.day >= result.value!.today) ?? dates.at(-1);
-			return { item, key: item.id, planned: event?.kind === 'plan', label: event ? event.day + ' · ' + calendarLabel(item, event.kind, event.n) : kp.calendarUnknown };
+			return { item, day: '', key: item.id, planned: event?.kind === 'plan', label: event ? event.day + ' · ' + calendarLabel(item, event.kind, event.n) : kp.calendarUnknown };
 		});
 	}
 	return events.value.filter(e => !selected.value || e.day === selected.value)
-		.map(e => ({ item: e.item, key: e.item.id + e.kind + e.n, planned: e.kind === 'plan', label: e.day + ' · ' + calendarLabel(e.item, e.kind, e.n) }));
+		.map(e => ({ day: e.day, item: e.item, key: e.item.id + e.kind + e.n, planned: e.kind === 'plan', label: calendarLabel(e.item, e.kind, e.n) }));
+});
+
+const groups = computed(() => {
+	const grouped = new Map<string, (typeof rows.value)[number][]>();
+	for (const row of rows.value) {
+		const entries = grouped.get(row.day);
+		if (entries) entries.push(row);
+		else grouped.set(row.day, [row]);
+	}
+	return Array.from(grouped, ([day, entries]) => ({ day, rows: entries }));
 });
 
 function move(delta: number) {
@@ -137,39 +159,59 @@ definePage(() => ({ title: kp.calendarTitle, icon: 'ti ti-calendar-event' }));
 .card {
 	padding: clamp(12px, 3vw, 22px);
 	small { display: block; line-height: 1.6; font-size: 13px; opacity: .85; }
-	> div:nth-child(1) > button { padding-inline: 8px; font-size: 14px; }
+	.nav button { font-size: 14px; }
 	button { min-height: 42px; }
 }
 .nav, .actions { display: flex; align-items: center; }
 .nav {
-	gap: 5px;
+	gap: 4px;
+	font-size: 16px;
 	button { min-width: 40px; }
-	button:last-child { margin-left: auto; }
+	strong { margin-right: auto; overflow-wrap: anywhere; }
+	button:nth-child(3) { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); border-radius: 24px; padding-inline: 12px; }
 }
 .week {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: clamp(3px, .7vw, 8px);
 	margin-block: 8px 14px;
-	button { border-radius: 14px; padding: 8px 0; }
+	button { background: var(--MI_THEME-bg); border-radius: 10px; padding: 6px 0; overflow-wrap: anywhere; }
 	strong { display: block; margin-block: 4px; font-size: 18px; }
 	span { display: block; width: 5px; height: 5px; margin: auto; border-radius: 50%; }
 	.dot { background: currentColor; }
 	[aria-current] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
 	[aria-pressed=true] { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
 }
+.filters.filters {
+	justify-content: flex-start;
+	gap: 6px;
+	min-height: 40px;
+	button { font-size: 14px; padding-inline: 12px; border-radius: 22px; }
+	button[aria-pressed=true] { background: var(--MI_THEME-accentedBg); &::after { display: none; } }
+}
+.date {
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+	gap: 8px;
+	i { color: var(--MI_THEME-accent); }
+	span { margin-left: auto; font-size: 14px; }
+}
+.hint { padding-inline: 14px; color: var(--home-muted, var(--MI_THEME-fg)); }
 .row {
 	display: grid;
-	grid-template-columns: clamp(64px, 16%, 94px) 1fr 42px;
+	grid-template-columns: clamp(54px, 12%, 68px) minmax(0, 1fr) 42px;
 	gap: 12px;
-	align-items: start;
+	align-items: center;
 	padding-block: 16px;
-	border-top: 1px solid var(--MI_THEME-divider);
+	& + & { border-top: 1px solid var(--MI_THEME-divider); }
+	&:last-child { padding-bottom: 0; }
 	overflow-wrap: anywhere;
 	strong { display: block; margin-block: 5px; }
 	> button { font-size: 19px; border-radius: 50%; background: var(--MI_THEME-bg); }
 	> button[aria-pressed=true] { background: var(--MI_THEME-accentedBg); }
-	[aria-pressed=true], small:first-child { color: var(--MI_THEME-accent); }
+	[aria-pressed=true], small:first-of-type { color: var(--MI_THEME-accent); }
 }
-.actions { flex-wrap: wrap; column-gap: 14px; font-size: 14px; }
+.actions { flex-wrap: wrap; column-gap: 14px; font-size: 14px; a { display: inline-flex; min-height: 42px; align-items: center; } }
 .empty { padding: 36px 10px; text-align: center; i { font-size: 32px; color: var(--MI_THEME-accent); } }
 </style>

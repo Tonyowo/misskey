@@ -4,10 +4,8 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { ref } from 'vue';
 import { apiUrl, lang } from '@@/js/config.js';
 import { $i } from '@/i.js';
-export const pendingApiRequestsCount = ref(0);
 
 // Implements Misskey.api.ApiClient.request
 export function misskeyApi<
@@ -22,13 +20,7 @@ export function misskeyApi<
 	signal?: AbortSignal,
 ): Promise<_ResT> {
 	if (endpoint.includes('://')) throw new Error('invalid endpoint');
-	pendingApiRequestsCount.value++;
-
-	const onFinally = () => {
-		pendingApiRequestsCount.value--;
-	};
-
-	const promise = new Promise<_ResT>((resolve, reject) => {
+	return new Promise<_ResT>((resolve, reject) => {
 		// Append a credential
 		if ($i) data.i = $i.token;
 		if (token !== undefined) data.i = token;
@@ -57,10 +49,6 @@ export function misskeyApi<
 			}
 		}).catch(reject);
 	});
-
-	promise.then(onFinally, onFinally);
-
-	return promise;
 }
 
 // Implements Misskey.api.ApiClient.request
@@ -74,15 +62,9 @@ export function misskeyApiGet<
 	data: P = {} as any,
 	signal?: AbortSignal,
 ): Promise<_ResT> {
-	pendingApiRequestsCount.value++;
-
-	const onFinally = () => {
-		pendingApiRequestsCount.value--;
-	};
-
 	const query = new URLSearchParams(data as any);
 
-	const promise = new Promise<_ResT>((resolve, reject) => {
+	return new Promise<_ResT>((resolve, reject) => {
 		// Send request
 		window.fetch(`${apiUrl}/${endpoint}?${query}`, {
 			method: 'GET',
@@ -101,8 +83,4 @@ export function misskeyApiGet<
 			}
 		}).catch(reject);
 	});
-
-	promise.then(onFinally, onFinally);
-
-	return promise;
 }

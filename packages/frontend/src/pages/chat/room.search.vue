@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XMessage :message="message" :isSearchResult="true" canLocate @locate="emit('locate', $event)" @deleted="emit('deleted', $event)"/>
 			</div>
 		</div>
-		<MkResult v-else-if="!loading && !failed" type="empty" :text="i18n.ts._communitySearch.empty"/>
+		<MkResult v-else-if="!loading && !failed" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty"/>
 	</MkFoldableSection>
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="failed && !results.length" @retry="search()"/>

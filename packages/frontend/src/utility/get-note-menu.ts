@@ -433,11 +433,11 @@ export function getNoteMenu(props: {
 		menuItems.push({ type: 'divider' });
 
 		if (!props.footer || props.footer.compact) menuItems.push(statePromise.then(state => state.isFavorited ? {
-			icon: 'ti ti-star-off',
+			icon: 'ti ti-bookmark-off',
 			text: i18n.ts.unfavorite,
 			action: () => changeFavorite(appearNote.id, false),
 		} : {
-			icon: 'ti ti-star',
+			icon: 'ti ti-bookmark',
 			text: i18n.ts.favorite,
 			action: () => changeFavorite(appearNote.id, true, async () => {
 				try {
@@ -449,7 +449,7 @@ export function getNoteMenu(props: {
 		}).catch(() => ({ type: 'label' as const, text: i18n.ts._communityContent.favoriteUnknown })));
 
 		if (!props.footer?.clip) menuItems.push({
-			icon: 'ti ti-paperclip',
+			icon: 'ti ti-folder-heart',
 			text: i18n.ts.clip,
 			action: async () => {
 				try {

@@ -8,6 +8,7 @@ import { Brackets, ObjectLiteral } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, MiMeta } from '@/models/_.js';
+import { keepProfileNote } from '@/misc/community-profile.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { SelectQueryBuilder } from 'typeorm';
@@ -81,11 +82,17 @@ export class QueryService {
 	@bindThis
 	public restrictDiscoveryNotes(query: SelectQueryBuilder<any>): void {
 		if (this.meta.federation !== 'none') return;
-		// Keep local quotes, but not bare boosts of remote posts. Keep in sync with isQuote.
-		query.andWhere('note.userHost IS NULL')
-			.andWhere(`(note.renoteUserHost IS NULL OR note.text IS NOT NULL OR note.cw IS NOT NULL
-				OR note.replyId IS NOT NULL OR note.hasPoll OR cardinality(note.fileIds) > 0
-				OR jsonb_array_length(note."replyVisibleContents") > 0)`);
+		query.andWhere('note.userHost IS NULL').andWhere(keepProfileNote);
+	}
+
+	public restrictProfileNotes(query: SelectQueryBuilder<any>): void {
+		if (this.meta.federation === 'none') query.andWhere(keepProfileNote);
+	}
+
+	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser): void {
+		if (this.meta.federation !== 'none' || user.host != null) return;
+		if (user.movedToUri != null) query.andWhere('1=0');
+		query.andWhere(`${peer}.host IS NULL AND ${peer}.movedToUri IS NULL`);
 	}
 
 	/**

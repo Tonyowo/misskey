@@ -173,3 +173,69 @@ test('retries newer posts from the same cursor after a failure and blocks duplic
 	expect(paginator.fetchNewerFailed.value).toBe(false);
 	expect(paginator.items.value.map(item => item.id)).toEqual(['02', '01']);
 });
+
+test.each(['notes/timeline', 'notes/local-timeline'] as const)('repairs gaps before a live event without repeating deleted or streamed notes (%s)', async endpoint => {
+	const feed = new Paginator(endpoint, { computedParams: computed(() => ({ withRenotes: false })) });
+	const response = Promise.withResolvers<MisskeyEntity[]>();
+	api.mockResolvedValueOnce(page('01')).mockRejectedValueOnce(rateLimitError).mockReturnValueOnce(response.promise);
+	await feed.init();
+	feed.enqueue(page('05')[0] as typeof feed.items.value[number]);
+	feed.releaseQueue(true);
+	await feed.fetchNewer({ timeline: true });
+	expect(feed.fetchNewerFailed.value).toBe(true);
+	const sync = feed.fetchNewer({ timeline: true });
+	expect(api.mock.calls[2][1]).toMatchObject({ sinceId: '01', withRenotes: false });
+	feed.enqueue(page('04')[0] as typeof feed.items.value[number]);
+	feed.removeItem('03');
+	response.resolve(['02', '03', '04', '05'].flatMap(page));
+	await sync;
+	expect(feed.queuedAheadItemsCount.value).toBe(2);
+	expect(feed.items.value.map(n => n.id)).toEqual(['05', '01']);
+	feed.releaseQueue(true);
+	expect(feed.items.value.map(n => n.id)).toEqual(['05', '04', '02', '01']);
+});
+
+test('a full catch-up window rebases on the latest page and discards stale older pagination', async () => {
+	const feed = new Paginator('notes/local-timeline', {});
+	const older = Promise.withResolvers<MisskeyEntity[]>();
+	const rows = Array.from({ length: 100 }, (_, i) => page(String(i + 100))[0]);
+	api.mockResolvedValueOnce(page('099')).mockReturnValueOnce(older.promise).mockResolvedValueOnce(rows)
+		.mockResolvedValueOnce([...page('200'), ...rows.toReversed().slice(0, 99)]);
+	await feed.init();
+	const loading = feed.fetchOlder();
+	await feed.fetchNewer({ timeline: true });
+	expect(api.mock.calls[3][1]).toMatchObject({ sinceId: undefined });
+	feed.releaseQueue(true);
+	older.resolve(page('098'));
+	await loading;
+	expect(feed.items.value).toHaveLength(30);
+	expect(feed.items.value.at(-1)?.id).toBe('171');
+	expect(feed.canFetchOlder.value).toBe(true);
+});
+
+test('automatic updates respect writing, modal overlays and visible expanded posts only', async () => {
+	const { canInsert } = await import('@/composables/use-live-feed.js');
+	const { visibleModals } = await import('@/utility/feedback.js');
+	const root = window.document.createElement('div');
+	const expanded = window.document.createElement('div');
+	const editor = window.document.createElement('textarea');
+	expanded.dataset.expandedNote = 'true';
+	window.document.body.append(root);
+	root.append(expanded, editor);
+	try {
+		expect(canInsert(root)).toBe(true);
+		editor.focus();
+		expect(canInsert(root)).toBe(false);
+		editor.blur();
+		visibleModals.value++;
+		expect(canInsert(root)).toBe(false);
+		visibleModals.value--;
+		expanded.getBoundingClientRect = () => new DOMRect(0, 100, 200, 300);
+		expect(canInsert(root)).toBe(false);
+		expanded.getBoundingClientRect = () => new DOMRect(0, 2000, 200, 300);
+		expect(canInsert(root)).toBe(true);
+	} finally {
+		visibleModals.value = 0;
+		root.remove();
+	}
+});

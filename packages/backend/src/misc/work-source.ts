@@ -37,25 +37,58 @@ function mediaDetails(row: Record<string, unknown>, category: string, bgm: boole
 			.map(v => clean(record(v).v ?? v, 60)).filter(Boolean).join('、');
 	}
 
-	let parts: unknown[];
+	const parts: string[] = [];
+
+	function add(label: string, value: unknown, limit = 45) {
+		const text = clean(names(typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : value)
+			.replace(/\s+/g, ' ').replaceAll(' · ', '・'), limit);
+		if (text && text !== '-' && text !== '0') parts.push(label + '：' + text);
+	}
+
 	switch (category) {
+		case 'anime':
+		case 'film':
+		case 'tv':
+			add('地区', row.area, 18);
+			add('时长', row.duration, 15);
+			add('季', row.season_number, 6);
+			add('类型', row.genre);
+			add('制作', field('动画制作'));
+			add('导演', field('导演') ?? row.director);
+			add('原作', field('原作'));
+			add('主演', row.actor, 92);
+			add('编剧', field('脚本') ?? row.playwright);
+			break;
 		case 'manga':
 		case 'novel':
-			parts = [field('原作'), field('作者'), field('作画'), field('插图'), field('出版社'), field('ISBN')];
+			add('作者', field('作者'));
+			add('原作', field('原作'));
+			add('作画', field('作画'));
+			add('插图', field('插图'));
+			add('出版社', field('出版社'));
+			add('卷数', field('册数') ?? field('卷数') ?? row.volumes);
+			add('话数', field('话数') ?? row.eps);
+			add('ISBN', field('ISBN'));
 			break;
 		case 'book':
-			parts = [row.author, row.publisher, row.isbn];
+			add('作者', row.author);
+			add('出版社', row.publisher);
+			add('ISBN', row.isbn);
+			add('页数', row.pages);
 			break;
 		case 'music':
-			parts = bgm ? [field('艺术家') ?? field('作曲'), field('厂牌')] : [row.artist, row.company];
-			break;
+			return clean([...new Set((bgm ? [field('艺术家') ?? field('作曲'), field('厂牌')] : [row.artist, row.company]).map(names).filter(Boolean))].join(' · '), 320);
 		case 'game':
-			parts = [row.developer, row.platform];
+			add('开发', row.developer);
+			add('类型', row.genre);
+			add('平台', row.platform, 125);
+			add('发行', row.publisher);
 			break;
-		default:
-			return '';
 	}
-	return clean([...new Set(parts.map(names).filter(Boolean))].join(' · '), 320);
+	return parts.reduce((result, part) => {
+		const next = result ? result + ' · ' + part : part;
+		return next.length <= 320 ? next : result;
+	}, '');
 }
 
 export function matchesWorkTerm(term: string, item: { title: string; aliases: string; mediaInfo?: string }) {
@@ -136,8 +169,8 @@ export function discoveryFeed(provider: Provider, cursor: number, now = Date.now
 	if (provider === 'bangumi') {
 		// Alternate the current calendar year in China with all-time hits.
 		const year = cursor % 2 === 0 ? new Date(now + 8 * 3600000).getUTCFullYear() : null;
-		const offset = (Math.floor(cursor / 2) % (year ? 36 : 300)) * 2;
-		const url = 'https://api.bgm.tv/v0/subjects?type=2&sort=rank&limit=12&offset=' + offset;
+		const offset = (Math.floor(cursor / 2) % (year ? 24 : 100)) * 12;
+		const url = 'https://api.bgm.tv/v0/subjects?type=2&sort=rank&limit=36&offset=' + offset;
 		return { url: year ? url + '&year=' + year : url, category: 'anime', year };
 	}
 	const [path, category] = trends[cursor % trends.length];
@@ -158,4 +191,28 @@ export function feedCandidates(provider: Provider, cursor: number, response: unk
 	const entries = [...urls];
 	const start = provider === 'neodb' && entries.length ? Math.floor(cursor / trends.length) * 2 % entries.length : 0;
 	return [...entries.slice(start), ...entries.slice(0, start)];
+}
+
+// TV trends contain series, but reviews and progress belong to individual seasons.
+function validUuid(value: unknown): value is string {
+	return typeof value === 'string' && /^[A-Za-z0-9]{22}$/.test(value);
+}
+
+export function trendingShows(data: unknown, cursor: number): string[] {
+	if (!Array.isArray(data)) return [];
+	const shows = new Set<string>();
+	for (const value of data.slice(0, 100)) {
+		const row = record(value);
+		if (row.type === 'TVShow' && validUuid(row.uuid) && !row.sensitive && !row.nsfw) shows.add(row.uuid);
+	}
+	const ids = [...shows];
+	if (!ids.length) return [];
+	const start = Math.floor(cursor / trends.length) * 4 % ids.length;
+	return [...ids.slice(start), ...ids.slice(0, start)].slice(0, 4);
+}
+
+export function trendingSeasons(id: string, data: unknown): string[] {
+	const show = record(data);
+	if (show.type !== 'TVShow' || show.uuid !== id || show.sensitive || show.nsfw || !Array.isArray(show.season_uuids)) return [];
+	return show.season_uuids.filter(validUuid).slice(-3).reverse().map(uuid => 'https://neodb.social/tv/season/' + uuid);
 }

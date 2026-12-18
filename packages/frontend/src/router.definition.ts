@@ -289,6 +289,9 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/kuping-library.vue')),
 	loginRequired: true,
 }, {
+	path: '/works/:workId/characters/:characterId',
+	component: page(() => import('@/pages/kuping-character.vue')),
+}, {
 	path: '/works/:workId',
 	query: { review: 'review', reply: 'reply' },
 	component: page(() => import('@/pages/kuping-work.vue')),
@@ -413,19 +416,24 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/channels.vue')),
 }, {
 	path: '/custom-emojis-manager',
+	loginRequired: true,
 	component: page(() => import('@/pages/custom-emojis-manager.vue')),
 }, {
 	path: '/avatar-decorations',
+	loginRequired: true,
 	name: 'avatarDecorations',
 	component: page(() => import('@/pages/avatar-decorations.vue')),
 }, {
 	path: '/registry/keys/:domain/:path(*)?',
+	loginRequired: true,
 	component: page(() => import('@/pages/registry.keys.vue')),
 }, {
 	path: '/registry/value/:domain/:path(*)?',
+	loginRequired: true,
 	component: page(() => import('@/pages/registry.value.vue')),
 }, {
 	path: '/registry',
+	loginRequired: true,
 	component: page(() => import('@/pages/registry.vue')),
 }, {
 	path: '/install-extentions',

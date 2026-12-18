@@ -7,24 +7,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.root, acrylic ? $style.acrylic : null]">
 	<div :class="$style.body">
 		<div>
-			<button v-click-anime :aria-label="instance.name ?? i18n.ts.instance" :class="[$style.item, $style.instance]" class="_button" @click="openInstanceMenu">
-				<img :class="$style.instanceIcon" :src="instance.iconUrl || '/vite/wowcool.png'" draggable="false"/>
-			</button>
-			<MkA v-click-anime v-tooltip="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts._community.home" to="/" exact>
+			<span :class="$style.instance">
+				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false"/>
+			</span>
+			<MkA v-click-anime v-tooltip="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: section === 'home' }]" :aria-label="i18n.ts._community.home" :aria-current="section === 'home' ? 'page' : undefined" to="/">
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw"></i>
 			</MkA>
 			<template v-for="item in menu">
 				<div v-if="item === '-'" :class="$style.divider"></div>
-				<component :is="navbarItemDef[item].to ? 'MkA' : 'button'" v-else-if="navbarItemDef[item] && (navbarItemDef[item].show == null || unref(navbarItemDef[item].show))" v-click-anime v-tooltip="navbarItemDef[item].title" class="_button" :class="$style.item" :activeClass="$style.active" :aria-label="navbarItemDef[item].title" :to="navbarItemDef[item].to" v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}">
+				<component :is="navbarItemDef[item].to ? 'MkA' : 'button'" v-else-if="navbarItemDef[item] && (navbarItemDef[item].show == null || unref(navbarItemDef[item].show))" v-click-anime v-tooltip="navbarItemDef[item].title" class="_button" :class="[$style.item, { [$style.active]: section === item }]" :activeClass="section === null ? $style.active : null" :aria-current="section === item ? 'page' : undefined" :aria-label="navbarItemDef[item].title" :to="navbarItemDef[item].to" v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}">
 					<i :class="[$style.itemIcon, navbarItemDef[item].icon]" class="ti-fw"></i>
 					<span v-if="navbarItemDef[item].indicated" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</component>
 			</template>
 			<button v-click-anime v-tooltip="i18n.ts.more" type="button" :aria-label="i18n.ts.more" :class="$style.item" class="_button" data-testid="navigation-more" @click="more">
 				<i :class="$style.itemIcon" class="ti ti-dots ti-fw" aria-hidden="true"></i>
+				<span v-if="$i?.hasUnreadAnnouncement && !menu.includes('announcements')" :class="$style.indicator" aria-hidden="true"><i class="_indicatorCircle"></i></span>
 			</button>
 			<div :class="$style.divider"></div>
-			<MkA v-if="$i && ($i.isAdmin || $i.isModerator)" v-click-anime v-tooltip="i18n.ts.controlPanel" class="item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin" :behavior="settingsWindowed ? 'window' : null">
+			<MkA v-if="$i && ($i.isAdmin || $i.isModerator)" v-click-anime v-tooltip="i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin" :behavior="settingsWindowed ? 'window' : null">
 				<i :class="$style.itemIcon" class="ti ti-dashboard ti-fw"></i>
 			</MkA>
 		</div>
@@ -32,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-click-anime v-tooltip="i18n.ts.settings" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.settings" to="/settings" :behavior="settingsWindowed ? 'window' : null">
 				<i :class="$style.itemIcon" class="ti ti-settings ti-fw"></i>
 			</MkA>
-			<button v-if="$i" v-click-anime :class="[$style.item, $style.account]" class="_button" @click="openAccountMenu">
+			<button v-if="$i" v-click-anime :aria-label="i18n.ts.switchAccount" aria-haspopup="menu" :class="[$style.item, $style.account]" class="_button" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar"/><MkAcct :class="$style.acct" :user="$i"/>
 			</button>
 			<div :class="$style.post" @click="os.post()">
@@ -46,8 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, unref } from 'vue';
-import { openInstanceMenu } from './common.js';
+import { computed, onUnmounted, ref, unref } from 'vue';
 import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
 import MkButton from '@/components/MkButton.vue';
@@ -56,24 +56,32 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';
 import { $i } from '@/i.js';
-import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
+import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-navigation.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import { useRouter } from '@/router.js';
 
+const router = useRouter();
 const WINDOW_THRESHOLD = 1400;
 
 const props = defineProps<{
 	acrylic?: boolean;
 }>();
 
-const settingsWindowed = ref(window.innerWidth > WINDOW_THRESHOLD);
+const settingsWindowed = ref(window.innerWidth >= WINDOW_THRESHOLD);
 const menu = computed(() => getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value));
 
+const section = computed(() => {
+	const route = router.currentRef.value;
+	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, route.props.get('initialTab') === 'events');
+});
+
 async function openAccountMenu(ev: PointerEvent) {
+	const anchor = ev.currentTarget;
 	const menuItems = await getAccountMenu({
 		withExtraOperation: true,
 	});
 
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+	os.popupMenu(menuItems, anchor);
 }
 
 async function more(ev: MouseEvent) {
@@ -85,12 +93,12 @@ async function more(ev: MouseEvent) {
 	}, { closed: () => dispose() });
 }
 
-onMounted(() => {
-	window.addEventListener('resize', () => {
-		settingsWindowed.value = (window.innerWidth >= WINDOW_THRESHOLD);
-	}, { passive: true });
-});
+function updateWidth() {
+	settingsWindowed.value = window.innerWidth >= WINDOW_THRESHOLD;
+}
 
+window.addEventListener('resize', updateWidth, { passive: true });
+onUnmounted(() => window.removeEventListener('resize', updateWidth));
 </script>
 
 <style lang="scss" module>

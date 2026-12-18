@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" compact/>
 			<div v-if="embedded" :class="$style.creatorLinks">
 				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
-				<MkA to="/works/peers"><i class="ti ti-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
+				<MkA to="/works/peers"><i class="ti ti-users" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
 			</div>
 			<MkA v-else-if="!authors.length" to="/explore#users" class="_link">{{ i18n.ts._communityGrowth.start }}</MkA>
 		</template>

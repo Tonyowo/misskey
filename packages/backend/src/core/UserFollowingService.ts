@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { Brackets, In } from 'typeorm';
+import { Brackets, In, IsNull } from 'typeorm';
 import type { MiLocalUser, MiPartialLocalUser, MiPartialRemoteUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -118,6 +118,7 @@ export class UserFollowingService implements OnModuleInit {
 			this.usersRepository.findOneByOrFail({ id: _followee.id }),
 		]) as [MiLocalUser | MiRemoteUser, MiLocalUser | MiRemoteUser];
 
+		if (this.meta.federation === 'none' && (follower.host != null || followee.host != null)) return;
 		if (this.userEntityService.isRemoteUser(follower) && this.userEntityService.isRemoteUser(followee)) {
 			// What?
 			throw new Error('Remote user cannot follow remote user.');
@@ -544,6 +545,7 @@ export class UserFollowingService implements OnModuleInit {
 		},
 		follower: MiUser,
 	): Promise<void> {
+		if (this.meta.federation === 'none' && (follower.host != null || followee.host != null)) return;
 		const request = await this.followRequestsRepository.findOneBy({
 			followeeId: followee.id,
 			followerId: follower.id,
@@ -575,7 +577,7 @@ export class UserFollowingService implements OnModuleInit {
 	): Promise<void> {
 		const requests = await this.followRequestsRepository.find({
 			select: { followerId: true, follower: true },
-			where: { followeeId: user.id },
+			where: { followeeId: user.id, ...(this.meta.federation === 'none' ? { followerHost: IsNull() } : {}) },
 			relations: { follower: true },
 		});
 		if (requests.length === 0) {

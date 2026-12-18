@@ -23,7 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small>{{ data.year }} / {{ stages[data.phase] }}</small>
 				<h1>{{ kp.awardTitle }}</h1>
 				<p v-if="data.phase !== 'result'">{{ kp.awardLead }}</p>
-				<button class="_button" :aria-expanded="rules" @click="rules = !rules">{{ kp.rankRules }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+				<button v-if="data.phase === 'vote' && groups.length" class="_button" @click="seeBallot">{{ kp.awardVote }} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+				<button v-else class="_button" :aria-expanded="rules" @click="rules = !rules">{{ kp.rankRules }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 			</section>
 			<section class="_panel" :class="$style.panel">
 				<div :class="$style.line">
@@ -34,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<p v-if="rules" :class="$style.rules">{{ fmt.awardRules({ n: data.minimum }) }}</p>
 				<div :class="$style.links">
+					<button v-if="data.phase === 'vote' && groups.length" class="_textButton" :aria-expanded="rules" @click="rules = !rules">{{ kp.rankRules }} <i class="ti ti-info-circle" aria-hidden="true"></i></button>
 					<MkA v-if="data.year > 2026" class="_link" :to="'/works/awards?year=' + (data.year - 1)">‹ {{ data.year - 1 }}</MkA>
 					<MkA v-if="data.year < data.currentYear" class="_link" :to="'/works/awards?year=' + (data.year + 1)">{{ data.year + 1 }} ›</MkA>
 					<MkA class="_link" :to="board()">{{ kp.yearRank }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -47,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 			<section v-for="group in groups" :key="group.id" class="_panel" :class="$style.panel" :data-scroll-anchor="group.id">
 				<div :class="$style.heading">
-					<h2><i class="ti ti-star" aria-hidden="true"></i> {{ fmt.awardYear({ category: group.name }) }}</h2>
+					<h2 tabindex="-1"><i class="ti ti-trophy" aria-hidden="true"></i> {{ fmt.awardYear({ category: group.name }) }}</h2>
 					<MkA class="_link" :to="board(group.id)">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
 				<div :class="$style.grid">
@@ -55,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkA :to="'/works/' + item.work.id">
 							<XCover :work="item.work"/>
 							<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
-							<small>★ {{ item.work.average.toFixed(1) }} · {{ fmt.voters({ n: item.work.count }) }}</small>
+							<small><b>★ {{ item.work.average.toFixed(1) }}</b> {{ fmt.voters({ n: item.work.count }) }}</small>
 						</MkA>
 						<button v-if="data.phase === 'vote'" class="_button" :class="$style.vote" :disabled="saving || loading" :aria-pressed="item.mine" :aria-label="action(item, group.chosen) + ' ' + item.work.title" @click="vote(group.id, item.mine ? null : item.work.id, action(item, group.chosen), item.work.title)">
 							{{ item.mine ? kp.awardMine + ' · ' + kp.awardCancel : action(item, group.chosen) }}
@@ -65,7 +67,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</section>
-			<section v-if="!groups.length" class="_panel _gaps" :class="$style.panel">
+			<section v-if="!groups.length" class="_panel _gaps" :class="[$style.panel, $style.quiet]">
+				<i class="ti ti-trophy" :class="$style.empty" aria-hidden="true"></i>
 				<strong>{{ kp.awardEmpty }}</strong>
 				<small>{{ fmt.rankThreshold({ n: data.minimum }) }}</small>
 				<MkA to="/works" class="_link">{{ kp.explore }}</MkA>
@@ -127,6 +130,12 @@ const groups = computed(() => {
 		return { id, items, name, high: items[0].votes, chosen: data.value?.ballots.some(ballot => ballot.category === id) ?? false };
 	});
 });
+
+function seeBallot() {
+	const first = rootEl.value?.querySelector<HTMLElement>('[data-scroll-anchor] h2');
+	first?.focus({ preventScroll: true });
+	first?.scrollIntoView({ block: 'center' });
+}
 
 function share() {
 	copyToClipboard(url + '/works/awards' + (data.value ? '?year=' + data.value.year : ''));
@@ -197,12 +206,13 @@ watch(() => props.year, () => {
 	data.value = undefined;
 	void load();
 }, { immediate: true });
-useReadingPosition(useTemplateRef('rootEl'), () => props.year ?? '');
+const rootEl = useTemplateRef<HTMLDivElement>('rootEl');
+useReadingPosition(rootEl, () => props.year ?? '');
 onUnmounted(() => {
 	request?.abort();
 	request = undefined;
 });
-definePage(() => ({ title: kp.awards, icon: 'ti ti-star' }));
+definePage(() => ({ title: kp.awards, icon: 'ti ti-trophy' }));
 </script>
 
 <style lang="scss" module>
@@ -213,8 +223,9 @@ definePage(() => ({ title: kp.awards, icon: 'ti ti-star' }));
 	border-radius: var(--MI-radius);
 	color: #ffe3a4;
 	background: radial-gradient(ellipse at 84% 70%, #395889, transparent 58%), linear-gradient(110deg, #11234b, #21386a);
-	padding: clamp(18px, 4vw, 34px);
+	padding: clamp(18px, 3vw, 30px);
 	padding-right: 42%;
+	overflow-wrap: anywhere;
 
 	&::before {
 		content: '';
@@ -240,6 +251,8 @@ definePage(() => ({ title: kp.awards, icon: 'ti ti-star' }));
 	img { width: 100%; max-height: 100%; position: absolute; filter: drop-shadow(0 6px 15px #ffc34a38); }
 }
 
+.quiet { text-align: center; }
+.empty { margin-inline: auto; color: var(--MI_THEME-accent); font-size: 32px; }
 .panel { padding: clamp(14px, 3vw, 22px); }
 .line {
 	display: grid;
@@ -290,6 +303,8 @@ definePage(() => ({ title: kp.awards, icon: 'ti ti-star' }));
 	font-size: .95rem;
 
 	a { display: block; }
+	b { color: var(--MI_THEME-warn); white-space: nowrap; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); line-height: 1.65; }
 	a strong, a small { display: block; margin-top: 6px; }
 	a:hover strong, > strong { color: var(--MI_THEME-accent); }
 }
@@ -301,12 +316,13 @@ definePage(() => ({ title: kp.awards, icon: 'ti ti-star' }));
 	min-height: 42px;
 	border-radius: 24px;
 	font-size: .9rem;
-	&[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+	&[aria-pressed=true] { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
 	&:disabled { opacity: .65; }
 }
 @media (max-width: 650px) {
 	.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
-	.tile { font-size: .9rem; }
+	.tile { font-size: .9rem; small { font-size: 12px; } }
+	.hero h1 { font-size: clamp(20px, 5.6vw, 28px); }
 	.line { font-size: .9rem; }
 }
 </style>

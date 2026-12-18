@@ -22,8 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<Mfm v-if="clip.description" :text="clip.description" :isNote="false"/>
 					<div v-if="!isOwned" :class="$style.user">
 						<MkA :to="userPage(clip.user)"><MkUserName :user="clip.user"/></MkA>
-						<MkButton v-if="$i" asLike rounded primary @click="favorited ? unfavorite() : favorite()">
-							<i class="ti ti-heart"></i> {{ favorited ? i18n.ts.unfavorite : i18n.ts.favorite }} {{ clip.favoritedCount }}
+						<MkButton v-if="$i" rounded primary @click="favorited ? unfavorite() : favorite()">
+							<i :class="favorited ? 'ti ti-bookmark-filled' : 'ti ti-bookmark'" aria-hidden="true"></i> {{ favorited ? i18n.ts.unfavorite : i18n.ts.favorite }} {{ clip.favoritedCount }}
 						</MkButton>
 					</div>
 				</div>
@@ -269,7 +269,7 @@ function clipActions(anchor: EventTarget | null): MenuButton[] {
 
 definePage(() => ({
 	title: clip.value ? clip.value.name : i18n.ts.clip,
-	icon: 'ti ti-paperclip',
+	icon: 'ti ti-folder-heart',
 }));
 </script>
 

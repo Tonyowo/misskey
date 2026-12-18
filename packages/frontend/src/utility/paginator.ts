@@ -61,13 +61,13 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
 	fetchOlderBatch(limit: number): Promise<void>;
-	fetchNewer(options?: { toQueue?: boolean }): Promise<void>;
+	fetchNewer(options?: { toQueue?: boolean; timeline?: boolean }): Promise<void>;
 	trim(trigger?: boolean): void;
 	unshiftItems(newItems: (_T)[]): void;
 	pushItems(oldItems: (_T)[]): void;
 	prepend(item: _T): void;
 	enqueue(item: _T): void;
-	releaseQueue(): void;
+	releaseQueue(ordered?: boolean): void;
 	removeItem(id: string): void;
 	updateItem(id: string, updater: (item: _T) => _T): void;
 }
@@ -113,6 +113,9 @@ export class Paginator<
 	private aheadQueue: T[] = [];
 	private useShallowRef: SRef;
 	private generation = 0;
+	// Only an HTTP response can confirm that there is no gap before this ID.
+	private timelineCursor?: string;
+	private removedDuringFetch = new Set<string>();
 
 	// 配列内の要素をどのような順序で並べるか
 	// newest: 新しいものが先頭 (default)
@@ -198,6 +201,8 @@ export class Paginator<
 
 	public async init(): Promise<void> {
 		const generation = ++this.generation;
+		this.timelineCursor = undefined;
+		this.removedDuringFetch.clear();
 		this.items.value = [];
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
@@ -243,7 +248,12 @@ export class Paginator<
 			if (i === 3) item._shouldInsertAd_ = true;
 		}
 
+		this.timelineCursor = apiRes[0]?.id;
 		this.pushItems(apiRes);
+		if (this.aheadQueue.length) {
+			this.aheadQueue = this.aheadQueue.filter(item => !apiRes.some(row => row.id === item.id));
+			this.queuedAheadItemsCount.value = this.aheadQueue.length;
+		}
 
 		if (this.canFetchDetection === 'limit') {
 			if (apiRes.length < FIRST_FETCH_LIMIT) {
@@ -275,6 +285,7 @@ export class Paginator<
 		if (!this.canFetchOlder.value || this.fetching.value || this.fetchingOlder.value || this.items.value.length === 0) return;
 		const generation = this.generation;
 		this.fetchingOlder.value = true;
+		const untilId = this.getOldestId();
 
 		const data: E['req'] = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
@@ -284,7 +295,7 @@ export class Paginator<
 			...(this.offsetMode ? {
 				offset: this.items.value.length,
 			} : {
-				untilId: this.getOldestId(),
+				untilId,
 			}),
 		};
 
@@ -294,6 +305,8 @@ export class Paginator<
 		if (generation !== this.generation) return;
 
 		this.fetchingOlder.value = false;
+		// A live prepend may have trimmed the page this response would follow.
+		if (!this.offsetMode && untilId !== this.getOldestId()) return;
 
 		if (apiRes == null) {
 			this.fetchOlderFailed.value = true;
@@ -330,27 +343,41 @@ export class Paginator<
 
 	public async fetchNewer(options: {
 		toQueue?: boolean;
+		timeline?: boolean;
 	} = {}): Promise<void> {
 		if (this.fetching.value || this.fetchingNewer.value) return;
 		const generation = this.generation;
 		this.fetchingNewer.value = true;
+		this.removedDuringFetch.clear();
 
 		const data: E['req'] = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: SECOND_FETCH_LIMIT,
+			limit: options.timeline ? MAX_QUEUE_ITEMS : SECOND_FETCH_LIMIT,
 			...(this.offsetMode ? {
 				offset: this.items.value.length,
 			} : {
-				sinceId: this.getNewestId(),
+				sinceId: options.timeline ? this.timelineCursor : this.getNewestId(),
 			}),
 		};
 
-		const apiRes = (await misskeyApi<T[]>(this.endpoint, data).catch(_ => {
-			return null;
-		})) as T[] | null;
+		const request = (params: E['req']) => {
+			if (!options.timeline) return misskeyApi<T[]>(this.endpoint, params).catch(() => null);
+			const controller = new AbortController();
+			const timeout = window.setTimeout(() => controller.abort(), 20000);
+			return misskeyApi<T[]>(this.endpoint, params, undefined, controller.signal)
+				.catch(() => null).finally(() => window.clearTimeout(timeout));
+		};
+		let apiRes = await request(data);
 		if (generation !== this.generation) return;
+
+		if (options.timeline && apiRes && apiRes.length >= MAX_QUEUE_ITEMS && this.timelineCursor) {
+			// sinceId returns the oldest missing posts first. After a long absence,
+			// rebase on the latest window; older posts stay accessible by scrolling.
+			apiRes = await request({ ...data, sinceId: undefined });
+			if (generation !== this.generation) return;
+		}
 
 		this.fetchingNewer.value = false;
 
@@ -359,6 +386,14 @@ export class Paginator<
 		if (apiRes.length === 0) {
 			this.canFetchNewer.value = false;
 			// 余計なre-renderを防止するためここで終了
+			return;
+		}
+
+		if (options.timeline) {
+			for (const row of apiRes) {
+				if (!this.timelineCursor || row.id > this.timelineCursor) this.timelineCursor = row.id;
+				if (!this.removedDuringFetch.has(row.id)) this.enqueue(row);
+			}
 			return;
 		}
 
@@ -414,22 +449,34 @@ export class Paginator<
 	}
 
 	public enqueue(item: T): void {
+		if (this.items.value.some(row => row.id === item.id) || this.aheadQueue.some(row => row.id === item.id)) return;
 		this.aheadQueue.unshift(item);
+		if (this.endpoint === 'notes/timeline' || this.endpoint === 'notes/local-timeline') {
+			this.aheadQueue.sort((a, b) => a.id === b.id ? 0 : a.id > b.id ? -1 : 1);
+		}
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 			this.aheadQueue.pop();
 		}
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 	}
 
-	public releaseQueue(): void {
+	public releaseQueue(ordered = false): void {
 		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
-		this.unshiftItems(this.aheadQueue);
+		if (ordered) {
+			const rows = new Map([...this.aheadQueue, ...this.items.value].map(row => [row.id, row]));
+			this.items.value = Array.from(rows.values()).sort((a, b) => a.id === b.id ? 0 : a.id > b.id ? -1 : 1);
+			this.trim();
+		} else {
+			this.unshiftItems(this.aheadQueue);
+		}
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
 	}
 
 	public removeItem(id: string): void {
-		// TODO: queueからも消す
+		if (this.fetchingNewer.value) this.removedDuringFetch.add(id);
+		this.aheadQueue = this.aheadQueue.filter(item => item.id !== id);
+		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 
 		const index = this.items.value.findIndex(x => x.id === id);
 		if (index !== -1) {

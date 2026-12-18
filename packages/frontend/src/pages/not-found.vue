@@ -19,15 +19,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { pleaseLogin } from '@/utility/please-login.js';
-
-const props = defineProps<{
-	showLoginPopup?: boolean;
-}>();
-
-if (props.showLoginPopup) {
-	pleaseLogin({ path: '/' });
-}
 
 definePage(() => ({
 	title: i18n.ts._communityEditor.missing,

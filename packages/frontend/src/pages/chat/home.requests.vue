@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="request.message">{{ request.message }}</MkInfo>
 		</div>
 	</div>
-	<MkResult v-if="!fetching && requests.length == 0" type="empty" :text="i18n.ts._groupChat.noRequests"/>
+	<MkResult v-if="!fetching && requests.length == 0" type="empty" emptyIcon="ti-user-plus" :text="i18n.ts._groupChat.noRequests"/>
 	<MkLoading v-if="fetching"/>
 </div>
 </template>

@@ -21,7 +21,7 @@ const router = useRouter();
 
 function goBack() {
 	if (props.parentPath && (router !== mainRouter || !window.history.state?.fromSettingsEntry)) router.replace(props.parentPath);
-	else if (router === mainRouter && window.history.length > 1) window.history.back();
-	else router.push(props.fallback ?? '/');
+	else if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else router.replace(props.fallback ?? '/');
 }
 </script>

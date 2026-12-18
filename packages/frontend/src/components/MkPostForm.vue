@@ -193,7 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
 			<button v-if="!dialogMode" class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
-			<button v-if="dialogMode && !instant && !mock" class="_button" :disabled="submitting || restoringDraft || restoreFailed" @click="openDraftBox"><i class="ti ti-file-text" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<button v-if="dialogMode && !instant && !mock" class="_button" :disabled="submitting || restoringDraft || restoreFailed" @click="openDraftBox"><i class="ti ti-file-pencil" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
 	<datalist id="hashtags">

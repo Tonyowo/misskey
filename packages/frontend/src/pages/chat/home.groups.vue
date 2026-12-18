@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 	<div v-else-if="!focusTarget" :class="$style.groupActions">
 		<button class="_button" :aria-expanded="showDiscover" @click="toggleDiscover">
-			<i :class="showDiscover ? 'ti ti-arrow-left' : 'ti ti-compass'" aria-hidden="true"></i>
+			<i :class="showDiscover ? 'ti ti-arrow-left' : 'ti ti-users-group'" aria-hidden="true"></i>
 			{{ showDiscover ? i18n.ts._messageCenter.groupHub : i18n.ts._community.discoverGroups }}
 		</button>
 		<button class="_button" @click="createRoom"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts._community.newGroup }}</button>
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<h3 v-if="suggestions.length" :class="$style.sectionTitle">{{ daily.others }}</h3>
 			<XRoom v-for="room in directory" :key="room.id" :room="room"/>
 		</div>
-		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError" type="empty" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
+		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
 			<button v-if="submittedQuery" class="_button _link" @click="discoverQuery = ''; searchDiscover()">{{ i18n.ts.reset }}</button>
 		</MkResult>
 		<div v-if="discoverError" class="_gaps_s">
@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="summaryFailed && !tasks.some(task => task.target === 'approvals') && approvalRooms.length" type="button" class="_button" :class="$style.filterChip" @click="emit('focus', 'approvals')">{{ i18n.ts._community.approvals }}</button>
 	</div>
 	<MkLoading v-if="focusTarget && fetching && !hasTasks"/>
-	<MkResult v-else-if="focusTarget && !fetchError && !hasTasks && !hasMore" type="empty" :text="labels.noTasks"/>
+	<MkResult v-else-if="focusTarget && !fetchError && !hasTasks && !hasMore" type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
 
 	<section v-if="focusTarget === 'invitations' && invitations.length > 0" class="_gaps_s">
 		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.invitations }}</h2>
@@ -146,7 +146,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton v-if="moreRequests.has(approvalRoom.id)" rounded @click="fetchApprovalRequests(approvalRoom, true, true)">{{ i18n.ts.loadMore }}</MkButton>
 				</div>
 
-				<MkResult v-else type="empty" :text="labels.noTasks"/>
+				<MkResult v-else type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
 			</div>
 		</MkFolder>
 	</section>
@@ -170,7 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="filteredRooms.length > 0" class="_gaps_s">
 			<XRoom v-for="room in filteredRooms" :key="room.id" :room="room"/>
 		</div>
-		<MkResult v-else-if="!fetching && !fetchError" type="empty" :text="i18n.ts._groupChat.noGroups"/>
+		<MkResult v-else-if="!fetching && !fetchError" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
 		<MkLoading v-if="fetching"/>
 	</section>
 	<MkButton v-if="hasMore && !showDiscover" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>

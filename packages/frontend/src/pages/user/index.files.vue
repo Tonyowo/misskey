@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkContainer v-if="fetching || notes.length">
 	<template #icon><i class="ti ti-photo"></i></template>
-	<template #header>{{ i18n.ts._communityLayout.works }}</template>
+	<template #header>{{ i18n.ts._portfolio.media }}</template>
 	<div :class="$style.root">
 		<MkLoading v-if="fetching"/>
 		<div v-if="!fetching && notes.length > 0" class="_gaps_s">

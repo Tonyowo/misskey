@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div :class="tools.page">
 		<div class="_gaps_m">
+			<MkButton v-if="$i" @click="launchTutorial">{{ i18n.ts._initialTutorial.launchTutorial }}</MkButton>
 			<section :class="$style.guide">
 				<details v-for="item in questions" :key="item.title">
 					<summary>{{ item.title }}</summary>
@@ -64,6 +65,14 @@ import FormLink from '@/components/form/link.vue';
 import { communityContact } from '@/utility/community-contact.js';
 import { $i } from '@/i.js';
 import MkCode from '@/components/MkCode.vue';
+import MkButton from '@/components/MkButton.vue';
+import * as os from '@/os.js';
+
+async function launchTutorial() {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {}, {
+		closed: () => dispose(),
+	});
+}
 
 const guide = i18n.ts._communityGuide;
 const contact = computed(() => communityContact(instance));

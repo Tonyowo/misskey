@@ -17,12 +17,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="mine" class="_button" @click="create">{{ labels.newFolder }}</button>
 		</h2>
 		<MkPagination :key="String(mine)" :paginator="mine ? paginator : favoritesPaginator" :withControl="mine && controls">
-			<template #empty><MkResult type="empty" :text="i18n.ts._clip.tip"/></template>
+			<template #empty><MkResult type="empty" emptyIcon="ti-folder-heart" :text="i18n.ts._clip.tip"/></template>
 			<template #default="{ items }">
 				<div v-if="covers" :class="$style.grid">
 					<MkA v-for="item in items" :key="item.id" :to="`/clips/${item.id}`" :class="$style.tile">
 						<div :class="$style.cover">
-							<i class="ti ti-folder" aria-hidden="true"></i>
+							<i class="ti ti-folder-heart" aria-hidden="true"></i>
 							<MkLazy v-if="item.notesCount !== 0 && !prefer.s.dataSaver.media && prefer.s.nsfw !== 'force'">
 								<XCover :key="item.id" :clipId="item.id"/>
 							</MkLazy>
@@ -67,7 +67,7 @@ function menu(ev: PointerEvent) {
 	os.popupMenu([
 		{ type: 'switch', text: labels.previews, ref: covers },
 		...(mine.value ? [{ type: 'switch' as const, text: i18n.ts.sort, ref: controls }] : []),
-		{ type: 'link', text: i18n.ts._communityProfile.saved, icon: 'ti ti-star', to: '/my/favorites' },
+		{ type: 'link', text: i18n.ts._communityProfile.saved, icon: 'ti ti-bookmark', to: '/my/favorites' },
 	], ev.currentTarget ?? ev.target);
 }
 
@@ -118,7 +118,7 @@ onActivated(() => {
 
 definePage(() => ({
 	title: i18n.ts.clip,
-	icon: 'ti ti-paperclip',
+	icon: 'ti ti-folder-heart',
 }));
 </script>
 

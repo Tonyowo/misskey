@@ -10,6 +10,7 @@ import { safeForSql } from "@/misc/safe-for-sql.js";
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { MiMeta } from '@/models/Meta.js';
+import { localFollowerCountSql } from '@/misc/community-profile.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -72,9 +73,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('user.host IS NOT NULL');
 			}
 
+			const followers = this.serverSettings.federation === 'none' ? localFollowerCountSql('"user"') : 'user.followersCount';
 			switch (ps.sort) {
-				case '+follower': query.orderBy('user.followersCount', 'DESC'); break;
-				case '-follower': query.orderBy('user.followersCount', 'ASC'); break;
+				case '+follower': query.orderBy(followers, 'DESC').addOrderBy('user.id', 'DESC'); break;
+				case '-follower': query.orderBy(followers, 'ASC').addOrderBy('user.id', 'ASC'); break;
 				case '+createdAt': query.orderBy('user.id', 'DESC'); break;
 				case '-createdAt': query.orderBy('user.id', 'ASC'); break;
 				case '+updatedAt': query.orderBy('user.updatedAt', 'DESC'); break;

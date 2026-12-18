@@ -211,7 +211,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkFavoriteIcon :saved="saved"/>
 					</button>
 					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
-						<i class="ti ti-paperclip"></i>
+						<i class="ti ti-folder-heart"></i>
 					</button>
 					<button v-if="standalone" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.share" @click="shareNote(appearNote.id)">
 						<i class="ti ti-share" aria-hidden="true"></i>

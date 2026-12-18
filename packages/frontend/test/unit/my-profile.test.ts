@@ -11,8 +11,16 @@ import My from '@/pages/my.vue';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 
+const { fetchProfile, update } = vi.hoisted(() => ({
+	fetchProfile: vi.fn(async () => ({ id: 'local', notesCount: 7, followingCount: 2, followersCount: 3 })),
+	update: vi.fn(),
+}));
+vi.mock('@/accounts.js', () => ({ updateCurrentAccount: update }));
+vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: fetchProfile }));
+vi.mock('@/instance.js', () => ({ instance: { federation: 'none', disableRegistration: true } }));
 const access = vi.hoisted(() => ({ admin: false, moderator: false }));
 vi.mock('@/i.js', () => ({
+	$i: { id: 'local' },
 	ensureSignin: vi.fn(),
 	get iAmModerator() { return access.moderator; },
 	get iAmAdmin() { return access.admin; },
@@ -23,7 +31,7 @@ vi.mock('@/utility/media-proxy.js', () => ({ getStaticImageUrl: (url: string) =>
 
 function renderProfile() {
 	const account = reactive({
-		username: 'linxi', host: null, description: 'My signature',
+		id: 'local', policies: { canInvite: false }, username: 'linxi', host: null, description: 'My signature',
 		bannerUrl: '/cover.png' as string | null, avatarDecorations: [{ id: 'frame' }],
 		badgeRoles: [{ name: 'Artist', iconUrl: '/badge.png' }, { name: 'Other', iconUrl: null }],
 	});
@@ -40,11 +48,25 @@ function renderProfile() {
 
 afterEach(() => {
 	cleanup();
+	vi.clearAllMocks();
 	access.admin = access.moderator = false;
 	delete preferState.disableShowingAnimatedImages;
 });
 
 describe('my profile header', () => {
+	test('refreshes cached profile counts without overwriting the rest of the account', async () => {
+		renderProfile();
+		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ notesCount: 7, followingCount: 2, followersCount: 3 }));
+		expect(fetchProfile).toHaveBeenCalledOnce();
+	});
+
+	test('ignores a late response after leaving the page', async () => {
+		const { view } = renderProfile();
+		view.unmount();
+		await Promise.resolve();
+		expect(update).not.toHaveBeenCalled();
+	});
+
 	test('uses the signed-in account and keeps profile, edit and navigation links separate', () => {
 		const { view } = renderProfile();
 		expect(view.container.querySelector('a[href="/settings"]')?.getAttribute('aria-label')).toBe(i18n.ts.settings);

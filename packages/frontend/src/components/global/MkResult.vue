@@ -24,6 +24,7 @@ import { prefer } from '@/preferences.js';
 const props = defineProps<{
 	type: 'empty' | 'notFound' | 'error';
 	text?: string;
+	emptyIcon?: `ti-${string}`;
 }>();
 
 const failedImage = ref<string | null>();
@@ -46,8 +47,8 @@ watch(() => props.type, (type, _, cleanup) => {
 
 const image = computed(() => props.type === 'empty' ? instance.infoImageUrl :
 	props.type === 'notFound' ? instance.notFoundImageUrl : offline.value ? null : instance.serverErrorImageUrl);
-const icon = computed(() => props.type === 'empty' ? 'ti-inbox' :
-	props.type === 'notFound' ? 'ti-eye-off' : offline.value ? 'ti-wifi-off' : 'ti-refresh');
+const icon = computed(() => props.type === 'empty' ? props.emptyIcon ?? 'ti-inbox' :
+	props.type === 'notFound' ? 'ti-file-search' : offline.value ? 'ti-wifi-off' : 'ti-refresh');
 const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._communityEditor.empty :
 	props.type === 'notFound' ? i18n.ts.notFound : offline.value ? i18n.ts._communityRecovery.offline : i18n.ts._viewFeedback.failed));
 </script>

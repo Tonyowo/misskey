@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkButton>
 		<MkButton v-if="watchFailed" small @click="refreshProgress">{{ i18n.ts.retry }}</MkButton>
 		<MkButton v-else-if="watched < episode.number" small rounded :disabled="!watchlist || savingProgress || progressLoading" @click="track">
-			<i class="ti ti-bookmark"></i> {{ labels.trackHere }}
+			<i class="ti ti-list-check"></i> {{ labels.trackHere }}
 		</MkButton>
 		<MkA v-else class="_link" to="/explore#subscriptions"><i class="ti ti-check"></i> {{ i18n.ts._watchlist.list }}</MkA>
 	</template>

@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<SearchMarker :keywords="['favorite', 'notes']">
 				<MkFolder>
-					<template #icon><i class="ti ti-star"></i></template>
+					<template #icon><i class="ti ti-bookmark"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.favoritedNotes }}</SearchLabel></template>
 					<MkFolder :defaultOpen="true">
 						<template #label>{{ i18n.ts.export }}</template>
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<SearchMarker :keywords="['clip', 'notes']">
 				<MkFolder>
-					<template #icon><i class="ti ti-star"></i></template>
+					<template #icon><i class="ti ti-folder-heart"></i></template>
 					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.clips }}</SearchLabel></template>
 					<MkFolder :defaultOpen="true">
 						<template #label>{{ i18n.ts.export }}</template>

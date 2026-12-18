@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="frame.body">
 		<div :class="$style.info"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ labels.reportHint }}</div>
 		<MkPagination :paginator="reports">
-			<template #empty><MkResult type="empty" :text="labels.noReports"/></template>
+			<template #empty><MkResult type="empty" emptyIcon="ti-shield-check" :text="labels.noReports"/></template>
 			<template #default="{ items }">
 				<div>
 					<details v-for="report in items" :key="report.id" :class="$style.record">

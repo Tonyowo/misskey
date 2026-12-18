@@ -18,7 +18,7 @@ export const scheduleSchema = {
 	},
 } as const;
 
-type Snapshot = NonNullable<MiCommunityWork['episodeSchedule']>;
+type Snapshot = NonNullable<MiCommunityWork['episodeSchedule']> & { titles?: Record<number, string> };
 
 // Reject partial responses before replacing the previous good snapshot. An explicit
 // empty page or blank airdate, on the other hand, can withdraw a schedule.
@@ -39,6 +39,7 @@ export async function bangumiSchedule(subject: string, request: (url: string) =>
 		page = tail;
 	}
 	const dates = new Map<number, string>();
+	const titles: Record<number, string> = {};
 	for (const value of page.data) {
 		const row = record(value);
 		if (row.subject_id != null && row.subject_id !== Number(subject)) throw new Error('Mismatched episode subject');
@@ -48,17 +49,31 @@ export async function bangumiSchedule(subject: string, request: (url: string) =>
 		const n = row.ep ?? row.sort;
 		if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 9999) continue;
 		if (typeof row.airdate !== 'string') throw new Error('Missing airdate');
-		// Bangumi uses the literal year 2099 for episodes without a date.
-		// Treat that marker like a blank, but still reject malformed snapshots.
-		const airdate = row.airdate === '2099' ? '' : row.airdate;
+		// Bangumi may give only the planned year or the placeholder 2099.
+		// Neither specifies a day. Still reject malformed full dates.
+		const normalized = row.airdate.trim()
+			.replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1-$2-$3')
+			.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (_, year: string, month: string, date: string) =>
+				year + '-' + month.padStart(2, '0') + '-' + date.padStart(2, '0'));
+		const airdate = /^(?:19|20)\d{2}$/.test(normalized) ? '' : normalized;
 		const day = releaseDay(airdate);
 		if (airdate && !day) throw new Error('Invalid episode date');
 		if (dates.has(n) && dates.get(n) !== day) throw new Error('Conflicting episode dates');
 		dates.set(n, day);
+		// Keep plot summaries out of the catalogue and titles out of calendar alerts.
+		for (const name of [row.name_cn, row.name]) {
+			if (typeof name !== 'string') continue;
+			const title = Array.from(name.replaceAll(String.fromCharCode(0), '').trim()).slice(0, 160).join('');
+			if (title) {
+				titles[n] = title;
+				break;
+			}
+		}
 	}
 	if (page.total && !dates.size) throw new Error('No usable regular episodes');
 	return {
 		checkedAt: new Date().toISOString(),
+		...(Object.keys(titles).length ? { titles } : {}),
 		dates: [...dates].filter(([, day]) => day).map(([n, day]) => ({ n, day })).sort((a, b) => a.day.localeCompare(b.day) || a.n - b.n),
 	};
 }
@@ -66,7 +81,7 @@ export async function bangumiSchedule(subject: string, request: (url: string) =>
 // Resolve only visible, explicitly linked sources at read time. Unlinking or hiding a
 // provider immediately removes its dates without copying them onto the primary work.
 export async function workSchedules(db: DataSource, works: Pick<MiCommunityWork, 'id' | 'episodes' | 'nextEpisodeDate' | 'total'>[]) {
-	const result = new Map<string, Snapshot>();
+	const result = new Map<string, Snapshot & { guide: { n: number; day: string; title: string }[] }>();
 	if (!works.length) return result;
 	const sources = await db.query<{ id: string; snapshot: Snapshot }[]>(`
 		SELECT w.id, s."episodeSchedule" AS snapshot
@@ -81,7 +96,12 @@ export async function workSchedules(db: DataSource, works: Pick<MiCommunityWork,
 		if (result.has(id)) continue;
 		const dates = snapshot.dates.filter(({ n, day }) => n > work.episodes && (!work.total || n <= work.total) &&
 			(!work.nextEpisodeDate || (n > work.episodes + 1 && day >= work.nextEpisodeDate)));
-		result.set(id, { ...snapshot, dates });
+		const days = new Map(snapshot.dates.map(ep => [ep.n, ep.day]));
+		const numbers = new Set([...days.keys(), ...Object.keys(snapshot.titles ?? {}).map(Number)]);
+		const guide = [...numbers].filter(n => Number.isInteger(n) && n > 0 && n <= (work.total || 9999))
+			.sort((a, b) => a - b)
+			.map(n => ({ n, day: days.get(n) ?? '', title: snapshot.titles?.[n] ?? '' }));
+		result.set(id, { checkedAt: snapshot.checkedAt, dates, guide });
 	}
 	return result;
 }

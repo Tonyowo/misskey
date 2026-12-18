@@ -13,7 +13,7 @@ vi.mock('@/i.js', async () => {
 	return { $i: reactive({ username: 'viewer', hasUnreadNotification: false, hasUnreadChatMessages: false, unreadNotificationsCount: 0, policies: { chatAvailability: 'available' } }) };
 });
 vi.mock('@/os.js', () => ({}));
-vi.mock('@/ui/_common_/common.js', () => ({ openInstanceMenu: vi.fn(), openToolsMenu: vi.fn() }));
+vi.mock('@/ui/_common_/common.js', () => ({ openToolsMenu: vi.fn() }));
 vi.mock('@/utility/lookup.js', () => ({ lookup: vi.fn() }));
 vi.mock('@/utility/clear-cache.js', () => ({ clearCache: vi.fn() }));
 vi.mock('@/utility/unison-reload.js', () => ({ unisonReload: vi.fn() }));

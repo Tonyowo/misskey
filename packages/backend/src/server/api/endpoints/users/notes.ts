@@ -4,6 +4,7 @@
  */
 
 import { Brackets } from 'typeorm';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -59,6 +60,7 @@ export const paramDef = {
 		userId: { type: 'string', format: 'misskey:id' },
 		withReplies: { type: 'boolean', default: false },
 		repliesOnly: { type: 'boolean', default: false },
+		profileView: { type: 'string', enum: ['posts', 'replies'] },
 		withRenotes: { type: 'boolean', default: true },
 		withChannelNotes: { type: 'boolean', default: false },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
@@ -104,12 +106,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// The fanout timeline is mixed. Filter before applying the page limit.
 			if (ps.repliesOnly && !isSelf) return [];
-			if (ps.repliesOnly || !this.serverSettings.enableFanoutTimeline) {
+			if (ps.repliesOnly || ps.profileView || !this.serverSettings.enableFanoutTimeline) {
 				const timeline = await this.getFromDb({
 					untilId,
 					sinceId,
 					limit: ps.limit,
-					repliesOnly: ps.repliesOnly,
+					repliesOnly: ps.repliesOnly || ps.profileView === 'replies',
+					postsOnly: ps.profileView === 'posts',
 					userId: ps.userId,
 					withChannelNotes: ps.withChannelNotes,
 					withFiles: ps.withFiles,
@@ -141,6 +144,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				excludeNoFiles: ps.withChannelNotes && ps.withFiles, // userTimelineWithChannel may include notes without files
 				excludePureRenotes: !ps.withRenotes,
 				noteFilter: note => {
+					if (this.serverSettings.federation === 'none' && note.userHost == null && note.renoteUserHost != null && isRenote(note) && !isQuote(note)) return false;
 					if (note.channel?.isSensitive && !isSelf) return false;
 					if (note.visibility === 'specified' && (!me || (me.id !== note.userId && !note.visibleUserIds.some(v => v === me.id)))) return false;
 					if (note.visibility === 'followers' && !isFollowing && !isSelf) return false;
@@ -171,6 +175,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		withFiles: boolean,
 		withRenotes: boolean,
 		repliesOnly?: boolean,
+		postsOnly?: boolean,
 	}, me: MiLocalUser | null) {
 		const mutingChannelIds = me
 			? await this.channelMutingService
@@ -188,7 +193,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.leftJoinAndSelect('reply.user', 'replyUser')
 			.leftJoinAndSelect('renote.user', 'renoteUser');
 
+		this.queryService.restrictProfileNotes(query);
 		if (ps.repliesOnly) query.andWhere('note.replyId IS NOT NULL');
+		if (ps.postsOnly) query.andWhere('note.replyId IS NULL');
 
 		if (ps.withChannelNotes) {
 			query.andWhere(new Brackets(qb => {

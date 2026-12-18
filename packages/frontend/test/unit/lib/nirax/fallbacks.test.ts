@@ -4,7 +4,8 @@
  */
 
 import { assert, describe, test } from 'vitest';
-import { createRouter, loginFallbackComponent } from './fixture.js';
+import { Nirax } from '@/lib/nirax.js';
+import { createRouter, loginFallbackComponent, privateComponent, notFoundRouteComponent } from './fixture.js';
 
 describe('[NIRAX] フォールバック', () => {
 	test('pushの際、ページが見つからなかったらforcePushを発火する', () => {
@@ -75,7 +76,7 @@ describe('[NIRAX] フォールバック', () => {
 		assert.strictEqual(router.current.route.path, '/:(*)');
 	});
 
-	test('loginRequiredなルートではコンポーネントを差し替えてshowLoginPopupを設定する', () => {
+	test('loginRequired uses the sign-in page without mutating shared routes', () => {
 		const router = createRouter('/', false);
 
 		router.init();
@@ -85,6 +86,50 @@ describe('[NIRAX] フォールバック', () => {
 		assert.strictEqual(router.current.route.path, '/private');
 		assert.ok('component' in router.current.route);
 		assert.strictEqual(router.current.route.component, loginFallbackComponent);
-		assert.strictEqual(router.current.props.get('showLoginPopup'), true);
+		assert.strictEqual(router.current.props.get('loginRoute'), '/private');
+
+		const member = createRouter('/private');
+		member.init();
+		assert.ok('component' in member.current.route);
+		assert.strictEqual(member.current.route.component, privateComponent);
+		assert.strictEqual(member.current.props.has('loginRoute'), false);
+	});
+
+	test('initial guest render and replace keep the destination and separate genuine 404s', () => {
+		const url = '/private?tab=alerts#today';
+		const router = createRouter(url, false);
+		assert.ok('component' in router.current.route);
+		assert.strictEqual(router.current.route.component, loginFallbackComponent);
+		router.init();
+		assert.strictEqual(router.getCurrentFullPath(), url);
+		router.replaceByPath('/');
+		router.replaceByPath(url);
+		assert.strictEqual(router.current.props.get('loginRoute'), '/private');
+		assert.strictEqual(router.getCurrentFullPath(), url);
+
+		const missing = createRouter('/missing', false);
+		missing.init();
+		assert.ok('component' in missing.current.route);
+		assert.strictEqual(missing.current.route.component, notFoundRouteComponent);
+		assert.strictEqual(missing.current.props.has('loginRoute'), false);
+	});
+
+	test('protected child routes do not mount their parent or expose route parameters to the login page', () => {
+		const router = new Nirax([{
+			path: '/nested',
+			component: privateComponent,
+			children: [{
+				path: '/:room',
+				loginRequired: true,
+				query: { invite: 'invite' },
+				component: privateComponent,
+			}],
+		}], '/nested/abc?invite=example', false, loginFallbackComponent);
+		router.init();
+		assert.ok('component' in router.current.route);
+		assert.strictEqual(router.current.route.component, loginFallbackComponent);
+		assert.isUndefined(router.current.child);
+		assert.deepStrictEqual([...router.current.props], [['loginRoute', '/nested']]);
+		assert.strictEqual(router.getCurrentFullPath(), '/nested/abc?invite=example');
 	});
 });

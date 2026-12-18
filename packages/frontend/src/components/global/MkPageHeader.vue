@@ -7,13 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div v-if="show" ref="el" :class="[$style.root, { [$style.panel]: communityPanel, [$style.home]: communityHome && hasTabs }]">
 	<div :class="[$style.upper, { [$style.slim]: narrow, [$style.thin]: thin_ }]">
 		<button v-if="communityPanel" type="button" class="_button" :class="$style.button" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-		<button v-else-if="!thin_ && mobileMenu && props.displayMyAvatar && $i" class="_button" :class="$style.button" :aria-label="i18n.ts.menu" @click="mobileMenu()">
-			<MkAvatar v-if="communityHome" :class="$style.avatar" :user="$i" :link="false"/>
-			<i v-else class="ti ti-menu-2" aria-hidden="true"></i>
-		</button>
-		<div v-else-if="!thin_ && (narrow || deviceKind === 'smartphone') && props.displayMyAvatar && $i" class="_button" @click="openAccountMenu">
+		<span v-else-if="!thin_ && mobileLayout && communityHome && props.displayMyAvatar && $i" :class="$style.button">
+			<MkAvatar :class="$style.avatar" :user="$i" :link="false" :preview="false"/>
+		</span>
+		<button v-else-if="!thin_ && !mobileLayout && (narrow || deviceKind === 'smartphone') && props.displayMyAvatar && $i" type="button" class="_button" :aria-label="i18n.ts.switchAccount" aria-haspopup="menu" @click="openAccountMenu">
 			<MkAvatar :class="$style.avatar" :user="$i"/>
-		</div>
+		</button>
 		<div v-else-if="!thin_ && narrow && !hideTitle" :class="$style.buttons"></div>
 
 		<template v-if="pageMetadata">
@@ -97,7 +96,7 @@ const emit = defineEmits<{
 }>();
 
 //const viewId = inject(DI.viewId);
-const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
+const mobileLayout = inject('communityMobileLayout', ref(false));
 const injectedPageMetadata = inject(DI.pageMetadata, ref(null));
 const pageMetadata = computed(() => props.overridePageMetadata ?? injectedPageMetadata.value);
 
@@ -123,11 +122,12 @@ const top = () => {
 };
 
 async function openAccountMenu(ev: PointerEvent) {
+	const anchor = ev.currentTarget;
 	const menuItems = await getAccountMenu({
 		withExtraOperation: true,
 	});
 
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+	os.popupMenu(menuItems, anchor);
 }
 
 function onTabClick(): void {
@@ -275,7 +275,7 @@ onUnmounted(() => {
 	position: relative;
 	border-radius: 5px;
 
-	&:hover {
+	&:is(button):hover {
 		background: rgba(0, 0, 0, 0.05);
 	}
 

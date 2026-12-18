@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<MkPagination :paginator="paginator">
 			<template #empty>
-				<MkResult type="empty" :text="i18n.ts._viewFeedback.saved">
+				<MkResult type="empty" emptyIcon="ti-bookmark" :text="i18n.ts._viewFeedback.saved">
 					<MkA class="_link" :class="$style.discover" to="/explore">{{ i18n.ts._community.discover }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</MkResult>
 			</template>
@@ -68,7 +68,7 @@ useGlobalEvent('favoriteChanged', (noteId, saved) => {
 
 definePage(() => ({
 	title: i18n.ts._communityProfile.saved,
-	icon: 'ti ti-star',
+	icon: 'ti ti-bookmark',
 }));
 </script>
 

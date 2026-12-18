@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <nav v-if="communityNavigation" ref="rootEl" :class="[$style.root, $style.community]" :aria-label="i18n.ts.navbar">
-	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="isActive(item.key) ? 'page' : undefined" @click="item.action">
+	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
 		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
-			<i v-if="item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
+			<i v-if="(item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)) || (item.key === 'profile' && $i?.hasUnreadAnnouncement)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
 		</span>
 		<span class="_nowrap" :class="$style.label">{{ item.label }}</span>
 	</button>
@@ -50,12 +50,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, useTemplateRef, watch } from 'vue';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
+import { navigationSection } from '@/utility/desktop-navigation.js';
 import { navbarItemDef } from '@/navbar.js';
 
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');
@@ -76,15 +77,14 @@ const primaryItems = [
 	{ key: 'profile', label: i18n.ts._community.myProfile, icon: 'ti ti-user', action: () => mainRouter.push('/my') },
 ];
 
-function isActive(key: string): boolean {
+const section = computed(() => {
+	const route = mainRouter.currentRef.value;
 	const path = mainRouter.currentRoute.value.path;
-	if (key === 'home') return path === '/' || path.startsWith('/timeline');
-	if (key === 'discover') return ['/explore', '/works', '/search', '/tags', '/channels'].some(base => path === base || path.startsWith(base + '/'));
-	if (key === 'messages') return path.startsWith('/my/messages') || path.startsWith('/chat') || path.startsWith('/my/notifications');
-	if (key === 'profile') return path === '/my' || path.startsWith('/my/') && !path.startsWith('/my/messages') && !path.startsWith('/my/notifications')
-		|| path === '/settings' || path.startsWith('/settings/') || (path === '/@:acct/:page?' && mainRouter.currentRef.value.props.get('acct') === $i?.username);
-	return false;
-}
+	const key = navigationSection(path, ['messages'], !!$i && route.props.get('acct') === $i.username, false);
+	if (key === 'explore' || key === 'kuping' || key === 'search' || /^\/(?:pages|gallery|play|about)(?:\/|$)/u.test(path)) return 'discover';
+	if (/^\/(?:settings|contact|invite|announcements|games|admin)(?:\/|$)/u.test(path)) return 'profile';
+	return key;
+});
 
 const primaryRoot = useTemplateRef('rootEl');
 const legacyRoot = useTemplateRef('legacyRootEl');
@@ -98,19 +98,13 @@ const menuIndicated = computed(() => {
 	return false;
 });
 
-const rootElHeight = ref(0);
-
-watch(rootEl, () => {
-	if (rootEl.value) {
-		rootElHeight.value = rootEl.value.offsetHeight;
-		window.document.body.style.setProperty('--MI-minBottomSpacing', 'var(--MI-minBottomSpacingMobile)');
-	} else {
-		rootElHeight.value = 0;
-		window.document.body.style.setProperty('--MI-minBottomSpacing', '0px');
-	}
-}, {
-	immediate: true,
-});
+watch(rootEl, (el, _, onCleanup) => {
+	if (!el) return;
+	const style = window.document.body.style;
+	const previous = style.getPropertyValue('--MI-minBottomSpacing');
+	style.setProperty('--MI-minBottomSpacing', 'var(--MI-minBottomSpacingMobile)');
+	onCleanup(() => style.setProperty('--MI-minBottomSpacing', previous));
+}, { immediate: true });
 </script>
 
 <style lang="scss" module>

@@ -68,7 +68,8 @@ useScrollPositionKeeper(rootEl);
 const router = useRouter();
 
 router.useListener('same', () => {
-	scrollToTop();
+	// Cached views also receive router events. Keep their reading position.
+	if (rootEl.value?.isConnected) scrollToTop();
 });
 
 function scrollToTop() {

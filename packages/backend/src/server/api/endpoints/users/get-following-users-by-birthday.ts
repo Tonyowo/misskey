@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
+import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 import type {
 	FollowingsRepository,
@@ -91,6 +92,8 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
 		@Inject(DI.followingsRepository)
@@ -104,6 +107,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere('following.followerId = :userId', { userId: me.id })
 				.innerJoin(this.userProfilesRepository.metadata.targetName, 'followeeProfile', 'followeeProfile.userId = following.followeeId');
 
+			if (this.serverSettings.federation === 'none') {
+				query.innerJoin('following.followee', 'followee').andWhere('followee.host IS NULL AND followee.movedToUri IS NULL');
+			}
 			query.select('following.followeeId', 'user_id');
 			query.addSelect('get_birthday_date(followeeProfile.birthday)', 'birthday_date');
 

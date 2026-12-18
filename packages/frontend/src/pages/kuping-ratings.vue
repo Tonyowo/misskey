@@ -5,26 +5,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <section class="_panel" :class="$style.panel">
-	<slot name="intro"/>
+	<div :class="$style.intro">
+		<XCover :work="work"/>
+		<div>
+			<slot name="intro"/>
+			<div v-if="summary" :class="$style.scores">
+				<button v-if="summary.count" class="_button" :aria-expanded="expanded" :aria-label="kp.histogram + ' · ' + summary.average.toFixed(1) + ' · ' + i18n.tsx._kuping.voters({ n: summary.count })" @click="expanded = !expanded">
+					<strong>{{ summary.average.toFixed(1) }}</strong>
+					<span :class="$style.stars" aria-hidden="true"><span :style="{ width: summary.average * 10 + '%' }">★★★★★</span>★★★★★</span>
+					<small>{{ i18n.tsx._kuping.voters({ n: summary.count }) }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
+				</button>
+				<small v-else :class="$style.unrated"><span aria-hidden="true">☆☆☆☆☆</span> {{ kp.noScore }}</small>
+			</div>
+		</div>
+	</div>
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="failed" @retry="load"/>
 	<template v-else-if="summary">
-		<details v-if="summary.count" :class="$style.scores">
-			<summary>
-				<strong>{{ summary.average.toFixed(1) }}</strong>
-				<span :class="$style.stars" aria-hidden="true"><span :style="{ width: summary.average * 10 + '%' }">★★★★★</span>★★★★★</span>
-				{{ i18n.tsx._kuping.voters({ n: summary.count }) }}
-				<i class="ti ti-chevron-down" aria-hidden="true"></i>
-			</summary>
-			<div :aria-label="kp.histogram">
-				<div v-for="n in [5, 4, 3, 2, 1]" :key="n" :class="$style.bucket">
-					<span>{{ n }} ★</span>
-					<progress :value="summary.distribution[n - 1]" :max="summary.count" :aria-label="n + ' ★'"></progress>
-					<span>{{ summary.distribution[n - 1] }}</span>
-				</div>
-			</div>
-		</details>
-		<small v-else :class="$style.unrated">{{ kp.noScore }}</small>
+		<XDistribution v-if="expanded && summary.count" :ratings="summary"/>
 		<button v-if="$i && summary.followingReviews" class="_button" :class="$style.friends" :disabled="busy || loading" @click="showFriends">
 			<i class="ti ti-users" aria-hidden="true"></i>
 			<span>{{ i18n.tsx._kuping.friendsTotal({ n: summary.followingReviews }) }}</span>
@@ -33,15 +31,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<div :class="$style.actions">
 			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="busy || stale" :aria-pressed="entry.status === state" @click="mark(state)">
-				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-circle-check'][i]" aria-hidden="true"></i>{{ labels[i] }}
+				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-eye'][i]" aria-hidden="true"></i>{{ labels[i] }}
 			</button>
 			<button class="_button" :aria-label="entry.score ? kp.myScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="busy || stale" :aria-expanded="editing" @click="edit">
 				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
 			</button>
 		</div>
-		<button v-if="entry.version && !editing" class="_textButton" :class="$style.record" :disabled="busy" @click="openJournal(workId, load)">
-			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
-		</button>
 		<form v-if="editing" :class="$style.editor" @submit.prevent="submit">
 			<div :class="$style.line">
 				<strong>{{ kp.myScore }}</strong>
@@ -88,6 +83,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</form>
 		<p v-if="stale" role="alert">{{ kp.ratingStale }} <button class="_button _link" @click="load">{{ i18n.ts.reload }}</button></p>
 	</template>
+	<div v-if="$i" :class="$style.tools">
+		<button v-if="summary && !failed && !loading && entry.version && !editing" class="_textButton" :class="$style.record" :disabled="busy" @click="openJournal(workId, load)">
+			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
+		</button>
+		<slot name="alerts"/>
+	</div>
 	<slot name="description"/>
 </section>
 <slot/>
@@ -121,20 +122,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onActivated, onDeactivated, ref, shallowRef } from 'vue';
+import { computed, inject, nextTick, onActivated, onDeactivated, ref, shallowRef, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { changedWorkScore } from '@/composables/work-score.js';
+import { mainRouter, useRouter } from '@/router.js';
+import { changedWorkScore, sidebarScoreKey } from '@/composables/work-score.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 
 import { openJournal } from './kuping-journal.js';
+import XCover from './kuping-cover.vue';
+import XDistribution from './kuping-distribution.vue';
 import XInteractions from './kuping-interactions.vue';
 
+const expanded = ref(false);
 const share = ref(false);
 const sorts = ['latest', 'hot', 'following'] as const;
 const visibleSorts = $i ? sorts : sorts.slice(0, 2);
@@ -280,9 +285,27 @@ async function showFriends() {
 }
 
 const returnToFriends = ref(false);
+const sidebar = inject(sidebarScoreKey, null);
+const active = ref(true);
+if (sidebar && useRouter() === mainRouter) {
+	watchEffect(onCleanup => {
+		const route = mainRouter.currentRef.value;
+		if (!active.value || !summary.value || route.route.path !== '/works/:workId' || route.props.get('workId') !== workId) return;
+		const { average, count, distribution } = summary.value;
+		const score = { id: workId, average, count, distribution };
+		sidebar.value = score;
+		onCleanup(() => {
+			if (sidebar.value === score) sidebar.value = undefined;
+		});
+	});
+}
 let returning = false;
-onDeactivated(() => returning = true);
+onDeactivated(() => {
+	active.value = false;
+	returning = true;
+});
 onActivated(() => {
+	active.value = true;
 	if ($i && returning) {
 		if (returnToFriends.value && sort.value === 'following') void showFriends();
 		else void changeSort(sort.value, true);
@@ -340,42 +363,55 @@ void load();
 	small { color: var(--home-muted, var(--MI_THEME-fg)); }
 	summary { cursor: pointer; }
 }
-.scores {
-	margin-top: 12px;
-	summary { display: flex; align-items: center; gap: 7px; font-size: 13px; min-height: 36px; }
-	strong { font-size: 21px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+.intro {
+	display: grid;
+	grid-template-columns: min(31%, 143px) minmax(0, 1fr);
+	gap: clamp(14px, 3vw, 24px);
+	align-items: center;
+	> :first-child { align-self: start; width: 100%; }
 }
+.scores {
+	margin-top: 8px;
+	button, .unrated { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; min-height: 36px; line-height: 1.5; }
+	button { width: 100%; }
+	strong { font-size: 24px; color: color-mix(in srgb, var(--MI_THEME-fg) 35%, var(--MI_THEME-warn)); }
+	small { font-size: 13px; }
+}
+.unrated span { font-size: 17px; color: var(--home-muted, var(--MI_THEME-fg)); opacity: .65; }
 .stars {
 	white-space: nowrap;
 	display: inline-block;
 	line-height: 1;
 	position: relative;
-	font-size: 17px;
+	font-size: 18px;
 	color: var(--MI_THEME-divider);
-	span { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: #ffa51c; }
+	span { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--MI_THEME-warn); }
 }
-.bucket {
-	display: grid;
-	grid-template-columns: 34px 1fr 40px;
-	align-items: center;
-	font-size: 13px;
-	min-height: 24px;
-	progress { width: 100%; accent-color: #ffa51c; }
+@media (max-width: 600px) {
+	.scores {
+		margin-top: 3px;
+		button { gap: 0 4px; }
+		strong { font-size: 20px; }
+		small { font-size: 12px; }
+	}
+	.stars { font-size: 14px; }
+	.intro { gap: 14px; }
 }
-.unrated { display: block; margin-top: 14px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
 .record { min-height: 40px; font-size: 14px; }
 .actions {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 6px;
-	margin: 12px 0;
+	margin: 14px 0 10px;
 	button {
 		background: var(--MI_THEME-bg);
 		border-radius: 22px;
-		font-size: 13px;
+		font-size: 14px;
 		font-weight: 600;
+		@media (max-width: 600px) { font-size: 13px; }
 		min-height: 40px;
-		i { margin-right: 3px; }
+		i { margin-right: 4px; }
 		&:last-child { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
 		&[aria-pressed=true] { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
 	}
@@ -393,6 +429,8 @@ void load();
 		padding: 12px;
 		border: 1px solid var(--MI_THEME-divider);
 		border-radius: 12px;
+		min-height: 116px;
+		&:focus { outline: 2px solid var(--MI_THEME-accent); }
 		background: var(--MI_THEME-bg);
 		color: inherit;
 		font: inherit;
@@ -448,7 +486,7 @@ void load();
 	gap: 8px;
 	> :first-child { margin-right: auto; }
 	b, small { flex: none; font-size: 13px; }
-	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
 	input { accent-color: var(--MI_THEME-accent); }
 	button { min-height: 34px; min-width: 32px; }
 }
@@ -456,23 +494,23 @@ void load();
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: #ffa51c;
+	color: var(--MI_THEME-warn);
 	label {
 		cursor: pointer;
 		position: relative;
 		display: grid;
 		align-items: center;
 		height: 46px;
-		width: min(6.5vw, 26px);
+		width: min(6.5vw, 23px);
 		overflow: hidden;
-		font-size: 31px;
+		font-size: clamp(28px, 8vw, 35px);
 		&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
 		svg { position: absolute; width: 1em; height: 1em; pointer-events: none; }
 		&:nth-child(odd) svg { right: -0.5em; }
 		&:nth-child(even) svg { left: -0.5em; }
 		input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
 	}
-	strong { margin-left: 10px; font-size: 19px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
+	strong { margin-left: 10px; font-size: 19px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
 }
 .focus {
 	background: var(--MI_THEME-accentedBg);

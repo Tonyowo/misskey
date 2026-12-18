@@ -305,7 +305,22 @@ describe('AnnouncementService', () => {
 		});
 	});
 
-	describe.todo('read', () => {
-		// TODO
+	describe('read', () => {
+		test('repeated reads are idempotent and leave other users unread', async () => {
+			const user = await createUser();
+			const other = await createUser();
+			const announcement = await createAnnouncement();
+			await announcementService.read(user, announcement.id);
+			await announcementService.read(user, announcement.id);
+			expect(await announcementService.getUnreadAnnouncements(user)).toHaveLength(0);
+			expect(await announcementService.getUnreadAnnouncements(other)).toHaveLength(1);
+			expect(await announcementReadsRepository.countBy({ userId: user.id, announcementId: announcement.id })).toBe(1);
+		});
+
+		test('a failed write cannot be reported as read', async () => {
+			const user = await createUser();
+			await expect(announcementService.read(user, genAidx(Date.now()))).rejects.toThrow();
+			expect(globalEventService.publishMainStream).not.toHaveBeenCalled();
+		});
 	});
 });

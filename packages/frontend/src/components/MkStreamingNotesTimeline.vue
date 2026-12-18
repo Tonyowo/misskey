@@ -14,10 +14,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-else ref="rootEl">
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="$style.new">
-			<div :class="$style.newBg1"></div>
-			<div :class="$style.newBg2"></div>
-			<button class="_button" :class="$style.newButton" @click="releaseQueue()"><i class="ti ti-circle-arrow-up"></i> {{ i18n.ts.newNote }}</button>
+		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="[$style.new, { [$style.floating]: smartUpdates }]">
+			<div v-if="!smartUpdates" :class="$style.newBg1"></div>
+			<div v-if="!smartUpdates" :class="$style.newBg2"></div>
+			<button type="button" class="_button" :class="$style.newButton" @click="releaseQueue()">
+				<i class="ti ti-arrow-up" aria-hidden="true"></i> {{ i18n.ts.newNote }}
+				<span v-if="smartUpdates" aria-live="polite">{{ paginator.queuedAheadItemsCount.value > 99 ? '99+' : paginator.queuedAheadItemsCount.value }}</span>
+			</button>
 		</div>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
@@ -62,6 +65,7 @@ import type { BasicTimelineType } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
+import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
@@ -87,6 +91,7 @@ const props = withDefaults(defineProps<{
 	withRenotes?: boolean;
 	withReplies?: boolean;
 	groupReplies?: boolean;
+	smartUpdates?: boolean;
 	visitorPreview?: boolean;
 	homeCard?: boolean;
 	withSensitive?: boolean;
@@ -225,7 +230,7 @@ const POLLING_INTERVAL =
 	prefer.s.pollingInterval === 3 ? MIN_POLLING_INTERVAL :
 	MIN_POLLING_INTERVAL;
 
-if (!store.s.realtimeMode) {
+if (!store.s.realtimeMode && !props.smartUpdates) {
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
 		paginator.fetchNewer({
@@ -271,7 +276,7 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 });
 
 function releaseQueue() {
-	paginator.releaseQueue();
+	paginator.releaseQueue(props.smartUpdates);
 	scrollToTop(rootEl.value!);
 }
 
@@ -294,6 +299,7 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 }
 
 const stream = store.s.realtimeMode ? useStream() : null;
+if (props.smartUpdates) useLiveFeed(rootEl, paginator, stream, POLLING_INTERVAL);
 
 const connections = {
 	antenna: null as Misskey.IChannelConnection<Misskey.Channels['antenna']> | null,
@@ -515,6 +521,33 @@ function loadOnAppear() {
 	width: 100%;
 	box-sizing: border-box;
 	padding: calc(10px + var(--gapFill)) 0 10px 0;
+}
+
+.new.floating {
+	height: 0;
+	padding: 0;
+	pointer-events: none;
+	overflow-anchor: none;
+
+	.newButton {
+		pointer-events: auto;
+		transform: translateY(8px);
+		min-height: 40px;
+		padding: 0 16px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-weight: 600;
+		box-shadow: var(--home-shadow, 0 3px 12px rgb(0 0 0 / 14%));
+
+		> span {
+			min-width: 1.5em;
+			line-height: 1.5;
+			border-radius: 999px;
+			background: rgb(255 255 255 / 20%);
+			font-variant-numeric: tabular-nums;
+		}
+	}
 }
 
 /* 疑似progressive blur */

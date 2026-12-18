@@ -6,27 +6,63 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<div :class="feed.bar">
+		<div :class="[feed.bar, role && $style.roleHeader]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<strong>{{ episode ? i18n.ts._watchlist.discuss : match ? match.character ? hub.character : hub.work : i18n.ts._community.topic }}</strong>
-			<MkA to="/search" :aria-label="i18n.ts.search"><i class="ti ti-search" aria-hidden="true"></i></MkA>
+			<strong>{{ role ? kp.characterTopic : episode ? i18n.ts._watchlist.discuss : match ? match.character ? hub.character : hub.work : i18n.ts._community.topic }}</strong>
+			<div v-if="role && origin">
+				<button class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + '/works/' + origin.id + '/characters/' + role.id)"><i class="ti ti-share" aria-hidden="true"></i></button>
+				<MkA to="/search" :aria-label="i18n.ts.search"><i class="ti ti-search" aria-hidden="true"></i></MkA>
+			</div>
+			<MkA v-else to="/search" :aria-label="i18n.ts.search"><i class="ti ti-search" aria-hidden="true"></i></MkA>
 		</div>
 	</template>
 	<div :class="feed.feed">
 		<section v-if="tagName" class="_panel" :class="$style.panel">
-			<div :class="$style.heading">
-				<img v-if="image && broken !== image" :class="feed.cover" :src="image" alt="" referrerpolicy="no-referrer" @error="broken = image"/>
+			<div :class="[$style.heading, role && $style.character]">
+				<XFace v-if="role" :class="$style.portrait" :role="role"/>
+				<img v-else-if="image && broken !== image" :class="feed.cover" :src="image" alt="" referrerpolicy="no-referrer" @error="broken = image"/>
 				<i v-else :class="[feed.cover, match ? categoryIcon(match.category.icon) : 'ti ti-hash']" aria-hidden="true"></i>
 				<div :class="$style.name">
-					<h2>{{ episode ? part?.work : match ? match.character ?? match.work.tag : '# ' + tag }} <template v-if="episode">· {{ i18n.tsx._watchlist.episode({ n: episode }) }}</template></h2>
-					<MkA v-if="!prefer.s.devMode" :class="$style.more" :to="$i ? '/explore#subscriptions' : '/explore#topics'">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} · {{ $i ? i18n.ts._community.myTopics : i18n.ts._community.findTopics }}</MkA>
-					<button v-else class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+					<template v-if="role">
+						<h2>{{ role.name }}</h2>
+						<div v-if="role.original !== role.name" :class="$style.more">{{ role.original }}</div>
+						<div v-if="role.actors.length" :class="$style.more">{{ kp.voiceCast }} · <template v-for="(actor, index) in role.actors" :key="actor.id"><template v-if="index"> / </template><span :class="$style.actor">{{ actor.name }}</span></template></div>
+						<small v-if="role.main" :class="$style.lead">{{ kp.leadRole }}</small>
+					</template>
+					<template v-else>
+						<h2>{{ episode ? part?.work : match ? match.character ?? match.work.tag : '# ' + tag }} <template v-if="episode">· {{ i18n.tsx._watchlist.episode({ n: episode }) }}</template></h2>
+						<MkA v-if="!prefer.s.devMode" :class="$style.more" :to="$i ? '/explore#subscriptions' : '/explore#topics'">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} · {{ $i ? i18n.ts._community.myTopics : i18n.ts._community.findTopics }}</MkA>
+						<button v-else class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+					</template>
 				</div>
 				<button v-if="$i" type="button" class="_button" :class="feed.pill" :disabled="loading || saving || failed" :aria-pressed="followed" :aria-label="followed ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic" @click="toggle(tagName)">
 					<i :class="followed ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i>
 					{{ followed ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
 			</div>
+			<template v-if="role && origin">
+				<details v-if="role.summary" :class="$style.bio">
+					<summary>{{ kp.castBio }}</summary>
+					<p :class="$style.intro">{{ role.summary }}</p>
+				</details>
+				<MkA :to="'/works/' + origin.id" :class="$style.work">
+					<XCover :work="origin"/>
+					<span>{{ origin.title }}<small>{{ [kp.castFrom, origin.categoryName, origin.year || ''].filter(Boolean).join(' · ') }}</small></span>
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+				<details v-if="origin.relatedWorks.length" :class="$style.bio">
+					<summary>{{ kp.castWorks }} ({{ origin.relatedWorks.length }})</summary>
+					<MkA v-for="item in origin.relatedWorks" :key="item.id" :to="'/works/' + item.id" :class="$style.work">
+						<XCover :work="item"/>
+						<span>{{ item.title }}<small>{{ [item.categoryName, item.year || ''].filter(Boolean).join(' · ') }}</small></span>
+						<i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+				</details>
+				<div :class="$style.actions">
+					<a :href="'https://bgm.tv/character/' + role.id" target="_blank" rel="noopener noreferrer" class="_link">Bangumi <i class="ti ti-external-link" aria-hidden="true"></i></a>
+					<button v-if="$i" class="_textButton" @click="post"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
+				</div>
+			</template>
 			<p v-if="match && !match.character && !episode && match.work.description" :class="$style.intro">{{ match.work.description }}</p>
 			<MkA v-if="episode && match" :to="topicPath(match.tags[0])" class="_link"><i class="ti ti-books" aria-hidden="true"></i> {{ match.work.tag }}</MkA>
 			<XProgress v-if="match?.work.episodes && !match.character" :key="match.tags[0]" :tag="match.tags[0]" :total="match.work.episodes" :category="match.category.parent || match.category.id" :episode="episode"/>
@@ -39,12 +75,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.ts._community.topicSyncError }}
 				<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 			</div>
-			<div :class="$style.hint">
+			<div v-if="!role" :class="$style.hint">
 				<i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communitySeason.spoiler }}
 				<button v-if="$i" class="_textButton" :aria-label="i18n.ts._community.topicPost" :title="i18n.ts._community.topicPost" @click="post"><i class="ti ti-pencil" aria-hidden="true"></i></button>
 			</div>
 		</section>
-		<div :class="[feed.tabs, $style.filters]" role="group" :aria-label="i18n.ts.filter">
+		<XCast v-if="origin && role" :work="origin" :current="role"/>
+		<div :class="[feed.tabs, $style.filters, role && $style.roleTabs]" role="group" :aria-label="i18n.ts.filter">
 			<button v-for="item in visibleFilters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="filter = item.key">{{ item.label }}</button>
 		</div>
 		<MkPagination v-if="filter === 'creations'" :key="feedKey" :paginator="gallery">
@@ -71,6 +108,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref } from 'vue';
+import type { entities } from 'misskey-js';
+import XFace from './kuping-face.vue';
+import XCast from './kuping-cast.vue';
+import XCover from './kuping-cover.vue';
 import { instance } from '@/instance.js';
 import { categoryIcon, findWork } from '@/utility/interest-directory.js';
 import MkPagination from '@/components/MkPagination.vue';
@@ -80,6 +121,8 @@ import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js'
 import XProgress from './watch-progress.vue';
 import { parseEpisode } from '@/utility/watchlist.js';
 import feed from './community-feed.module.scss';
+import { url } from '@@/js/config.js';
+import { shareUrl } from '@/utility/share-url.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
@@ -97,6 +140,8 @@ import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
 	tag: string;
+	origin?: entities.WorksShowResponse;
+	role?: entities.WorksShowResponse['cast'][number];
 }>();
 
 const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
@@ -104,9 +149,11 @@ const tagName = computed(() => topicName(props.tag));
 const followed = computed(() => tagName.value != null && topics.value.includes(tagName.value));
 const communityHome = inject('communityHome', ref(false));
 const covers = useTopicCovers();
+const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
-const part = computed(() => parseEpisode(tagName.value ?? ''));
+const part = computed(() => props.role ? null : parseEpisode(tagName.value ?? ''));
 const match = computed(() => {
+	if (props.role) return;
 	const rows = instance.interestCategories ?? [];
 	if (part.value) {
 		const parent = findWork(rows, part.value.work);
@@ -132,9 +179,9 @@ const filters = [
 	{ key: 'polls', label: i18n.ts.poll },
 	{ key: 'fans', label: hub.fans },
 ] as const;
-const visibleFilters = computed(() => filters.filter(item => (item.key !== 'fans' || $i) && (item.key !== 'creations' || (match.value && !episode.value))));
+const visibleFilters = computed(() => props.role ? [filters[1], filters[0], filters[2]] : filters.filter(item => (item.key !== 'fans' || $i) && (item.key !== 'creations' || (match.value && !episode.value))));
 const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: { topic: tagName.value ?? props.tag } }));
-const filter = ref<typeof filters[number]['key']>('latest');
+const filter = ref<typeof filters[number]['key']>(props.role ? 'popular' : 'latest');
 const feedKey = computed(() => JSON.stringify([filter.value, tags.value]));
 const { people, busy, error, recommend } = useCreatorSuggestions(() => filter.value === 'fans' && tagName.value ? tags.value : null, true);
 
@@ -149,14 +196,15 @@ const paginator = computed(() => new Paginator('notes/search-by-tag', {
 
 async function post() {
 	if (!$i || !tagName.value) return;
-	const parent = episode.value ? part.value?.work : match.value?.character ? match.value.tags[0] : undefined;
+	const parent = props.origin ? props.origin.tag : episode.value ? part.value?.work : match.value?.character ? match.value.tags[0] : undefined;
 	await os.post(discussionPost(tagName.value, $i.id, parent, episode.value));
 	if (['latest', 'media', 'polls'].includes(filter.value)) await paginator.value.reload();
 }
 
 function back() {
-	if (router === mainRouter && window.history.length > 1) window.history.back();
-	else router.push('/explore', { hash: 'topics' });
+	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else if (props.origin) router.replace('/works/:workId', { params: { workId: props.origin.id } });
+	else router.replace('/explore', { hash: 'topics' });
 }
 
 function more(ev: PointerEvent) {
@@ -167,12 +215,62 @@ function more(ev: PointerEvent) {
 }
 
 definePage(() => ({
-	title: props.tag,
+	title: props.role?.name ?? props.tag,
 	icon: 'ti ti-hash',
 }));
 </script>
 
 <style lang="scss" module>
+.actor { display: inline-block; max-width: 100%; }
+.roleHeader.roleHeader {
+	grid-template-columns: 88px minmax(0, 1fr) 88px;
+	> button { width: 48px; }
+	> div { display: flex; justify-content: end; }
+	> div > * { display: grid; place-items: center; width: 44px; height: 44px; font-size: 18px; }
+}
+.character {
+	.more { line-height: 1.6; min-height: auto; margin-top: 3px; }
+	> button { flex-shrink: 0; }
+}
+.lead {
+	display: inline-block;
+	font-size: 12px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 12px;
+	padding: 2px 9px;
+	margin-top: 4px;
+}
+.portrait.portrait { width: 76px; height: 76px; }
+.bio {
+	margin-top: 10px;
+	summary { cursor: pointer; color: var(--MI_THEME-accent); line-height: 40px; }
+}
+.actions {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: .92rem;
+	margin-bottom: -8px;
+	a, button { line-height: 40px; }
+}
+.work {
+	display: grid;
+	grid-template-columns: 46px minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	margin-top: 10px;
+	border-top: solid 1px var(--MI_THEME-divider);
+	padding-block: 12px 4px;
+	overflow-wrap: anywhere;
+	font-weight: 600;
+	small { display: block; margin-top: 4px; font-weight: 400; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+}
+.roleTabs button { flex: 0 0 auto; min-height: 44px; }
+@media (max-width: 600px) {
+	.portrait.portrait { width: 62px; height: 62px; }
+	.roleTabs button { flex: 1; }
+}
 .filters button {
 	padding-inline: clamp(6px, 2vw, 16px);
 }
@@ -221,6 +319,7 @@ definePage(() => ({
 }
 
 .name {
+	overflow-wrap: anywhere;
 	flex: 1;
 	min-width: 0;
 

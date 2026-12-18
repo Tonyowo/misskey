@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XCover :work="item"/>
 		<div :class="$style.info">
 			<strong>{{ item.title }}</strong>
-			<small>{{ [item.categoryName, item.year || '', item.mediaInfo, item.aliases].filter(Boolean).join(' · ') }}</small>
+			<small>{{ [item.categoryName, item.year || '', mediaLine(item.mediaInfo), item.aliases].filter(Boolean).join(' · ') }}</small>
 		</div>
 		<MkA v-if="item.workId" :to="'/works/' + item.workId" class="_link">{{ i18n.ts._communityWorks.work }}</MkA>
 		<MkButton v-else rounded small :disabled="saving" @click="add(item)">{{ kp.addTitle }}</MkButton>
@@ -28,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { mediaLine } from './kuping-media.js';
 import { workCategories } from '@/utility/interest-directory.js';
 import { onUnmounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
@@ -79,7 +80,7 @@ async function add(item: entities.WorksLookupResponse[number]) {
 	saving.value = true;
 	try {
 		const result = await os.confirm({
-			type: 'question', plainText: true, okText: kp.addTitle, title: [item.categoryName, item.year || '', item.mediaInfo].filter(Boolean).join(' · '),
+			type: 'question', plainText: true, okText: kp.addTitle, title: [item.categoryName, item.year || '', mediaLine(item.mediaInfo)].filter(Boolean).join(' · '),
 			text: i18n.tsx._kuping.confirmTitle({ title: item.title }),
 		});
 		if (result.canceled || controller.signal.aborted) return;

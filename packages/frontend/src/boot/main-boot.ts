@@ -129,6 +129,10 @@ export async function mainBoot() {
 
 		function onAnnouncementCreated(ev: { announcement: Misskey.entities.Announcement }) {
 			const announcement = ev.announcement;
+			if (!$i || $i.unreadAnnouncements.some(a => a.id === announcement.id)) return;
+			if (!announcement.silence && !announcement.isRead) {
+				updateCurrentAccount({ unreadAnnouncements: [announcement, ...$i.unreadAnnouncements], hasUnreadAnnouncement: true });
+			}
 			if (announcement.display === 'dialog') {
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkAnnouncementDialog.vue')), {
 					announcement,
@@ -368,7 +372,7 @@ export async function mainBoot() {
 			});
 
 			main.on('readAllAnnouncements', () => {
-				updateCurrentAccount({ hasUnreadAnnouncement: false });
+				updateCurrentAccount({ hasUnreadAnnouncement: false, unreadAnnouncements: [] });
 			});
 
 			// 個人宛てお知らせが発行されたとき

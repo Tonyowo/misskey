@@ -1,8 +1,69 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import WS from 'vitest-websocket-mock';
 import Stream from '../src/streaming.js';
 
 describe('Streaming', () => {
+	test('slow handshakes, backoff and subscriptions across a reconnect', async () => {
+		vi.useFakeTimers();
+		const sockets: Socket[] = [];
+		class Socket extends EventTarget {
+			public static readonly CLOSING = 2;
+			public readyState = 0;
+			public messages: string[] = [];
+
+			constructor(public url: string) {
+				super();
+				sockets.push(this);
+			}
+
+			public open(): void {
+				this.readyState = 1;
+				this.dispatchEvent(new Event('open'));
+			}
+
+			public send(message: string): void {
+				this.messages.push(message);
+			}
+
+			public close(): void {
+				this.readyState = 3;
+				this.dispatchEvent(new Event('close'));
+			}
+		}
+
+		const stream = new Stream('https://misskey.test', { token: 'a+b' }, { WebSocket: Socket });
+		try {
+			stream.useChannel('main');
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(sockets).toHaveLength(1);
+			expect(sockets[0].readyState).toBe(0);
+			sockets[0].open();
+			expect(stream.state).toBe('connected');
+			sockets[0].close();
+			expect(stream.state).toBe('reconnecting');
+			stream.heartbeat();
+			stream.useChannel('chat', { other: 'alice' });
+			stream.once('_connected_', () => { stream.useChannel('chat', { other: 'bob' }); });
+			await vi.advanceTimersByTimeAsync(999);
+			expect(sockets).toHaveLength(1);
+			await vi.advanceTimersByTimeAsync(501);
+			expect(sockets).toHaveLength(2);
+			expect(sockets[1].url).not.toBe(sockets[0].url);
+			expect(new URL(sockets[1].url).searchParams.get('i')).toBe('a+b');
+			sockets[1].open();
+			expect(sockets[1].messages.map(m => JSON.parse(m).body.params?.other ?? 'main')).toEqual(['main', 'alice', 'bob']);
+			sockets[1].close();
+			await vi.advanceTimersByTimeAsync(1599);
+			expect(sockets).toHaveLength(2);
+			stream.close();
+			await vi.advanceTimersByTimeAsync(30000);
+			expect(sockets).toHaveLength(2);
+		} finally {
+			stream.close();
+			vi.useRealTimers();
+		}
+	});
+
 	test('useChannel', async () => {
 		const server = new WS('wss://misskey.test/streaming');
 		const stream = new Stream('https://misskey.test', { token: 'TOKEN' });

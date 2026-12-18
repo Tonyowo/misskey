@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 						</div>
 						<div :class="card.stats">
-							<MkA :to="userPage(user, 'notes')">
+							<MkA :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
 							</MkA>
@@ -174,6 +174,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
+import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';

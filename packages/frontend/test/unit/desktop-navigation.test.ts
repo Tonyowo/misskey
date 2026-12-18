@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
+import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-navigation.js';
 
 describe('desktop community navigation', () => {
 	test('compact mode shows the same destinations for legacy and community accounts', () => {
@@ -30,4 +30,22 @@ describe('desktop community navigation', () => {
 	test('keeps custom items in order and removes empty sections left by duplicate entries', () => {
 		expect(getDesktopNavigationItems(['publish', '-', 'messages', '-', 'profile', '-', 'announcements', '-', 'chat'])).toEqual(['messages', '-', 'profile', '-', 'announcements']);
 	});
+});
+
+test('navigation follows details without double-selecting parent and pinned items', () => {
+	const menu = getDesktopNavigationItems([], true);
+	const section = (path: string, pins: string[] = []) => navigationSection(path, [...menu, ...pins], false, true);
+	expect(section('/notes/:noteId/:initialTab?')).toBe('home');
+	expect(section('/timeline')).toBe('home');
+	expect(section('/works/library')).toBe('kuping');
+	expect(section('/my/notifications')).toBe('messages');
+	expect(section('/chat/room/:roomId')).toBe('messages');
+	expect(section('/my/notifications', ['notifications'])).toBe('notifications');
+	expect(section('/channels/:channelId')).toBe('explore');
+	expect(section('/channels/:channelId', ['channels'])).toBe('channels');
+	expect(section('/my/drive/folder/:folder')).toBe('profile');
+	expect(section('/my/drive/folder/:folder', ['drive'])).toBe('drive');
+	expect(section('/explore', ['events'])).toBe('events');
+	expect(section('/@:acct/:page?')).toBeNull();
+	expect(navigationSection('/@:acct/:page?', menu, true, false)).toBe('profile');
 });
