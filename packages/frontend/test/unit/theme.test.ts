@@ -281,3 +281,24 @@ test('custom themes inherit primary button colors without a WowCool override', (
 		assert.equal(palette.primaryButtonFg, palette.fgOnAccent);
 	}
 });
+
+describe('WowCool legacy default migration', () => {
+	test('updates both stored defaults without changing the installed theme', async () => {
+		const { migrateSelectedTheme } = await import('@/preferences/theme-migration.js');
+		for (const [key, id, theme] of [
+			['lightTheme', 'twitterpurewhite', light],
+			['darkTheme', 'twitterpuredark', dark],
+		] as const) {
+			const old = { ...theme, id };
+			const updated = migrateSelectedTheme(key, old);
+			assert.deepEqual(updated, theme);
+			assert.notStrictEqual(updated, theme);
+			assert.equal(old.id, id);
+			assert.strictEqual(migrateSelectedTheme(key, updated), updated);
+			assert.isNull(migrateSelectedTheme(key, null));
+			const custom = { ...old, name: 'Twitter Pure Dark', id: 'custom' };
+			assert.strictEqual(migrateSelectedTheme(key, custom), custom);
+			assert.strictEqual(migrateSelectedTheme(key === 'lightTheme' ? 'darkTheme' : 'lightTheme', old), old);
+		}
+	});
+});

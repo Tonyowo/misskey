@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => paginator.reload()" @contextmenu.prevent.stop="onContextmenu">
+<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => paginator.reload()" @contextmenu="onContextmenu">
 	<div>
 		<MkPaginationControl v-if="props.withControl" :paginator="paginator" style="margin-bottom: 10px"/>
 
@@ -26,15 +26,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div v-else key="_root_" class="_gaps">
 				<div v-if="direction === 'up' || direction === 'both'" v-show="upButtonVisible">
-					<MkButton v-if="!upButtonLoading" v-appear="shouldEnableInfiniteScroll && !upButtonOlderFetchFailed ? onUpButtonAppear : null" :class="$style.more" primary rounded @click="upButtonClick">
-						{{ i18n.ts.loadMore }}
+					<MkButton v-if="!upButtonLoading" v-appear="shouldEnableInfiniteScroll && !upButtonFailed ? onUpButtonAppear : null" :class="$style.more" primary rounded @click="upButtonClick">
+						{{ upButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
 					</MkButton>
 					<MkLoading v-else/>
 				</div>
 				<slot :items="getValue(paginator.items)" :fetching="paginator.fetching.value || paginator.fetchingOlder.value"></slot>
 				<div v-if="direction === 'down' || direction === 'both'" v-show="downButtonVisible">
-					<MkButton v-if="!downButtonLoading" v-appear="shouldEnableInfiniteScroll && !downButtonOlderFetchFailed ? onDownButtonAppear : null" :class="$style.more" primary rounded @click="downButtonClick">
-						{{ i18n.ts.loadMore }}
+					<MkButton v-if="!downButtonLoading" v-appear="shouldEnableInfiniteScroll && !downButtonFailed ? onDownButtonAppear : null" :class="$style.more" primary rounded @click="downButtonClick">
+						{{ downButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
 					</MkButton>
 					<MkLoading v-else/>
 				</div>
@@ -89,10 +89,12 @@ const shouldEnableInfiniteScroll = computed(() => {
 });
 
 function onContextmenu(ev: PointerEvent) {
-	if (ev.target && isLink(ev.target as HTMLElement)) return;
+	if (ev.defaultPrevented || ev.pointerType === 'touch' || ev.pointerType === 'pen') return;
+	if (ev.target instanceof HTMLElement && (isLink(ev.target) || ev.target.closest('a, input, textarea, button, img, video, [contenteditable]'))) return;
 	if (window.getSelection()?.toString() !== '') return;
 
-	// TODO: 並び順設定
+	ev.preventDefault();
+	ev.stopPropagation();
 	os.contextMenu([{
 		icon: 'ti ti-refresh',
 		text: i18n.ts.reload,
@@ -124,10 +126,10 @@ const upButtonVisible = computed(() => {
 const upButtonLoading = computed(() => {
 	return props.paginator.order.value === 'oldest' ? props.paginator.fetchingOlder.value : props.paginator.fetchingNewer.value;
 });
-const upButtonOlderFetchFailed = computed(() => props.paginator.order.value === 'oldest' && props.paginator.fetchOlderFailed.value);
+const upButtonFailed = computed(() => props.paginator.order.value === 'oldest' ? props.paginator.fetchOlderFailed.value : props.paginator.fetchNewerFailed.value);
 
 function onUpButtonAppear() {
-	if (upButtonOlderFetchFailed.value) return;
+	if (upButtonFailed.value) return;
 	upButtonClick();
 }
 
@@ -145,10 +147,10 @@ const downButtonVisible = computed(() => {
 const downButtonLoading = computed(() => {
 	return props.paginator.order.value === 'oldest' ? props.paginator.fetchingNewer.value : props.paginator.fetchingOlder.value;
 });
-const downButtonOlderFetchFailed = computed(() => props.paginator.order.value !== 'oldest' && props.paginator.fetchOlderFailed.value);
+const downButtonFailed = computed(() => props.paginator.order.value !== 'oldest' ? props.paginator.fetchOlderFailed.value : props.paginator.fetchNewerFailed.value);
 
 function onDownButtonAppear() {
-	if (downButtonOlderFetchFailed.value) return;
+	if (downButtonFailed.value) return;
 	downButtonClick();
 }
 
@@ -177,6 +179,7 @@ defineSlots<{
 }
 
 .more {
+	min-height: 44px;
 	margin-left: auto;
 	margin-right: auto;
 }

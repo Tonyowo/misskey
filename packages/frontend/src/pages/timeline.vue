@@ -10,15 +10,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
-		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
+		<MkPostForm
+			v-if="quickOpen && $i" v-show="!mobileMenu"
+			ref="quickForm" quick class="_panel" :class="[$style.postForm, $style.quickForm]"
+			:localDraftKey="'quick:' + $i.id" :initialAction="quickAction" freezeAfterPosted
+			@cancel="closeQuickForm" @esc="closeQuickForm" @posted="finishQuickForm"
+		/>
+		<MkPostForm v-else-if="showFixedPostForm && desktopVisited && $i" v-show="!mobileMenu" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
 		<div v-else-if="communityHome && !mobileMenu && $i" :class="$style.compose" class="_panel">
-			<button type="button" class="_button" :class="$style.prompt" @click="os.post()">
+			<button ref="quickPrompt" type="button" class="_button" :class="$style.prompt" @click="openQuickForm()">
 				<MkAvatar :user="$i" :class="$style.avatar" :link="false"/>
 				{{ i18n.ts._communityLayout.quickPost }}
 			</button>
-			<button type="button" class="_button" :aria-label="i18n.ts._community.media" @click="os.post({ initialAction: 'media' })"><i class="ti ti-photo" aria-hidden="true"></i></button>
-			<button type="button" class="_button" :aria-label="i18n.ts.emoji" @click="os.post({ initialAction: 'emoji' })"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
-			<button type="button" class="_button" :aria-label="i18n.ts._community.topic" @click="os.post({ initialAction: 'topic' })"><i class="ti ti-hash" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts._community.media" @click="openQuickForm('media')"><i class="ti ti-photo" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts.emoji" @click="openQuickForm('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts._community.topic" @click="openQuickForm('topic')"><i class="ti ti-hash" aria-hidden="true"></i></button>
 		</div>
 		<div v-if="featured && homeInterests.length" :class="$style.interests">
 			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="'/explore#' + categoryHash(item.id)">
@@ -53,6 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</MkNotesTimeline>
+		<p v-else-if="isBasicTimeline(src) && !isAvailableBasicTimeline(src)">{{ i18n.ts._disabledTimeline.description }}</p>
 		<MkStreamingNotesTimeline
 			v-else
 			ref="tlComponent"
@@ -88,7 +95,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
+import { computed, nextTick, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
+import type { PostFormProps } from '@/types/post-form.js';
+import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -103,7 +112,7 @@ import { categoryHash, categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
-import { antennasCache, userListsCache, favoritedChannelsCache } from '@/cache.js';
+import { antennasCache, userListsCache } from '@/cache.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useRouter } from '@/router.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -114,8 +123,7 @@ import { balanceRecommendations, canTune } from '@/utility/community-growth.js';
 import { Paginator } from '@/utility/paginator.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
-import { miLocalStorage } from '@/local-storage.js';
-import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import { resolveTimelineSource, availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 
 const props = defineProps<{ initialFeed?: string }>();
@@ -129,7 +137,8 @@ const src = computed<TimelinePageSrc>({
 	get: () => {
 		const feed = props.initialFeed;
 		if ((feed === 'home' || feed === 'local') && isAvailableBasicTimeline(feed)) return feed;
-		return $i ? store.r.tl.value.src : srcWhenNotSignin.value;
+		const saved = $i ? store.r.tl.value.src : srcWhenNotSignin.value;
+		return resolveTimelineSource(saved);
 	},
 	set: (x) => saveSrc(x),
 });
@@ -252,6 +261,33 @@ provide('inTimeline', true);
 provide('tl_withSensitive', withSensitive);
 
 const showFixedPostForm = prefer.model('showFixedPostForm');
+// Keep queued attachments alive when a desktop window crosses the mobile breakpoint.
+const desktopVisited = ref(!mobileMenu.value);
+watch(mobileMenu, menu => {
+	if (!menu) desktopVisited.value = true;
+});
+const quickOpen = ref(false);
+const quickAction = ref<PostFormProps['initialAction']>();
+const quickForm = useTemplateRef('quickForm');
+const quickPrompt = useTemplateRef('quickPrompt');
+
+function openQuickForm(action?: PostFormProps['initialAction']) {
+	showMovedDialog();
+	quickAction.value = action;
+	quickOpen.value = true;
+}
+
+function finishQuickForm() {
+	quickOpen.value = false;
+	nextTick(() => quickPrompt.value?.focus({ preventScroll: true }));
+}
+
+async function closeQuickForm() {
+	const form = quickForm.value;
+	if (!form || !await form.canClose() || form !== quickForm.value) return;
+	form.abortUploader();
+	finishQuickForm();
+}
 
 async function chooseList(ev: PointerEvent): Promise<void> {
 	const lists = await userListsCache.fetch();
@@ -292,31 +328,6 @@ async function chooseAntenna(ev: PointerEvent): Promise<void> {
 	os.popupMenu(items.filter(i => i != null), ev.currentTarget ?? ev.target);
 }
 
-async function chooseChannel(ev: PointerEvent): Promise<void> {
-	const channels = await favoritedChannelsCache.fetch();
-	const items: (MenuItem | undefined)[] = [
-		...channels.map(channel => {
-			const lastReadedAt = miLocalStorage.getItemAsJson(`channelLastReadedAt:${channel.id}`) ?? null;
-			const hasUnreadNote = (lastReadedAt && channel.lastNotedAt) ? Date.parse(channel.lastNotedAt) > lastReadedAt : !!(!lastReadedAt && channel.lastNotedAt);
-
-			return {
-				type: 'link' as const,
-				text: channel.name,
-				indicate: hasUnreadNote,
-				to: `/channels/${channel.id}`,
-			};
-		}),
-		(channels.length === 0 ? undefined : { type: 'divider' }),
-		{
-			type: 'link',
-			icon: 'ti ti-plus',
-			text: i18n.ts.createNew,
-			to: '/channels/new',
-		},
-	];
-	os.popupMenu(items.filter(i => i != null), ev.currentTarget ?? ev.target);
-}
-
 function saveSrc(newSrc: TimelinePageSrc): void {
 	const out = deepMerge({ src: newSrc }, store.s.tl);
 
@@ -344,7 +355,8 @@ function saveTlFilter(key: keyof typeof store.s.tl.filter, newValue: boolean) {
 
 function switchTlIfNeeded() {
 	if (isBasicTimeline(src.value) && !isAvailableBasicTimeline(src.value)) {
-		src.value = availableBasicTimelines()[0];
+		const fallback = availableBasicTimelines()[0];
+		if (fallback) src.value = fallback;
 	}
 }
 
@@ -371,15 +383,16 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 });
 
 function timelineOptions(): MenuItem[] {
-	if (featured.value) return [{
-		icon: 'ti ti-refresh',
-		text: i18n.ts.reload,
-		action: () => { void recommendations.reload(); },
-	}, {
+	const fixedOption: MenuItem[] = mobileMenu.value ? [] : [{
 		type: 'switch',
 		text: i18n.ts.showFixedPostForm,
 		ref: showFixedPostForm,
 	}];
+	if (featured.value) return [{
+		icon: 'ti ti-refresh',
+		text: i18n.ts.reload,
+		action: () => { void recommendations.reload(); },
+	}, ...fixedOption];
 
 	const menuItems: MenuItem[] = [{
 		icon: 'ti ti-refresh',
@@ -415,13 +428,8 @@ function timelineOptions(): MenuItem[] {
 		text: i18n.ts.fileAttachedOnly,
 		ref: onlyFiles,
 		disabled: isBasicTimeline(src.value) && hasWithReplies(src.value) ? withReplies : false,
-	}, {
-		type: 'divider',
-	}, {
-		type: 'switch',
-		text: i18n.ts.showFixedPostForm,
-		ref: showFixedPostForm,
 	});
+	if (fixedOption.length) menuItems.push({ type: 'divider' }, ...fixedOption);
 	const current = src.value;
 	if (communityHome.value && isBasicTimeline(current)) {
 		menuItems.push({
@@ -454,11 +462,6 @@ const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map
 	title: i18n.ts.antennas,
 	iconOnly: true,
 	onClick: chooseAntenna,
-}, {
-	icon: 'ti ti-device-tv',
-	title: i18n.ts.channel,
-	iconOnly: true,
-	onClick: chooseChannel,
 }] as Tab[]);
 
 const communityTabs = computed(() => {
@@ -604,6 +607,11 @@ definePage(() => ({
 		--MI_SPACER-max: 10px;
 		--MI_SPACER-min: 10px;
 	}
+}
+
+.quickForm {
+	margin-bottom: var(--home-gap);
+	box-shadow: var(--home-shadow);
 }
 
 .compose {

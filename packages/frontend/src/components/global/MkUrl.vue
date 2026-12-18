@@ -32,6 +32,7 @@ import { maybeMakeRelative, parseUrlForDisplay } from '@@/js/url.js';
 import type { MkABehavior } from '@/components/global/MkA.vue';
 import * as os from '@/os.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
+import { hasInlinePreview } from '@/utility/extract-url-from-mfm.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 
 const props = withDefaults(defineProps<{
@@ -60,11 +61,13 @@ if (props.showUrlPreview && isEnabledUrlPreview.value) {
 	});
 
 	useTooltip(el, (showing) => {
+		const anchorElement = el.value instanceof HTMLElement ? el.value : el.value?.$el;
+		if (!anchorElement || hasInlinePreview(anchorElement, props.url)) return;
 		previewShowing = showing;
 		const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkUrlPreviewPopup.vue')), {
 			showing,
 			url: props.url,
-			anchorElement: el.value instanceof HTMLElement ? el.value : el.value?.$el,
+			anchorElement,
 		}, {
 			closed: () => dispose(),
 		});

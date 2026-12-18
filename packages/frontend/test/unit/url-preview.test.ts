@@ -8,9 +8,22 @@ import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
+import { hasInlinePreview } from '@/utility/extract-url-from-mfm.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 
 describe('MkUrlPreview', () => {
+	test('only suppresses hover for matching cards within the same note', () => {
+		const note = document.createElement('div');
+		note.setAttribute('data-preview-scope', '');
+		note.innerHTML = '<a></a><div data-inline-previews><div data-preview-url="https://example.org/a#1"></div></div><div data-preview-scope><a></a></div>';
+		const [link, quote] = note.querySelectorAll('a');
+		assert.isTrue(hasInlinePreview(link, 'https://example.org/a#2'));
+		assert.isFalse(hasInlinePreview(link, 'https://example.org/b'));
+		assert.isFalse(hasInlinePreview(quote, 'https://example.org/a'));
+		note.querySelector('[data-inline-previews]')?.remove();
+		assert.isFalse(hasInlinePreview(link, 'https://example.org/a'));
+	});
+
 	const renderPreviewBy = async (summary: Partial<SummalyResult>): Promise<RenderResult> => {
 		if (!summary.player) {
 			summary.player = {

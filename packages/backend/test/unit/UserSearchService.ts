@@ -108,6 +108,8 @@ describe('UserSearchService', () => {
 		userProfilesRepository = app.get(DI.userProfilesRepository);
 		followingsRepository = app.get(DI.followingsRepository);
 
+		// This suite verifies mixed local and remote account ordering.
+		app.get(DI.meta).federation = 'all';
 		service = app.get(UserSearchService);
 		idService = app.get(IdService);
 	});
@@ -135,6 +137,14 @@ describe('UserSearchService', () => {
 	});
 
 	describe('searchByUsernameAndHost', () => {
+		test('the signed-in admin picker finds an unfollowed local account before its first login', async () => {
+			const account = await createUser({ username: 'NewArtist', usernameLower: 'newartist', updatedAt: null, lastActiveDate: null });
+			await createUser({ username: 'NewArtist', usernameLower: 'newartist', host: 'example.org', updatedAt: null });
+			await createUser({ username: 'NewArtist2', usernameLower: 'newartist2', isSuspended: true, updatedAt: null });
+			const result = await service.searchByUsernameAndHost({ username: 'NewArt', host: '.' }, { detail: false, limit: 10 }, root);
+			expect(result).toEqual([account.id]);
+		});
+
 		test('フォロー中のアクティブユーザのうち、"al"から始まる人が全員ヒットする', async () => {
 			await createFollowings(root, [alice, alyce, alycia, alysha, alyson, alyssa, bob, bobbi, bobbie, bobby]);
 			await setActive([alice, alyce, alyssa, bob, bobbi, bobbie, bobby]);

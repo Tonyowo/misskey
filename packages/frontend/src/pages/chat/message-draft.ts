@@ -74,7 +74,7 @@ export function messageDraft(ownerId: string, target: { type: 'user' | 'room'; i
 // A proxy or a later retry cannot tell us whether the first request committed.
 const rejectedBeforeDelivery = new Set([
 	'CHAT_NOT_ALLOWED', 'CHAT_REPLY_UNAVAILABLE', 'CONTENT_REQUIRED', 'INVALID_PARAM',
-	'MENTION_ALL_FORBIDDEN', 'MENTION_ALL_RATE_LIMITED', 'MUTED_IN_ROOM', 'NO_SUCH_FILE',
+	'MENTION_ALL_FORBIDDEN', 'MENTION_ALL_RATE_LIMITED', 'MUTED_IN_ROOM', 'NO_SUCH_FILE', 'REPEATED_CHAT_LINK', 'ROOM_PAUSED',
 	'NO_SUCH_ROOM', 'NO_SUCH_USER', 'RATE_LIMIT_EXCEEDED', 'RECIPIENT_IS_YOURSELF',
 	'ROLE_PERMISSION_DENIED', 'YOU_HAVE_BEEN_BLOCKED',
 ]);

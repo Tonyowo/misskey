@@ -8,22 +8,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkA v-for="item in links" :key="item.to" :class="ui.row" :to="item.to">
 		<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
+	<button class="_button" :class="ui.row" @click="profileMenu">
+		<i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.profiles }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+	</button>
+	<details :class="ui.details">
+		<summary>{{ i18n.ts._simpleSettings.extensions }}</summary>
+		<MkA v-for="item in toolLinks" :key="item.to" :class="ui.row" :to="item.to">
+			<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
+	</details>
 	<details :class="ui.details" :open="isParentOfTarget">
-		<summary>{{ i18n.ts.advancedSettings }}</summary>
+		<summary>{{ i18n.ts._simpleSettings.account }}</summary>
 		<div class="_gaps_m">
-			<!--
-			<MkSwitch v-model="$i.injectFeaturedNote" @update:model-value="onChangeInjectFeaturedNote">
-				<template #label>{{ i18n.ts.showFeaturedNotesInTimeline }}</template>
-			</MkSwitch>
-			-->
-
-			<!--
-			<MkSwitch v-model="reportError">{{ i18n.ts.sendErrorReports }}<template #caption>{{ i18n.ts.sendErrorReportsDescription }}</template></MkSwitch>
-			-->
-
 			<div class="_gaps_s">
-				<SearchMarker :keywords="['account', 'info']">
-					<MkFolder>
+				<SearchMarker v-slot="accountSlot" :keywords="['account', 'info']">
+					<MkFolder :defaultOpen="accountSlot.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.accountInfo }}</SearchLabel></template>
 
@@ -38,8 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #value><MkTime :time="$i.createdAt" mode="detail"/></template>
 							</MkKeyValue>
 
-							<SearchMarker :keywords="['role', 'policy']">
-								<MkFolder>
+							<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['role', 'policy', 'technical-only']">
+								<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 									<template #icon><i class="ti ti-badges"></i></template>
 									<template #label><SearchLabel>{{ i18n.ts._role.policies }}</SearchLabel></template>
 
@@ -54,8 +53,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['roles']">
-					<MkFolder>
+				<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['roles', 'technical-only']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-badges"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.rolesAssignedToMe }}</SearchLabel></template>
 
@@ -65,8 +64,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['account', 'move', 'migration']">
-					<MkFolder>
+				<SearchMarker v-if="instance.federation !== 'none'" v-slot="slotProps" :keywords="['account', 'move', 'migration', 'federation']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-plane"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.accountMigration }}</SearchLabel></template>
 
@@ -74,8 +73,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['account', 'close', 'delete']">
-					<MkFolder>
+				<SearchMarker v-slot="slotProps" :keywords="['account', 'close', 'delete']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-alert-triangle"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.closeAccount }}</SearchLabel></template>
 
@@ -88,33 +87,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['experimental', 'feature', 'flags']">
-					<MkFolder>
+			</div>
+		</div>
+	</details>
+	<details :class="ui.details" :open="isParentOfTarget">
+		<summary>{{ i18n.ts._simpleSettings.maintenance }}</summary>
+		<div class="_gaps_m">
+			<button class="_button" :class="ui.row" @click="confirmClearCache">
+				<i class="ti ti-trash" aria-hidden="true"></i><span>{{ i18n.ts.clearCache }}</span>
+			</button>
+			<div class="_gaps_s">
+				<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['experimental', 'feature', 'flags', 'technical-only']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-flask"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.experimentalFeatures }}</SearchLabel></template>
 
 						<div class="_gaps_m">
 							<MkSwitch v-model="skipNoteRender">
-								<template #label>Enable note render skipping</template>
+								<template #label>{{ i18n.ts._simpleSettings.render }}</template>
 							</MkSwitch>
 							<MkSwitch v-model="stackingRouterView">
-								<template #label>Enable stacking router view</template>
+								<template #label>{{ i18n.ts._simpleSettings.stack }}</template>
 							</MkSwitch>
 							<MkSwitch v-model="enableFolderPageView">
-								<template #label>Enable folder page view</template>
+								<template #label>{{ i18n.ts._simpleSettings.folder }}</template>
 							</MkSwitch>
 							<MkSwitch v-model="enableHapticFeedback">
-								<template #label>Enable haptic feedback</template>
+								<template #label>{{ i18n.ts._simpleSettings.haptic }}</template>
 							</MkSwitch>
 							<MkSwitch v-model="enableWebTranslatorApi">
-								<template #label>Enable in-browser translator API</template>
+								<template #label>{{ i18n.ts._simpleSettings.translator }}</template>
 							</MkSwitch>
 						</div>
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['developer', 'mode', 'debug']">
-					<MkFolder>
+				<SearchMarker v-slot="slotProps" :keywords="['developer', 'mode', 'debug']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-code"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.developer }}</SearchLabel></template>
 
@@ -127,9 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 			</div>
 
-			<hr>
-
-			<FormLink to="/registry"><template #icon><i class="ti ti-adjustments"></i></template>{{ i18n.ts.registry }}</FormLink>
+			<FormLink v-if="devMode" to="/registry"><template #icon><i class="ti ti-adjustments"></i></template>{{ i18n.ts.registry }}</FormLink>
 
 			<hr>
 
@@ -145,8 +152,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 
 			<MkButton v-if="storagePersistenceSupported && !storagePersisted" @click="enableStoragePersistence">{{ i18n.ts._settings.settingsPersistence_title }}</MkButton>
-
-			<MkButton @click="forceCloudBackup">{{ i18n.ts._preferencesBackup.forceBackup }}</MkButton>
 		</div>
 	</details>
 </SearchMarker>
@@ -162,19 +167,19 @@ import MkFolder from '@/components/MkFolder.vue';
 import FormInfo from '@/components/MkInfo.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkButton from '@/components/MkButton.vue';
-import FormSlot from '@/components/form/slot.vue';
 import * as os from '@/os.js';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported } from '@/utility/storage.js';
 import { ensureSignin } from '@/i.js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import FormSection from '@/components/form/section.vue';
 import { prefer } from '@/preferences.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import { signout } from '@/signout.js';
 import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/tips.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
-import { backupCurrentProfile } from '@/preferences/utility.js';
+import { getPreferencesProfileMenu } from '@/preferences/utility.js';
+import { clearCache } from '@/utility/clear-cache.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { emitChatHomeInvalidated } from '@/pages/chat/state.js';
 
@@ -184,7 +189,6 @@ const $i = ensureSignin();
 
 const storagePersisted = await getStoragePersistenceStatusRef();
 
-const reportError = prefer.model('reportError');
 const skipNoteRender = prefer.model('skipNoteRender');
 const devMode = prefer.model('devMode');
 const stackingRouterView = prefer.model('experimental.stackingRouterView');
@@ -195,6 +199,11 @@ const enableWebTranslatorApi = prefer.model('experimental.enableWebTranslatorApi
 watch(skipNoteRender, () => {
 	suggestReload();
 });
+
+async function confirmClearCache() {
+	const { canceled } = await os.confirm({ type: 'question', title: i18n.ts.clearCache, text: i18n.ts.reloadConfirm });
+	if (!canceled) await clearCache();
+}
 
 async function deleteAccount() {
 	{
@@ -240,8 +249,8 @@ async function readAllChatMessages() {
 	});
 }
 
-async function forceCloudBackup() {
-	await backupCurrentProfile();
+function profileMenu(ev: MouseEvent) {
+	os.popupMenu(getPreferencesProfileMenu(), ev.currentTarget ?? ev.target);
 }
 
 const headerActions = computed(() => []);
@@ -255,12 +264,11 @@ definePage(() => ({
 const links = [
 	{ title: i18n.ts._settings.accountData, to: '/settings/account-data', icon: 'ti-folder' },
 	{ title: i18n.ts._settings.serviceConnection, to: '/settings/connect', icon: 'ti-link' },
-	{ title: i18n.ts._communityLayout.profiles, to: '/settings/profiles', icon: 'ti-device-mobile' },
-	{ title: i18n.ts.statusbar, to: '/settings/statusbar', icon: 'ti-layout-bottombar' },
-	{ title: labels.columns, to: '/settings/deck', icon: 'ti-layout-grid' },
+	{ title: i18n.ts._toolbox.backup, to: '/settings/profiles', icon: 'ti-device-mobile' },
+];
+const toolLinks = [
 	{ title: i18n.ts.plugins, to: '/settings/plugin', icon: 'ti-plug' },
 	{ title: i18n.ts.customCss, to: '/settings/custom-css', icon: 'ti-edit' },
-	{ title: i18n.ts._webhookSettings.createWebhook, to: '/settings/webhook/new', icon: 'ti-webhook' },
 ];
 
 </script>

@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-else-if="room" class="_button" :class="$style.identity" @click="tab = 'details'">
 					<img v-if="split && room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
 					<b class="_nowrap">{{ room.name }}</b>
+					<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
 					<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</span>
 				</button>
 				<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
@@ -26,10 +27,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
 		</header>
-		<button v-if="tab === 'chat' && room?.isJoined && room.announcement" :class="$style.bulletin" class="_button" @click="tab = 'details'">
-			<i class="ti ti-bell" aria-hidden="true"></i>{{ i18n.ts._messageCenter.bulletin }}
-			<span class="_nowrap">{{ room.announcement }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</button>
+		<div v-if="tab === 'chat' && room?.isJoined && room.announcement && dismissed !== room.id + room.announcement" :class="$style.bulletin">
+			<button class="_button" :aria-label="i18n.ts._roomDaily.readNotice" @click="tab = 'details'">
+				<i class="ti ti-speakerphone" aria-hidden="true"></i>
+				<span class="_nowrap">{{ room.announcement }}</span>
+			</button>
+			<button class="_button" :class="$style.tool" :aria-label="i18n.ts.close" @click="dismissed = room.id + room.announcement"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
 		<div :class="$style.scroll">
 			<PageWithHeader :reversed="tab === 'chat'" :class="$style.page">
 				<template #header></template>
@@ -56,7 +60,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkLoading/>
 						</div>
 
-						<MkResult v-else-if="fetchError != null" :type="fetchError"/>
+						<MkError v-else-if="fetchError === 'error'" @retry="initialize()"/>
+						<MkResult v-else-if="fetchError === 'notFound'" type="notFound">
+							<MkA to="/my/messages">{{ i18n.ts._messageCenter.allChats }}</MkA>
+						</MkResult>
 						<div v-else-if="room && !room.isJoined">
 							<div class="_gaps" style="text-align: center;">
 								<div :class="$style.roomHeroAvatar">
@@ -67,6 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 								<div>{{ i18n.ts._chat.youAreNotAMemberOfThisRoom }}</div>
 								<div v-if="room.description" :class="$style.roomDescription">{{ room.description }}</div>
+								<MkInfo v-if="inviteError && inviteError !== roomJoinCta.notice" warn>{{ inviteError }}</MkInfo>
 								<MkInfo v-if="requestRejected" warn>{{ i18n.ts._communityContent.requestRejected }}</MkInfo>
 								<MkInfo v-if="roomJoinCta.notice">
 									{{ roomJoinCta.notice }}
@@ -88,13 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-else-if="messages.length === 0">
 							<div class="_gaps" style="text-align: center;">
 								<div>{{ i18n.ts._chat.noMessagesYet }}</div>
-								<template v-if="user">
-									<div v-if="user.chatScope === 'followers'">{{ i18n.ts._chat.thisUserAllowsChatOnlyFromFollowers }}</div>
-									<div v-else-if="user.chatScope === 'following'">{{ i18n.ts._chat.thisUserAllowsChatOnlyFromFollowing }}</div>
-									<div v-else-if="user.chatScope === 'mutual'">{{ i18n.ts._chat.thisUserAllowsChatOnlyFromMutualFollowing }}</div>
-									<div v-else-if="user.chatScope === 'none'">{{ i18n.ts._chat.thisUserNotAllowedChatAnyone }}</div>
-								</template>
-								<template v-else-if="room">
+								<template v-if="room">
 									<div>{{ i18n.ts._chat.inviteUserToChat }}</div>
 								</template>
 							</div>
@@ -144,10 +146,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</TransitionGroup>
 						</div>
 
-						<div v-if="user && (!user.canChat || user.host !== null)">
-							<MkInfo warn>{{ i18n.ts._chat.chatNotAvailableInOtherAccount }}</MkInfo>
-						</div>
-
 						<MkInfo v-if="$i.policies.chatAvailability !== 'available'" warn>{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
 					</div>
 				</div>
@@ -158,7 +156,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="">
 						<div>
 							<b>{{ room.name }}</b>
-							<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }} · {{ roomJoinPolicyLabel }} · {{ roomDiscoverabilityLabel }}</div>
+							<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</div>
 						</div>
 					</div>
 					<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="roomRoleLabel"> · {{ i18n.ts.you }} · {{ roomRoleLabel }}</span></p>
@@ -171,9 +169,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAvatar v-for="member in members" :key="member.id" :user="member" :class="$style.member" link/>
 						<button v-if="room.canInvite && $i.policies.chatAvailability === 'available'" class="_button" :aria-label="i18n.ts.invite" @click="inviteUser()"><i class="ti ti-plus" aria-hidden="true"></i></button>
 					</div>
-					<button v-if="room.isJoined && room.ownerId !== $i.id && $i.policies.chatAvailability === 'available'" role="switch" :aria-checked="!!room.isMuted" :disabled="muting" class="_button" @click="toggleMute">
-						<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._chat.muteThisRoom }}<span :class="$style.switch"></span>
+					<button v-if="canMute" role="switch" :aria-checked="!!room.isMuted" :disabled="muting" class="_button" @click="toggleMute">
+						<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._roomDaily.quiet }}<span :class="$style.switch"></span>
 					</button>
+					<small v-if="canMute">{{ i18n.ts._roomDaily.muteHint }}</small>
 					<button v-if="room.canManageJoinRequests" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
 						<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount || '' }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</button>
@@ -183,7 +182,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</section>
 
 				<div v-else-if="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
-					<XSearch :userId="userId" :roomId="roomId" :deletedIds="deletedMessageIds" @deleted="onDeleted"/>
+					<XSearch :userId="userId" :roomId="roomId" :deletedIds="deletedMessageIds" @deleted="onDeleted" @locate="ensureMessageVisible"/>
 				</div>
 
 				<div v-else-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
@@ -195,7 +194,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<template #footer>
-					<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && messages.length" role="status" warn>{{ i18n.ts._communityContent.chatForbidden }}</MkInfo>
+					<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
+					<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
 					<div v-if="tab === 'chat' && canUseChatForm" :class="$style.footer">
 						<div class="_gaps">
 							<Transition name="fade">
@@ -278,6 +278,7 @@ let recheckMembership = false;
 let refreshingRoom = false;
 const initializing = ref(false);
 const initialized = ref(false);
+const inviteError = ref<string | null>(null);
 const fetchError = ref<'notFound' | 'error' | null>(null);
 const moreFetching = ref(false);
 const messages = ref<NormalizedChatMessage[]>([]);
@@ -303,11 +304,7 @@ const handledInviteCodeKey = ref<string | null>(null);
 const highlightedMessageId = ref<string | null>(null);
 const messageElements = new Map<string, HTMLElement>();
 let highlightTimeoutHandle = 0;
-const hasApprovalFromOtherUser = computed(() => {
-	const currentUserId = user.value?.id;
-	if (currentUserId == null) return false;
-	return messages.value.some(message => message.fromUserId === currentUserId);
-});
+const hasApprovalFromOtherUser = ref(false);
 const canUseChatForm = computed(() => {
 	if (user.value != null) {
 		return canWriteInDirectChat({
@@ -317,7 +314,7 @@ const canUseChatForm = computed(() => {
 		});
 	}
 
-	return $i.policies.chatAvailability === 'available' && isJoinedRoom.value;
+	return $i.policies.chatAvailability === 'available' && isJoinedRoom.value && !room.value?.isPaused;
 });
 const speakMuteNotice = computed(() => {
 	if (room.value?.isSpeakMuted !== true) return '';
@@ -332,22 +329,6 @@ const speakMuteNotice = computed(() => {
 
 	return parts.join(' ');
 });
-const roomJoinPolicyLabel = computed(() => {
-	switch (room.value?.joinPolicy) {
-		case 'public': return i18n.ts._groupChat.open;
-		case 'request_required': return i18n.ts._groupChat.approval;
-		case 'invite_only':
-		default: return i18n.ts._groupChat.inviteOnly;
-	}
-});
-const roomDiscoverabilityLabel = computed(() => {
-	switch (room.value?.discoverability) {
-		case 'public': return i18n.ts._groupChat.listed;
-		case 'unlisted': return i18n.ts._groupChat.hidden;
-		case 'private':
-		default: return i18n.ts._groupChat.privateGroup;
-	}
-});
 const roomRoleLabel = computed(() => {
 	switch (room.value?.myRole) {
 		case 'owner': return i18n.ts._groupChat.owner;
@@ -356,11 +337,12 @@ const roomRoleLabel = computed(() => {
 	}
 });
 const userChatScopeLabel = computed(() => {
-	switch (user.value?.chatScope) {
-		case 'followers': return i18n.ts._groupChat.dmFollowers;
-		case 'following': return i18n.ts._groupChat.dmFollowing;
-		case 'mutual': return i18n.ts._groupChat.dmMutual;
-		case 'none': return i18n.ts._groupChat.dmNone;
+	if (canUseChatForm.value || !user.value?.canChat || user.value.host != null || user.value.isBlocked || user.value.isBlocking) return null;
+	switch (user.value.chatScope) {
+		case 'followers': return i18n.ts._chat.thisUserAllowsChatOnlyFromFollowers;
+		case 'following': return i18n.ts._chat.thisUserAllowsChatOnlyFromFollowing;
+		case 'mutual': return i18n.ts._chat.thisUserAllowsChatOnlyFromMutualFollowing;
+		case 'none': return i18n.ts._chat.thisUserNotAllowedChatAnyone;
 		default: return null;
 	}
 });
@@ -443,7 +425,7 @@ async function scrollToMessage(messageId: string) {
 	if (element == null) return;
 
 	element.scrollIntoView({
-		behavior: 'smooth',
+		behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
 		block: 'center',
 	});
 	highlightMessage(messageId);
@@ -519,7 +501,7 @@ async function initialize() {
 
 	if (props.userId) {
 		const result = await Promise.all([
-			misskeyApi('users/show', { userId: props.userId }),
+			misskeyApi('chat/peer', { userId: props.userId }),
 			misskeyApi('chat/messages/user-timeline', { userId: props.userId, limit: LIMIT }),
 		]).catch(err => {
 			fetchError.value = toFetchError(err);
@@ -531,7 +513,8 @@ async function initialize() {
 			return;
 		}
 
-		const [u, m] = result;
+		const [{ user: u, hasReplyApproval }, m] = result;
+		hasApprovalFromOtherUser.value = hasReplyApproval;
 
 		user.value = u;
 		messages.value = m.map(x => normalizeMessage(x));
@@ -561,52 +544,25 @@ async function initialize() {
 			const inviteKey = `${r.id}:${props.inviteCode}`;
 			if (handledInviteCodeKey.value !== inviteKey) {
 				handledInviteCodeKey.value = inviteKey;
+				inviteError.value = null;
 				try {
-					await os.apiWithDialog('chat/rooms/invite-links/use', {
+					await misskeyApi('chat/rooms/invite-links/use', {
 						code: props.inviteCode,
 						roomId: r.id,
-					}, undefined, {
-						'84af6cb9-e7e1-4855-aefc-c6441c4e9836': {
-							title: r.name,
-							text: i18n.ts._groupChat.invalidInvite,
-						},
-						'85ae18cb-d955-4487-a181-b5d7d0915687': {
-							title: r.name,
-							text: i18n.ts._groupChat.full,
-						},
-						'6ea4ef33-0e90-44f7-af68-21cece7f69e4': {
-							title: r.name,
-							text: i18n.ts._groupChat.banned,
-						},
 					});
-
-					initializing.value = false;
-					await initialize();
-					return;
-				} catch {
-					// Keep showing the room details so the user can still understand the current state.
+				} catch (err) {
+					if (disposed) return;
+					const code = (err as { code?: string } | null)?.code;
+					if (!code) handledInviteCodeKey.value = null;
+					inviteError.value = code === 'INVALID_INVITE_LINK' ? i18n.ts._groupChat.invalidInvite
+						: code === 'ROOM_IS_FULL' ? i18n.ts._groupChat.full
+						: code === 'BANNED' ? i18n.ts._groupChat.banned
+						: i18n.ts.somethingHappened;
 				}
 			}
 		}
 
-		if ($i.policies.chatAvailability === 'available' && r.invitationExists) {
-			const confirm = await os.confirm({
-				type: 'question',
-				title: r.name,
-				text: i18n.ts._groupChat.invitePrompt,
-			});
-			if (confirm.canceled) {
-				initializing.value = false;
-				router.push('/chat');
-				return;
-			} else {
-				await os.apiWithDialog('chat/rooms/join', { roomId: r.id });
-				initializing.value = false;
-				initialize();
-				return;
-			}
-		}
-
+		if (disposed) return;
 		room.value = r;
 		if (r.isJoined) {
 			requestRejected.value = false;
@@ -627,6 +583,7 @@ async function initialize() {
 			connection.value = useStream().useChannel('chatRoom', {
 				roomId: room.value.id,
 			});
+			connection.value.on('roomModerated', refreshRoomState);
 			connection.value.on('message', onMessage);
 			connection.value.on('deleted', onDeleted);
 			connection.value.on('react', onReact);
@@ -714,8 +671,11 @@ async function refreshPermission() {
 	if (!isActivated || disposed || !user.value) return;
 	const request = ++directRequest;
 	try {
-		const updated = await misskeyApi('users/show', { userId: props.userId });
-		if (!disposed && isActivated && request === directRequest && updated.id === user.value?.id) user.value = updated;
+		const updated = await misskeyApi('chat/peer', { userId: props.userId });
+		if (!disposed && isActivated && request === directRequest && updated.user.id === user.value?.id) {
+			user.value = updated.user;
+			hasApprovalFromOtherUser.value = updated.hasReplyApproval;
+		}
 	} catch {
 		// A failed request does not prove a relationship change.
 	}
@@ -769,8 +729,12 @@ async function refreshRoomState() {
 }
 
 function onMessage(message: Misskey.entities.ChatMessageLite) {
+	if (user.value && message.fromUserId === user.value.id) hasApprovalFromOtherUser.value = true;
 	if (deletedMessageIds.has(message.id) || !insertChatMessage(messages.value, normalizeMessage(message), canFetchMore.value)) return;
-	sound.playMisskeySfx('chatMessage');
+	if (message.type === 'message' && message.fromUserId !== $i.id &&
+		(!room.value?.isMuted || message.mentionAll || message.mentions.includes($i.id))) {
+		sound.playMisskeySfx('chatMessage');
+	}
 
 	if (room.value != null && message.type === 'system') {
 		void refreshRoomState();
@@ -903,7 +867,7 @@ function onVisibilitychange() {
 useInterval(() => {
 	if (!isActivated || refreshingRoom) return;
 	if (room.value?.joinRequestExists) checkMembership();
-	else if (room.value?.isSpeakMuted || (user.value && !canUseChatForm.value && $i.policies.chatAvailability === 'available')) void refreshPermission();
+	else if (room.value?.isPaused || room.value?.isSpeakMuted || (user.value && !canUseChatForm.value && $i.policies.chatAvailability === 'available')) void refreshPermission();
 }, 30000, { immediate: false, afterMounted: true });
 
 useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => {
@@ -1027,13 +991,21 @@ async function requestToJoinRoom() {
 
 const joining = ref(false);
 
+async function acceptRoomInvitation(roomId: string) {
+	await os.apiWithDialog('chat/rooms/join', { roomId });
+	emitChatRoomUpdated(roomId, { isJoined: true, invitationExists: false, joinRequestExists: false });
+	emitChatRoomCollectionsInvalidated(roomId, ['myInvitations', 'joiningRooms', 'myRequests']);
+	emitChatHomeInvalidated({ reason: 'room-joined-from-invitation', roomId, scopes: ['myInvitations', 'joiningRooms', 'myRequests', 'counts'] });
+	if (!disposed && room.value?.id === roomId && !room.value.isJoined) await initialize();
+}
+
 async function handleRoomJoinCta() {
 	if (joining.value || roomJoinCta.value.disabled || !room.value) return;
 	joining.value = true;
 	roomVersion++;
 	try {
 		switch (roomJoinCta.value.action) {
-			case 'join': await joinRoomDirectly(); break;
+			case 'accept': await acceptRoomInvitation(room.value.id); break;
 			case 'request': await requestToJoinRoom(); break;
 			case 'cancel-request': await cancelJoinRequest(); break;
 		}
@@ -1043,35 +1015,6 @@ async function handleRoomJoinCta() {
 	} finally {
 		joining.value = false;
 	}
-}
-
-async function joinRoomDirectly() {
-	if (room.value == null || room.value.isJoined) return;
-
-	await os.apiWithDialog('chat/rooms/join', {
-		roomId: room.value.id,
-	});
-
-	room.value = {
-		...room.value,
-		isJoined: true,
-		invitationExists: false,
-		joinRequestExists: false,
-		memberCount: room.value.memberCount + 1,
-	};
-	emitChatRoomUpdated(room.value.id, {
-		isJoined: true,
-		invitationExists: false,
-		joinRequestExists: false,
-		memberCount: room.value.memberCount,
-	});
-	emitChatRoomCollectionsInvalidated(room.value.id, ['joiningRooms', 'myInvitations']);
-	emitChatHomeInvalidated({
-		reason: 'room-joined',
-		roomId: room.value.id,
-		scopes: ['joiningRooms', 'myInvitations', 'counts'],
-	});
-	initialize();
 }
 
 async function cancelJoinRequest() {
@@ -1174,10 +1117,33 @@ function showMenu(ev: MouseEvent) {
 		text: item.title, icon: item.icon, action: () => { tab.value = item.key; },
 	}));
 
-	if (user.value) menuItems.push({
-		text: i18n.ts._messageCenter.viewProfile,
-		icon: 'ti ti-user',
-		action: () => { router.pushByPath(userProfilePath.value); },
+	const peer = user.value;
+	if (peer) menuItems.push({
+		text: i18n.ts.reportAbuse,
+		icon: 'ti ti-flag',
+		action: async () => {
+			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
+				user: peer,
+			}, { closed: () => dispose() });
+		},
+	});
+
+	const target = room.value;
+	if (target && canMute.value) menuItems.unshift({
+		text: target.isMuted ? i18n.ts._roomDaily.notify : i18n.ts._roomDaily.quiet,
+		icon: target.isMuted ? 'ti ti-bell' : 'ti ti-bell-off',
+		action: toggleMute,
+	});
+	if (target && target.ownerId !== $i.id) menuItems.push({
+		text: i18n.ts._roomModeration.report,
+		icon: 'ti ti-flag',
+		action: async () => {
+			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
+				user: target.owner,
+				preview: { text: target.name },
+				evidence: { kind: 'content', url: new URL('/chat/room/' + target.id, window.location.origin).href },
+			}, { closed: () => dispose() });
+		},
 	});
 
 	if (room.value && $i.policies.chatAvailability === 'available') {
@@ -1206,6 +1172,8 @@ function showMenu(ev: MouseEvent) {
 	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 }
 
+const dismissed = ref('');
+const canMute = computed(() => room.value?.isJoined && room.value.ownerId !== $i.id && $i.policies.chatAvailability === 'available');
 const muting = ref(false);
 
 async function toggleMute() {
@@ -1216,6 +1184,7 @@ async function toggleMute() {
 	try {
 		await os.apiWithDialog('chat/rooms/mute', { roomId, mute });
 		emitChatRoomUpdated(roomId, { isMuted: mute });
+		os.toast(mute ? i18n.ts._roomDaily.muteHint : i18n.ts._roomDaily.notify);
 	} finally {
 		muting.value = false;
 	}
@@ -1331,16 +1300,17 @@ definePage(computed(() => {
 	display: flex;
 	min-height: 0;
 	width: 100%;
-	max-width: 1020px;
+	max-width: var(--home-chat-width, 1020px);
 	margin-inline: auto;
 	box-sizing: border-box;
 	background: var(--MI_THEME-bg);
 	overflow: clip;
 	@media (min-width: 961px) {
-		height: calc(100% - 40px);
-		margin-block: 20px;
+		height: calc(100% - 16px);
+		margin-block-end: 16px;
 		border: 1px solid var(--MI_THEME-divider);
-		border-radius: 18px;
+		border-top: 0;
+		border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 		box-shadow: var(--home-shadow);
 	}
 }
@@ -1406,8 +1376,18 @@ definePage(computed(() => {
 
 .portrait { width: 38px; height: 38px; flex: none; }
 .bulletin {
+	box-sizing: border-box;
 	width: 100%;
-	min-height: 40px;
+	min-height: 44px;
+	> button:first-child {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		flex: 1;
+		min-height: 44px;
+		gap: 8px;
+	}
+	.tool { font-size: 16px; }
 	gap: 10px;
 	font-size: .9rem;
 	color: var(--MI_THEME-accent);
@@ -1504,9 +1484,9 @@ definePage(computed(() => {
 	display: inline-block;
 	margin: 0;
 	padding: 0 12px;
-	line-height: 32px;
-	font-size: 12px;
-	border-radius: 16px;
+	min-height: 44px;
+	font-size: 13px;
+	border-radius: 22px;
 }
 
 .newIcon {

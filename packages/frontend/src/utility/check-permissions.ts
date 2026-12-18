@@ -11,4 +11,4 @@ import { $i } from '@/i.js';
 const policies = computed(() => $i == null ? instance.policies : $i.policies);
 export const notesSearchAvailable = computed(() => policies.value?.canSearchNotes === true);
 export const usersSearchAvailable = computed(() => policies.value?.canSearchUsers === true);
-export const canSearchNonLocalNotes = computed(() => instance.noteSearchableScope === 'global');
+export const canSearchNonLocalNotes = computed(() => instance.federation !== 'none' && instance.noteSearchableScope === 'global');

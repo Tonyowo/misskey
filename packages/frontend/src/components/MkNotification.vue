@@ -150,8 +150,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else-if="notification.type === 'receiveFollowRequest'">
 				<span :class="$style.text" style="opacity: 0.6;">{{ i18n.ts.receiveFollowRequest }}</span>
 				<div v-if="full && !followRequestDone" :class="$style.followRequestCommands">
-					<MkButton :class="$style.followRequestCommandButton" rounded primary @click="acceptFollowRequest()"><i class="ti ti-check"></i> {{ i18n.ts.accept }}</MkButton>
-					<MkButton :class="$style.followRequestCommandButton" rounded danger @click="rejectFollowRequest()"><i class="ti ti-x"></i> {{ i18n.ts.reject }}</MkButton>
+					<MkButton :class="$style.followRequestCommandButton" rounded primary :disabled="pending" @click="decide('accept')"><i class="ti ti-check"></i> {{ i18n.ts.accept }}</MkButton>
+					<MkButton :class="$style.followRequestCommandButton" rounded danger :disabled="pending" @click="decide('reject')"><i class="ti ti-x"></i> {{ i18n.ts.reject }}</MkButton>
 				</div>
 			</template>
 			<span v-else-if="notification.type === 'test'" :class="$style.text">{{ i18n.ts._notification.notificationWillBeDisplayedLikeThis }}</span>
@@ -194,7 +194,8 @@ import { replyLocation } from '@/utility/community-content.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import * as os from '@/os.js';
+import { invalidateRelationships } from '@/pages/user/relationship-cache.js';
 import { ensureSignin } from '@/i.js';
 
 const $i = ensureSignin();
@@ -227,17 +228,29 @@ const exportEntityName = {
 
 const followRequestDone = ref(false);
 
-const acceptFollowRequest = () => {
-	if (!('user' in props.notification)) return;
-	followRequestDone.value = true;
-	misskeyApi('following/requests/accept', { userId: props.notification.user.id });
-};
+const pending = ref(false);
 
-const rejectFollowRequest = () => {
-	if (!('user' in props.notification)) return;
-	followRequestDone.value = true;
-	misskeyApi('following/requests/reject', { userId: props.notification.user.id });
-};
+async function decide(action: 'accept' | 'reject') {
+	if (pending.value || followRequestDone.value || props.notification.type !== 'receiveFollowRequest') return;
+	const user = props.notification.user;
+	pending.value = true;
+	try {
+		if (action === 'reject') {
+			const { canceled } = await os.confirm({
+				type: 'warning',
+				text: i18n.tsx.rejectFollowRequestConfirm({ name: user.name || user.username }),
+			});
+			if (canceled) return;
+		}
+		await os.apiWithDialog(`following/requests/${action}`, { userId: user.id });
+		followRequestDone.value = true;
+		invalidateRelationships();
+	} catch {
+		// apiWithDialog shows the error. Leave the actions available for retry.
+	} finally {
+		pending.value = false;
+	}
+}
 
 function getActualReactedUsersCount(notification: Misskey.entities.Notification) {
 	if (notification.type !== 'reaction:grouped') return 0;

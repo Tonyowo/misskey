@@ -22,11 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA to="/my/reports"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
 			</div>
 			<template v-else-if="primaryTab === 'interactions'">
-				<button type="button" class="_button" :class="$style.direct" :aria-pressed="tab === 'directNotes'" @click="tab = 'directNotes'">
-					<i class="ti ti-mail" aria-hidden="true"></i> {{ labels.direct }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</button>
 				<div :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 					<button v-for="item in categories" :key="item.key" type="button" class="_button" :aria-pressed="tab === 'interactions' && category === item.key" @click="selectCategory(item.key)">{{ item.label }}</button>
+					<button type="button" class="_button" :aria-label="labels.direct" :aria-pressed="tab === 'directNotes'" @click="tab = 'directNotes'">{{ i18n.ts._socialHub.directed }}</button>
 				</div>
 			</template>
 			<XWorkAlerts v-if="$i" v-show="tab === 'notifications'" ref="workAlerts" @count="workCount = $event"/>
@@ -42,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:filter="filter = $event"
 				@update:query="q = $event"
 			>
-				<div :class="$style.groups">
+				<div v-if="(filter !== 'direct' && filter !== 'unread') || tasks.length" :class="$style.groups">
 					<button type="button" class="_button" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i> {{ i18n.ts._messageCenter.groupHub }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 					<button v-for="item in tasks" :key="item.target" type="button" class="_button" @click="openGroups(item.target)">
 						{{ item.label }} <b v-if="!summaryFailed">{{ item.count }}</b>
@@ -51,11 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</XHome>
 			<XGroups v-else-if="chatAvailable && tab === 'groups'" :key="groupsFocusTarget ?? 'all'" :focusTarget="groupsFocusTarget" :tasks="tasks" :summaryFailed="summaryFailed" @focus="openGroups"/>
 			<div v-else-if="tab === 'interactions' || tab === 'notifications'" class="_gaps">
-				<MkStreamingNotificationsTimeline ref="activity" :key="tab + category" inbox :class="$style.notifications" :excludeTypes="excludeTypes">
-					<template v-if="tab === 'interactions'" #beforeItems>
-						<MkPushNotificationAllowButton showOnlyToRegister rounded/>
-					</template>
-				</MkStreamingNotificationsTimeline>
+				<MkA v-if="tab === 'interactions' && category === 'followers' && $i?.hasPendingReceivedFollowRequest" :class="$style.shortcuts" to="/my/follow-requests">{{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkStreamingNotificationsTimeline ref="activity" :key="tab + category" inbox :class="$style.notifications" :excludeTypes="excludeTypes"/>
 			</div>
 			<div v-else-if="tab === 'directNotes'" class="_gaps">
 				<MkInfo>{{ i18n.ts._community.directedInfo }}</MkInfo>
@@ -66,7 +61,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="tab === 'conversation' && !side" :class="$style.empty">
 		<i class="ti ti-messages" aria-hidden="true"></i>
 		{{ i18n.ts._messageCenter.pickChat }}
-		<button v-if="$i?.policies.chatAvailability === 'available'" class="_button" @click="startChat">{{ i18n.ts._community.startChat }}</button>
 	</div>
 </div>
 </template>
@@ -99,7 +93,6 @@ import { i18n } from '@/i18n.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { Paginator } from '@/utility/paginator.js';
 import type { entities } from 'misskey-js';
-import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
 import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificationsTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
@@ -224,7 +217,7 @@ async function readAll(chat: boolean) {
 }
 
 async function startChat() {
-	const user = await os.selectUser({ includeSelf: false, localOnly: true });
+	const user = await os.selectUser({ includeSelf: false, localOnly: true, chat: true });
 	router.push('/chat/user/:userId', { params: { userId: user.id } });
 }
 
@@ -422,15 +415,16 @@ if (!props.side) definePage(() => ({
 
 @media (min-width: 961px) {
 	.shell:not(.side) {
-		margin-block: 20px;
-		height: calc(100% - 40px);
+		margin-block-end: 16px;
+		height: calc(100% - 16px);
 		border: 1px solid var(--MI_THEME-divider);
-		border-radius: 18px;
+		border-top: 0;
+		border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 		box-shadow: var(--home-shadow);
 		overflow: clip;
 	}
 
-	.shell.split { max-width: 1020px; }
+	.shell.split { max-width: var(--home-chat-width, 1020px); }
 
 	.split .page {
 		flex: 0 0 max(310px, 34%);
@@ -506,7 +500,7 @@ if (!props.side) definePage(() => ({
 .body { padding: 0 18px 18px; }
 .conversations { padding-inline: 14px; }
 
-.groups, .direct {
+.groups {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -527,13 +521,6 @@ if (!props.side) definePage(() => ({
 	button + button { color: var(--MI_THEME-accent); font-size: .92em; }
 }
 
-.direct {
-	min-height: 53px;
-	width: 100%;
-	border-block: 1px solid var(--MI_THEME-divider);
-	&[aria-pressed=true] { color: var(--MI_THEME-accent); }
-}
-
 .filters {
 	display: flex;
 	gap: 8px;
@@ -552,7 +539,8 @@ if (!props.side) definePage(() => ({
 	}
 	@container (max-width: 450px) {
 		gap: 4px;
-		> button { flex: 1 0 auto; padding-inline: 7px; }
+		margin-inline: -8px;
+		> button { flex: 1 0 auto; padding-inline: 4px; }
 	}
 }
 

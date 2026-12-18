@@ -142,6 +142,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
+			if (toUser.isDeleted || toUser.isSuspended || toUser.host != null) throw new ApiError(meta.errors.chatNotAllowed);
+
 			try {
 				return await this.chatService.createMessageToUser(me, toUser, {
 					clientMessageId: ps.clientMessageId,

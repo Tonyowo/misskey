@@ -101,7 +101,8 @@ describe('Timelines', () => {
 		}
 
 		beforeAll(async () => {
-			await api('admin/update-meta', { enableFanoutTimeline }, root);
+			// Mixed-host fixtures below exercise federated timelines. Local mode has its own suite.
+			await api('admin/update-meta', { enableFanoutTimeline, federation: 'all' }, root);
 		}, 1000 * 60 * 2);
 
 		describe('Home TL', () => {

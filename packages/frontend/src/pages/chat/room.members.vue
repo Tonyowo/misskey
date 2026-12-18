@@ -104,12 +104,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA :class="$style.requestUser" :to="`${userPage(joinRequest.user)}`">
 					<MkUserCardMini :user="joinRequest.user" :withChart="false"/>
 				</MkA>
-				<div v-if="joinRequest.message" :class="$style.requestMessage">{{ joinRequest.message }}</div>
+				<small><MkTime :time="joinRequest.createdAt" mode="detail"/></small>
+				<div :class="$style.requestMessage">{{ joinRequest.message || i18n.ts._roomDaily.noMessage }}</div>
 			</div>
 
 			<div v-if="canWrite" :class="$style.requestActions">
-				<MkButton rounded small @click="acceptJoinRequest(joinRequest)"><i class="ti ti-check"></i> {{ i18n.ts._groupChat.approve }}</MkButton>
-				<MkButton rounded small danger @click="rejectJoinRequest(joinRequest)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.reject }}</MkButton>
+				<MkButton rounded primary :disabled="deciding.has(joinRequest.id) || room.isPaused || room.memberCount >= room.maxMembers" @click="decide(joinRequest, true)"><i class="ti ti-check"></i> {{ i18n.ts._groupChat.approve }}</MkButton>
+				<MkButton rounded danger :disabled="deciding.has(joinRequest.id)" @click="decide(joinRequest, false)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.reject }}</MkButton>
 			</div>
 		</div>
 
@@ -386,10 +387,31 @@ watch(() => [props.room.id, canInvite.value, canManageJoinRequests.value, canBan
 	immediate: true,
 });
 
+const deciding = ref(new Set<string>());
+
+async function decide(request: Misskey.entities.ChatRoomJoinRequest, accept: boolean) {
+	if (deciding.value.has(request.id)) return;
+	deciding.value.add(request.id);
+	try {
+		if (accept) {
+			await acceptJoinRequest(request);
+		} else {
+			const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._roomDaily.decline, text: props.room.name + ' · @' + request.user.username, plainText: true });
+			if (!canceled && props.room.id === request.roomId) await rejectJoinRequest(request);
+		}
+	} catch {
+		// The dialog already reported the failure. Reconcile decisions from other moderators.
+		await fetchJoinRequests();
+	} finally {
+		deciding.value.delete(request.id);
+	}
+}
+
 async function acceptJoinRequest(joinRequest: Misskey.entities.ChatRoomJoinRequest) {
 	const membership = await os.apiWithDialog('chat/rooms/requests/accept', {
 		roomId: props.room.id,
 		userId: joinRequest.userId,
+		requestId: joinRequest.id,
 	}, undefined, {
 		'a8844dab-b854-4c8c-ba88-f8eb4a93a71b': {
 			title: i18n.ts._groupChat.requests,
@@ -422,6 +444,7 @@ async function rejectJoinRequest(joinRequest: Misskey.entities.ChatRoomJoinReque
 	await os.apiWithDialog('chat/rooms/requests/reject', {
 		roomId: props.room.id,
 		userId: joinRequest.userId,
+		requestId: joinRequest.id,
 	});
 
 	joinRequests.value = removeById(joinRequests.value, joinRequest.id);
@@ -706,13 +729,14 @@ async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
 
 .request {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 12px;
 	padding: 12px 0;
 }
 
 .requestBody {
-	flex: 1;
+	flex: 1 1 220px;
 	min-width: 0;
 }
 

@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import { type FollowingsRepository, MiUser, type MutingsRepository, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
+import { type FollowingsRepository, type MiMeta, MiUser, type MutingsRepository, type UserProfilesRepository, type UsersRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import type { Config } from '@/config.js';
@@ -20,6 +20,9 @@ function defaultActiveThreshold() {
 @Injectable()
 export class UserSearchService {
 	constructor(
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
 		@Inject(DI.config)
 		private config: Config,
 
@@ -79,6 +82,10 @@ export class UserSearchService {
 		},
 		me?: MiUser | null,
 	): Promise<Packed<'User'>[]> {
+		if (this.meta.federation === 'none') {
+			if (params.host && params.host !== '.' && params.host !== this.config.hostname) return [];
+			params = { ...params, host: '.' };
+		}
 		const queries = me ? this.buildSearchUserQueries(me, params) : this.buildSearchUserNoLoginQueries(params);
 
 		let resultSet = new Set<MiUser['id']>();
@@ -148,7 +155,10 @@ export class UserSearchService {
 
 		const inactiveUserQuery = this.generateUserQueryBuilder(params)
 			.andWhere(`user.id NOT IN (${followingUserQuery.getQuery()})`)
-			.andWhere('user.updatedAt <= :activeThreshold', { activeThreshold });
+			.andWhere(new Brackets(qb => {
+				qb.where('user.updatedAt IS NULL')
+					.orWhere('user.updatedAt <= :activeThreshold', { activeThreshold });
+			}));
 		inactiveUserQuery.setParameters(followingUserQuery.getParameters());
 
 		return [activeFollowingUsersQuery, inactiveFollowingUsersQuery, activeUserQuery, inactiveUserQuery];
@@ -218,6 +228,10 @@ export class UserSearchService {
 		offset: number;
 		origin: 'local' | 'remote' | 'combined';
 	}> = {}) {
+		if (this.meta.federation === 'none') {
+			if (options.origin === 'remote') return [];
+			options = { ...options, origin: 'local' };
+		}
 		const activeThreshold = new Date(Date.now() - (1000 * 60 * 60 * 24 * 30)); // 30日
 
 		const isUsername = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
@@ -288,6 +302,7 @@ export class UserSearchService {
 				.andWhere('user.isSuspended = FALSE')
 				.setParameters(profQuery.getParameters());
 
+			if (options.origin === 'local') userQuery.andWhere('user.host IS NULL');
 			users = users.concat(await userQuery
 				.orderBy('user.updatedAt', 'DESC', 'NULLS LAST')
 				.limit(options.limit)

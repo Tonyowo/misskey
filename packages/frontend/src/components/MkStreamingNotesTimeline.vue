@@ -45,8 +45,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
 			</template>
 		</component>
-		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll ? paginator.fetchOlder : null" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
-			<div v-if="!paginator.fetchingOlder.value">{{ i18n.ts.loadMore }}</div>
+		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
+			<div v-if="!paginator.fetchingOlder.value">{{ paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}</div>
 			<MkLoading v-else :inline="true"/>
 		</button>
 	</div>
@@ -426,6 +426,10 @@ defineExpose({
 		return undefined;
 	},
 });
+
+function loadOnAppear() {
+	if (!paginator.fetchOlderFailed.value) void paginator.fetchOlder();
+}
 </script>
 
 <style lang="scss" module>

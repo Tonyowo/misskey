@@ -4,13 +4,13 @@
  */
 
 .bar, .body {
-	--home-width: 720px;
+	--home-width: var(--home-library-width, 720px);
 }
 
 div.bar {
-	margin-top: 24px;
-	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
-	min-height: 64px;
+	margin-top: 0;
+	border-radius: 0;
+	min-height: 58px;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 }
 
@@ -82,7 +82,7 @@ div.bar {
 }
 
 @media (max-width: 740px) {
-	div.bar { margin-top: 0; min-height: 56px; border-radius: 0; }
+	div.bar { min-height: 56px; }
 	.body {
 		padding: 20px 17px calc(24px + env(safe-area-inset-bottom));
 		margin-bottom: 0;

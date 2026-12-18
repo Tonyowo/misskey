@@ -112,9 +112,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				v-model="reactionAcceptance"
 				:items="[
 					{ label: i18n.ts.all, value: null },
-					{ label: i18n.ts.likeOnlyForRemote, value: 'likeOnlyForRemote' },
+					...(instance.federation === 'none' ? [] : [{ label: i18n.ts.likeOnlyForRemote, value: 'likeOnlyForRemote' as const }]),
 					{ label: i18n.ts.nonSensitiveOnly, value: 'nonSensitiveOnly' },
-					{ label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote, value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' },
+					...(instance.federation === 'none' ? [] : [{ label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote, value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' as const }]),
 					{ label: i18n.ts.likeOnly, value: 'likeOnly' },
 				]"
 			>
@@ -182,6 +182,8 @@ import { ensureSignin } from '@/i.js';
 import { langmap } from '@/utility/langmap.js';
 import { definePage } from '@/page.js';
 import { claimAchievement } from '@/utility/achievements.js';
+import { instance } from '@/instance.js';
+import { localReactionAcceptance } from '@/utility/post-audience.js';
 import { store } from '@/store.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -190,7 +192,11 @@ import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();
 
-const reactionAcceptance = store.model('reactionAcceptance');
+const savedAcceptance = store.model('reactionAcceptance');
+const reactionAcceptance = computed({
+	get: () => localReactionAcceptance(savedAcceptance.value, instance.federation === 'none'),
+	set: value => { savedAcceptance.value = value; },
+});
 
 function assertVaildLang(lang: string | null): lang is keyof typeof langmap {
 	return lang != null && lang in langmap;

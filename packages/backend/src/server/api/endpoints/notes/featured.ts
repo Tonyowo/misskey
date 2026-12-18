@@ -129,6 +129,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.leftJoinAndSelect('note.channel', 'channel');
 
+			this.queryService.restrictDiscoveryNotes(query);
 			this.queryService.generateVisibilityQuery(query, me);
 			query.andWhere('user.isDeleted = FALSE');
 			if (!ps.channelId) {

@@ -18,6 +18,9 @@ export * as 'admin/abuse-report/notification-recipient/list' from './endpoints/a
 export * as 'admin/abuse-report/notification-recipient/show' from './endpoints/admin/abuse-report/notification-recipient/show.js';
 export * as 'admin/abuse-report/notification-recipient/update' from './endpoints/admin/abuse-report/notification-recipient/update.js';
 export * as 'admin/abuse-report/summary' from './endpoints/admin/abuse-report/summary.js';
+export * as 'admin/chat-rooms' from './endpoints/admin/chat-rooms.js';
+export * as 'admin/chat-room-messages' from './endpoints/admin/chat-room-messages.js';
+export * as 'admin/moderate-chat-room' from './endpoints/admin/moderate-chat-room.js';
 export * as 'admin/abuse-user-reports' from './endpoints/admin/abuse-user-reports.js';
 export * as 'admin/accounts/create' from './endpoints/admin/accounts/create.js';
 export * as 'admin/accounts/delete' from './endpoints/admin/accounts/delete.js';
@@ -522,6 +525,7 @@ export * as 'chat/rooms/requests/pending-count' from './endpoints/chat/rooms/req
 export * as 'chat/rooms/bans/list' from './endpoints/chat/rooms/bans/list.js';
 export * as 'chat/history' from './endpoints/chat/history.js';
 export * as 'chat/read-all' from './endpoints/chat/read-all.js';
+export * as 'chat/peer' from './endpoints/chat/peer.js';
 export * as 'chat/summary' from './endpoints/chat/summary.js';
 export * as 'v2/admin/emoji/list' from './endpoints/v2/admin/emoji/list.js';
 

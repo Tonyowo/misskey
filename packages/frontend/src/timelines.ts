@@ -39,8 +39,9 @@ export function isAvailableBasicTimeline(timeline: BasicTimelineType | undefined
 		case 'local':
 			return ($i == null && instance.policies.ltlAvailable) || ($i != null && $i.policies.ltlAvailable);
 		case 'social':
-			return $i != null && $i.policies.ltlAvailable;
+			return instance.federation !== 'none' && $i != null && $i.policies.ltlAvailable;
 		case 'global':
+			if (instance.federation === 'none') return false;
 			return ($i == null && instance.policies.gtlAvailable) || ($i != null && $i.policies.gtlAvailable);
 		default:
 			return false;
@@ -49,6 +50,13 @@ export function isAvailableBasicTimeline(timeline: BasicTimelineType | undefined
 
 export function availableBasicTimelines(): BasicTimelineType[] {
 	return basicTimelineTypes.filter(isAvailableBasicTimeline);
+}
+
+// Resolve old selections without overwriting saved columns or custom feeds.
+export function resolveTimelineSource<T extends string | null | undefined>(source: T): T | 'home' | 'local' {
+	if (instance.federation !== 'none' || (source !== 'global' && source !== 'social')) return source;
+	if (source === 'global' && isAvailableBasicTimeline('local')) return 'local';
+	return $i ? 'home' : 'local';
 }
 
 export function hasWithReplies(timeline: BasicTimelineType | undefined | null): boolean {

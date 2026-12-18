@@ -39,6 +39,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		roomId: { type: 'string', format: 'misskey:id' },
+		requestId: { type: 'string', format: 'misskey:id' },
 		userId: { type: 'string', format: 'misskey:id' },
 	},
 	required: ['roomId', 'userId'],
@@ -58,7 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			try {
-				await this.chatService.rejectRoomJoinRequest(me.id, room.id, ps.userId);
+				await this.chatService.rejectRoomJoinRequest(me.id, room.id, ps.userId, ps.requestId);
 			} catch (err) {
 				if (err instanceof EntityNotFoundError) {
 					throw new ApiError(meta.errors.noSuchRequest);

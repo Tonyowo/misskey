@@ -10,41 +10,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ i18n.ts._community.audience }}</strong>
 			<button class="_button" :aria-label="i18n.ts.close" @click="modal?.close()"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
-		<button key="public" :disabled="isSilenced || restrictAudience('public', audienceLimit) !== 'public'" class="_button" :class="[$style.item, { [$style.active]: v === 'public' }]" :aria-pressed="v === 'public'" data-index="1" @click="choose('public')">
+		<button v-if="canShowPublic" class="_button" :class="[$style.item, { [$style.active]: isPublic }]" :aria-pressed="isPublic" @click="v = skipSquare ? 'home' : 'public'">
 			<div :class="$style.icon"><i class="ti ti-world"></i></div>
 			<div :class="$style.body">
 				<span :class="$style.itemTitle">{{ i18n.ts._visibility.public }}</span>
 				<span :class="$style.itemDescription">{{ i18n.ts._visibility.publicDescription }}</span>
 			</div>
 		</button>
-		<button key="home" :disabled="restrictAudience('home', audienceLimit) !== 'home'" class="_button" :class="[$style.item, { [$style.active]: v === 'home' }]" :aria-pressed="v === 'home'" data-index="2" @click="choose('home')">
-			<div :class="$style.icon"><i class="ti ti-home"></i></div>
-			<div :class="$style.body">
-				<span :class="$style.itemTitle">{{ i18n.ts._community.publicHomeVisibility }}</span>
-				<span :class="$style.itemDescription">{{ i18n.ts._communityLayout.homeHint }}</span>
-			</div>
-		</button>
-		<button key="followers" :disabled="restrictAudience('followers', audienceLimit) !== 'followers'" class="_button" :class="[$style.item, { [$style.active]: v === 'followers' }]" :aria-pressed="v === 'followers'" data-index="3" @click="choose('followers')">
+		<label v-if="canShowPublic && isPublic" :class="$style.distribution">
+			<input v-model="skipSquare" type="checkbox" :disabled="publicRestricted"/>
+			{{ i18n.ts._community.publicHomeVisibility }}
+		</label>
+		<button v-if="restrictAudience('followers', audienceLimit) === 'followers'" class="_button" :class="[$style.item, { [$style.active]: v === 'followers' }]" :aria-pressed="v === 'followers'" @click="v = 'followers'">
 			<div :class="$style.icon"><i class="ti ti-users"></i></div>
 			<div :class="$style.body">
 				<span :class="$style.itemTitle">{{ i18n.ts._visibility.followers }}</span>
 				<span :class="$style.itemDescription">{{ i18n.ts._visibility.followersDescription }}</span>
 			</div>
 		</button>
-		<button key="specified" class="_button" :class="[$style.item, { [$style.active]: v === 'specified' }]" :aria-pressed="v === 'specified'" data-index="4" @click="choose('specified')">
+		<button key="specified" class="_button" :class="[$style.item, { [$style.active]: v === 'specified' }]" :aria-pressed="v === 'specified'" @click="v = 'specified'">
 			<div :class="$style.icon"><i class="ti ti-mail"></i></div>
 			<div :class="$style.body">
 				<span :class="$style.itemTitle">{{ i18n.ts._visibility.specified }}</span>
 				<span :class="$style.itemDescription">{{ i18n.ts._visibility.specifiedDescription }}</span>
 			</div>
 		</button>
+		<MkButton full primary rounded @click="choose">{{ i18n.ts.done }}</MkButton>
 	</div>
 </MkModal>
 </template>
 
 <script lang="ts" setup>
-import { nextTick, useTemplateRef, ref } from 'vue';
+import { computed, nextTick, useTemplateRef, ref } from 'vue';
 import * as Misskey from 'misskey-js';
+import MkButton from '@/components/MkButton.vue';
 import MkModal from '@/components/MkModal.vue';
 import { restrictAudience } from '@/utility/post-audience.js';
 import { prefer } from '@/preferences.js';
@@ -66,11 +65,15 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
-const v = ref(props.currentVisibility);
+const publicRestricted = computed(() => props.isSilenced || restrictAudience('public', props.audienceLimit) !== 'public');
+const canShowPublic = computed(() => restrictAudience('home', props.audienceLimit) === 'home');
+const v = ref(restrictAudience(props.currentVisibility, props.audienceLimit, props.isSilenced ? 'home' : 'public'));
+const isPublic = computed(() => v.value === 'public' || v.value === 'home');
+const skipSquare = ref(publicRestricted.value || v.value === 'home');
 
-function choose(visibility: typeof Misskey.noteVisibilities[number]): void {
-	v.value = visibility;
-	emit('changeVisibility', visibility);
+function choose(): void {
+	const choice = isPublic.value ? (skipSquare.value ? 'home' : 'public') : v.value;
+	emit('changeVisibility', restrictAudience(choice, props.audienceLimit, props.isSilenced ? 'home' : 'public'));
 	nextTick(() => {
 		if (modal.value) modal.value.close();
 	});
@@ -106,15 +109,27 @@ function choose(visibility: typeof Misskey.noteVisibilities[number]): void {
 	gap: 12px;
 	text-align: start;
 	width: 100%;
-	padding: 12px 6px;
-	min-height: 76px;
+	padding: 8px 6px;
+	min-height: 58px;
 	font-size: 14px;
 	& + .item { border-top: 1px solid var(--MI_THEME-divider); }
 	&:enabled:hover { background: var(--MI_THEME-panelHighlight); }
 	&.active::after { content: '✓'; color: var(--MI_THEME-accent); font-weight: bold; }
 }
+.distribution {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	margin: 0 0 6px 28px;
+	padding-inline: 10px;
+	background: var(--MI_THEME-bg);
+	border-radius: 10px;
+	font-size: 13px;
+	input { accent-color: var(--MI_THEME-accent); width: 16px; height: 16px; }
+}
 .icon { font-size: 18px; }
 .body { flex: 1; overflow-wrap: anywhere; }
-.itemTitle { display: block; font-weight: 600; margin-bottom: 5px; }
+.itemTitle { display: block; font-weight: 600; margin-bottom: 3px; }
 .itemDescription { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: 13px; }
 </style>

@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	v-if="note"
+	v-if="note && !note.deletedAt && !note.isHidden"
+	data-preview-scope
 	:class="[$style.root, quote && $style.quote]"
 	:role="quote ? 'link' : undefined"
 	:tabindex="quote ? 0 : undefined"
@@ -37,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 <div v-else :class="$style.deleted">
-	{{ i18n.ts.deletedNote }}
+	<i class="ti ti-info-circle" aria-hidden="true"></i> {{ deleted ? i18n.ts.deletedNote : missingNoteLabel(note) }}
 </div>
 </template>
 
@@ -53,6 +54,7 @@ import { isPreviewable } from '@/utility/lightbox.js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
+import { missingNoteLabel } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
@@ -252,11 +254,11 @@ if (liveNote) {
 }
 
 .deleted {
-	text-align: center;
-	padding: 8px !important;
-	--color: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.15));
-	background-size: auto auto;
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
-	border-radius: 8px;
+	padding: 14px;
+	font-size: 0.9em;
+	line-height: 1.6;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	background: var(--MI_THEME-bg);
+	border-radius: 10px;
 }
 </style>

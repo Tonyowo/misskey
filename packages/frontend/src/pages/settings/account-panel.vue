@@ -51,15 +51,15 @@ function menu(ev: MouseEvent) {
 <style lang="scss" module>
 .panel {
 	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	box-shadow: var(--home-shadow);
 	overflow-wrap: anywhere;
 }
 
 div.bar {
 	max-width: none;
-	min-height: 64px;
-	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+	min-height: 58px;
+	border-radius: 0;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 }
 

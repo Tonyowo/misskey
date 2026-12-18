@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import * as mfm from 'mfm-js';
 import * as Redis from 'ioredis';
-import { Brackets, EntityManager, In, IsNull, MoreThan } from 'typeorm';
+import { Brackets, EntityManager, EntityNotFoundError, In, IsNull, MoreThan, QueryFailedError } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -23,6 +24,7 @@ import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
+import { MiModerationLog } from '@/models/ModerationLog.js';
 import { MiChatRoomInvitation } from '@/models/ChatRoomInvitation.js';
 import { MiChatRoomJoinRequest } from '@/models/ChatRoomJoinRequest.js';
 import { chatRoomAdminPermissions, type ChatRoomAdminPermission, type ChatRoomDiscoverability, type ChatRoomJoinPolicy } from '@/models/ChatRoom.js';
@@ -182,7 +184,7 @@ export class ChatService implements OnApplicationShutdown {
 	// The receipt and the message commit together. ON CONFLICT waits for a concurrent
 	// sender, then the next statement can read the winner on the same primary.
 	private async storeMessage(message: Partial<MiChatMessage> & Pick<MiChatMessage, 'id' | 'fromUserId'>, clientMessageId?: string, rateLimited = false) {
-		if (!clientMessageId && !message.replyId) {
+		if (!clientMessageId && !message.replyId && !message.toRoomId) {
 			if (rateLimited) throw new Error('mention all is rate limited');
 			return { inserted: await this.chatMessagesRepository.insertOne(message), replay: false };
 		}
@@ -204,6 +206,26 @@ export class ChatService implements OnApplicationShutdown {
 			}
 
 			if (rateLimited) throw new Error('mention all is rate limited');
+			if (message.toRoomId) {
+				// Replays have already returned above. Limit repeated promotional links across rooms.
+				const link = message.text?.match(/https?:\/\/[^\s?#]+/i)?.[0].toLowerCase();
+				if (link) {
+					const key = 'chat:link:' + message.fromUserId + ':' + createHash('sha256').update(link).digest('hex');
+					const [count] = await this.redisClient.eval("local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; return {n}", 1, key) as number[];
+					if (count > 3) throw new Error('repeated link');
+				}
+				const room = await manager.getRepository(this.chatRoomsRepository.target).findOne({
+					where: { id: message.toRoomId }, select: { id: true, isArchived: true, ownerId: true }, lock: { mode: 'pessimistic_read' },
+				});
+				if (!room || room.isArchived) throw new Error('room paused');
+				if (room.ownerId !== message.fromUserId) {
+					const member = await manager.getRepository(this.chatRoomMembershipsRepository.target).findOne({
+						where: { roomId: room.id, userId: message.fromUserId }, lock: { mode: 'pessimistic_read' },
+					});
+					if (!member) throw new ChatNotAllowedError();
+					if (this.isRoomSpeakMuted(member)) throw new Error('you are muted in the room');
+				}
+			}
 			if (message.replyId) {
 				const original = await manager.findOne(MiChatMessage, {
 					where: { id: message.replyId },
@@ -268,8 +290,11 @@ export class ChatService implements OnApplicationShutdown {
 			throw new ChatNotAllowedError();
 		}
 
-		const blocked = await this.userBlockingService.checkBlocked(toUser.id, fromUser.id);
-		if (blocked) {
+		const [blocked, blocking] = await Promise.all([
+			this.userBlockingService.checkBlocked(toUser.id, fromUser.id),
+			this.userBlockingService.checkBlocked(fromUser.id, toUser.id),
+		]);
+		if (blocked || blocking) {
 			throw new ChatNotAllowedError();
 		}
 
@@ -547,22 +572,28 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async hasPermissionToViewRoomTimeline(meId: MiUser['id'], room: MiChatRoom) {
-		if (await this.isRoomMember(room, meId)) {
-			return true;
-		} else {
-			const iAmModerator = await this.roleService.isModerator({ id: meId });
-			if (iAmModerator) {
-				return true;
-			}
-
-			return false;
-		}
+		return this.isRoomMember(room, meId);
 	}
 
 	@bindThis
-	public async deleteMessage(message: MiChatMessage) {
+	public async deleteMessage(message: MiChatMessage, review?: { actor: MiUser; reason: string }) {
 		if (message.type !== 'message') {
 			throw new Error('cannot delete system message');
+		}
+
+		if (review && message.toRoomId) {
+			const roomId = message.toRoomId;
+			const removed = await this.chatMessagesRepository.manager.transaction(async manager => {
+				await manager.getRepository(this.chatRoomsRepository.target).update({ id: roomId, pinnedMessageId: message.id }, { pinnedMessageId: null });
+				const result = await manager.getRepository(this.chatMessagesRepository.target).delete({ id: message.id, toRoomId: roomId, type: 'message' });
+				if (!result.affected) return false;
+				await this.moderationLogService.log(review.actor, 'moderateChatRoom', {
+					action: 'remove', roomId, reason: review.reason, messageId: message.id, userId: message.fromUserId,
+				}, manager);
+				return true;
+			});
+			if (removed) this.globalEventService.publishChatRoomStream(roomId, 'deleted', message.id);
+			return removed;
 		}
 
 		await this.chatMessagesRepository.delete(message.id);
@@ -589,6 +620,7 @@ export class ChatService implements OnApplicationShutdown {
 			});
 			this.globalEventService.publishChatRoomStream(message.toRoomId, 'deleted', message.id);
 		}
+		return true;
 	}
 
 	@bindThis
@@ -859,31 +891,23 @@ export class ChatService implements OnApplicationShutdown {
 		name: string;
 		description: string;
 		announcement: string;
-		joinPolicy: ChatRoomJoinPolicy;
-		discoverability: ChatRoomDiscoverability;
 		avatarFileId: string | null;
 		memberCanInvite: boolean;
 		adminPermissions: ChatRoomAdminPermission[];
-		allowJoinRequest: boolean;
 		maxMembers: number;
 	}>) {
-		this.ensureValidRoomSettingCombination({
-			joinPolicy: params.joinPolicy ?? 'invite_only',
-			discoverability: params.discoverability ?? 'private',
-		});
-
 		const room = {
 			id: this.idService.gen(),
 			name: params.name,
 			description: params.description,
 			announcement: params.announcement ?? '',
 			ownerId: owner.id,
-			joinPolicy: params.joinPolicy ?? 'invite_only',
-			discoverability: params.discoverability ?? 'private',
+			joinPolicy: 'request_required',
+			discoverability: 'public',
 			avatarFileId: params.avatarFileId ?? null,
 			memberCanInvite: params.memberCanInvite ?? false,
 			adminPermissions: params.adminPermissions ?? [...chatRoomAdminPermissions],
-			allowJoinRequest: params.allowJoinRequest ?? true,
+			allowJoinRequest: true,
 			maxMembers: params.maxMembers ?? DEFAULT_ROOM_MAX_MEMBERS,
 		} satisfies Partial<MiChatRoom>;
 
@@ -935,6 +959,20 @@ export class ChatService implements OnApplicationShutdown {
 			userId: room.ownerId,
 		});
 
+		const moderator = deleter && await this.roleService.isModerator(deleter);
+		const deleted = await this.chatRoomsRepository.manager.transaction(async manager => {
+			const result = await manager.getRepository(this.chatRoomsRepository.target).delete(
+				deleter && deleter.id !== room.ownerId ? { id: room.id, isArchived: true } : { id: room.id, ownerId: room.ownerId },
+			);
+			if (result.affected && moderator && deleter) {
+				await this.moderationLogService.log(deleter, 'deleteChatRoom', {
+					roomId: room.id, room: { id: room.id, name: room.name, ownerId: room.ownerId },
+				}, manager);
+			}
+			return !!result.affected;
+		});
+		if (!deleted) return false;
+
 		// 未読フラグ削除
 		const redisPipeline = this.redisClient.pipeline();
 		for (const membership of memberships) {
@@ -943,19 +981,7 @@ export class ChatService implements OnApplicationShutdown {
 			redisPipeline.srem(this.getUnreadConversationIndexKey(membership.userId), `room:${room.id}`);
 		}
 		await redisPipeline.exec();
-
-		await this.chatRoomsRepository.delete(room.id);
-
-		if (deleter) {
-			const deleterIsModerator = await this.roleService.isModerator(deleter);
-
-			if (deleterIsModerator) {
-				this.moderationLogService.log(deleter, 'deleteChatRoom', {
-					roomId: room.id,
-					room: room,
-				});
-			}
-		}
+		return true;
 	}
 
 	@bindThis
@@ -1052,21 +1078,27 @@ export class ChatService implements OnApplicationShutdown {
 		return activeBan != null;
 	}
 
-	private async addUserToRoom(roomId: MiChatRoom['id'], userId: MiUser['id'], role: ChatRoomMembershipRole = 'member') {
-		const membership = {
-			id: this.idService.gen(),
-			roomId,
-			userId,
-			role,
-		} satisfies Partial<MiChatRoomMembership>;
-
-		return await this.chatRoomMembershipsRepository.insertOne(membership);
+	// Leaving removes the membership, but must not reset a 24-hour staff mute.
+	// Both admission paths hold the room lock used by admin/moderate-chat-room.
+	private async getStaffMuteOnRejoin(manager: EntityManager, roomId: string, userId: string): Promise<Date | null> {
+		const duration = 24 * 60 * 60 * 1000;
+		const last = await manager.getRepository(MiModerationLog).createQueryBuilder('log')
+			.select(['log.id', 'log.info'])
+			.where('log.id > :since', { since: this.idService.gen(Date.now() - duration - 1000) })
+			.andWhere('log.type = :type', { type: 'moderateChatRoom' })
+			.andWhere("log.info ->> 'roomId' = :roomId", { roomId })
+			.andWhere("log.info ->> 'userId' = :userId", { userId })
+			.andWhere("log.info ->> 'action' IN ('mute', 'unmute')")
+			.orderBy('log.id', 'DESC')
+			.getOne();
+		if (last?.info.action !== 'mute') return null;
+		const until = this.idService.parse(last.id).date.getTime() + duration;
+		return until > Date.now() ? new Date(until) : null;
 	}
 
 	private isRoomSpeakMuted(membership: MiChatRoomMembership | null | undefined) {
 		if (membership == null) return false;
-		if (membership.speakMutedById == null) return false;
-		if (membership.speakMutedUntil == null) return true;
+		if (membership.speakMutedUntil == null) return membership.speakMutedById != null;
 		return membership.speakMutedUntil.getTime() > Date.now();
 	}
 
@@ -1079,6 +1111,7 @@ export class ChatService implements OnApplicationShutdown {
 	}
 
 	private async ensureRoomHasSpaceInManager(manager: EntityManager, room: MiChatRoom) {
+		if (room.isArchived) throw new Error('room paused');
 		const membershipsCount = await manager.getRepository(this.chatRoomMembershipsRepository.target).countBy({ roomId: room.id });
 		const activeMembers = membershipsCount + 1;
 		if (activeMembers >= room.maxMembers) {
@@ -1269,12 +1302,23 @@ export class ChatService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async getDiscoverableRoomsWithPagination(meId: MiUser['id'], limit: number, searchQuery?: string | null, sinceId?: MiChatRoom['id'] | null, untilId?: MiChatRoom['id'] | null) {
+	public async getDiscoverableRoomsWithPagination(meId: MiUser['id'], limit: number, searchQuery?: string | null, sinceId?: MiChatRoom['id'] | null, untilId?: MiChatRoom['id'] | null, options: {
+		excludeJoined?: boolean;
+		suggested?: boolean;
+		topics?: string[];
+	} = {}) {
 		const query = this.queryService.makePaginationQuery(this.chatRoomsRepository.createQueryBuilder('room'), sinceId, untilId)
-			.leftJoinAndSelect('room.owner', 'owner')
+			.innerJoinAndSelect('room.owner', 'user')
+			.andWhere('user.isSuspended = FALSE')
 			.andWhere('room.ownerId != :meId', { meId })
+			.andWhere('room.isArchived = FALSE')
 			.andWhere('room.discoverability = :discoverability', { discoverability: 'public' });
 
+		this.queryService.generateBlockQueryForUsers(query, { id: meId });
+		query.andWhere('NOT EXISTS (SELECT 1 FROM chat_room_ban b WHERE b."roomId" = room.id AND b."userId" = :meId AND (b."expiresAt" IS NULL OR b."expiresAt" > NOW()))');
+		if (options.excludeJoined || options.suggested) {
+			query.andWhere('NOT EXISTS (SELECT 1 FROM chat_room_membership m WHERE m."roomId" = room.id AND m."userId" = :meId)');
+		}
 		const normalizedQuery = searchQuery?.trim();
 		if (normalizedQuery) {
 			query.andWhere(new Brackets((qb) => {
@@ -1283,6 +1327,24 @@ export class ChatService implements OnApplicationShutdown {
 			}), {
 				search: `%${sqlLikeEscape(normalizedQuery)}%`,
 			});
+		}
+
+		// Suggestions are a small, non-paginated shelf. Keep the directory on stable ID cursors.
+		if (options.suggested) {
+			query.andWhere('room.allowJoinRequest = TRUE').andWhere('room.joinPolicy != :closed', { closed: 'invite_only' })
+				.andWhere('NOT EXISTS (SELECT 1 FROM chat_room_join_request r WHERE r."roomId" = room.id AND r."userId" = :meId)')
+				.andWhere('(SELECT COUNT(*) FROM chat_room_membership m WHERE m."roomId" = room.id) + 1 < room."maxMembers"');
+			const topics = options.topics?.map(t => t.trim()).filter(Boolean) ?? [];
+			query.orderBy();
+			if (topics.length) {
+				query.addSelect(`EXISTS (SELECT 1 FROM unnest(CAST(:topics AS text[])) AS topic(tag) WHERE strpos(lower(room.name || ' ' || room.description), lower(topic.tag)) > 0)`, 'topic_match')
+					.setParameter('topics', topics).addOrderBy('topic_match', 'DESC');
+			}
+			// Count participants rather than posts so one prolific account cannot dominate.
+			query.addSelect(`(SELECT COUNT(DISTINCT m."fromUserId") FROM chat_message m WHERE m."toRoomId" = room.id AND m.type = 'message' AND m.id > :recent)`, 'participants')
+				.setParameter('recent', this.idService.gen(Date.now() - 7 * 86400000))
+				.addOrderBy('participants', 'DESC').addOrderBy('room.id', 'DESC');
+			return query.limit(Math.min(limit, 6)).getMany();
 		}
 
 		return await query.take(limit).getMany();
@@ -1339,7 +1401,7 @@ export class ChatService implements OnApplicationShutdown {
 			throw new Error('banned');
 		}
 
-		if (!room.allowJoinRequest || room.joinPolicy === 'invite_only') {
+		if (room.isArchived || !room.allowJoinRequest || room.joinPolicy === 'invite_only') {
 			throw new Error('request disabled');
 		}
 
@@ -1364,7 +1426,12 @@ export class ChatService implements OnApplicationShutdown {
 			message: message?.trim() || null,
 		} satisfies Partial<MiChatRoomJoinRequest>;
 
-		return await this.chatRoomJoinRequestsRepository.insertOne(request);
+		try {
+			return await this.chatRoomJoinRequestsRepository.insertOne(request);
+		} catch (err) {
+			if (err instanceof QueryFailedError && err.driverError.code === '23505') throw new Error('already requested');
+			throw err;
+		}
 	}
 
 	@bindThis
@@ -1414,7 +1481,7 @@ export class ChatService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async approveRoomJoinRequest(actorId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id']) {
+	public async approveRoomJoinRequest(actorId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id'], requestId?: string) {
 		const room = await this.chatRoomsRepository.findOneByOrFail({ id: roomId });
 		if (!(await this.canManageRoomJoinRequests(room, actorId))) {
 			throw new Error('forbidden');
@@ -1422,7 +1489,9 @@ export class ChatService implements OnApplicationShutdown {
 
 		const membership = await this.chatRoomsRepository.manager.transaction(async (manager) => {
 			const managedRoom = await this.lockRoomForMembershipMutation(manager, roomId);
-			const request = await manager.getRepository(this.chatRoomJoinRequestsRepository.target).findOneByOrFail({ roomId, userId });
+			const request = await manager.getRepository(this.chatRoomJoinRequestsRepository.target).findOneOrFail({
+				where: { roomId, userId, ...(requestId ? { id: requestId } : {}) }, lock: { mode: 'pessimistic_write' },
+			});
 
 			if (await this.isRoomBanned(room.id, userId)) {
 				throw new Error('banned');
@@ -1435,6 +1504,7 @@ export class ChatService implements OnApplicationShutdown {
 				roomId,
 				userId,
 				role: 'member',
+				speakMutedUntil: await this.getStaffMuteOnRejoin(manager, roomId, userId),
 			}).then(result => manager.getRepository(this.chatRoomMembershipsRepository.target).findOneByOrFail(result.identifiers[0]));
 
 			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete(request.id);
@@ -1453,14 +1523,15 @@ export class ChatService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async rejectRoomJoinRequest(actorId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id']) {
+	public async rejectRoomJoinRequest(actorId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id'], requestId?: string) {
 		const room = await this.chatRoomsRepository.findOneByOrFail({ id: roomId });
 		if (!(await this.canManageRoomJoinRequests(room, actorId))) {
 			throw new Error('forbidden');
 		}
 
-		const request = await this.chatRoomJoinRequestsRepository.findOneByOrFail({ roomId, userId });
-		await this.chatRoomJoinRequestsRepository.delete(request.id);
+		const criteria = { roomId, userId, ...(requestId ? { id: requestId } : {}) };
+		const deleted = await this.chatRoomJoinRequestsRepository.delete(criteria);
+		if (!deleted.affected) throw new EntityNotFoundError(this.chatRoomJoinRequestsRepository.target, criteria);
 		this.globalEventService.publishMainStream(userId, 'chatJoinRequestResolved', { roomId, accepted: false });
 	}
 
@@ -1479,8 +1550,8 @@ export class ChatService implements OnApplicationShutdown {
 				throw new Error('already member');
 			}
 
-			const invitation = managedRoom.joinPolicy !== 'public' ? await this.findActiveRoomInvitationInManager(manager, roomId, userId) : null;
-			if (managedRoom.joinPolicy !== 'public' && invitation == null) {
+			const invitation = await this.findActiveRoomInvitationInManager(manager, roomId, userId);
+			if (invitation == null) {
 				throw new Error('not invited');
 			}
 
@@ -1491,11 +1562,10 @@ export class ChatService implements OnApplicationShutdown {
 				roomId,
 				userId,
 				role: 'member',
+				speakMutedUntil: await this.getStaffMuteOnRejoin(manager, roomId, userId),
 			});
 
-			if (invitation) {
-				await manager.getRepository(this.chatRoomInvitationsRepository.target).delete(invitation.id);
-			}
+			await manager.getRepository(this.chatRoomInvitationsRepository.target).delete(invitation.id);
 			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
 		});
 
@@ -1601,23 +1671,9 @@ export class ChatService implements OnApplicationShutdown {
 				throw new Error('already member');
 			}
 
-			await this.ensureRoomHasSpaceInManager(manager, managedRoom);
-
-			await manager.getRepository(this.chatRoomMembershipsRepository.target).insert({
-				id: this.idService.gen(),
-				roomId: managedRoom.id,
-				userId,
-				role: 'member',
-			});
-			await manager.getRepository(this.chatRoomInviteLinksRepository.target).update(managedInviteLink.id, {
-				uses: managedInviteLink.uses + 1,
-			});
-			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId: managedRoom.id, userId });
-			await manager.getRepository(this.chatRoomInvitationsRepository.target).delete({ roomId: managedRoom.id, userId });
-		});
-
-		await this.createRoomSystemMessage(userId, room.id, {
-			type: 'member_joined',
+			// A shared link is a preview, never proof of approval.
+			if (managedRoom.isArchived || managedRoom.discoverability !== 'public') throw new Error('invalid invite link');
+			await manager.getRepository(this.chatRoomInviteLinksRepository.target).increment({ id: managedInviteLink.id }, 'uses', 1);
 		});
 
 		return room;
@@ -1652,8 +1708,8 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async muteRoom(userId: MiUser['id'], roomId: MiChatRoom['id'], mute: boolean) {
-		const membership = await this.chatRoomMembershipsRepository.findOneByOrFail({ roomId, userId });
-		await this.chatRoomMembershipsRepository.update(membership.id, { isMuted: mute });
+		const result = await this.chatRoomMembershipsRepository.update({ roomId, userId }, { isMuted: mute });
+		return !!result.affected;
 	}
 
 	@bindThis
@@ -1674,8 +1730,9 @@ export class ChatService implements OnApplicationShutdown {
 			discoverability: params.discoverability ?? room.discoverability,
 		});
 
+		// Normalize legacy groups only when their owner explicitly lists them.
 		const updated = await this.chatRoomsRepository.createQueryBuilder().update()
-			.set(params)
+			.set(params.discoverability === 'public' ? { ...params, joinPolicy: 'request_required', allowJoinRequest: true } : params)
 			.where('id = :id', { id: room.id })
 			.returning('*')
 			.execute()
@@ -1906,11 +1963,14 @@ export class ChatService implements OnApplicationShutdown {
 			throw new Error('forbidden');
 		}
 
-		await this.chatRoomMembershipsRepository.update(targetMembership.id, {
+		// A deadline without a group actor denotes a site restriction. Only staff can lift it.
+		const result = await this.chatRoomMembershipsRepository.createQueryBuilder().update().set({
 			speakMutedById: actorId,
 			speakMutedUntil: expiresAt ?? null,
 			speakMuteReason: reason?.trim() || null,
-		});
+		}).where('id = :id', { id: targetMembership.id })
+			.andWhere('("speakMutedById" IS NOT NULL OR "speakMutedUntil" IS NULL OR "speakMutedUntil" <= NOW())').execute();
+		if (!result.affected) throw new Error('forbidden');
 
 		await this.createRoomSystemMessage(actorId, roomId, {
 			type: 'member_muted',
@@ -1932,11 +1992,14 @@ export class ChatService implements OnApplicationShutdown {
 		if (actorRole === 'admin' && targetMembership.role === 'admin') {
 			throw new Error('forbidden');
 		}
-		await this.chatRoomMembershipsRepository.update(targetMembership.id, {
+		// A deadline without a group actor denotes a site restriction. Only staff can lift it.
+		const result = await this.chatRoomMembershipsRepository.createQueryBuilder().update().set({
 			speakMutedById: null,
 			speakMutedUntil: null,
 			speakMuteReason: null,
-		});
+		}).where('id = :id', { id: targetMembership.id })
+			.andWhere('("speakMutedById" IS NOT NULL OR "speakMutedUntil" IS NULL OR "speakMutedUntil" <= NOW())').execute();
+		if (!result.affected) throw new Error('forbidden');
 
 		await this.createRoomSystemMessage(actorId, roomId, {
 			type: 'member_unmuted',
@@ -1977,6 +2040,7 @@ export class ChatService implements OnApplicationShutdown {
 			if (newOwnerId === ownerId) return;
 			const newOwnerMembership = await manager.getRepository(this.chatRoomMembershipsRepository.target)
 				.findOneByOrFail({ roomId, userId: newOwnerId });
+			if (newOwnerMembership.speakMutedById == null && this.isRoomSpeakMuted(newOwnerMembership)) throw new Error('forbidden');
 			await manager.getRepository(this.chatRoomMembershipsRepository.target).delete(newOwnerMembership.id);
 
 			const oldOwnerMembership = await manager.getRepository(this.chatRoomMembershipsRepository.target).findOneBy({ roomId, userId: ownerId });
@@ -2005,6 +2069,9 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async searchMessages(meId: MiUser['id'], query: string, limit: number, params: {
+		untilId?: string;
+		onlyMine?: boolean;
+		withFiles?: boolean;
 		userId?: MiUser['id'] | null;
 		roomId?: MiChatRoom['id'] | null;
 	}) {
@@ -2039,7 +2106,7 @@ export class ChatService implements OnApplicationShutdown {
 
 			q.andWhere(new Brackets(qb => {
 				qb
-					.where('message.fromUserId = :meId')
+					.where('(message.fromUserId = :meId AND message.toRoomId IS NULL)')
 					.orWhere('message.toUserId = :meId')
 					.orWhere(`message.toRoomId IN (${membershipsQuery.getQuery()})`)
 					.orWhere(`message.toRoomId IN (${ownedRoomsQuery.getQuery()})`);
@@ -2049,7 +2116,10 @@ export class ChatService implements OnApplicationShutdown {
 			q.setParameters(ownedRoomsQuery.getParameters());
 		}
 
-		q.andWhere('LOWER(message.text) LIKE :q', { q: `%${ sqlLikeEscape(query.toLowerCase()) }%` });
+		if (params.untilId) q.andWhere('message.id < :untilId', { untilId: params.untilId });
+		if (params.onlyMine) q.andWhere('message.fromUserId = :sender', { sender: meId });
+		if (params.withFiles) q.andWhere('message.fileId IS NOT NULL');
+		if (query) q.andWhere('LOWER(message.text) LIKE :q', { q: `%${ sqlLikeEscape(query.toLowerCase()) }%` });
 
 		q.leftJoinAndSelect('message.file', 'file');
 		q.leftJoinAndSelect('message.fromUser', 'fromUser');

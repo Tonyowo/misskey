@@ -18,6 +18,13 @@ const draft: StoredDrafts[string] = {
 };
 
 describe('device drafts', () => {
+	test('keeps quick and full drafts separate and scoped to their owner', () => {
+		const rows = getDeviceDrafts({
+			'quick:a': draft, 'note:a': draft, 'quick:b': draft, 'quick:extra:a': draft,
+		}, 'a');
+		expect(rows.map(row => row.key)).toEqual(['quick:a', 'note:a']);
+	});
+
 	test('lists only the current account’s work essays and conceals spoiler previews', () => {
 		const rows = getDeviceDrafts({
 			'essay:work:a': { ...draft, data: { ...draft.data, useCw: true } },

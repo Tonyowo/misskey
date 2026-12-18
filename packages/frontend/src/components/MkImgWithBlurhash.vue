@@ -42,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="-1"
 			style="-webkit-user-drag: none;"
 			@load="onLoad"
+			@error="src && emit('error')"
 		/>
 	</TransitionGroup>
 </div>
@@ -88,6 +89,7 @@ const props = withDefaults(defineProps<{
 });
 
 const root = useTemplateRef('root');
+const emit = defineEmits<{ error: [] }>();
 const img = useTemplateRef('img');
 const loaded = ref(false);
 const imgWidth = ref(props.width);
@@ -104,12 +106,13 @@ function waitForDecode() {
 		return;
 	}
 	if (props.src != null && props.src !== '') {
+		const src = props.src;
 		nextTick()
 			.then(() => img.value?.decode())
 			.then(() => {
-				loaded.value = true;
-			}, error => {
-				console.log('Error occurred during decoding image', img.value, error);
+				if (props.src === src) loaded.value = true;
+			}, () => {
+				if (props.src === src && img.value?.complete && !img.value.naturalWidth) emit('error');
 			});
 	} else {
 		loaded.value = false;

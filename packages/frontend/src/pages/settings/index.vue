@@ -61,24 +61,32 @@ import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i } from '@/i.js';
-import { clearCache } from '@/utility/clear-cache.js';
+import { prefer } from '@/preferences.js';
+import { visibleSettings } from '@/utility/settings-visibility.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
-import { enableAutoBackup, getPreferencesProfileMenu } from '@/preferences/utility.js';
+import { enableAutoBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { signout } from '@/signout.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported, skipStoragePersistence } from '@/utility/storage.js';
 
-const searchIndex = await import('search-index:settings').then(({ searchIndexes }) => {
-	const items = genSearchIndexes(searchIndexes);
+const allSettings = await import('search-index:settings').then(({ searchIndexes }) => {
+	let items = genSearchIndexes(searchIndexes);
+	if (instance.federation === 'none') {
+		const remoteTerms = new Set<string>([i18n.ts._followApproval.remote, i18n.ts._followApproval.remoteDescription]);
+		items = filterSearchIndexes(items, item => !item.keywords.includes('federation'))
+			.map(item => ({ ...item, keywords: item.keywords.filter(term => !remoteTerms.has(term)) }));
+	}
 	if (!$i?.isAdmin) return filterSearchIndexes(items, item => !item.keywords.includes('drive-upload-folder'));
 	return items.map(item => item.path === '/settings/drive'
-		? { ...item, label: i18n.ts.drive, icon: 'ti ti-cloud', texts: [i18n.ts._settings.driveBanner] }
+		? { ...item, label: i18n.ts.drive, icon: $i?.isAdmin ? 'ti ti-cloud' : 'ti ti-photo', texts: [i18n.ts._settings.driveBanner] }
 		: item);
 });
+
+const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value));
 
 const storagePersisted = await getStoragePersistenceStatusRef();
 
@@ -116,12 +124,6 @@ const prefs = i18n.ts._communityPreferences;
 const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value && store.r.showStoragePersistenceSuggestion.value);
 const showBackup = computed(() => !store.r.enablePreferencesAutoCloudBackup.value && store.r.showPreferencesAutoCloudBackupSuggestion.value);
 
-// Resolve generated marker IDs at build/runtime instead of persisting them across versions.
-function shortcut(path: string, label: string) {
-	const target = searchIndex.find(item => item.label === label && (item.path == null || item.path === path));
-	return target ? path + '#' + target.id : path;
-}
-
 const menuDef = computed<SuperMenuDef[]>(() => [{
 	title: labels.account,
 	items: [{
@@ -157,11 +159,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: prefs.notify,
 		to: '/settings/notifications',
 		active: currentPage.value?.route.name === 'notifications',
-	}, ...($i?.policies.chatAvailability === 'unavailable' ? [] : [{
-		icon: 'ti ti-messages',
-		text: i18n.ts._chat.chatAllowedUsers,
-		to: shortcut('/settings/privacy', i18n.ts._communityAccount.chat),
-	}]), {
+	}, {
 		icon: 'ti ti-volume',
 		text: i18n.ts.sounds,
 		to: '/settings/sounds',
@@ -191,9 +189,9 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'preferences',
 	}, {
 		icon: 'ti ti-layout-sidebar',
-		text: i18n.ts.navbar,
+		text: i18n.ts._simpleSettings.layout,
 		to: '/settings/navbar',
-		active: currentPage.value?.route.name === 'navbar',
+		active: ['navbar', 'deck', 'statusbar'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		icon: 'ti ti-mood-happy',
 		text: prefs.emoji,
@@ -208,39 +206,10 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 }, {
 	title: labels.advanced,
 	items: [{
-		icon: 'ti ti-plug',
-		text: i18n.ts.plugins,
-		to: '/settings/plugin',
-		active: currentPage.value?.route.name === 'plugin',
-	}, {
-		icon: 'ti ti-link',
-		text: i18n.ts._settings.serviceConnection,
-		to: '/settings/connect',
-		active: currentPage.value?.route.name === 'connect',
-	}, {
-		icon: 'ti ti-package',
-		text: i18n.ts._settings.accountData,
-		to: '/settings/account-data',
-		active: currentPage.value?.route.name === 'account-data',
-	}, {
 		icon: 'ti ti-dots',
 		text: prefs.advanced,
 		to: '/settings/other',
-		active: currentPage.value?.route.name === 'other',
-	}, {
-		type: 'button',
-		icon: 'ti ti-settings-2',
-		text: labels.profiles,
-		action: async (ev) => {
-			os.popupMenu(getPreferencesProfileMenu(), ev.currentTarget ?? ev.target);
-		},
-	}, {
-		type: 'button',
-		icon: 'ti ti-trash',
-		text: i18n.ts.clearCache,
-		action: async () => {
-			await clearCache();
-		},
+		active: ['other', 'plugin', 'connect', 'account-data', 'profiles', 'custom-css', 'apps'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		type: 'button',
 		icon: 'ti ti-power',
@@ -343,7 +312,8 @@ definePage(() => INFO.value);
 	margin: 16px auto;
 	padding-bottom: env(safe-area-inset-bottom);
 
-	&.editing { margin-top: 0; }
+	&.editing, &.accountPanel { margin-top: 0; }
+	&.accountPanel .vvcocwet.wide > .body > .nav { border-radius: 0 0 var(--MI-radius) var(--MI-radius); }
 	&:not(.editing) .vvcocwet:not(.wide) { padding-inline: 10px; box-sizing: border-box; width: 100%; }
 	@media (min-width: 710px) and (max-width: 960px) { width: calc(100% - 20px); }
 
@@ -351,8 +321,7 @@ definePage(() => INFO.value);
 }
 
 @media (min-width: 1200px) {
-	.settingsFrame.accountPanel {
-		margin-top: 24px;
+	.settingsFrame {
 		.vvcocwet.wide > .body { grid-template-columns: 242px minmax(0, 1fr); gap: 20px; }
 		.vvcocwet.wide > .body > .nav { padding-inline: 14px; }
 	}

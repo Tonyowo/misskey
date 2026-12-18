@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkContainer :showHeader="widgetProps.showHeader" :style="`height: ${widgetProps.height}px;`" :scrollable="true" data-testid="mkw-timeline" class="mkw-timeline">
 	<template #icon>
-		<i v-if="isBasicTimeline(widgetProps.src)" :class="basicTimelineIconClass(widgetProps.src)"></i>
-		<i v-else-if="widgetProps.src === 'list'" class="ti ti-list"></i>
-		<i v-else-if="widgetProps.src === 'antenna'" class="ti ti-antenna"></i>
+		<i v-if="isBasicTimeline(source)" :class="basicTimelineIconClass(source)"></i>
+		<i v-else-if="source === 'list'" class="ti ti-list"></i>
+		<i v-else-if="source === 'antenna'" class="ti ti-antenna"></i>
 	</template>
 	<template #header>
 		<button class="_button" @click="choose">
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 	</template>
 
-	<div v-if="isBasicTimeline(widgetProps.src) && !isAvailableBasicTimeline(widgetProps.src)" :class="$style.disabled">
+	<div v-if="isBasicTimeline(source) && !isAvailableBasicTimeline(source)" :class="$style.disabled">
 		<p :class="$style.disabledTitle">
 			<i class="ti ti-minus"></i>
 			{{ i18n.ts._disabledTimeline.title }}
@@ -26,8 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div v-else>
 		<MkStreamingNotesTimeline
-			:key="widgetProps.src === 'list' ? `list:${widgetProps.list?.id}` : widgetProps.src === 'antenna' ? `antenna:${widgetProps.antenna?.id}` : widgetProps.src"
-			:src="widgetProps.src"
+			:key="source === 'list' ? `list:${widgetProps.list?.id}` : source === 'antenna' ? `antenna:${widgetProps.antenna?.id}` : source"
+			:src="source"
 			:list="widgetProps.list ? widgetProps.list.id : undefined"
 			:antenna="widgetProps.antenna ? widgetProps.antenna.id : undefined"
 		/>
@@ -47,7 +47,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import { i18n } from '@/i18n.js';
-import { availableBasicTimelines, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass, basicTimelineTypes } from '@/timelines.js';
+import { resolveTimelineSource, availableBasicTimelines, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass, basicTimelineTypes } from '@/timelines.js';
 
 const name = 'timeline';
 
@@ -90,15 +90,16 @@ const { widgetProps, configure, save } = useWidgetPropsManager(name,
 	emit,
 );
 
+const source = computed(() => resolveTimelineSource(widgetProps.src));
 const menuOpened = ref(false);
 
 const headerTitle = computed<string>(() => {
-	if (widgetProps.src === 'list') {
+	if (source.value === 'list') {
 		return widgetProps.list != null ? widgetProps.list.name : '?';
-	} else if (widgetProps.src === 'antenna') {
+	} else if (source.value === 'antenna') {
 		return widgetProps.antenna != null ? widgetProps.antenna.name : '?';
 	} else {
-		return i18n.ts._timelines[widgetProps.src] ?? '?';
+		return i18n.ts._timelines[source.value] ?? '?';
 	}
 });
 

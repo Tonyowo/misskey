@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watch, nextTick } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { mainRouter } from '@/router.js';
 import { topicPath } from '@/utility/community-topics.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -91,8 +91,8 @@ function more(ev: PointerEvent) {
 			icon: 'ti ti-hash', text: i18n.tsx._communityContent.visitTopic({ tag: topic.value }), action: visitTopic,
 		} : null,
 		{
-			icon: 'ti ti-help-circle', text: i18n.ts._initialAccountSetting.startTutorial,
-			action: async () => { if (await canLeave()) await launchTutorial(); },
+			icon: 'ti ti-help-circle', text: i18n.ts._firstSteps.guide,
+			action: launchTutorial,
 		},
 	], ev.currentTarget ?? ev.target);
 }
@@ -181,13 +181,10 @@ async function setupComplete(): Promise<boolean> {
 }
 
 async function launchTutorial() {
-	if (!await setupComplete()) return;
-	nextTick(async () => {
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {
-			initialPage: 1,
-		}, {
-			closed: () => dispose(),
-		});
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {
+		initialPage: 1,
+	}, {
+		closed: () => dispose(),
 	});
 }
 </script>

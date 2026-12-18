@@ -10,7 +10,6 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { ChatService } from '@/core/ChatService.js';
 import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ApiError } from '@/server/api/error.js';
-import { RoleService } from '@/core/RoleService.js';
 
 export const meta = {
 	tags: ['chat'],
@@ -46,7 +45,6 @@ export const paramDef = {
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
 		private chatService: ChatService,
-		private roleService: RoleService,
 		private chatEntityService: ChatEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -60,7 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const canView = room != null
 				? await this.chatService.hasPermissionToViewRoomTimeline(me.id, room)
 				: message.fromUserId === me.id || message.toUserId === me.id;
-			if (!canView && !(await this.roleService.isModerator(me))) {
+			if (!canView) {
 				throw new ApiError(meta.errors.noSuchMessage);
 			}
 			return this.chatEntityService.packMessageDetailed(message, me);

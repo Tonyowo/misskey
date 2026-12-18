@@ -51,8 +51,7 @@ export class ChatEntityService {
 
 	private isActiveSpeakMuted(membership: MiChatRoomMembership | null | undefined) {
 		if (membership == null) return false;
-		if (membership.speakMutedById == null) return false;
-		if (membership.speakMutedUntil == null) return true;
+		if (membership.speakMutedUntil == null) return membership.speakMutedById != null;
 		return membership.speakMutedUntil.getTime() > Date.now();
 	}
 
@@ -355,14 +354,14 @@ export class ChatEntityService {
 			? (options?._hint_?.avatarFiles?.get(room.avatarFileId) ?? await this.driveFilesRepository.findOneBy({ id: room.avatarFileId }))
 			: null;
 
-		const membership = me && me.id !== room.ownerId ? (options?._hint_?.myMemberships?.get(room.id) ?? (await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId: me.id }))) : null;
-		const invitation = me && me.id !== room.ownerId ? (options?._hint_?.myInvitations?.get(room.id) ?? (await this.chatRoomInvitationsRepository.findOne({
+		const membership = me && me.id !== room.ownerId ? (options?._hint_?.myMemberships?.has(room.id) ? options._hint_.myMemberships.get(room.id) : (await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId: me.id }))) : null;
+		const invitation = me && me.id !== room.ownerId ? (options?._hint_?.myInvitations?.has(room.id) ? options._hint_.myInvitations.get(room.id) : (await this.chatRoomInvitationsRepository.findOne({
 			where: [
 				{ roomId: room.id, userId: me.id, ignored: false, revokedAt: IsNull(), expiresAt: IsNull() },
 				{ roomId: room.id, userId: me.id, ignored: false, revokedAt: IsNull(), expiresAt: MoreThan(now) },
 			],
 		}))) : null;
-		const joinRequest = me && me.id !== room.ownerId ? (options?._hint_?.myJoinRequests?.get(room.id) ?? (await this.chatRoomJoinRequestsRepository.findOneBy({ roomId: room.id, userId: me.id }))) : null;
+		const joinRequest = me && me.id !== room.ownerId ? (options?._hint_?.myJoinRequests?.has(room.id) ? options._hint_.myJoinRequests.get(room.id) : (await this.chatRoomJoinRequestsRepository.findOneBy({ roomId: room.id, userId: me.id }))) : null;
 		const myRole = room.ownerId === me?.id ? 'owner' : membership?.role ?? null;
 		const isJoined = room.ownerId === me?.id || membership != null;
 		const adminPermissions = myRole === 'owner' ? [...chatRoomAdminPermissions] : room.adminPermissions;
@@ -394,7 +393,8 @@ export class ChatEntityService {
 			pinnedMessageId: isJoined ? room.pinnedMessageId : null,
 			memberCanInvite: room.memberCanInvite,
 			adminPermissions: isJoined ? room.adminPermissions : [],
-			allowJoinRequest: room.allowJoinRequest,
+			isPaused: room.isArchived,
+			allowJoinRequest: !room.isArchived && room.allowJoinRequest,
 			maxMembers: room.maxMembers,
 			memberCount,
 			isMuted: membership != null ? membership.isMuted : false,

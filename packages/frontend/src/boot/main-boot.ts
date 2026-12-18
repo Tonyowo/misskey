@@ -16,9 +16,9 @@ import { alert, confirm, popup, post } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
-import { instance } from '@/instance.js';
 import { store } from '@/store.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
+import { isSetupEntry } from '@/utility/first-steps.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement, claimedAchievements } from '@/utility/achievements.js';
 import { initializeSw } from '@/utility/initialize-sw.js';
@@ -34,7 +34,7 @@ import { isBirthday } from '@/utility/is-birthday.js';
 import { retryPublishedDrafts } from '@/utility/published-drafts.js';
 
 export async function mainBoot() {
-	const { isClientUpdated, lastVersion } = await common(async () => {
+	await common(async () => {
 		let uiStyle = ui;
 		const searchParams = new URLSearchParams(window.location.search);
 
@@ -66,12 +66,6 @@ export async function mainBoot() {
 
 	reactionPicker.init();
 	emojiPicker.init();
-
-	if (isClientUpdated && $i) {
-		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUpdated.vue')), {}, {
-			closed: () => dispose(),
-		});
-	}
 
 	try {
 		if (prefer.s.enableSeasonalScreenEffect) {
@@ -113,10 +107,10 @@ export async function mainBoot() {
 			}
 
 			if (store.s.accountSetupWizard === -1) return;
-			if (mainRouter.currentRoute.value.name === 'note') {
+			if (!isSetupEntry(mainRouter.currentRoute.value.path)) {
 				// Keep shared posts readable. Offer interests once the reader starts browsing.
 				const stop = watch(mainRouter.currentRoute, route => {
-					if (!['/', '/explore', '/timeline'].includes(route.path)) return;
+					if (!isSetupEntry(route.path)) return;
 					stop();
 					openSetup();
 				});
@@ -204,7 +198,6 @@ export async function mainBoot() {
 		if ($i.followersCount >= 500) claimAchievement('followers500');
 		if ($i.followersCount >= 1000) claimAchievement('followers1000');
 
-		const createdAt = new Date($i.createdAt);
 		const createdAtThreeYearsLater = new Date($i.createdAt);
 		createdAtThreeYearsLater.setFullYear(createdAtThreeYearsLater.getFullYear() + 3);
 		if (now >= createdAtThreeYearsLater) {
@@ -278,37 +271,6 @@ export async function mainBoot() {
 			window.setTimeout(() => {
 				claimAchievement('client60min');
 			}, 1000 * 60 * 60);
-		}
-
-		// 邪魔
-		//const lastUsed = miLocalStorage.getItem('lastUsed');
-		//if (lastUsed) {
-		//	const lastUsedDate = parseInt(lastUsed, 10);
-		//	// 二時間以上前なら
-		//	if (Date.now() - lastUsedDate > 1000 * 60 * 60 * 2) {
-		//		toast(i18n.tsx.welcomeBackWithName({
-		//			name: $i.name || $i.username,
-		//		}));
-		//	}
-		//}
-		//miLocalStorage.setItem('lastUsed', Date.now().toString());
-
-			const latestDonationInfoShownAt = miLocalStorage.getItem('latestDonationInfoShownAt');
-			const neverShowDonationInfo = miLocalStorage.getItem('neverShowDonationInfo');
-			const showDonationInfo = false;
-			if (showDonationInfo && neverShowDonationInfo !== 'true' && (createdAt.getTime() < (Date.now() - (1000 * 60 * 60 * 24 * 3))) && !window.location.pathname.startsWith('/miauth')) {
-			if (latestDonationInfoShownAt == null || (new Date(latestDonationInfoShownAt ?? 0).getTime() < (Date.now() - (1000 * 60 * 60 * 24 * 30)))) {
-				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkDonation.vue')), {}, {
-					closed: () => dispose(),
-				});
-			}
-		}
-
-		const modifiedVersionMustProminentlyOfferInAgplV3Section13Read = miLocalStorage.getItem('modifiedVersionMustProminentlyOfferInAgplV3Section13Read');
-		if (modifiedVersionMustProminentlyOfferInAgplV3Section13Read !== 'true' && instance.repositoryUrl !== 'https://github.com/misskey-dev/misskey') {
-			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSourceCodeAvailablePopup.vue')), {}, {
-				closed: () => dispose(),
-			});
 		}
 
 		if (store.s.realtimeMode) {

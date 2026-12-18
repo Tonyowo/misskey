@@ -4,6 +4,36 @@
  */
 
 @mixin note-actions {
+	.addReaction {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 30px;
+		height: var(--chip-height, 30px);
+		padding: 0;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-size: var(--chip-font, 17px);
+
+		> i {
+			display: grid;
+			place-items: center;
+			width: 30px;
+			height: var(--chip-height, 30px);
+			line-height: 1;
+			border-radius: 7px;
+			background: var(--MI_THEME-buttonBg);
+		}
+
+		&:hover > i, &:focus-visible > i {
+			background: var(--MI_THEME-buttonHoverBg);
+		}
+
+		@media (pointer: coarse), (max-width: 600px) {
+			width: 44px;
+			height: 44px;
+		}
+	}
+
 	.footer {
 		display: flex;
 		align-items: center;

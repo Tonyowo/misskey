@@ -38,6 +38,10 @@ import type {
 	AdminAvatarDecorationsUpdateRequest,
 	AdminCaptchaCurrentResponse,
 	AdminCaptchaSaveRequest,
+	AdminChatRoomMessagesRequest,
+	AdminChatRoomMessagesResponse,
+	AdminChatRoomsRequest,
+	AdminChatRoomsResponse,
 	AdminCommunityPulseResponse,
 	AdminCommunityReviewRequest,
 	AdminDeleteAccountRequest,
@@ -81,6 +85,7 @@ import type {
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
+	AdminModerateChatRoomRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
 	AdminQueueDeliverDelayedResponse,
@@ -264,6 +269,8 @@ import type {
 	ChatMessagesUnreactRequest,
 	ChatMessagesUserTimelineRequest,
 	ChatMessagesUserTimelineResponse,
+	ChatPeerRequest,
+	ChatPeerResponse,
 	ChatRoomsAdminsAddRequest,
 	ChatRoomsAdminsRemoveRequest,
 	ChatRoomsBansListRequest,
@@ -813,6 +820,8 @@ export type Endpoints = {
 	'admin/avatar-decorations/update': { req: AdminAvatarDecorationsUpdateRequest; res: EmptyResponse };
 	'admin/captcha/current': { req: EmptyRequest; res: AdminCaptchaCurrentResponse };
 	'admin/captcha/save': { req: AdminCaptchaSaveRequest; res: EmptyResponse };
+	'admin/chat-room-messages': { req: AdminChatRoomMessagesRequest; res: AdminChatRoomMessagesResponse };
+	'admin/chat-rooms': { req: AdminChatRoomsRequest; res: AdminChatRoomsResponse };
 	'admin/community-pulse': { req: EmptyRequest; res: AdminCommunityPulseResponse };
 	'admin/community-review': { req: AdminCommunityReviewRequest; res: EmptyResponse };
 	'admin/delete-account': { req: AdminDeleteAccountRequest; res: EmptyResponse };
@@ -847,6 +856,7 @@ export type Endpoints = {
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
+	'admin/moderate-chat-room': { req: AdminModerateChatRoomRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
 	'admin/queue/deliver-delayed': { req: EmptyRequest; res: AdminQueueDeliverDelayedResponse };
@@ -967,6 +977,7 @@ export type Endpoints = {
 	'chat/messages/show': { req: ChatMessagesShowRequest; res: ChatMessagesShowResponse };
 	'chat/messages/unreact': { req: ChatMessagesUnreactRequest; res: EmptyResponse };
 	'chat/messages/user-timeline': { req: ChatMessagesUserTimelineRequest; res: ChatMessagesUserTimelineResponse };
+	'chat/peer': { req: ChatPeerRequest; res: ChatPeerResponse };
 	'chat/read-all': { req: EmptyRequest; res: EmptyResponse };
 	'chat/rooms/admins/add': { req: ChatRoomsAdminsAddRequest; res: EmptyResponse };
 	'chat/rooms/admins/remove': { req: ChatRoomsAdminsRemoveRequest; res: EmptyResponse };

@@ -30,6 +30,7 @@ type TimelineOptions = {
 	limit: number,
 	allowPartial: boolean,
 	me?: { id: MiUser['id'] } | undefined | null,
+	discovery?: boolean,
 	useDbFallback: boolean,
 	redisTimelines: FanoutTimelineName[],
 	noteFilter?: NoteFilter,
@@ -91,6 +92,12 @@ export class FanoutTimelineEndpointService {
 				const me = ps.me;
 				const parentFilter = filter;
 				filter = (note) => note.userId === me.id || parentFilter(note);
+			}
+
+			if (ps.discovery && this.meta.federation === 'none') {
+				const parentFilter = filter;
+				filter = note => note.userHost == null &&
+					(note.renoteUserHost == null || !isRenote(note) || isQuote(note)) && parentFilter(note);
 			}
 
 			if (ps.excludeNoFiles) {

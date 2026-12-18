@@ -19,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<details v-if="note.poll">
 		<summary>{{ i18n.ts.poll }}</summary>
 		<MkPoll
+			:readOnly="isArchived(note.user.host, instance.federation)"
 			:noteId="note.id"
 			:multiple="note.poll.multiple"
 			:expiresAt="note.poll.expiresAt"
@@ -43,6 +44,8 @@ import * as Misskey from 'misskey-js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkPoll from '@/components/MkPoll.vue';
+import { instance } from '@/instance.js';
+import { isArchived } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{

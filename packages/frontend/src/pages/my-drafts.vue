@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[feed.bar, layout.bar, $style.bar]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ i18n.ts._communityViewing.draftBox }}</strong>
-			<button class="_button" :disabled="opening" @click="drafts.length ? resume(drafts[0]) : newPost()">{{ drafts.length ? i18n.ts._community.resume : i18n.ts._community.newPost }}</button>
+			<button v-if="drafts.length > 1" class="_button" :disabled="opening" @click="resume(drafts[0])">{{ i18n.ts._community.resume }}</button>
 		</div>
 	</template>
 	<div :class="[layout.body, $style.section]">
@@ -17,10 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ i18n.ts._community.localDrafts }}</strong>
 			<button class="_button" @click="openCloud(false)">{{ i18n.ts._community.cloudDrafts }}</button>
 			<button class="_button" @click="openCloud(true)">{{ i18n.ts.scheduled }}</button>
-			<button class="_button" :class="$style.manage" :aria-label="i18n.ts.manage" :aria-pressed="manage" @click="manage = !manage"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button v-if="drafts.length" class="_button" :class="$style.manage" :aria-label="i18n.ts.manage" :aria-pressed="manage" @click="manage = !manage"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
 		<MkResult v-if="!drafts.length" type="empty" :text="i18n.ts._drafts.noDrafts">
-			<MkButton rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
+			<MkButton inline rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
 		</MkResult>
 		<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
 			<button class="_button" :class="$style.resume" :disabled="opening" @click="resume(draft)">
@@ -151,7 +151,7 @@ definePage(() => ({
 
 <style lang="scss" module>
 .bar {
-	--home-width: 770px;
+	--home-width: var(--home-library-width, 770px);
 	grid-template-columns: 90px 1fr 90px;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	> button:first-child { width: 54px; }
@@ -159,7 +159,7 @@ definePage(() => ({
 }
 
 .section {
-	--home-width: 770px;
+	--home-width: var(--home-library-width, 770px);
 	p { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 

@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #key>{{ i18n.ts.sensitive }}</template>
 					<template #value>{{ emoji.isSensitive ? i18n.ts.yes : i18n.ts.no }}</template>
 				</MkKeyValue>
-				<MkKeyValue>
+				<MkKeyValue v-if="instance.federation !== 'none'">
 					<template #key>{{ i18n.ts.localOnly }}</template>
 					<template #value>{{ emoji.localOnly ? i18n.ts.yes : i18n.ts.no }}</template>
 				</MkKeyValue>
@@ -59,6 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import * as Misskey from 'misskey-js';
 import { useTemplateRef } from 'vue';
 import MkLink from '@/components/MkLink.vue';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';

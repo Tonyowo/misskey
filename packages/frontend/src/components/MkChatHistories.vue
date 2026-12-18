@@ -119,8 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 <MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" :text="emptyTitle">
-	<div v-if="emptyDescription" :class="$style.emptyDescription">{{ emptyDescription }}</div>
-	<MkButton v-if="emptyActionLabel" rounded @click="emit('emptyAction')">{{ emptyActionLabel }}</MkButton>
+	<MkButton v-if="emptyActionLabel" rounded :class="$style.retry" @click="emit('emptyAction')">{{ emptyActionLabel }}</MkButton>
 </MkResult>
 <MkLoading v-if="initializing"/>
 </template>
@@ -159,12 +158,10 @@ const props = withDefaults(defineProps<{
 	filter?: ChatConversationFilter;
 	showActions?: boolean;
 	emptyActionLabel?: string;
-	emptyDescription?: string;
 }>(), {
 	filter: 'all',
 	showActions: true,
 	emptyActionLabel: undefined,
-	emptyDescription: undefined,
 });
 
 const emit = defineEmits<{
@@ -182,7 +179,7 @@ const emptyTitle = computed(() => {
 		case 'unread': return i18n.ts._messageCenter.noUnread;
 		case 'direct': return i18n.ts._messageCenter.noDirect;
 		case 'group': return i18n.ts._messageCenter.noGroup;
-		default: return i18n.ts._chat.noHistory;
+		default: return i18n.ts._viewFeedback.chatEmpty;
 	}
 });
 
@@ -632,12 +629,8 @@ watch(() => props.filter, () => {
 	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
 }
 
-.emptyDescription {
-	max-width: 360px;
-	margin: -6px auto 0;
-	line-height: 1.5;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 74%, transparent);
-}
+.retry { margin: 0 auto; min-height: 44px; }
+
 .inbox {
 	.message {
 		align-items: center;

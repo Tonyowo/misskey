@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" class="_gaps" :class="$style.results" :aria-label="labels.results">
-	<MkA v-if="mixed && tag && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="[$style.item, $style.fallback]">
+	<MkA v-if="mixed && tag && !tags.error && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="[$style.item, $style.fallback]">
 		<span class="_nowrap"><i class="ti ti-hash" aria-hidden="true"></i> {{ tag }}</span>
 		<span>{{ i18n.ts._community.topic }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 	</MkA>
@@ -16,7 +16,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<small v-if="filter === 'popular'">{{ labels.filterHint }}</small>
 	</div>
 	<MkLoading v-if="pending && !sections.length"/>
-	<MkResult v-else-if="!pending && !sections.length" type="empty" :text="labels.empty"/>
+	<MkError v-else-if="!sections.length && failures.length" @retry="retryFailures"/>
+	<MkResult v-else-if="!sections.length" type="empty" :text="labels.empty">
+		<MkButton v-if="!topicFeed && tab === 'notes' && filter !== 'latest'" rounded :class="$style.retry" @click="emit('filter', 'latest')">{{ i18n.ts._viewFeedback.fresh }}</MkButton>
+	</MkResult>
+	<div v-if="mixed && sections.length && failures.length" role="status" :class="$style.partial">
+		{{ i18n.ts._viewFeedback.partial }}
+		<button type="button" class="_textButton" @click="retryFailures">{{ i18n.ts.retry }}</button>
+	</div>
 	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
 			<strong>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
@@ -88,7 +95,7 @@ import { i18n } from '@/i18n.js';
 
 // The parent keys each search by term and tab so delayed responses stay in their original page.
 const communityHome = inject('communityHome', ref(false));
-const props = defineProps<{ covers?: Map<string, TopicCover>; topicFeed?: boolean; topicTags?: string[]; query: string; tab: string; filter: SearchFilter; session?: string; tabs: { key: string; title: string }[] }>();
+const props = defineProps<{ constraints?: { userId?: string; rangeStartAt?: number; rangeEndAt?: number }; covers?: Map<string, TopicCover>; topicFeed?: boolean; topicTags?: string[]; query: string; tab: string; filter: SearchFilter; session?: string; tabs: { key: string; title: string }[] }>();
 const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter] }>();
 const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
@@ -145,13 +152,19 @@ const notes = section<entities.Note>('notes', (_, last) => {
 	return props.query.startsWith('#') && tag
 		? misskeyApi('notes/search-by-tag', props.topicTags ? { query: topicQuery(props.topicTags), ...params } : { tag, ...params })
 		: misskeyApi('notes/search', {
-			query, ...params, host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
+			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
 		});
 });
 const channels = section<entities.Channel>('channels', (_, last) => misskeyApi('channels/search', { query, limit, untilId: last?.id, type: 'nameAndDescription' }));
 const groups = section<entities.ChatRoom>('groups', (_, last) => misskeyApi('chat/rooms/discover', { query, limit, untilId: last?.id }));
 const results = [tags, users, notes, channels, groups];
-const sections = computed(() => results.filter(s => s.items.length || s.error));
+const sections = computed(() => results.filter(s => s.items.length));
+const failures = computed(() => results.filter(s => s.error));
+
+function retryFailures() {
+	for (const section of failures.value) void section.load();
+}
+
 const pending = computed(() => results.some(s => s.busy));
 
 useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
@@ -193,6 +206,15 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 
 .row, .filters {
 	button { min-height: 44px; }
+}
+
+.retry { margin: 0 auto; min-height: 44px; }
+
+.partial {
+	padding-inline: 12px;
+	line-height: 1.6;
+
+	button { min-height: 44px; padding-inline: 12px; }
 }
 
 .filters {

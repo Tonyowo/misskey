@@ -8,6 +8,7 @@ import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -47,6 +48,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -62,6 +66,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				case 'alive': query.andWhere('user.updatedAt > :date', { date: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5) }); break;
 			}
 
+			if (this.serverSettings.federation === 'none' && ps.origin === 'combined') query.andWhere('user.host IS NULL');
+			if (this.serverSettings.federation === 'none' && ps.origin === 'remote') return [];
 			switch (ps.origin) {
 				case 'local': query.andWhere('user.host IS NULL'); break;
 				case 'remote': query.andWhere('user.host IS NOT NULL'); break;

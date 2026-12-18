@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, markRaw } from 'vue';
 import MkUserList from '@/components/MkUserList.vue';
+import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
 
@@ -28,7 +29,7 @@ const paginator = markRaw(new Paginator('hashtags/users', {
 	offsetMode: true,
 	computedParams: computed(() => ({
 		tag: props.tag,
-		origin: 'combined',
+		origin: instance.federation === 'none' ? 'local' : 'combined',
 		sort: '+follower',
 	})),
 }));

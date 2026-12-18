@@ -7,14 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.root, { [$style.iconOnly]: iconOnly, [$style.community]: community }]">
 	<div :class="$style.body">
 		<div :class="$style.top">
-			<button v-tooltip.noDelay.right="instance.name ?? i18n.ts.instance" :aria-label="instance.name ?? i18n.ts.instance" class="_button" :class="$style.instance" @click="openInstanceMenu">
+			<button v-tooltip.noDelay.right="withFooter ? null : instance.name ?? i18n.ts.instance" :aria-label="instance.name ?? i18n.ts.instance" class="_button" :class="$style.instance" @click="openInstanceMenu">
 				<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.instanceIcon" style="view-transition-name: navbar-serverIcon;"/>
 			</button>
-			<button v-if="!iconOnly" v-tooltip.noDelay.right="i18n.ts.realtimeMode" :aria-label="i18n.ts.realtimeMode" :aria-pressed="store.r.realtimeMode.value" class="_button" :class="[$style.realtimeMode, store.r.realtimeMode.value ? $style.on : null]" @click="toggleRealtimeMode">
-				<i v-if="store.r.realtimeMode.value" class="ti ti-bolt ti-fw"></i>
-				<i v-else class="ti ti-bolt-off ti-fw"></i>
-			</button>
-			<button v-if="!community && !iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
+			<button v-if="!community && !withFooter && !iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
 		</div>
@@ -30,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-tooltip.noDelay.right="navbarItemDef[item].title"
 					class="_button"
 					:class="[$style.item, { [$style.active]: isSectionActive(item) }]"
-					:activeClass="$style.active"
+					:activeClass="item === 'events' ? null : $style.active"
 					:aria-label="navbarItemDef[item].title" :to="navbarItemDef[item].to"
 					v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}"
 				>
@@ -59,10 +55,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
-			<button v-if="iconOnly" v-tooltip.noDelay.right="i18n.ts.realtimeMode" :aria-label="i18n.ts.realtimeMode" :aria-pressed="store.r.realtimeMode.value" class="_button" :class="[$style.realtimeMode, store.r.realtimeMode.value ? $style.on : null]" @click="toggleRealtimeMode">
-				<i v-if="store.r.realtimeMode.value" class="ti ti-bolt ti-fw"></i>
-				<i v-else class="ti ti-bolt-off ti-fw"></i>
-			</button>
 			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
 				<i class="ti ti-pencil ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
@@ -88,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</svg>
 	-->
 
-	<div v-if="!forceIconOnly && prefer.r.showNavbarSubButtons.value" :class="$style.subButtons">
+	<div v-if="!community && !withFooter && !forceIconOnly && prefer.r.showNavbarSubButtons.value" :class="$style.subButtons">
 		<div :class="$style.subButton">
 			<svg viewBox="0 0 16 64" :class="$style.subButtonShape">
 				<g transform="matrix(0.333333,0,0,0.222222,0.000895785,21.3333)">
@@ -142,7 +134,13 @@ const community = computed(() => !props.asDrawer && prefer.r.communityDesktopNav
 const modeLabel = computed(() => store.r.darkMode.value ? i18n.ts._communityLayout.lightMode : i18n.ts._communityLayout.darkMode);
 const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null));
 const withFooter = computed(() => Boolean(props.asDrawer && mobileMenu.value));
-const menu = computed(() => props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value));
+const menu = computed(() => {
+	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value);
+	// The vertical navigation already has a dedicated composer.
+	if (withFooter.value || !items.includes('publish')) return items;
+	return items.filter(item => item !== 'publish')
+		.filter((item, index, list) => item !== '-' || (index > 0 && index < list.length - 1 && list[index + 1] !== '-'));
+});
 
 const emit = defineEmits<{
 	(ev: 'widgetButtonClick'): void;
@@ -170,20 +168,6 @@ function toggleIconOnly() {
 	}
 }
 
-function toggleRealtimeMode(ev: PointerEvent) {
-	os.popupMenu([{
-		type: 'label',
-		text: i18n.ts.realtimeMode,
-	}, {
-		text: store.s.realtimeMode ? i18n.ts.turnItOff : i18n.ts.turnItOn,
-		icon: store.s.realtimeMode ? 'ti ti-bolt-off' : 'ti ti-bolt',
-		action: () => {
-			store.set('realtimeMode', !store.s.realtimeMode);
-			window.location.reload();
-		},
-	}], ev.currentTarget ?? ev.target);
-}
-
 async function openAccountMenu(ev: PointerEvent) {
 	const menuItems = await getAccountMenu({
 		withExtraOperation: true,
@@ -196,7 +180,7 @@ function isSectionActive(item: string) {
 	const path = router.currentRoute.value.path;
 	if (item === 'kuping') return path.startsWith('/works/');
 	if (item === 'explore') return path.startsWith('/tags/') || (path.startsWith('/channels') && !menu.value.includes('channels'));
-	if (item === 'messages') return path.startsWith('/chat') || path === '/my/notifications';
+	if (item === 'messages') return path.startsWith('/chat') || (path === '/my/notifications' && !menu.value.includes('notifications'));
 	if (item === 'profile') return path.startsWith('/my/') && !menu.value.some(key => navbarItemDef[key]?.to === path)
 		&& !['/my/messages', '/my/notifications'].includes(path);
 	return false;
@@ -222,6 +206,7 @@ async function more(ev: MouseEvent) {
 	--nav-bg-transparent: color(from var(--MI_THEME-navBg) srgb r g b / 0.5);
 
 	--subButtonWidth: 20px;
+	position: relative;
 
 	flex: 0 0 var(--nav-width);
 	width: var(--nav-width);
@@ -347,7 +332,7 @@ async function more(ev: MouseEvent) {
 }
 
 .subButtons {
-	position: fixed;
+	position: absolute;
 	left: var(--nav-width);
 	bottom: 80px;
 	z-index: 1001;
@@ -448,16 +433,6 @@ async function more(ev: MouseEvent) {
 		width: 38px;
 		aspect-ratio: 1;
 		border-radius: 8px;
-	}
-
-	.realtimeMode {
-		display: inline-block;
-		width: var(--top-height);
-		margin-left: auto;
-
-		&.on {
-			color: var(--MI_THEME-accent);
-		}
 	}
 
 	.widget {
@@ -695,18 +670,6 @@ async function more(ev: MouseEvent) {
 		text-align: center;
 	}
 
-	.realtimeMode {
-		display: block;
-		position: relative;
-		width: 100%;
-		height: 52px;
-		text-align: center;
-
-		&.on {
-			color: var(--MI_THEME-accent);
-		}
-	}
-
 	.post {
 		display: block;
 		position: relative;
@@ -897,14 +860,6 @@ async function more(ev: MouseEvent) {
 		object-fit: contain;
 	}
 
-	.realtimeMode {
-		position: absolute;
-		right: 8px;
-		top: 22px;
-		width: 44px;
-		height: 44px;
-	}
-
 	.item {
 		margin-top: 5px;
 		padding-left: 34px;
@@ -970,12 +925,6 @@ async function more(ev: MouseEvent) {
 
 		> :last-child {
 			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-		}
-	}
-
-	@media (hover: hover) {
-		&:not(:hover, :focus-within) :is(.subButtons, .realtimeMode) {
-			opacity: 0;
 		}
 	}
 }

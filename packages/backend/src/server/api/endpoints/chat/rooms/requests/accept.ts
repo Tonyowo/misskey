@@ -24,6 +24,7 @@ export const meta = {
 	},
 
 	errors: {
+		paused: { message: 'This group is paused.', code: 'ROOM_PAUSED', id: '260db22b-1b30-4628-861a-a7eab536381f' },
 		noSuchRoom: {
 			message: 'No such room.',
 			code: 'NO_SUCH_ROOM',
@@ -56,6 +57,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		roomId: { type: 'string', format: 'misskey:id' },
+		requestId: { type: 'string', format: 'misskey:id' },
 		userId: { type: 'string', format: 'misskey:id' },
 	},
 	required: ['roomId', 'userId'],
@@ -76,11 +78,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			try {
-				const membership = await this.chatService.approveRoomJoinRequest(me.id, room.id, ps.userId);
+				const membership = await this.chatService.approveRoomJoinRequest(me.id, room.id, ps.userId, ps.requestId);
 				return await this.chatEntityService.packRoomMembership(membership, me, {
 					populateUser: true,
 				});
 			} catch (err) {
+				if (err instanceof Error && err.message === 'room paused') throw new ApiError(meta.errors.paused);
 				if (err instanceof EntityNotFoundError) {
 					throw new ApiError(meta.errors.noSuchRequest);
 				}

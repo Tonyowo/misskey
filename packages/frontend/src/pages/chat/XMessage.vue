@@ -61,7 +61,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.footer">
 			<button class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
-			<MkA v-if="isSearchResult && !standalone && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
+			<button v-if="isSearchResult && canLocate" class="_button _link" @click="emit('locate', message.id)">{{ i18n.ts._roomDaily.showContext }}</button>
+			<MkA v-else-if="isSearchResult && !standalone && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
 		</div>
 		<TransitionGroup
 			:enterActiveClass="prefer.s.animation ? $style.transition_reaction_enterActive : ''"
@@ -512,6 +513,12 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	button { width: 36px; height: 36px; font-size: 14px; border-radius: 50%; }
 	button:hover { background: var(--MI_THEME-buttonHoverBg); }
+}
+
+.root.result .footer {
+	flex-wrap: wrap;
+	button { min-height: 44px; min-width: 44px; }
+	button:last-child { width: auto; border-radius: 12px; padding-inline: 6px; }
 }
 
 .root.standalone {

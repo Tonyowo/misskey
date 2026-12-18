@@ -33,6 +33,8 @@ export const meta = {
 	},
 
 	errors: {
+		repeatedLink: { message: 'Repeated link. Try again later.', code: 'REPEATED_CHAT_LINK', id: '24449788-60d3-4ef5-b837-7278a252589b' },
+		paused: { message: 'This group is paused.', code: 'ROOM_PAUSED', id: '3f8eddd5-55dc-494f-b476-bf0d9fceff11' },
 		replyUnavailable: {
 			message: 'The referenced message is unavailable in this conversation.',
 			code: 'CHAT_REPLY_UNAVAILABLE',
@@ -142,6 +144,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					file: file,
 				});
 			} catch (err) {
+				if (err instanceof Error && err.message === 'room paused') throw new ApiError(meta.errors.paused);
+				if (err instanceof Error && err.message === 'repeated link') throw new ApiError(meta.errors.repeatedLink);
 				if (err instanceof ChatReplyUnavailableError) throw new ApiError(meta.errors.replyUnavailable);
 				if (err instanceof ChatMessageConflictError) throw new ApiError(meta.errors.messageConflict);
 				if (err instanceof ChatNotAllowedError) throw new ApiError(meta.errors.noSuchRoom);

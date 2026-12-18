@@ -5,82 +5,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<div style="text-align: center; padding: 0 16px;">{{ i18n.ts._initialTutorial._timeline.description1 }}</div>
-	<div class="_gaps_s">
-		<div v-for="tl in basicTimelineTypes">
-			<i :class="basicTimelineIconClass(tl)"></i> <b>{{ i18n.ts._timelines[tl] }}</b> … {{ i18n.ts._initialTutorial._timeline[tl] }}
+	<div v-for="item in entries" :key="item.icon" :class="$style.entry">
+		<i :class="['ti', item.icon]" aria-hidden="true"></i>
+		<div>
+			<b>{{ item.title }}</b>
+			<div>{{ item.description }}</div>
 		</div>
 	</div>
-	<div class="_gaps_s">
-		<div>{{ i18n.ts._initialTutorial._timeline.description2 }}</div>
-		<img :class="$style.image" src="/client-assets/tutorial/timeline_tab.png"/>
-	</div>
-	<div :class="$style.divider"></div>
-	<I18n :src="i18n.ts._initialTutorial._timeline.description3" tag="div" style="padding: 0 16px;">
-		<template #link>
-			<a href="https://misskey-hub.net/docs/for-users/features/timeline/" target="_blank" class="_link">{{ i18n.ts.help }}</a>
-		</template>
-	</I18n>
 </div>
 </template>
 
-<script setup lang="ts">
+<script lang="ts" setup>
 import { i18n } from '@/i18n.js';
-import { basicTimelineIconClass, basicTimelineTypes } from '@/timelines.js';
+import { isAvailableBasicTimeline } from '@/timelines.js';
+
+const entries = [
+	{ icon: 'ti-home', title: i18n.ts._community.following, description: i18n.ts._timelineDescription.home, visible: isAvailableBasicTimeline('home') },
+	{ icon: 'ti-sparkles', title: i18n.ts._community.recommended, description: i18n.ts._firstSteps.feed, visible: true },
+	{ icon: 'ti-planet', title: i18n.ts._community.local, description: i18n.ts._timelineDescription.local, visible: isAvailableBasicTimeline('local') },
+	{ icon: 'ti-compass', title: i18n.ts._community.discover, description: i18n.ts._firstSteps.interests, visible: true },
+].filter(item => item.visible);
 </script>
 
 <style lang="scss" module>
-.exampleNoteRoot {
-	border-radius: var(--MI-radius);
-	border: var(--MI_THEME-panelBorder);
-	background: var(--MI_THEME-panel);
-}
+.entry {
+	display: flex;
+	gap: 12px;
+	text-align: start;
+	line-height: 1.6;
 
-.divider {
-	height: 1px;
-	background: var(--MI_THEME-divider);
-}
-
-.image {
-	max-width: 300px;
-	margin: 0 auto;
-}
-
-.post {
-	position: relative;
-	display: block;
-	width: 100%;
-	height: 40px;
-	color: var(--MI_THEME-fgOnAccent);
-	font-weight: bold;
-	text-align: left;
-
-	&::before {
-		content: "";
-		display: block;
-		width: calc(100% - 38px);
-		height: 100%;
-		margin: auto;
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		border-radius: 999px;
-		background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
+	> i {
+		color: var(--MI_THEME-accent);
+		font-size: 1.3em;
+		margin-top: 3px;
 	}
-
-}
-
-.postIcon {
-	position: relative;
-	margin-left: 30px;
-	margin-right: 8px;
-	width: 32px;
-}
-
-.postText {
-	position: relative;
-	line-height: 40px;
 }
 </style>

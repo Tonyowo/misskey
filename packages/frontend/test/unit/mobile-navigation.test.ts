@@ -7,6 +7,14 @@ import { describe, expect, test } from 'vitest';
 import { getMobileNavigationItems } from '@/utility/mobile-navigation.js';
 
 describe('mobile full menu', () => {
+	test('supplements the footer and leaves favorites in the personal menu', () => {
+		expect(getMobileNavigationItems(['explore', 'publish', 'messages', 'profile', '-', 'favorites', 'search'], true)).toEqual([
+			'search', 'kuping', 'events', 'gallery', 'pages', 'games', 'announcements', 'help', 'about',
+		]);
+		expect(getMobileNavigationItems(['explore', 'messages', 'profile', '-', 'favorites', 'search'], true)).not.toContain('favorites');
+		expect(getMobileNavigationItems(['favorites', 'help', 'events'], true).filter(key => key === 'favorites')).toHaveLength(1);
+	});
+
 	test('the drawer supplements the community footer without losing custom tools', () => {
 		const menu = getMobileNavigationItems(['notifications', 'messages', 'chat', 'publish', 'explore', 'profile', 'drive', 'search'], true);
 		expect(menu).toContain('drive');

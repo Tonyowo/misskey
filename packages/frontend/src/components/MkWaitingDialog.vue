@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" :preferType="'dialog'" :zPriority="'high'" @click="success ? done() : () => {}" @closed="emit('closed')">
+<MkModal v-if="!settledBeforeMount" ref="modal" :preferType="'dialog'" :zPriority="'high'" @click="success ? done() : () => {}" @closed="emit('closed')">
 	<div :class="[$style.root, { [$style.iconOnly]: (text == null) || success }]">
 		<i v-if="success" :class="[$style.icon, $style.success]" class="ti ti-check"></i>
 		<MkLoading v-else :class="[$style.icon, $style.waiting]" :em="true"/>
@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, useTemplateRef } from 'vue';
+import { onMounted, ref, watch, useTemplateRef } from 'vue';
 import MkModal from '@/components/MkModal.vue';
 
 const modal = useTemplateRef('modal');
@@ -29,6 +29,15 @@ const emit = defineEmits<{
 	(ev: 'done'): void;
 	(ev: 'closed'): void;
 }>();
+
+// A cached request can settle before the popup is mounted.
+const settledBeforeMount = ref(!props.showing);
+onMounted(() => {
+	if (settledBeforeMount.value) {
+		emit('done');
+		emit('closed');
+	}
+});
 
 function done() {
 	emit('done');

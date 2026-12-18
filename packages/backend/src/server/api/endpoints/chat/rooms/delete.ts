@@ -38,11 +38,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private chatService: ChatService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'write');
 
 			const room = await this.chatService.findRoomById(ps.roomId);
-			if (room == null) {
+			if (room == null || (token && room.ownerId !== me.id)) {
 				throw new ApiError(meta.errors.noSuchRoom);
 			}
 
@@ -50,7 +50,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRoom);
 			}
 
-			await this.chatService.deleteRoom(room, me);
+			if (!await this.chatService.deleteRoom(room, me)) {
+				throw new ApiError(meta.errors.noSuchRoom);
+			}
 		});
 	}
 }

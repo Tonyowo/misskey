@@ -109,7 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 											<i v-else-if="draft.visibility === 'followers'" class="ti ti-lock"></i>
 											<i v-else-if="draft.visibility === 'specified'" class="ti ti-mail"></i>
 										</span>
-										<span v-if="draft.localOnly" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+										<span v-if="draft.localOnly && instance.federation !== 'none'" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 									</div>
 									<MkTime :time="draft.createdAt" :class="$style.draftCreatedAt" mode="detail" colored/>
 								</div>
@@ -168,6 +168,7 @@ import MkPagination from '@/components/MkPagination.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api';

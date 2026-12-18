@@ -95,7 +95,7 @@ describe('delivery rejection recovery', () => {
 	const empty = { text: '', file: null };
 
 	test('returns a rejected first attempt to the empty editor', () => {
-		for (const code of ['MUTED_IN_ROOM', 'CHAT_NOT_ALLOWED', 'CHAT_REPLY_UNAVAILABLE']) {
+		for (const code of ['ROOM_PAUSED', 'REPEATED_CHAT_LINK', 'MUTED_IN_ROOM', 'CHAT_NOT_ALLOWED', 'CHAT_REPLY_UNAVAILABLE']) {
 			expect(canRestoreRejectedMessage(code, false, empty)).toBe(true);
 			expect(canRestoreRejectedMessage(code, true, empty)).toBe(false);
 		}

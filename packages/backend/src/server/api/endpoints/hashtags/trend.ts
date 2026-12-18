@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { DI } from '@/di-symbols.js';
-import { FeaturedService } from '@/core/FeaturedService.js';
 import { HashtagService } from '@/core/HashtagService.js';
 
 export const meta = {
@@ -53,11 +51,10 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private featuredService: FeaturedService,
 		private hashtagService: HashtagService,
 	) {
 		super(meta, paramDef, async () => {
-			const ranking = await this.featuredService.getHashtagsRanking(10);
+			const ranking = await this.hashtagService.getTrendingTags();
 
 			return await this.hashtagService.getTrends(ranking, 20);
 		});

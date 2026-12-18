@@ -22,31 +22,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<FormLink to="/announcements">
 		<template #icon><i class="ti ti-bell" aria-hidden="true"></i></template>
-		{{ i18n.ts.announcements }}
+		{{ i18n.ts._communityGuide.news }}
 	</FormLink>
 	<FormLink to="/contact">
 		<template #icon><i class="ti ti-mail" aria-hidden="true"></i></template>
-		{{ i18n.ts.contact }}
+		{{ i18n.ts._communityGuide.help }}
 	</FormLink>
 
-	<MkInfo v-if="instance.federation === 'none'">{{ i18n.ts._communityLayout.localOnly }}</MkInfo>
-	<MkInfo v-else-if="instance.federation === 'specified'">{{ i18n.ts.federationSpecified }}</MkInfo>
-	<FormLink to="/explore#roles">
-		<template #icon><i class="ti ti-badge" aria-hidden="true"></i></template>
-		{{ i18n.ts._communityLayout.roles }}
+	<FormLink v-if="instance.impressumUrl" :to="instance.impressumUrl" external>
+		<template #icon><i class="ti ti-user-shield"></i></template>
+		<template #default>{{ i18n.ts.impressum }}</template>
+	</FormLink>
+	<MkFolder v-if="instance.serverRules.length > 0">
+		<template #icon><i class="ti ti-checkup-list"></i></template>
+		<template #label>{{ i18n.ts.serverRules }}</template>
+		<ol class="_gaps_s" :class="$style.rules">
+			<li v-for="item in instance.serverRules" :key="item" :class="$style.rule">
+				<div :class="$style.ruleText" v-html="item"></div>
+			</li>
+		</ol>
+	</MkFolder>
+	<FormLink v-if="instance.tosUrl" :to="instance.tosUrl" external>
+		<template #icon><i class="ti ti-license"></i></template>
+		<template #default>{{ i18n.ts.termsOfService }}</template>
+	</FormLink>
+	<FormLink v-if="instance.privacyPolicyUrl" :to="instance.privacyPolicyUrl" external>
+		<template #icon><i class="ti ti-shield-lock"></i></template>
+		<template #default>{{ i18n.ts.privacyPolicy }}</template>
+	</FormLink>
+
+	<FormLink v-if="instance.ads.length" to="/ads">
+		<template #icon><i class="ti ti-ad"></i></template>
+		{{ i18n.ts._toolbox.adInfo }}
 	</FormLink>
 
 	<FormSection>
-		<div class="_gaps_m">
-			<MkKeyValue :copy="version">
-				<template #key>Misskey</template>
-				<template #value>{{ version }}</template>
-			</MkKeyValue>
-			<div v-html="i18n.tsx.poweredByMisskeyDescription({ name: instance.name ?? host })">
-			</div>
+		<div class="_gaps_s">
 			<FormLink to="/about-misskey">
 				<template #icon><i class="ti ti-info-circle"></i></template>
-				{{ i18n.ts.aboutMisskey }}
+				Powered by Misskey · {{ version }}
 			</FormLink>
 			<FormLink v-if="instance.repositoryUrl || instance.providesTarball" :to="instance.repositoryUrl || `/tarball/misskey-${version}.tar.gz`" external>
 				<template #icon><i class="ti ti-code"></i></template>
@@ -57,85 +71,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInfo>
 		</div>
 	</FormSection>
-
-	<FormSection>
-		<div class="_gaps_m">
-			<FormSplit v-if="instance.maintainerName || instance.maintainerEmail || instance.inquiryUrl">
-				<MkKeyValue v-if="instance.maintainerName" :copy="instance.maintainerName">
-					<template #key>{{ i18n.ts.administrator }}</template>
-					<template #value>
-						{{ instance.maintainerName }}
-					</template>
-				</MkKeyValue>
-				<MkKeyValue v-if="instance.maintainerEmail" :copy="instance.maintainerEmail">
-					<template #key>{{ i18n.ts.contact }}</template>
-					<template #value>
-						{{ instance.maintainerEmail }}
-					</template>
-				</MkKeyValue>
-				<MkKeyValue v-if="instance.inquiryUrl">
-					<template #key>{{ i18n.ts.inquiry }}</template>
-					<template #value>
-						<MkLink :url="instance.inquiryUrl" target="_blank">{{ instance.inquiryUrl }}</MkLink>
-					</template>
-				</MkKeyValue>
-			</FormSplit>
-			<div class="_gaps_s">
-				<FormLink v-if="instance.impressumUrl" :to="instance.impressumUrl" external>
-					<template #icon><i class="ti ti-user-shield"></i></template>
-					<template #default>{{ i18n.ts.impressum }}</template>
-				</FormLink>
-				<MkFolder v-if="instance.serverRules.length > 0">
-					<template #icon><i class="ti ti-checkup-list"></i></template>
-					<template #label>{{ i18n.ts.serverRules }}</template>
-					<ol class="_gaps_s" :class="$style.rules">
-						<li v-for="item in instance.serverRules" :key="item" :class="$style.rule">
-							<div :class="$style.ruleText" v-html="item"></div>
-						</li>
-					</ol>
-				</MkFolder>
-				<FormLink v-if="instance.tosUrl" :to="instance.tosUrl" external>
-					<template #icon><i class="ti ti-license"></i></template>
-					<template #default>{{ i18n.ts.termsOfService }}</template>
-				</FormLink>
-				<FormLink v-if="instance.privacyPolicyUrl" :to="instance.privacyPolicyUrl" external>
-					<template #icon><i class="ti ti-shield-lock"></i></template>
-					<template #default>{{ i18n.ts.privacyPolicy }}</template>
-				</FormLink>
-				<FormLink v-if="instance.feedbackUrl" :to="instance.feedbackUrl" external>
-					<template #icon><i class="ti ti-message"></i></template>
-					<template #default>{{ /^https?:\/\/github\.com\/misskey-dev\/misskey(?:\/|$)/i.test(instance.feedbackUrl) ? i18n.ts._communityLayout.upstream : i18n.ts._communityLayout.siteFeedback }}</template>
-				</FormLink>
-			</div>
-		</div>
-	</FormSection>
-
-	<MkSuspense v-slot="{ result: stats }" :p="initStats">
-		<FormSection>
-			<template #label>{{ i18n.ts.statistics }}</template>
-			<FormSplit>
-				<MkKeyValue>
-					<template #key>{{ i18n.ts.users }}</template>
-					<template #value>{{ number(stats.originalUsersCount) }}</template>
-				</MkKeyValue>
-				<MkKeyValue>
-					<template #key>{{ i18n.ts.notes }}</template>
-					<template #value>{{ number(stats.originalNotesCount) }}</template>
-				</MkKeyValue>
-			</FormSplit>
-		</FormSection>
-	</MkSuspense>
-
-	<FormSection>
-		<template #label>Well-known resources</template>
-		<div class="_gaps_s">
-			<FormLink to="/.well-known/host-meta" external>host-meta</FormLink>
-			<FormLink to="/.well-known/host-meta.json" external>host-meta.json</FormLink>
-			<FormLink to="/.well-known/nodeinfo" external>nodeinfo</FormLink>
-			<FormLink to="/robots.txt" external>robots.txt</FormLink>
-			<FormLink to="/manifest.json" external>manifest.json</FormLink>
-		</div>
-	</FormSection>
 </div>
 </template>
 
@@ -143,18 +78,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { host, version } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
-import number from '@/filters/number.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import tools from './tools.module.scss';
 import FormLink from '@/components/form/link.vue';
 import FormSection from '@/components/form/section.vue';
-import FormSplit from '@/components/form/split.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
-import MkLink from '@/components/MkLink.vue';
 import MkInfo from '@/components/MkInfo.vue';
 
-const initStats = () => misskeyApi('stats', {});
 </script>
 
 <style lang="scss" module>

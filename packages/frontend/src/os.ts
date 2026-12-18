@@ -19,6 +19,7 @@ import type { MkDialogReturnType } from '@/components/MkDialog.vue';
 import type { OverloadToUnion } from '@/types/overload-to-union.js';
 import type MkRoleSelectDialog_TypeReferenceOnly from '@/components/MkRoleSelectDialog.vue';
 import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPickerDialog.vue';
+import { acknowledge } from '@/utility/feedback.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
@@ -46,11 +47,11 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	const promise = misskeyApi(endpoint, data, token);
 	promiseDialog(promise, null, async (err) => {
 		if (typeof err?.code !== 'string') {
-			await alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+			await alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
 			return;
 		}
 		let title: string | undefined;
-		let text = err.message + '\n' + err.id;
+		let text: string = i18n.ts.somethingHappened;
 		if (err.code === 'INTERNAL_ERROR') {
 			title = i18n.ts.internalServerError;
 			text = i18n.ts.internalServerErrorDescription;
@@ -84,14 +85,15 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 			title = i18n.ts.permissionDeniedError;
 			text = i18n.ts.permissionDeniedErrorDescription;
 		} else if (err.code.startsWith('TOO_MANY')) {
-			title = i18n.ts.youCannotCreateAnymore;
-			text = `${i18n.ts.error}: ${err.id}`;
-		} else if (err.message.startsWith('Unexpected token')) {
+			text = i18n.ts.youCannotCreateAnymore;
+		} else if (typeof err.message === 'string' && err.message.startsWith('Unexpected token')) {
 			title = i18n.ts.gotInvalidResponseError;
 			text = i18n.ts.gotInvalidResponseErrorDescription;
 		} else if (customErrors && customErrors[err.id] != null) {
 			title = customErrors[err.id].title;
 			text = customErrors[err.id].text;
+		} else if (endpoint.startsWith('admin/')) {
+			text = [err.message, err.id].filter(Boolean).join('\n') || text;
 		}
 		alert({
 			type: 'error',
@@ -110,17 +112,12 @@ export function promiseDialog<T extends Promise<any>>(
 	text?: string,
 ): T {
 	const showing = ref(true);
-	const success = ref(false);
-
 	promise.then(res => {
+		showing.value = false;
 		if (onSuccess) {
-			showing.value = false;
 			onSuccess(res);
 		} else {
-			success.value = true;
-			window.setTimeout(() => {
-				showing.value = false;
-			}, 1000);
+			acknowledge(i18n.ts._viewFeedback.ok);
 		}
 	}).catch(err => {
 		showing.value = false;
@@ -129,14 +126,14 @@ export function promiseDialog<T extends Promise<any>>(
 		} else {
 			alert({
 				type: 'error',
-				text: err,
+				text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline,
 			});
 		}
 	});
 
 	// NOTE: dynamic importすると挙動がおかしくなる(showingの変更が伝播しない)
 	const { dispose } = popup(MkWaitingDialog, {
-		success: success,
+		success: false,
 		showing: showing,
 		text: text,
 	}, {
@@ -496,19 +493,8 @@ export function select<C extends OptionValue, D extends C | null = null>(props: 
 }
 
 export function success(): Promise<void> {
-	return new Promise(resolve => {
-		const showing = ref(true);
-		window.setTimeout(() => {
-			showing.value = false;
-		}, 1000);
-		const { dispose } = popup(MkWaitingDialog, {
-			success: true,
-			showing: showing,
-		}, {
-			done: () => resolve(),
-			closed: () => dispose(),
-		});
-	});
+	acknowledge(i18n.ts._viewFeedback.ok);
+	return Promise.resolve();
 }
 
 export function waiting(options: { text?: string } = {}) {
@@ -554,9 +540,10 @@ export function form<F extends Form>(title: string, f: F): Promise<{ canceled: t
 	});
 }
 
-export async function selectUser(opts: { includeSelf?: boolean; localOnly?: boolean; } = {}): Promise<Misskey.entities.UserLite> {
+export async function selectUser(opts: { chat?: boolean; includeSelf?: boolean; localOnly?: boolean; } = {}): Promise<Misskey.entities.UserLite> {
 	return new Promise(resolve => {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSelectDialog.vue')), {
+			chat: opts.chat,
 			includeSelf: opts.includeSelf,
 			localOnly: opts.localOnly,
 		}, {

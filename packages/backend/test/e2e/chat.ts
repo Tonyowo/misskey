@@ -461,8 +461,18 @@ describe('chat', () => {
 			user: alice,
 		});
 
-		const privateRoom = await api('chat/rooms/show', { roomId: room.id }, bob);
-		assert.strictEqual(privateRoom.status, 400);
+		assert.strictEqual(room.discoverability, 'public');
+		assert.strictEqual(room.joinPolicy, 'request_required');
+		assert.strictEqual(room.allowJoinRequest, true);
+		assert.strictEqual(room.isJoined, true);
+		for (const legacy of [{ discoverability: 'private' }, { discoverability: 'unlisted' }, { joinPolicy: 'invite_only' }, { joinPolicy: 'public' }, { allowJoinRequest: false }]) {
+			const change = await api('chat/rooms/update-settings', { roomId: room.id, ...legacy } as never, alice);
+			assert.strictEqual(change.status, 400);
+		}
+		const legacyCreate = await api('chat/rooms/create', { name: 'hidden', discoverability: 'private' } as never, bob);
+		assert.strictEqual(legacyCreate.status, 400);
+		const directJoin = await api('chat/rooms/join', { roomId: room.id }, bob);
+		assert.strictEqual(directJoin.status, 400);
 
 		const updatedRoom = await successfulApiCall({
 			endpoint: 'chat/rooms/update-settings',

@@ -9,6 +9,7 @@ import WebSocket from 'ws';
 import { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
 import { WorkSyncService } from '@/core/WorkSyncService.js';
+import { MiChatRoom } from '@/models/ChatRoom.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import { IdService } from '@/core/IdService.js';
@@ -745,6 +746,41 @@ describe('community upgrade', () => {
 		}
 	}, 20000);
 
+	test('supplements keyword results with verified trending details and survives a feed outage', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const category = { id: 'film', parent: '', name: '电影', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		const repo = db.getRepository(MiWorkSync);
+		const movie = { type: 'Movie', title: '春汐候选', cover_image_url: 'https://neodb.social/cover.jpg' };
+		const entries = ['A', 'B', 'C', 'D'].map(c => ({ ...movie, uuid: c.repeat(22), title: movie.title + c }));
+		let offline = false;
+		const service = new WorkSyncService(db, {
+			async send(url: string) {
+				if (url.includes('/trending/')) {
+					if (offline) throw new Error('unavailable');
+					return { json: async () => [entries[1], entries[1], entries[2], entries[3]] };
+				}
+				if (url.includes('/search?')) return { json: async () => ({ data: [entries[0]] }) };
+				const detail = entries.find(entry => url.endsWith(entry.uuid))!;
+				return { json: async () => ({ ...detail, sensitive: detail === entries[2], year: detail === entries[3] ? null : 2026 }) };
+			},
+		} as unknown as HttpRequestService, redis);
+		try {
+			await repo.insert({ provider: 'neodb', enabled: true, hours: 3, keywords: entries[0].title, nextRun: new Date(0), revision: randomUUID() });
+			await service.run();
+			const search = async () => (await api('works/search', { query: movie.title })).body.map(w => w.title).sort();
+			expect(await search()).toEqual([entries[0].title, entries[1].title]);
+			offline = true;
+			await repo.update({ provider: 'neodb' }, { cursor: 4, nextRun: new Date(0) });
+			await service.run();
+			expect((await repo.findOneByOrFail({ provider: 'neodb' })).history[0]).toMatchObject({ added: 0, updated: 2, failed: 0 });
+			expect(await search()).toEqual([entries[0].title, entries[1].title]);
+		} finally {
+			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [entries.map(entry => 'https://neodb.social/movie/' + entry.uuid)]);
+			await repo.delete({ provider: 'neodb' });
+		}
+	});
+
 	test('ranking shrinks small samples, ignores baselines and respects Shanghai calendar periods', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const category = {
@@ -1181,6 +1217,28 @@ describe('community upgrade', () => {
 		expect(await db.query('SELECT * FROM work_interaction WHERE "reviewId" = $1', [reviewId])).toEqual([]);
 	});
 
+	test('catalogue shelves use real releases, disjoint picks and public category totals', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const [{ today, future, old }] = await db.query(`SELECT to_char(day, 'YYYY-MM-DD') today,
+			to_char(day + 1, 'YYYY-MM-DD') future, to_char(day - 100, 'YYYY-MM-DD') old
+			FROM (SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS day) d`);
+		const category = { id: 'shelf', parent: '', name: '书架', icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
+		const works = [old, today, today, future, old].map((releaseDate, index) => ({
+			tag: '书架作品' + index, characters: [], episodes: 0, description: '', releaseDate, featured: index === 0,
+		}));
+		const child = { ...category, id: 'edition', parent: category.id, name: '版本', works };
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category, child] }, rootUser)).status).toBe(204);
+		const get = async () => (await api('works/discover', { category: category.id })).body;
+		const shelves = await get();
+		expect(shelves.hot).toEqual([]);
+		expect(shelves.categories).toEqual(expect.arrayContaining([{ id: category.id, count: 5 }, { id: child.id, count: 5 }]));
+		expect(shelves.season).toMatchObject([{ tag: works[0].tag }]);
+		expect(shelves.fresh).toMatchObject([{ releaseDate: today }, { releaseDate: today }]);
+		expect(shelves.daily).toHaveLength(2);
+		expect(new Set([...shelves.daily, ...shelves.season, ...shelves.fresh].map(w => w.id)).size).toBe(5);
+		expect((await get()).daily).toEqual(shelves.daily);
+	});
+
 	test('private interest states, public short reviews, concurrent edits and withdrawal', async () => {
 		const category = {
 			id: 'game', parent: '', name: '游戏', icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false,
@@ -1247,7 +1305,7 @@ describe('community upgrade', () => {
 		expect((await api('works/rate', remove, alice)).body.version).toBeNull();
 		expect((await api('works/library', {}, alice)).body.items).toHaveLength(0);
 		await save(true);
-		expect((await api('works/discover', {})).body).toEqual({ hot: [], reviews: [] });
+		expect((await api('works/discover', {})).body).toEqual({ hot: [], reviews: [], daily: [], season: [], fresh: [], categories: [] });
 		expect((await api('works/score-history', { workId }, alice)).status).toBe(400);
 		expect((await api('works/ratings', { workId })).status).toBe(400);
 		expect((await api('works/rate', entry, alice)).status).toBe(400);
@@ -1780,7 +1838,10 @@ describe('community upgrade', () => {
 		};
 		const other = await makeRoom(bob);
 		await makeRoom(alice);
-		await api('chat/rooms/create', { name: 'discovery test' }, bob);
+		// New groups are always public. Recreate a legacy private row for this filter test.
+		const legacy = await makeRoom(bob);
+		expect(legacy.discoverability).toBe('public');
+		await db.getRepository(MiChatRoom).update(legacy.id, { discoverability: 'private' });
 		const found = await api('chat/rooms/discover', { query: 'discovery test', limit: 1 }, alice);
 		expect(found.body.map(room => room.id)).toEqual([other.id]);
 	});

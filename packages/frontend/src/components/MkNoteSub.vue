@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="note == null" :class="$style.deleted">
-	{{ i18n.ts.deletedNote }}
+<div v-if="note == null || note.deletedAt || note.isHidden" :class="$style.deleted">
+	<i class="ti ti-info-circle" aria-hidden="true"></i> {{ missingNoteLabel(note) }}
 </div>
 <MkContentHidden v-else-if="hidden" :rule="hidden" @reveal="reveal"/>
 <div v-else-if="!muted" :class="[$style.root, { [$style.children]: depth > 1 }]">
@@ -55,6 +55,7 @@ import { notePage } from '@@/js/note.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { useTemporaryHide } from '@/utility/temporary-hide.js';
+import { missingNoteLabel } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { userPage } from '@@/js/user.js';
@@ -176,12 +177,11 @@ if (props.detail && props.note) {
 }
 
 .deleted {
-	text-align: center;
-	padding: 8px !important;
-	margin: 8px 8px 0 8px;
-	--color: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.15));
-	background-size: auto auto;
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
-	border-radius: 8px;
+	padding: 14px;
+	font-size: 0.9em;
+	line-height: 1.6;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	background: var(--MI_THEME-bg);
+	border-radius: 10px;
 }
 </style>

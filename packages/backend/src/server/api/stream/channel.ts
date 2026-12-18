@@ -65,6 +65,11 @@ export default abstract class Channel {
 		return this.connection.subscriber;
 	}
 
+	protected isDiscoveryNote(note: Packed<'Note'>): boolean {
+		if (!this.connection.localDiscoveryOnly) return true;
+		return note.user.host == null && (!isRenotePacked(note) || isQuotePacked(note) || note.renote?.user.host === null);
+	}
+
 	protected isNoteVisibleForMe(note: Packed<'Note'>): boolean {
 		// This code must always be synchronized with the checks in QueryService.generateVisibilityQuery.
 		const meId = this.connection.user?.id ?? null;

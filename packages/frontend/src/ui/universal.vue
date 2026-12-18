@@ -133,6 +133,7 @@ watch(mobileChat, (active, _, onCleanup) => {
 const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value && !isMobile.value && !pageMetadata.value?.needWideArea &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
+provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value));
 const widgetsShowing = ref(false);
 watch(showWidgetsSide, visible => {
 	if (visible) widgetsShowing.value = false;
@@ -295,6 +296,26 @@ function onContextmenu(ev: PointerEvent) {
 		@media (max-width: 1320px) {
 			width: 272px;
 			margin-right: 18px;
+		}
+	}
+
+	@media (min-width: 1440px) {
+		--home-chat-width: clamp(1020px, 30vw + 588px, 1200px);
+		--home-width: clamp(714px, 20vw + 426px, 834px);
+		--home-library-width: max(770px, var(--home-width));
+		--home-aside: clamp(300px, 10vw + 156px, 360px);
+		--home-gap: clamp(25px, 2vw - 3.8px, 34px);
+
+		.nonTitlebarArea {
+			max-width: calc(220px + var(--home-width) + var(--home-aside) + 2 * var(--home-gap));
+		}
+
+		.sidebar + .contents {
+			margin-inline: var(--home-gap);
+		}
+
+		.widgets {
+			width: var(--home-aside);
 		}
 	}
 

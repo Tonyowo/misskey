@@ -21,9 +21,10 @@ describe('desktop community navigation', () => {
 		expect(items).toContain('chat');
 	});
 
-	test('preserves legacy custom navigation without a unified inbox', () => {
+	test('keeps legacy chat and notification links alongside the dedicated publish button', () => {
 		const items = ['notifications', 'profile', 'publish', '-', 'chat', 'announcements', 'search'];
-		expect(getDesktopNavigationItems(items)).toEqual(items);
+		expect(getDesktopNavigationItems(items)).toEqual(['notifications', 'profile', '-', 'chat', 'announcements', 'search']);
+		expect(items).toContain('publish');
 	});
 
 	test('keeps custom items in order and removes empty sections left by duplicate entries', () => {

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<MkNoteSub v-for="note in conversation" :key="note.id" :class="$style.replyToMore" :note="note"/>
 	</div>
-	<div v-if="appearNote.replyId" :class="$style.context">
+	<div v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.context">
 		<span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts._communityContent.replyContext }}</span>
 		<MkA class="_link" :to="replyLocation(appearNote.replyId, appearNote.id)">{{ i18n.ts._communityContent.viewParent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
@@ -47,8 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="note.localOnly && instance.federation !== 'none'" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 		</div>
 	</div>
-	<div v-if="isRenote && note.renote == null" :class="$style.deleted">
-		{{ i18n.ts.deletedNote }}
+	<div v-if="appearNote.deletedAt || appearNote.isHidden || (isRenote && note.renote == null)" :class="$style.deleted">
+		<i class="ti ti-info-circle" aria-hidden="true"></i> {{ missingNoteLabel(appearNote) }}
 	</div>
 	<template v-else>
 		<article :class="$style.note" @contextmenu.stop="onContextmenu">
@@ -101,9 +101,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll"/>
 				</div>
-				<div v-show="!hasCw || showContent" data-reading-body>
+				<div v-show="!hasCw || showContent" data-preview-scope data-reading-body>
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
-					<MkA v-if="appearNote.replyId" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
+					<MkA v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 					<Mfm
 						v-if="appearNote.text"
 						:parsedNodes="parsed"
@@ -127,6 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
+						:readOnly="archived"
 						:noteId="appearNote.id"
 						:multiple="appearNote.poll.multiple"
 						:expiresAt="appearNote.poll.expiresAt"
@@ -135,9 +136,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
-					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview">
+					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview" data-inline-previews>
 						<template v-for="(link, index) in urls" :key="link">
-							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)"/>
+							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)" :data-preview-url="link"/>
 							<MkUrlPreview v-else-if="isEnabledUrlPreview && !workPath(link)" :url="link" :compact="true" :detail="true" style="margin-top: 6px;"/>
 						</template>
 					</div>
@@ -153,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">{{ i18n.ts.edited }}</span>
 				</div>
 				<MkReactionsViewer
-					v-if="appearNote.reactionAcceptance !== 'likeOnly'"
+					v-if="!archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
 					:class="[$style.chips, { [$style.standard]: prefer.s.reactionsDisplaySize === 'medium' }]"
 					:reactions="extraReactions"
 					:reactionEmojis="$appearNote.reactionEmojis"
@@ -166,7 +167,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkReactionsViewer>
 
 				<div :class="$style.footer">
+					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
 					<button
+						v-if="!archived"
 						ref="likeButton" class="_button" :class="[$style.footerButton, $style.like, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
 						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
 						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
@@ -182,12 +185,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
 						</template>
 					</button>
-					<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
+					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
 						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 						<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 					</button>
 					<button
-						v-if="canRenote"
+						v-if="!archived && canRenote"
 						ref="renoteButton"
 						class="_button"
 						:class="$style.footerButton"
@@ -196,7 +199,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-repeat"></i><span :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 						<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
 					</button>
-					<button v-else class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.reposts" disabled>
+					<button v-else-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.reposts" disabled>
 						<i class="ti ti-ban"></i>
 					</button>
 					<button
@@ -247,13 +250,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkPagination v-else-if="loadComments" :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
 						<template #empty>
 							<span v-if="commentId" hidden></span>
+							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<button v-else class="_button" :class="$style.startDiscussion" @click="reply()">{{ i18n.ts._communityContent.firstComment }}</button>
 						</template>
 						<template #default="{ items }">
 							<MkCommentThread v-for="(comment, index) in orderComments(otherComments(items, commentId), commentOrder === 'hot')" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
 						</template>
 					</MkPagination>
-					<div v-if="!standalone" :class="$style.quickComment">
+					<div v-if="!standalone && !archived" :class="$style.quickComment">
 						<button class="_button" @click="reply()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
 				</div>
@@ -289,6 +293,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</template>
 </div>
+<div v-else-if="isDeleted && !hideByPlugin" :class="$style.deleted" role="status">{{ i18n.ts.deletedNote }}</div>
 <div v-else-if="muted" class="_panel" :class="$style.muted" @click="muted = false">
 	<I18n :src="i18n.ts.userSaysSomething" tag="small">
 		<template #name>
@@ -311,6 +316,7 @@ import { useGlobalEvent } from '@/events.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { useTemporaryHide } from '@/utility/temporary-hide.js';
 import { instance } from '@/instance.js';
+import { missingNoteLabel } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { userPage } from '@@/js/user.js';
@@ -375,6 +381,7 @@ const {
 	hideByPlugin,
 	isRenote,
 	showContent,
+	archived,
 	isDeleted,
 	translating,
 	translation,
@@ -409,7 +416,7 @@ const {
 });
 const { hidden, reveal } = useTemporaryHide(() => note);
 
-const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin && !isDeleted.value && !(isRenote && !note.renote));
+const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin && !isDeleted.value && !appearNote.deletedAt && !appearNote.isHidden && !(isRenote && !note.renote));
 
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
 const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
@@ -420,7 +427,7 @@ const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, false, clip);
 const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
 const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
 const readable = computed(() => visible.value && !appearNote.isHidden && (!hasCw.value || showContent.value));
-defineExpose({ reply, visible, readable });
+defineExpose({ archived, reply, visible, readable });
 
 // provide
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
@@ -973,14 +980,19 @@ const keymap = {
 	opacity: 0.7;
 }
 
+.archive {
+	font-size: 0.82em;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	align-self: center;
+}
+
 .deleted {
-	text-align: center;
-	padding: 32px;
-	margin: 6px 32px 32px;
-	--color: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.15));
-	background-size: auto auto;
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
-	border-radius: 8px;
+	padding: 14px;
+	font-size: 0.9em;
+	line-height: 1.6;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	background: var(--MI_THEME-bg);
+	border-radius: 10px;
 }
 
 .reading {
@@ -1031,16 +1043,12 @@ const keymap = {
 	@container (min-width: 541px) {
 		.chips { margin-top: 13px; }
 	}
-	.chips.standard > button, .chips > .addReaction {
+	.chips.standard > button:not(.addReaction) {
 		height: 30px;
 		border-radius: 7px;
 		padding-inline: 7px;
 		font-size: 17px;
 		> span { font-size: 13px; line-height: 30px; }
-	}
-	.addReaction {
-		background: var(--MI_THEME-bg);
-		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
 	.footer { margin: 6px -6px 0; justify-content: space-between; }
 	.footerButton {

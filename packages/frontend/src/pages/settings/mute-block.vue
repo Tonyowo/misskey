@@ -142,6 +142,7 @@ import { Paginator } from '@/utility/paginator.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { instance } from '@/instance.js';
 import type { HideRule } from '@/utility/temporary-hide.js';
 import { hideList } from '@/utility/temporary-hide.js';
@@ -210,6 +211,8 @@ async function remove(id: string, user: entities.UserLite) {
 		});
 		if (canceled) return;
 		await os.apiWithDialog(endpoint, { userId: user.id });
+		if (endpoint === 'blocking/delete') authorFilter.setBlocked(user.id, false);
+		if (endpoint === 'mute/delete') authorFilter.setMuted(user.id, false);
 		source.removeItem(id);
 		if (source.items.value.length === 0) await source.reload();
 	} catch {

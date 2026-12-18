@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.links">
 			<MkA to="/works"><i class="ti ti-star" aria-hidden="true"></i>{{ i18n.ts._kuping.name }}</MkA>
 			<MkA to="/explore#hot"><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._communitySearch.popular }}</MkA>
-			<MkA v-if="$i" to="/explore#polls"><i class="ti ti-chart-bar" aria-hidden="true"></i>{{ i18n.ts.poll }}</MkA>
+			<MkA to="/channels"><i class="ti ti-device-tv" aria-hidden="true"></i>{{ i18n.ts.channel }}</MkA>
 			<MkA v-if="$i" to="/explore#subscriptions"><i class="ti ti-bookmark" aria-hidden="true"></i>{{ i18n.ts._communityLayout.mySubscriptions }}</MkA>
 		</div>
 		<h2 :class="$style.heading">{{ i18n.ts._communityLayout.discussions }}</h2>
@@ -59,17 +59,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<XHot v-else-if="section === 'hot'" :homeCard="communityHome" :week="initialSection === 'week'" @change="selectSection($event ? 'week' : 'hot')"/>
 	<MkNotesTimeline v-else-if="section === 'polls'" key="polls" :homeCard="communityHome" :paginator="polls" :withControl="false"/>
-	<template v-else-if="section === 'channels'">
-		<MkA :class="$style.heading" to="/channels">
-			<strong>{{ i18n.ts._community.allChannels }}</strong>
-			<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</MkA>
-		<MkPagination v-slot="{ items }" :paginator="channels">
-			<div class="_panel" :class="$style.channelList">
-				<MkChannelPreview v-for="channel in items" :key="channel.id" compact :data-scroll-anchor="channel.id" :channel="channel"/>
-			</div>
-		</MkPagination>
-	</template>
 	<template v-else-if="section === 'groups' && canBrowseGroups">
 		<div :class="$style.search">
 			<MkInput v-model="input" type="search" :maxLength="100" :placeholder="i18n.ts._community.searchRooms" :ariaLabel="i18n.ts._community.searchRooms" @enter="search">
@@ -96,7 +85,6 @@ import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import XSeason from './explore.season.vue';
 import XRoom from './chat/XRoom.vue';
 import MkButton from '@/components/MkButton.vue';
-import MkChannelPreview from '@/components/MkChannelPreview.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -174,7 +162,6 @@ const polls = markRaw(new Paginator('notes/polls/recommendation', {
 	offsetMode: true,
 	params: { excludeChannels: true },
 }));
-const channels = markRaw(new Paginator('channels/featured', { noPaging: true }));
 const input = ref('');
 const query = ref('');
 const rooms = computed(() => new Paginator('chat/rooms/discover', {
@@ -286,11 +273,6 @@ watch(input, value => {
 		line-height: 44px;
 		color: var(--MI_THEME-link);
 	}
-}
-
-.channelList {
-	padding: 0 16px;
-	> :last-child { border-bottom: 0; }
 }
 
 .feed {

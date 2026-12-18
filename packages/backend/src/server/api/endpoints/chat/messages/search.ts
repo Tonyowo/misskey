@@ -39,7 +39,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		query: { type: 'string', minLength: 1, maxLength: 256 },
+		untilId: { type: 'string', format: 'misskey:id' },
+		onlyMine: { type: 'boolean', default: false },
+		withFiles: { type: 'boolean', default: false },
+		query: { type: 'string', maxLength: 256 },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		userId: { type: 'string', format: 'misskey:id', nullable: true },
 		roomId: { type: 'string', format: 'misskey:id', nullable: true },
@@ -56,6 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
+			if (!ps.query.trim() && !ps.withFiles) return [];
 			if (ps.roomId != null) {
 				const room = await this.chatService.findRoomById(ps.roomId);
 				if (room == null) {
@@ -67,7 +71,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			const messages = await this.chatService.searchMessages(me.id, ps.query, ps.limit, {
+			const messages = await this.chatService.searchMessages(me.id, ps.query.trim(), ps.limit, {
+				untilId: ps.untilId,
+				onlyMine: ps.onlyMine,
+				withFiles: ps.withFiles,
 				userId: ps.userId,
 				roomId: ps.roomId,
 			});

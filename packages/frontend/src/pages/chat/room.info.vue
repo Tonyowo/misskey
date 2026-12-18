@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_gaps">
 	<div :class="$style.avatarPanel">
 		<button
+			:disabled="!canEditAvatar"
+			:aria-label="canEditAvatar ? i18n.ts._groupChat.setIcon : i18n.ts._groupChat.avatar"
 			type="button"
 			class="_button"
 			:class="[$style.avatarPreview, { [$style.avatarPreviewClickable]: canEditAvatar }]"
@@ -19,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<div :class="$style.avatarMeta">
 			<div :class="$style.avatarTitle">{{ i18n.ts._groupChat.avatar }}</div>
-			<div :class="$style.avatarHint">{{ i18n.ts._groupChat.square }}</div>
+			<div v-if="canEditAvatar" :class="$style.avatarHint">{{ i18n.ts._groupChat.square }}</div>
 			<div v-if="canEditAvatar" class="_buttons">
 				<MkButton rounded @click="openAvatarMenu">{{ i18n.ts._groupChat.setIcon }}</MkButton>
 				<MkButton v-if="avatarFileId_ != null" rounded danger @click="removeAvatar">{{ i18n.ts._groupChat.removeIcon }}</MkButton>
@@ -28,33 +30,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<MkInput v-model="name_" :disabled="!canWrite || !isOwner">
-		<template #label>{{ i18n.ts.name }}</template>
-	</MkInput>
+	<p v-if="room.discoverability !== 'public'" class="_caption">
+		{{ room.discoverability === 'private' ? i18n.ts._groupChat.privateGroup : i18n.ts._groupChat.linkOnly }}
+	</p>
+	<template v-if="canWrite && isOwner">
+		<MkInput v-model="name_">
+			<template #label>{{ i18n.ts.name }}</template>
+		</MkInput>
 
-	<MkTextarea v-model="description_" :disabled="!canWrite || !isOwner">
-		<template #label>{{ i18n.ts.description }}</template>
-	</MkTextarea>
+		<MkTextarea v-model="description_">
+			<template #label>{{ i18n.ts.description }}</template>
+		</MkTextarea>
 
-	<MkSelect v-model="joinPolicy_" :disabled="!canWrite || !isOwner" :items="joinPolicyItems">
-		<template #label>{{ i18n.ts._groupChat.policy }}</template>
-	</MkSelect>
+		<MkInput v-model="maxMembers_" type="number">
+			<template #label>{{ i18n.ts._groupChat.limit }}</template>
+		</MkInput>
 
-	<MkSelect v-model="discoverability_" :disabled="!canWrite || !isOwner" :items="discoverabilityItems">
-		<template #label>{{ i18n.ts._groupChat.visibility }}</template>
-	</MkSelect>
-
-	<MkInput v-model="maxMembers_" type="number" :disabled="!canWrite || !isOwner">
-		<template #label>{{ i18n.ts._groupChat.limit }}</template>
-	</MkInput>
-
-	<MkSwitch v-model="memberCanInvite_" :disabled="!canWrite || !isOwner">
-		<template #label>{{ i18n.ts._groupChat.allowInvite }}</template>
-	</MkSwitch>
-
-	<MkSwitch v-model="allowJoinRequest_" :disabled="!canWrite || !isOwner">
-		<template #label>{{ i18n.ts._groupChat.allowRequest }}</template>
-	</MkSwitch>
+		<MkSwitch v-model="memberCanInvite_">
+			<template #label>{{ i18n.ts._groupChat.allowInvite }}</template>
+		</MkSwitch>
+	</template>
+	<dl v-else :class="$style.summary">
+		<dt>{{ i18n.ts.name }}</dt><dd>{{ name_ }}</dd>
+		<template v-if="description_"><dt>{{ i18n.ts.description }}</dt><dd>{{ description_ }}</dd></template>
+		<dt>{{ i18n.ts._groupChat.limit }}</dt><dd>{{ maxMembers_ }}</dd>
+		<dt>{{ i18n.ts._groupChat.allowInvite }}</dt><dd>{{ memberCanInvite_ ? i18n.ts.yes : i18n.ts.no }}</dd>
+	</dl>
 
 	<div v-if="canWrite && isOwner" :class="$style.permissionGroup">
 		<div :class="$style.permissionTitle">{{ i18n.ts._groupChat.permissions }}</div>
@@ -73,15 +74,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<hr v-if="canManageAnnouncement">
 
-	<MkTextarea v-if="canManageAnnouncement" v-model="announcement_" :disabled="!canManageAnnouncement">
+	<MkTextarea v-if="canManageAnnouncement" v-model="announcement_" :disabled="savingNotice">
 		<template #label>{{ i18n.ts._groupChat.announcement }}</template>
 	</MkTextarea>
 
-	<MkButton v-if="canManageAnnouncement" primary @click="saveAnnouncement">{{ i18n.ts._groupChat.saveAnnouncement }}</MkButton>
+	<small v-if="canManageAnnouncement" :class="{ _error: announcement_.length > 4096 }">{{ announcement_.length }} / 4096</small>
+	<MkButton v-if="canManageAnnouncement" primary :disabled="savingNotice || announcement_.length > 4096 || announcement_.trim() === room.announcement" @click="saveAnnouncement">{{ i18n.ts._groupChat.saveAnnouncement }}</MkButton>
 
 	<hr v-if="canInvite">
 
 	<div v-if="canInvite" class="_gaps">
+		<small>{{ i18n.ts._roomModeration.link }}</small>
 		<div class="_buttons">
 			<MkButton primary @click="createInviteLink"><i class="ti ti-link-plus"></i> {{ i18n.ts._groupChat.createLink }}</MkButton>
 		</div>
@@ -112,13 +115,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<hr>
-
-	<MkButton v-if="canWrite && (isOwner || $i.isAdmin || $i.isModerator)" danger @click="del">{{ i18n.ts._groupChat.deleteGroup }}</MkButton>
-
-	<MkSwitch v-if="canWrite && !isOwner && isJoined" v-model="isMuted">
-		<template #label>{{ i18n.ts._chat.muteThisRoom }}</template>
-	</MkSwitch>
+	<template v-if="canWrite && isOwner">
+		<hr>
+		<MkButton danger @click="del">{{ i18n.ts._groupChat.deleteGroup }}</MkButton>
+	</template>
 </div>
 </template>
 
@@ -132,8 +132,6 @@ import { ensureSignin } from '@/i.js';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import MkSelect from '@/components/MkSelect.vue';
-import type { MkSelectItem } from '@/components/MkSelect.vue';
 import { useRouter } from '@/router.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -162,46 +160,20 @@ const isOwner = computed(() => {
 	return props.room.ownerId === $i.id;
 });
 const canEditAvatar = computed(() => canWrite.value && (isOwner.value || props.room.myRole === 'admin'));
-const isJoined = computed(() => props.room.isJoined ?? false);
 const canManageAnnouncement = computed(() => canWrite.value && !!props.room.canManageAnnouncement);
 const canInvite = computed(() => canWrite.value && !!props.room.canInvite);
 
 const name_ = ref('');
 const description_ = ref('');
 const announcement_ = ref('');
+const savingNotice = ref(false);
+let noticeBase = '';
 const avatarFileId_ = ref<string | null>(null);
 const avatarUrl_ = ref<string | null>(null);
-const joinPolicy_ = ref<Misskey.entities.ChatRoom['joinPolicy']>('invite_only');
-const discoverability_ = ref<Misskey.entities.ChatRoom['discoverability']>('private');
 const maxMembers_ = ref(50);
 const memberCanInvite_ = ref(false);
 const adminPermissions_ = ref<Misskey.entities.ChatRoom['adminPermissions']>([]);
-const allowJoinRequest_ = ref(true);
-const isMuted = ref(false);
 const inviteLinks = ref<Misskey.entities.ChatRoomInviteLink[]>([]);
-let syncingRoomState = false;
-
-const joinPolicyItems: MkSelectItem<string>[] = [{
-	value: 'invite_only',
-	label: i18n.ts._groupChat.inviteOnly,
-}, {
-	value: 'request_required',
-	label: i18n.ts._groupChat.requestOnly,
-}, {
-	value: 'public',
-	label: i18n.ts._groupChat.publicJoin,
-}];
-
-const discoverabilityItems: MkSelectItem<string>[] = [{
-	value: 'private',
-	label: i18n.ts._groupChat.privateGroup,
-}, {
-	value: 'unlisted',
-	label: i18n.ts._groupChat.linkOnly,
-}, {
-	value: 'public',
-	label: i18n.ts._groupChat.listed,
-}];
 
 const adminPermissionItems: {
 	value: Misskey.entities.ChatRoom['adminPermissions'][number];
@@ -229,21 +201,21 @@ const adminPermissionItems: {
 	label: i18n.ts._groupChat.pin,
 }];
 
-watch(() => props.room, (room) => {
-	syncingRoomState = true;
-	name_.value = room.name;
-	description_.value = room.description;
-	announcement_.value = room.announcement;
-	avatarFileId_.value = room.avatarFileId;
-	avatarUrl_.value = room.avatarUrl;
-	joinPolicy_.value = room.joinPolicy;
-	discoverability_.value = room.discoverability;
-	maxMembers_.value = room.maxMembers;
-	memberCanInvite_.value = room.memberCanInvite;
-	adminPermissions_.value = [...(room.adminPermissions ?? [])];
-	allowJoinRequest_.value = room.allowJoinRequest;
-	isMuted.value = room.isMuted ?? false;
-	syncingRoomState = false;
+watch(() => props.room, (room, previous) => {
+	if (previous?.id !== room.id || name_.value === previous.name) name_.value = room.name;
+	if (previous?.id !== room.id || description_.value === previous.description) description_.value = room.description;
+	if (previous?.id !== room.id || announcement_.value === noticeBase || announcement_.value === room.announcement) {
+		noticeBase = announcement_.value = room.announcement;
+	}
+	if (previous?.id !== room.id || avatarFileId_.value === previous.avatarFileId) {
+		avatarFileId_.value = room.avatarFileId;
+		avatarUrl_.value = room.avatarUrl;
+	}
+	if (previous?.id !== room.id || maxMembers_.value === previous.maxMembers) maxMembers_.value = room.maxMembers;
+	if (previous?.id !== room.id || memberCanInvite_.value === previous.memberCanInvite) memberCanInvite_.value = room.memberCanInvite;
+	if (previous?.id !== room.id || adminPermissions_.value.join() === (previous.adminPermissions ?? []).join()) {
+		adminPermissions_.value = [...(room.adminPermissions ?? [])];
+	}
 }, {
 	immediate: true,
 });
@@ -268,11 +240,8 @@ async function save() {
 		name: name_.value,
 		description: description_.value,
 		avatarFileId: avatarFileId_.value,
-		joinPolicy: joinPolicy_.value,
-		discoverability: discoverability_.value,
 		memberCanInvite: memberCanInvite_.value,
 		adminPermissions: adminPermissions_.value,
-		allowJoinRequest: allowJoinRequest_.value,
 		maxMembers: maxMembers_.value,
 	});
 	emit('updated', updated);
@@ -395,12 +364,26 @@ function toggleAdminPermission(permission: Misskey.entities.ChatRoom['adminPermi
 }
 
 async function saveAnnouncement() {
-	const updated = await os.apiWithDialog('chat/rooms/update-announcement', {
-		roomId: props.room.id,
-		announcement: announcement_.value,
-	});
-	emit('updated', updated);
-	emitChatRoomUpdated(updated.id, updated);
+	if (savingNotice.value) return;
+	const roomId = props.room.id;
+	const announcement = announcement_.value.trim();
+	savingNotice.value = true;
+	try {
+		if (!announcement || noticeBase !== props.room.announcement) {
+			const { canceled } = await os.confirm({
+				type: 'warning', title: announcement ? i18n.ts._roomDaily.changed : i18n.ts._roomDaily.clearNotice,
+				text: props.room.announcement, plainText: true,
+			});
+			if (canceled || props.room.id !== roomId) return;
+		}
+		const updated = await os.apiWithDialog('chat/rooms/update-announcement', { roomId, announcement });
+		if (props.room.id !== roomId) return;
+		noticeBase = announcement_.value = updated.announcement;
+		emit('updated', updated);
+		emitChatRoomUpdated(updated.id, updated);
+	} finally {
+		savingNotice.value = false;
+	}
 }
 
 async function del() {
@@ -425,18 +408,6 @@ async function del() {
 	});
 	if (props.room.id === roomId) router.push('/chat');
 }
-
-watch(isMuted, async () => {
-	if (!canWrite.value || syncingRoomState) return;
-
-	await os.apiWithDialog('chat/rooms/mute', {
-		roomId: props.room.id,
-		mute: isMuted.value,
-	});
-	emitChatRoomUpdated(props.room.id, {
-		isMuted: isMuted.value,
-	});
-});
 
 function formatInviteLinkStatus(inviteLink: Misskey.entities.ChatRoomInviteLink) {
 	if (inviteLink.revokedAt != null) return i18n.ts._groupChat.revoked;
@@ -496,6 +467,15 @@ async function revokeInviteLink(inviteLink: Misskey.entities.ChatRoomInviteLink)
 </script>
 
 <style lang="scss" module>
+.summary {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: 12px;
+	overflow-wrap: anywhere;
+	dt { color: var(--MI_THEME-fgTransparentWeak); }
+	dd { margin: 0; white-space: pre-wrap; }
+}
+
 .avatarPanel {
 	display: flex;
 	align-items: center;

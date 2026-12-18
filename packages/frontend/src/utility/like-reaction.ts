@@ -8,6 +8,10 @@ export function isLikeReaction(reaction: string | null | undefined): boolean {
 	return normalized === '❤' || normalized === '👍' || normalized === 'like';
 }
 
+export function getEmojiReactions(reactions: Record<string, number>): Record<string, number> {
+	return Object.fromEntries(Object.entries(reactions).filter(([reaction, count]) => count > 0 && !isLikeReaction(reaction)));
+}
+
 export function countLikes(reactions: Record<string, number>): number {
 	return Object.entries(reactions).reduce((total, [reaction, count]) => total + (isLikeReaction(reaction) ? count : 0), 0);
 }

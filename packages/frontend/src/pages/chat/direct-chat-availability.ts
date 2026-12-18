@@ -5,7 +5,7 @@
 
 import type * as Misskey from 'misskey-js';
 
-type DirectChatAvailabilityUser = Pick<Misskey.entities.UserDetailed, 'canChat' | 'chatScope' | 'host' | 'isFollowed' | 'isFollowing'>;
+type DirectChatAvailabilityUser = Pick<Misskey.entities.UserDetailed, 'canChat' | 'chatScope' | 'host' | 'isFollowed' | 'isFollowing'> & { isBlocking?: boolean; isBlocked?: boolean; };
 
 export function canWriteInDirectChat(params: {
 	myChatAvailability: 'available' | 'readonly' | 'unavailable';
@@ -15,7 +15,7 @@ export function canWriteInDirectChat(params: {
 	const { myChatAvailability, user, hasApprovalFromOtherUser } = params;
 
 	if (myChatAvailability !== 'available') return false;
-	if (!user.canChat || user.host != null) return false;
+	if (user.isBlocking || user.isBlocked || !user.canChat || user.host != null) return false;
 	if (hasApprovalFromOtherUser) return true;
 
 	switch (user.chatScope) {

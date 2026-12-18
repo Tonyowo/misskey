@@ -4,25 +4,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<div class="_spacer" style="--MI_SPACER-w: 1400px;">
-		<div v-if="tab === 'explore'">
-			<MkFoldableSection class="_margin">
-				<template #header><i class="ti ti-clock"></i>{{ i18n.ts.recentPosts }}</template>
-				<MkPagination v-slot="{items}" :paginator="recentPostsPaginator">
-					<div :class="$style.items">
-						<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
-					</div>
-				</MkPagination>
-			</MkFoldableSection>
-			<MkFoldableSection class="_margin">
-				<template #header><i class="ti ti-comet"></i>{{ i18n.ts.popularPosts }}</template>
-				<MkPagination v-slot="{items}" :paginator="popularPostsPaginator">
-					<div :class="$style.items">
-						<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
-					</div>
-				</MkPagination>
-			</MkFoldableSection>
+<PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
+	<div class="_spacer" style="--MI_SPACER-w: 740px;">
+		<div v-if="tab !== 'search'" class="_panel" :class="creation.intro">
+			<span>{{ labels.art }}</span>
+			<MkA v-if="$i" to="/gallery/new"><i class="ti ti-plus" aria-hidden="true"></i>{{ labels.upload }}</MkA>
+		</div>
+		<div v-if="tab === 'recent'" class="_gaps">
+			<div :class="$style.sort" role="group" :aria-label="i18n.ts.sort">
+				<button class="_button" :aria-pressed="!popular" @click="popular = false">{{ labels.recent }}</button>
+				<button class="_button" :aria-pressed="popular" @click="popular = true">{{ i18n.ts._communitySearch.popular }}</button>
+			</div>
+			<MkPagination v-if="popular" v-slot="{items}" :paginator="popularPostsPaginator">
+				<div :class="$style.items">
+					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
+				</div>
+			</MkPagination>
+			<MkPagination v-else v-slot="{items}" :paginator="recentPostsPaginator">
+				<div :class="$style.items">
+					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
+				</div>
+			</MkPagination>
 		</div>
 		<div v-else-if="tab === 'series'">
 			<XUpdates/>
@@ -39,7 +41,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkPagination>
 		</div>
 		<div v-else-if="tab === 'my'">
-			<MkA to="/gallery/new" class="_link" style="margin: 16px;"><i class="ti ti-plus"></i> {{ i18n.ts.postToGallery }}</MkA>
 			<MkPagination v-slot="{items}" :paginator="myPostsPaginator">
 				<div :class="$style.items">
 					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
@@ -51,13 +52,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed, markRaw } from 'vue';
-import MkFoldableSection from '@/components/MkFoldableSection.vue';
+import { watch, ref, markRaw } from 'vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import { useRouter } from '@/router.js';
+import { useCreationTabs } from '@/composables/use-creation-tabs.js';
+import creation from '@/pages/creation.module.scss';
 import { Paginator } from '@/utility/paginator.js';
 
 import { useGlobalEvent } from '@/events.js';
@@ -85,18 +86,14 @@ async function loadSeries() {
 	}
 }
 
-const router = useRouter();
+const props = defineProps<{ initialTab?: string }>();
+const { tab, headerTabs, labels } = useCreationTabs('gallery', () => props.initialTab);
 
-const props = defineProps<{
-	tag?: string;
-}>();
-
-const tab = ref('explore');
-watch(tab, value => { if (value === 'series') loadSeries(); });
+const popular = ref(false);
+watch(tab, value => { if (value === 'series') loadSeries(); }, { immediate: true });
 useGlobalEvent('gallerySeriesSaved', () => {
 	if (tab.value === 'series') loadSeries();
 });
-const tagsRef = ref();
 
 const recentPostsPaginator = markRaw(new Paginator('gallery/posts', {
 	limit: 6,
@@ -111,32 +108,6 @@ const likedPostsPaginator = markRaw(new Paginator('i/gallery/likes', {
 	limit: 5,
 }));
 
-watch(() => props.tag, () => {
-	if (tagsRef.value) tagsRef.value.tags.toggleContent(props.tag == null);
-});
-
-const headerActions = computed(() => [{
-	icon: 'ti ti-plus',
-	text: i18n.ts.create,
-	handler: () => {
-		router.push('/gallery/new');
-	},
-}]);
-
-const headerTabs = computed(() => [{
-	key: 'explore',
-	title: i18n.ts.explore,
-	icon: 'ti ti-icons',
-}, {
-	key: 'liked',
-	title: i18n.ts._gallery.liked,
-	icon: 'ti ti-heart',
-}, {
-	key: 'my',
-	title: i18n.ts._gallery.my,
-	icon: 'ti ti-edit',
-}, ...($i ? [{ key: 'series', title: i18n.ts._portfolio.library, icon: 'ti ti-books' }] : [])]);
-
 definePage(() => ({
 	title: i18n.ts._communityTools.gallery,
 	icon: 'ti ti-icons',
@@ -144,6 +115,14 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.sort {
+	display: flex;
+	gap: 6px;
+
+	button { min-height: 44px; padding: 0 16px; border-radius: 22px; }
+	button[aria-pressed="true"] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+}
+
 .items {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -173,15 +173,15 @@ const allTabs = computed(() => user.value ? [{
 	icon: 'ti ti-list',
 }, {
 	key: 'pages',
-	title: i18n.ts.pages,
+	title: i18n.ts._communityTools.pages,
 	icon: 'ti ti-news',
 }, {
 	key: 'flashs',
-	title: labels.play,
+	title: i18n.ts._communityTools.play,
 	icon: 'ti ti-player-play',
 }, {
 	key: 'gallery',
-	title: i18n.ts.gallery,
+	title: i18n.ts._communityTools.gallery,
 	icon: 'ti ti-icons',
 }, {
 	key: 'raw',
@@ -193,7 +193,7 @@ const headerTabs = computed(() => {
 	const primary = allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
 		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
-	const more = allTabs.value.filter(item => !['home', 'about', 'files', 'gallery'].includes(item.key));
+	const more = allTabs.value.filter(item => !['home', 'about', 'files', 'gallery'].includes(item.key) && (item.key !== 'raw' || prefer.s.devMode));
 	const selected = more.find(item => item.key === tab.value);
 	return [...primary.map(({ key, title }) => ({ key, title, onClick: undefined })), {
 		key: selected?.key ?? '',

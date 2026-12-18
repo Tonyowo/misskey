@@ -77,6 +77,17 @@ export class QueryService {
 		return q;
 	}
 
+	// Opt in only on discovery feeds. Favorites, threads and note details retain their own visibility rules.
+	@bindThis
+	public restrictDiscoveryNotes(query: SelectQueryBuilder<any>): void {
+		if (this.meta.federation !== 'none') return;
+		// Keep local quotes, but not bare boosts of remote posts. Keep in sync with isQuote.
+		query.andWhere('note.userHost IS NULL')
+			.andWhere(`(note.renoteUserHost IS NULL OR note.text IS NOT NULL OR note.cw IS NOT NULL
+				OR note.replyId IS NOT NULL OR note.hasPoll OR cardinality(note.fileIds) > 0
+				OR jsonb_array_length(note."replyVisibleContents") > 0)`);
+	}
+
 	/**
 	 * ミュートやブロックのようにすべてのタイムラインで共通に使用するフィルターを定義します。
 	 *

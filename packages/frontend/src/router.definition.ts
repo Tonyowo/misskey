@@ -364,6 +364,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/pages',
+	hash: 'initialTab',
 	component: page(() => import('@/pages/pages.vue')),
 }, {
 	path: '/play/:id/edit',
@@ -378,6 +379,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/flash/flash.vue')),
 }, {
 	path: '/play',
+	hash: 'initialTab',
 	component: page(() => import('@/pages/flash/flash-index.vue')),
 }, {
 	path: '/gallery/:postId/edit',
@@ -392,6 +394,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/gallery/post.vue')),
 }, {
 	path: '/gallery',
+	hash: 'initialTab',
 	component: page(() => import('@/pages/gallery/index.vue')),
 }, {
 	path: '/channels/:channelId/edit',
@@ -406,6 +409,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/channel.vue')),
 }, {
 	path: '/channels',
+	query: { query: 'query', type: 'type' },
 	component: page(() => import('@/pages/channels.vue')),
 }, {
 	path: '/custom-emojis-manager',
@@ -516,6 +520,10 @@ export const ROUTE_DEF = [{
 		path: '/database',
 		name: 'database',
 		component: page(() => import('@/pages/admin/database.vue')),
+	}, {
+		path: '/chat-rooms',
+		name: 'chat-rooms',
+		component: page(() => import('@/pages/admin/chat-rooms.vue')),
 	}, {
 		path: '/abuses',
 		name: 'abuses',

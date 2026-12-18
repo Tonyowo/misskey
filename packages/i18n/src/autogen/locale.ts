@@ -11762,7 +11762,443 @@ export interface Locale extends ILocale {
             "deleteConfirm": string;
         };
     };
+    "_reviewUi": {
+        /**
+         * 直接の返信をすべて削除すると再び非表示になります。ネタバレには返信不要の内容の警告を使えます。
+         */
+        "replyHint": string;
+        /**
+         * この投稿には編集中に返信限定の内容を追加できません。限定部分を削除するか、新しく投稿してください。
+         */
+        "editLimit": string;
+        /**
+         * 上へ移動
+         */
+        "moveUp": string;
+        /**
+         * 下へ移動
+         */
+        "moveDown": string;
+    };
+    "_viewFeedback": {
+        /**
+         * コピーできませんでした。クリップボードの権限を確認してください。
+         */
+        "clipboard": string;
+        /**
+         * まだ保存した投稿はありません。投稿の星を押すとここに保存されます。
+         */
+        "saved": string;
+        /**
+         * 読み込みに失敗しました。再試行
+         */
+        "retryPage": string;
+        /**
+         * 完了しました
+         */
+        "ok": string;
+        /**
+         * 読み込めませんでした。しばらくしてから再試行してください。
+         */
+        "failed": string;
+        /**
+         * 一部の検索結果を読み込めませんでした。
+         */
+        "partial": string;
+        /**
+         * まだメッセージはありません
+         */
+        "chatEmpty": string;
+        /**
+         * 検索をクリア
+         */
+        "clear": string;
+        /**
+         * 最新の投稿を見る
+         */
+        "fresh": string;
+    };
+    "_firstSteps": {
+        /**
+         * 今期のアニメで好きな曲は？ #アニメ音楽
+         */
+        "sample": string;
+        /**
+         * ホームの使い方
+         */
+        "find": string;
+        /**
+         * おすすめの投稿や話題を見つけられます。
+         */
+        "feed": string;
+        /**
+         * 気になる作品を検索し、トピックを購読すると、更新をチェックできます。
+         */
+        "interests": string;
+        /**
+         * 確認できませんでした。接続を確認し、もう一度お試しください。
+         */
+        "network": string;
+        /**
+         * 招待コードや入力内容を確認してください。確認メールが届いている場合は、メールのリンクを開いてください。
+         */
+        "invalid": string;
+        /**
+         * このユーザー名は使用できません。
+         */
+        "unavailable": string;
+        /**
+         * 登録できませんでした。入力内容を確認し、再度お試しください。
+         */
+        "signupError": string;
+        /**
+         * 使い方ガイド
+         */
+        "guide": string;
+        /**
+         * 招待コードを用意し、以下の内容を確認してください。
+         */
+        "prepare": string;
+    };
+    "_simpleSettings": {
+        /**
+         * ナビゲーションとレイアウト
+         */
+        "layout": string;
+        /**
+         * メニューのカスタマイズ
+         */
+        "custom": string;
+        /**
+         * デスクトップとウィジェット
+         */
+        "desktop": string;
+        /**
+         * プラグインとスタイル
+         */
+        "extensions": string;
+        /**
+         * アカウント情報と退会
+         */
+        "account": string;
+        /**
+         * メンテナンスと開発
+         */
+        "maintenance": string;
+        /**
+         * 絵文字の管理と表示
+         */
+        "palette": string;
+        /**
+         * 画面外の投稿の描画を省略
+         */
+        "render": string;
+        /**
+         * ページの表示状態を保持
+         */
+        "stack": string;
+        /**
+         * フォルダーをページで開く
+         */
+        "folder": string;
+        /**
+         * 触覚フィードバック
+         */
+        "haptic": string;
+        /**
+         * ブラウザーの翻訳機能を使う
+         */
+        "translator": string;
+    };
+    "_creationHub": {
+        /**
+         * 作品管理
+         */
+        "manage": string;
+        /**
+         * おすすめ
+         */
+        "featured": string;
+        /**
+         * 自分の投稿
+         */
+        "mine": string;
+        /**
+         * いいね
+         */
+        "liked": string;
+        /**
+         * シリーズ
+         */
+        "series": string;
+        /**
+         * 感想や攻略を文章と画像でまとめましょう。
+         */
+        "article": string;
+        /**
+         * イラストや写真をまとめて展示しましょう。
+         */
+        "art": string;
+        /**
+         * 遊べる作品や小さなツールを楽しめます。
+         */
+        "interactive": string;
+        /**
+         * 記事を書く
+         */
+        "write": string;
+        /**
+         * 作品を投稿
+         */
+        "upload": string;
+        /**
+         * 作品を作る
+         */
+        "build": string;
+        /**
+         * 始める
+         */
+        "start": string;
+        /**
+         * チャンネルは特定のテーマに沿って投稿する場所です。
+         */
+        "channel": string;
+        /**
+         * トピックを探す
+         */
+        "topics": string;
+        /**
+         * 新着
+         */
+        "recent": string;
+    };
+    "_communityGuide": {
+        /**
+         * ヘルプとお問い合わせ
+         */
+        "help": string;
+        /**
+         * お知らせ
+         */
+        "news": string;
+        /**
+         * コミュニティ統計
+         */
+        "stats": string;
+        /**
+         * 投稿や作品を公開するには？
+         */
+        "publish": string;
+        /**
+         * 投稿ボタンから文章や画像を投稿できます。作品をまとめて紹介するには、作品投稿を選んでください。
+         */
+        "creation": string;
+        /**
+         * 保存した投稿や下書きはどこ？
+         */
+        "find": string;
+        /**
+         * マイページからお気に入りや下書きを開けます。端末に保存した下書きは元の端末で確認してください。
+         */
+        "records": string;
+        /**
+         * 迷惑行為やネタバレへの対処は？
+         */
+        "safety": string;
+        /**
+         * 投稿の「…」から通報できます。設定でアカウントやキーワードをミュートできます。
+         */
+        "report": string;
+    };
+    "_postTools": {
+        /**
+         * 返信を通報
+         */
+        "reportComment": string;
+        /**
+         * コピー・共有
+         */
+        "copyShare": string;
+        /**
+         * ミュートとネタバレ対策
+         */
+        "filters": string;
+        /**
+         * この返信を7日間非表示
+         */
+        "hideComment": string;
+        /**
+         * この返信を削除しますか？
+         */
+        "deleteComment": string;
+        /**
+         * 通報後にこの投稿を7日間非表示にする
+         */
+        "alsoHide": string;
+    };
+    "_socialHub": {
+        /**
+         * フォローバック
+         */
+        "back": string;
+        /**
+         * 相互フォロー
+         */
+        "friends": string;
+        /**
+         * 名前またはユーザー名で検索
+         */
+        "search": string;
+        /**
+         * その他のツール
+         */
+        "more": string;
+        /**
+         * 指名投稿
+         */
+        "directed": string;
+    };
+    "_roomDaily": {
+        /**
+         * おすすめのグループ
+         */
+        "suggested": string;
+        /**
+         * 購読中の話題と最近の参加状況などを参考にしています
+         */
+        "suggestionHint": string;
+        /**
+         * その他のグループ
+         */
+        "others": string;
+        /**
+         * 自分の投稿
+         */
+        "mine": string;
+        /**
+         * 添付あり
+         */
+        "attachments": string;
+        /**
+         * 通知をオフ
+         */
+        "quiet": string;
+        /**
+         * 自分宛と全員宛のメンションは通知されます。
+         */
+        "muteHint": string;
+        /**
+         * 通知をオン
+         */
+        "notify": string;
+        /**
+         * 通知オフ
+         */
+        "muted": string;
+        /**
+         * お知らせを削除しますか？
+         */
+        "clearNotice": string;
+        /**
+         * お知らせが更新されました。下書きで上書きしますか？
+         */
+        "changed": string;
+        /**
+         * お知らせを読む
+         */
+        "readNotice": string;
+        /**
+         * 申請メッセージなし
+         */
+        "noMessage": string;
+        /**
+         * 参加申請を拒否しますか？
+         */
+        "decline": string;
+        /**
+         * 定員に達しました
+         */
+        "full": string;
+        /**
+         * 会話で表示
+         */
+        "showContext": string;
+    };
+    "_roomModeration": {
+        /**
+         * グループ管理
+         */
+        "title": string;
+        /**
+         * グループ名・ID・作成者のユーザー名
+         */
+        "search": string;
+        /**
+         * 最終活動
+         */
+        "recent": string;
+        /**
+         * メッセージの確認
+         */
+        "review": string;
+        /**
+         * 閲覧と操作は管理ログに記録されます。
+         */
+        "audit": string;
+        /**
+         * 一時停止
+         */
+        "pause": string;
+        /**
+         * 再開
+         */
+        "resume": string;
+        /**
+         * このグループは一時停止中です。履歴は閲覧できます。
+         */
+        "paused": string;
+        /**
+         * 24時間発言禁止
+         */
+        "mute": string;
+        /**
+         * 発言禁止を解除
+         */
+        "unmute": string;
+        /**
+         * メッセージを削除
+         */
+        "remove": string;
+        /**
+         * 管理ログ用の理由（300文字以内）
+         */
+        "reason": string;
+        /**
+         * グループを解散
+         */
+        "dissolve": string;
+        /**
+         * 履歴も削除されます。確認のためグループ名を入力してください。
+         */
+        "confirm": string;
+        /**
+         * グループを通報
+         */
+        "report": string;
+        /**
+         * リンクを開いた後も参加申請が必要です。
+         */
+        "link": string;
+        /**
+         * 活動なし
+         */
+        "noActivity": string;
+    };
     "_moderationLogTypes": {
+        /**
+         * グループ管理
+         */
+        "moderateChatRoom": string;
         /**
          * ジョブキューをクリア
          */
@@ -14885,6 +15321,30 @@ export interface Locale extends ILocale {
          */
         "hotWeek": string;
         /**
+         * 今日のおすすめ
+         */
+        "dailyShelf": string;
+        /**
+         * 今週の参加が少ないため、ジャンルを横断して毎日作品を紹介します。
+         */
+        "dailyRule": string;
+        /**
+         * 新作おすすめ
+         */
+        "freshShelf": string;
+        /**
+         * 過去90日間の公開・発売順
+         */
+        "freshRule": string;
+        /**
+         * 編集部の選定と今四半期の新作
+         */
+        "seasonRule": string;
+        /**
+         * 編集部の選定一覧
+         */
+        "allPicks": string;
+        /**
          * 過去7日間の評価・レビュー人数順。点数は全期間の平均です。
          */
         "hotRule": string;
@@ -17123,6 +17583,42 @@ export interface Locale extends ILocale {
     };
     "_communityViewing": {
         /**
+         * 外部の記録
+         */
+        "archive": string;
+        /**
+         * 外部サイトで開く
+         */
+        "openSourcePage": string;
+        /**
+         * 保存された返信はありません
+         */
+        "archivedEmpty": string;
+        /**
+         * 他のサーバーの投稿です。保存時の内容を表示しています。返信やリアクションは送れません。
+         */
+        "archivePost": string;
+        /**
+         * 他のサーバーのアカウントです。情報は更新されず、新たなフォローやメッセージの送信はできません。
+         */
+        "archiveUser": string;
+        /**
+         * 元の投稿は削除されたか、閲覧できない可能性があります。
+         */
+        "sourceUnavailable": string;
+        /**
+         * 元の投稿は閲覧できません。
+         */
+        "sourcePrivate": string;
+        /**
+         * 画像を読み込めませんでした
+         */
+        "imageUnavailable": string;
+        /**
+         * 閲覧のみ
+         */
+        "readOnly": string;
+        /**
          * 未送信の添付ファイルを破棄して閉じる
          */
         "discardPendingFiles": string;
@@ -18631,7 +19127,7 @@ export interface Locale extends ILocale {
          */
         "topicLinks": string;
         /**
-         * 公開グループ
+         * 趣味グループ
          */
         "publicRooms": string;
         /**
@@ -18639,7 +19135,7 @@ export interface Locale extends ILocale {
          */
         "searchRooms": string;
         /**
-         * 該当する公開グループはありません
+         * 該当する趣味グループはありません
          */
         "roomsEmpty": string;
         /**
@@ -18759,7 +19255,7 @@ export interface Locale extends ILocale {
          */
         "discoverGroups": string;
         /**
-         * リンクで参加
+         * リンクでグループを見る
          */
         "joinLink": string;
         /**
@@ -19217,7 +19713,7 @@ export interface Locale extends ILocale {
          */
         "listed": string;
         /**
-         * 公開グループのページから参加や申請ができます。
+         * グループ名と紹介文は検索に表示されます。参加には承認が必要です。
          */
         "discover": string;
         /**
@@ -19233,11 +19729,11 @@ export interface Locale extends ILocale {
          */
         "refresh": string;
         /**
-         * 公開グループはありません
+         * 趣味グループはありません
          */
         "noPublic": string;
         /**
-         * 公開グループを読み込めませんでした。しばらくしてから再試行してください。
+         * 趣味グループを読み込めませんでした。しばらくしてから再試行してください。
          */
         "failed": string;
         /**
@@ -19297,7 +19793,7 @@ export interface Locale extends ILocale {
          */
         "restriction": string;
         /**
-         * リンクで参加
+         * リンクでグループを見る
          */
         "joinLink": string;
         /**

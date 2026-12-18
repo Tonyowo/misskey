@@ -9,7 +9,7 @@ import { clearCache } from './utility/clear-cache.js';
 import type { ComputedRef } from 'vue';
 import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { openInstanceMenu, openToolsMenu } from '@/ui/_common_/common.js';
+import { openToolsMenu } from '@/ui/_common_/common.js';
 import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -76,7 +76,7 @@ export const navbarItemDef = reactive<{
 		to: '/works',
 	},
 	announcements: {
-		title: i18n.ts.announcements,
+		title: i18n.ts._communityGuide.news,
 		icon: 'ti ti-speakerphone',
 		indicated: computed(() => $i != null && $i.hasUnreadAnnouncement),
 		to: '/announcements',
@@ -118,17 +118,17 @@ export const navbarItemDef = reactive<{
 		to: '/my/favorites',
 	},
 	pages: {
-		title: i18n.ts.pages,
+		title: i18n.ts._communityTools.pages,
 		icon: 'ti ti-news',
 		to: '/pages',
 	},
 	play: {
-		title: 'Play',
+		title: i18n.ts._communityTools.play,
 		icon: 'ti ti-player-play',
 		to: '/play',
 	},
 	gallery: {
-		title: i18n.ts.gallery,
+		title: i18n.ts._communityTools.gallery,
 		icon: 'ti ti-icons',
 		to: '/gallery',
 	},
@@ -157,7 +157,7 @@ export const navbarItemDef = reactive<{
 		to: '/my/achievements',
 	},
 	games: {
-		title: 'Misskey Games',
+		title: i18n.ts._communityTools.games,
 		icon: 'ti ti-device-gamepad',
 		to: '/games',
 	},
@@ -182,12 +182,20 @@ export const navbarItemDef = reactive<{
 			}], ev.currentTarget ?? ev.target);
 		},
 	},
+	events: {
+		title: i18n.ts._communityLayout.eventLabel,
+		icon: 'ti ti-calendar-event',
+		to: '/explore#events',
+	},
+	help: {
+		title: i18n.ts._communityGuide.help,
+		icon: 'ti ti-help-circle',
+		to: '/contact',
+	},
 	about: {
-		title: i18n.ts.about,
+		title: i18n.ts._communityLayout.about,
 		icon: 'ti ti-info-circle',
-		action: (ev) => {
-			openInstanceMenu(ev);
-		},
+		to: '/about',
 	},
 	tools: {
 		title: i18n.ts.tools,

@@ -25,7 +25,7 @@ describe('MkMediaImage', () => {
 					isSensitive: false,
 					name: 'example.png',
 					thumbnailUrl: null,
-					url: '',
+					url: 'https://example.invalid/media.png',
 					type: 'application/octet-stream',
 					size: 1,
 					md5: '15eca7fba0480996e2245f5185bf39f2',
@@ -43,6 +43,12 @@ describe('MkMediaImage', () => {
 		cleanup();
 		openLightbox.mockClear();
 		delete preferState.imageNewTab;
+	});
+
+	test('missing image URLs show the unavailable state instead of media controls', () => {
+		const image = renderMediaImage({ type: 'image/gif', url: '' });
+		assert.ok(image.getByRole('status'));
+		assert.isNull(image.queryByText('GIF'));
 	});
 
 	test('Attaching JPG should show no indicator', async () => {

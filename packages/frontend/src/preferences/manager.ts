@@ -6,6 +6,7 @@
 import { customRef, ref, watch, onScopeDispose } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { host, version } from '@@/js/config.js';
+import { migrateSelectedTheme } from './theme-migration.js';
 import { PREF_DEF } from './def.js';
 import type { Ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -181,7 +182,9 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 				continue;
 			}
 
-			data[key] = records;
+			data[key] = key === 'lightTheme' || key === 'darkTheme'
+				? records.map(([scope, value, meta]) => [scope, migrateSelectedTheme(key, value), meta])
+				: records;
 		}
 	}
 
@@ -363,6 +366,9 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 
 		const cloudValues = await this.io.cloudGetBulk({ needs });
+		for (const key of ['lightTheme', 'darkTheme'] as const) {
+			if (cloudValues[key] != null) cloudValues[key] = migrateSelectedTheme(key, cloudValues[key] as ValueOf<typeof key>);
+		}
 
 		for (const _key in PREF_DEF) {
 			const key = _key as keyof PREF;

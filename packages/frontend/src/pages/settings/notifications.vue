@@ -7,13 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <SearchMarker v-slot="{ isParentOfTarget }" path="/settings/notifications" :label="i18n.ts._communityPreferences.notify" :keywords="['notifications']" icon="ti ti-bell">
 	<form @submit.prevent="savePreferences">
 		<template v-for="type in primaryTypes" :key="type">
-			<div v-if="isSimple(type)" :class="ui.toggle">
-				<button type="button" class="_button" :class="ui.scope" :aria-label="labels[type] + ' · ' + labels.range" @click="expanded.add(type)">
-					{{ labels[type] }} <i class="ti ti-chevron-down" aria-hidden="true"></i>
-				</button>
-				<input type="checkbox" role="switch" :aria-label="labels[type]" :checked="draft[type].type !== 'never'" :disabled="saving" @change="draft[type] = { type: draft[type].type === 'never' ? 'all' : 'never' }"/>
-			</div>
-			<label v-else :class="ui.field">{{ labels[type] }}
+			<label :class="ui.field">{{ labels[type] }}
 				<select v-model="draft[type]" :disabled="saving">
 					<option v-for="choice in choices" :key="choice.label + (choice.value.type === 'list' ? choice.value.userListId : choice.value.type)" :value="choice.value">{{ choice.label }}</option>
 				</select>
@@ -64,7 +58,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<MkA :class="$style.userItemMainBody" :to="userPage(item.followee!)">
 											<MkUserCardMini :user="item.followee!"/>
 										</MkA>
-										<button class="_button" :class="$style.notifyMenu" @click="showNotifyMenu(item.followee!, $event)"><i class="ti ti-dots"></i></button>
+										<button class="_button" :class="$style.notifyMenu" :disabled="updating.has(item.followee!.id)" :aria-label="item.followee!.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes" @click="toggleNotify(item.followee!)">
+											<i :class="item.followee!.notify === 'normal' ? 'ti ti-bell' : 'ti ti-bell-off'" aria-hidden="true"></i>
+										</button>
 									</div>
 								</div>
 							</div>
@@ -127,19 +123,20 @@ const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();
 
-async function showNotifyMenu(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
-	os.popupMenu([{
-		text: (user.notify === 'normal') ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes,
-		icon: (user.notify === 'normal') ? 'ti ti-x' : 'ti ti-plus',
-		action: async () => {
-			await os.apiWithDialog('following/update', {
-				userId: user.id,
-				notify: user.notify === 'normal' ? 'none' : 'normal',
-			}).then(() => {
-				user.notify = user.notify === 'normal' ? 'none' : 'normal';
-			});
-		},
-	}], ev.currentTarget ?? ev.target);
+const updating = ref(new Set<string>());
+
+async function toggleNotify(user: Misskey.entities.UserDetailed) {
+	if (updating.value.has(user.id)) return;
+	updating.value.add(user.id);
+	const notify = user.notify === 'normal' ? 'none' : 'normal';
+	try {
+		await os.apiWithDialog('following/update', { userId: user.id, notify });
+		user.notify = notify;
+	} catch {
+		// apiWithDialog reports the failure. Keep the previous state.
+	} finally {
+		updating.value.delete(user.id);
+	}
 }
 
 const notifyUserPaginator = markRaw(new Paginator('following/list', {
@@ -227,12 +224,6 @@ const choices: { label: string; value: NotificationConfig }[] = [
 	{ label: labels.never, value: { type: 'never' } },
 ];
 
-const expanded = ref(new Set<PrimaryType>());
-
-function isSimple(type: PrimaryType) {
-	return !expanded.value.has(type) && (type === 'follow' || type === 'chatRoomInvitationReceived') && ['all', 'never'].includes(draft.value[type].type);
-}
-
 const saving = ref(false);
 let saved = { ...draft.value };
 
@@ -248,7 +239,7 @@ async function savePreferences() {
 			changed = true;
 		}
 	}
-	if (!changed) return os.success();
+	if (!changed) return;
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', { notificationRecieveConfig: next });
@@ -277,8 +268,8 @@ async function savePreferences() {
 }
 
 .notifyMenu {
-	width: 32px;
-	height: 32px;
+	width: 44px;
+	height: 44px;
 	align-self: center;
 }
 </style>

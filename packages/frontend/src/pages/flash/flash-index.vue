@@ -4,11 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
+<PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
+	<div class="_spacer" style="--MI_SPACER-w: 740px;">
+		<div v-if="tab !== 'search'" class="_panel" :class="creation.intro">
+			<span>{{ labels.interactive }}</span>
+			<MkA v-if="$i" to="/play/new"><i class="ti ti-plus" aria-hidden="true"></i>{{ labels.build }}</MkA>
+		</div>
 		<div v-if="tab === 'search'">
 			<div class="_gaps">
-				<MkInput v-model="searchQuery" :large="true" type="search">
+				<MkInput v-model="searchQuery" :large="true" type="search" :ariaLabel="i18n.ts.search" @enter="search">
 					<template #prefix><i class="ti ti-search"></i></template>
 				</MkInput>
 				<MkButton large primary gradate rounded style="margin: 0 auto;" @click="search">{{ i18n.ts.search }}</MkButton>
@@ -30,7 +34,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-else-if="tab === 'my'">
 			<div class="_gaps">
-				<MkButton gradate rounded style="margin: 0 auto;" @click="create()"><i class="ti ti-plus"></i></MkButton>
 				<MkPagination v-slot="{items}" :paginator="myFlashsPaginator">
 					<div class="_gaps_s">
 						<MkFlashPreview v-for="flash in items" :key="flash.id" :flash="flash"/>
@@ -51,20 +54,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, shallowRef } from 'vue';
+import { markRaw, ref, shallowRef } from 'vue';
 import type { IPaginator } from '@/utility/paginator.js';
 import MkFlashPreview from '@/components/MkFlashPreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { useRouter } from '@/router.js';
+import { useCreationTabs } from '@/composables/use-creation-tabs.js';
+import creation from '@/pages/creation.module.scss';
 import { Paginator } from '@/utility/paginator.js';
 
-const router = useRouter();
-
-const tab = ref('featured');
+const props = defineProps<{ initialTab?: string }>();
+const { tab, headerTabs, labels } = useCreationTabs('play', () => props.initialTab);
 
 const searchQuery = ref('');
 const searchPaginator = shallowRef<Paginator<'flash/search'> | null>(null);
@@ -83,47 +87,20 @@ const likedFlashsPaginator = markRaw(new Paginator('flash/my-likes', {
 	searchParamName: 'search',
 }));
 
-function create() {
-	router.push('/play/new');
-}
-
 function search() {
 	if (searchQuery.value.trim() === '') {
+		searchPaginator.value = null;
 		return;
 	}
 
 	searchPaginator.value = markRaw(new Paginator('flash/search', {
 		params: {
-			query: searchQuery.value,
+			query: searchQuery.value.trim(),
 		},
 	}));
 
 	searchKey.value++;
 }
-
-const headerActions = computed(() => [{
-	icon: 'ti ti-plus',
-	text: i18n.ts.create,
-	handler: create,
-}]);
-
-const headerTabs = computed(() => [{
-	key: 'search',
-	title: i18n.ts.search,
-	icon: 'ti ti-search',
-}, {
-	key: 'featured',
-	title: i18n.ts._play.featured,
-	icon: 'ti ti-flare',
-}, {
-	key: 'my',
-	title: i18n.ts._play.my,
-	icon: 'ti ti-edit',
-}, {
-	key: 'liked',
-	title: i18n.ts._play.liked,
-	icon: 'ti ti-heart',
-}]);
 
 definePage(() => ({
 	title: i18n.ts._communityTools.play,

@@ -96,7 +96,6 @@ export async function acceptSignupRules(page: Page): Promise<void> {
 	for (const key of ['signup-rules-server-agree', 'signup-rules-tos-privacy-agree']) {
 		if (!await page.getByTestId(key).isVisible()) continue;
 		await locateMkSwitch(page, key).click();
-		await page.getByTestId('modal-dialog-ok').click();
 	}
 	await rules.click();
 }

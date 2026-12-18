@@ -7,7 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.form">
 	<div :class="$style.fields">
 		<form autocomplete="new-password" @submit.prevent="onSubmit">
-			<MkInfo v-if="instance.disableRegistration">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
 			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" large :ariaLabel="i18n.ts.invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
 				<template #label>{{ i18n.ts.invitationCode }}</template>
 				<template #prefix><i class="ti ti-key"></i></template>
@@ -20,8 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ i18n.ts._communityLayout.setupUsername }}</div>
 					<span v-if="usernameState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
 					<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
-					<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
-					<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.error }}</span>
+					<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.unavailable }}</span>
+					<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }}</span>
 					<span v-else-if="usernameState === 'invalid-format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.usernameInvalidFormat }}</span>
 					<span v-else-if="usernameState === 'min-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooShort }}</span>
 					<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
@@ -39,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else-if="emailState === 'unavailable:mx'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.mx }}</span>
 					<span v-else-if="emailState === 'unavailable:smtp'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.smtp }}</span>
 					<span v-else-if="emailState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
-					<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.error }}</span>
+					<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }}</span>
 				</template>
 			</MkInput>
 			<MkInput v-model="password" large :ariaLabel="i18n.ts._communityLayout.createPassword" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
@@ -79,7 +78,7 @@ import { toUnicode } from 'punycode.js';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
-import MkInfo from '@/components/MkInfo.vue';
+import { signupIssue } from '@/utility/first-steps.js';
 import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
@@ -138,7 +137,7 @@ const shouldDisableSubmitting = computed((): boolean => {
 		instance.enableTurnstile && !turnstileResponse.value ||
 		instance.enableTestcaptcha && !testcaptchaResponse.value ||
 		instance.emailRequiredForSignup && emailState.value !== 'ok' ||
-		instance.disableRegistration && invitationCode.value === '' ||
+		instance.disableRegistration && invitationCode.value.trim() === '' ||
 		usernameState.value !== 'ok' ||
 		passwordRetypeState.value !== 'match';
 });
@@ -275,7 +274,7 @@ async function onSubmit(): Promise<void> {
 		username: username.value,
 		password: password.value,
 		emailAddress: email.value,
-		invitationCode: invitationCode.value,
+		invitationCode: invitationCode.value.trim(),
 		'hcaptcha-response': hCaptchaResponse.value,
 		'm-captcha-response': mCaptchaResponse.value,
 		'g-recaptcha-response': reCaptchaResponse.value,
@@ -302,7 +301,6 @@ async function onSubmit(): Promise<void> {
 			emit('signupEmailPending');
 		} else {
 			const resJson = (await res.json()) as Misskey.entities.SignupResponse;
-			if (_DEV_) console.log(resJson);
 
 			emit('signup', resJson);
 
@@ -311,13 +309,14 @@ async function onSubmit(): Promise<void> {
 			}
 		}
 	} else {
-		onSignupApiError(!res);
+		onSignupApiError(res?.status);
 	}
 
 	submitting.value = false;
 }
 
-function onSignupApiError(networkFailure: boolean) {
+function onSignupApiError(status?: number) {
+	const issue = signupIssue(status, instance.disableRegistration);
 	submitting.value = false;
 	hcaptcha.value?.reset?.();
 	mcaptcha.value?.reset?.();
@@ -327,7 +326,8 @@ function onSignupApiError(networkFailure: boolean) {
 
 	os.alert({
 		type: 'error',
-		text: networkFailure ? i18n.ts._communityLayout.networkFailure : i18n.ts.somethingHappened,
+		text: issue === 'network' ? i18n.ts._communityLayout.networkFailure :
+			issue === 'limit' ? i18n.ts.rateLimitExceeded : i18n.ts._firstSteps[issue],
 	});
 }
 </script>

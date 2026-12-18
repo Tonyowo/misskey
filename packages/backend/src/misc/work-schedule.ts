@@ -48,8 +48,11 @@ export async function bangumiSchedule(subject: string, request: (url: string) =>
 		const n = row.ep ?? row.sort;
 		if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 9999) continue;
 		if (typeof row.airdate !== 'string') throw new Error('Missing airdate');
-		const day = releaseDay(row.airdate);
-		if (row.airdate && !day) throw new Error('Invalid episode date');
+		// Bangumi uses the literal year 2099 for episodes without a date.
+		// Treat that marker like a blank, but still reject malformed snapshots.
+		const airdate = row.airdate === '2099' ? '' : row.airdate;
+		const day = releaseDay(airdate);
+		if (airdate && !day) throw new Error('Invalid episode date');
 		if (dates.has(n) && dates.get(n) !== day) throw new Error('Conflicting episode dates');
 		dates.set(n, day);
 	}

@@ -30,6 +30,7 @@ vi.mock('@/composables/use-note.js', async () => {
 			$appearNote: props.note,
 			muted: ref(false),
 			liked: ref(false),
+			extraReactions: ref({}),
 			isDeleted: ref(false),
 			renoteCollapsed: ref(false),
 			collapsed: ref(false),

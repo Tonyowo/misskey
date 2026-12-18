@@ -55,6 +55,10 @@ const MAX_BUFFERED_AMOUNT_PER_CONNECTION = 1024 * 1024 * 8; // 8MiB
 
 @Injectable({ scope: Scope.TRANSIENT })
 export default class Connection {
+	public get localDiscoveryOnly(): boolean {
+		return this.meta.federation === 'none';
+	}
+
 	public user?: MiUser;
 	public token?: MiAccessToken;
 	private wsConnection: WebSocket.WebSocket;

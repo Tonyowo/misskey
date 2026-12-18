@@ -19,6 +19,11 @@ export function toast(message: string, action?: Toast['action'], key?: string) {
 	queue.value = [...pending, { id: ++serial, key, message, action }];
 }
 
+// Never replace a specific confirmation or an undo action with a generic success.
+export function acknowledge(message: string) {
+	if (queue.value.length === 0) toast(message, undefined, 'success');
+}
+
 export function dismissToast(id: number) {
 	if (activeToast.value?.id === id) queue.value = queue.value.slice(1);
 }

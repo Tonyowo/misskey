@@ -339,6 +339,13 @@ function onKeydown(ev: KeyboardEvent) {
 		return;
 	}
 	if (ev.key === 'Enter') {
+		if (window.matchMedia('(pointer: coarse)').matches) {
+			if (ev.ctrlKey || ev.metaKey) {
+				ev.preventDefault();
+				send();
+			}
+			return;
+		}
 		if (prefer.s['chat.sendOnEnter']) {
 			if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
 				ev.preventDefault();
@@ -424,13 +431,16 @@ async function send(retry = false) {
 			sendError.value = labels.chatConflict;
 		} else if (code === 'NO_SUCH_FILE') {
 			sendError.value = labels.chatFileUnavailable;
+		} else if (code === 'ROOM_PAUSED') {
+			sendError.value = i18n.ts._roomModeration.paused;
+			emit('permissionChanged');
 		} else if (code === 'MUTED_IN_ROOM') {
 			sendError.value = labels.chatMuted;
 			emit('permissionChanged');
 		} else if (code === 'CHAT_NOT_ALLOWED' || code === 'YOU_HAVE_BEEN_BLOCKED' || code === 'NO_SUCH_ROOM' || code === 'NO_SUCH_USER') {
 			sendError.value = labels.chatForbidden;
 			if (code === 'CHAT_NOT_ALLOWED' || code === 'NO_SUCH_ROOM') emit('permissionChanged');
-		} else if (code === 'RATE_LIMIT_EXCEEDED' || code === 'MENTION_ALL_RATE_LIMITED') {
+		} else if (code === 'REPEATED_CHAT_LINK' || code === 'RATE_LIMIT_EXCEEDED' || code === 'MENTION_ALL_RATE_LIMITED') {
 			sendError.value = i18n.ts.rateLimitExceeded;
 		} else if (code === 'MENTION_ALL_FORBIDDEN' || code === 'ROLE_PERMISSION_DENIED') {
 			sendError.value = i18n.ts.permissionDeniedErrorDescription;

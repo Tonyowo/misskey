@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-if="policyState === 'pending'"/>
 	<MkError v-else @retry="retryPolicies"/>
 </PageWithHeader>
-<XCommunity v-else-if="!advanced" @advanced="openAdvanced"/>
+<XCommunity v-else-if="!advanced" :initialQuery="term" @advanced="openAdvanced"/>
 <PageWithHeader v-else v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :canOmitTitle="true" :swipable="true">
 	<XTopics v-if="tab === 'topic'" :initialQuery="term" :subscriptions="false"/>
 	<div v-else-if="tab === 'note'" class="_spacer" style="--MI_SPACER-w: 800px;">
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { $i } from '@/i.js';
 import { accountRefreshState, refreshCurrentAccount } from '@/accounts.js';
-import { fetchInstance } from '@/instance.js';
+import { fetchInstance, instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
@@ -79,7 +79,7 @@ if (!$i && !props.ignoreNotesSearchAvailable) void retryPolicies();
 
 const XCommunity = defineAsyncComponent(() => import('./search.community.vue'));
 const term = ref(props.query);
-const advanced = ref(!!(props.query || props.username || props.userId || props.host || props.type === 'user' || props.origin !== 'combined' || props.ignoreNotesSearchAvailable));
+const advanced = ref(!!((props.query && (instance.federation !== 'none' || !notesSearchAvailable.value)) || props.username || props.userId || props.host || props.type === 'user' || props.origin !== 'combined' || props.ignoreNotesSearchAvailable));
 
 function openAdvanced(query: string) {
 	term.value = query;

@@ -188,6 +188,10 @@ export class SearchService {
 		opts: SearchOpts,
 		pagination: SearchPagination,
 	): Promise<MiNote[]> {
+		if (this.meta.federation === 'none') {
+			if (opts.host && opts.host !== '.') return [];
+			opts = { ...opts, host: '.' };
+		}
 		switch (this.provider) {
 			case 'sqlLike':
 			case 'sqlPgroonga': {
@@ -251,6 +255,7 @@ export class SearchService {
 			query.andWhere('note.id < :rangeEndAt', { rangeEndAt: date });
 		}
 
+		this.queryService.restrictDiscoveryNotes(query);
 		this.queryService.generateVisibilityQuery(query, me);
 		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
@@ -318,6 +323,7 @@ export class SearchService {
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.andWhere('note.id = ANY(:searchIds)');
+			this.queryService.restrictDiscoveryNotes(filtered);
 			this.queryService.generateVisibilityQuery(filtered, me);
 			if (!me) this.queryService.generateUgcVisibilityQueryForVisitor(filtered);
 			this.queryService.generateBaseNoteFilteringQuery(filtered, me);
@@ -377,6 +383,7 @@ export class SearchService {
 
 		query.where('note.id IN (:...noteIds)', { noteIds: res.hits.map(x => x.id) });
 
+		this.queryService.restrictDiscoveryNotes(query);
 		this.queryService.generateBlockedHostQueryForNote(query);
 		this.queryService.generateSuspendedUserQueryForNote(query);
 

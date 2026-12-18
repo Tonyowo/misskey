@@ -63,6 +63,8 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
+import { isLocalLookup } from '@/utility/local-lookup.js';
+import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 import { recentTopics } from '@/utility/community-content.js';
 import { customEmojis } from '@/custom-emojis.js';
@@ -269,20 +271,28 @@ function exec() {
 			return;
 		}
 
-		const cacheKey = `autocomplete:user:${props.q}`;
+		const localOnly = instance.federation === 'none';
+		const term = props.q.toString();
+		if (localOnly && !isLocalLookup(term)) {
+			users.value = [];
+			fetching.value = false;
+			return;
+		}
+		const cacheKey = `autocomplete:user:${localOnly ? 'local' : 'all'}:${props.q}`;
 		const cache = sessionStorage.getItem(cacheKey);
 
 		if (cache) {
 			users.value = JSON.parse(cache);
 			fetching.value = false;
 		} else {
-			const [username, host] = props.q.toString().split('@');
+			const [username, host] = term.split('@');
 			misskeyApi('users/search-by-username-and-host', {
 				username: username,
-				host: host,
+				host: localOnly ? '.' : host,
 				limit: 10,
 				detail: false,
 			}).then(searchedUsers => {
+				if (props.type !== 'user' || props.q !== term) return;
 				users.value = searchedUsers;
 				fetching.value = false;
 				// キャッシュ

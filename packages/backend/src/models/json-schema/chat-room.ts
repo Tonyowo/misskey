@@ -71,6 +71,7 @@ export const packedChatRoomSchema = {
 				enum: ['invite', 'approve', 'kick', 'ban', 'mute', 'announcement', 'pin'],
 			},
 		},
+		isPaused: { type: 'boolean', optional: true, nullable: false },
 		allowJoinRequest: {
 			type: 'boolean',
 			optional: false, nullable: false,

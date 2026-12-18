@@ -17,6 +17,7 @@ export const meta = {
 	kind: 'write:chat',
 
 	errors: {
+		paused: { message: 'This group is paused.', code: 'ROOM_PAUSED', id: '630c91ca-6ddb-49e2-9463-0a5e6f96fee0' },
 		noSuchRoom: {
 			message: 'No such room.',
 			code: 'NO_SUCH_ROOM',
@@ -64,6 +65,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			try {
 				await this.chatService.joinToRoom(me.id, ps.roomId);
 			} catch (err) {
+				if (err instanceof Error && err.message === 'room paused') throw new ApiError(meta.errors.paused);
 				if (err instanceof Error) {
 					switch (err.message) {
 						case 'not invited':

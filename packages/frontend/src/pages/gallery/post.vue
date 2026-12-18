@@ -249,7 +249,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: post.value ? post.value.title : i18n.ts.gallery,
+	title: post.value ? post.value.title : i18n.ts._communityTools.gallery,
 	...post.value ? {
 		avatar: post.value.user,
 	} : {},

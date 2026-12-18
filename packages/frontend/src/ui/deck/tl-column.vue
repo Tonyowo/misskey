@@ -6,11 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <XColumn :menu="menu" :column="column" :isStacked="isStacked" :refresher="async () => { await timeline?.reloadTimeline() }">
 	<template #header>
-		<i v-if="column.tl != null" :class="basicTimelineIconClass(column.tl)"></i>
-		<span style="margin-left: 8px;">{{ column.name || (column.tl ? i18n.ts._timelines[column.tl] : null) || i18n.ts._deck._columns.tl }}</span>
+		<i v-if="source != null" :class="basicTimelineIconClass(source)"></i>
+		<span style="margin-left: 8px;">{{ column.name || (source ? i18n.ts._timelines[source] : null) || i18n.ts._deck._columns.tl }}</span>
 	</template>
 
-	<div v-if="!isAvailableBasicTimeline(column.tl)" :class="$style.disabled">
+	<div v-if="!isAvailableBasicTimeline(source)" :class="$style.disabled">
 		<p :class="$style.disabledTitle">
 			<i class="ti ti-circle-minus"></i>
 			{{ i18n.ts._disabledTimeline.title }}
@@ -18,10 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p :class="$style.disabledDescription">{{ i18n.ts._disabledTimeline.description }}</p>
 	</div>
 	<MkStreamingNotesTimeline
-		v-else-if="column.tl"
+		v-else-if="source"
 		ref="timeline"
-		:key="column.tl + withRenotes + withReplies + onlyFiles"
-		:src="column.tl"
+		:key="source + withRenotes + withReplies + onlyFiles"
+		:src="source"
 		:withRenotes="withRenotes"
 		:withReplies="withReplies"
 		:withSensitive="withSensitive"
@@ -42,7 +42,7 @@ import { removeColumn, updateColumn } from '@/deck.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
-import { hasWithReplies, isAvailableBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import { resolveTimelineSource, availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { soundSettingsButton } from '@/ui/deck/tl-note-notification.js';
 
 const props = defineProps<{
@@ -50,6 +50,7 @@ const props = defineProps<{
 	isStacked: boolean;
 }>();
 
+const source = computed(() => resolveTimelineSource(props.column.tl));
 const timeline = useTemplateRef('timeline');
 
 const soundSetting = ref<SoundStore>(props.column.soundSetting ?? { type: null, volume: 1 });
@@ -95,16 +96,8 @@ onMounted(() => {
 async function setType() {
 	const { canceled, result: src } = await os.select({
 		title: i18n.ts.timeline,
-		items: [{
-			value: 'home', label: i18n.ts._timelines.home,
-		}, {
-			value: 'local', label: i18n.ts._timelines.local,
-		}, {
-			value: 'social', label: i18n.ts._timelines.social,
-		}, {
-			value: 'global', label: i18n.ts._timelines.global,
-		}],
-		default: props.column.tl,
+		items: availableBasicTimelines().map(value => ({ value, label: i18n.ts._timelines[value] })),
+		default: source.value,
 	});
 	if (canceled) {
 		if (props.column.tl == null) {
@@ -135,7 +128,7 @@ const menu = computed<MenuItem[]>(() => {
 		ref: withRenotes,
 	});
 
-	if (hasWithReplies(props.column.tl)) {
+	if (hasWithReplies(source.value)) {
 		menuItems.push({
 			type: 'switch',
 			text: i18n.ts.showRepliesToOthersInTimeline,
@@ -148,7 +141,7 @@ const menu = computed<MenuItem[]>(() => {
 		type: 'switch',
 		text: i18n.ts.fileAttachedOnly,
 		ref: onlyFiles,
-		disabled: hasWithReplies(props.column.tl) ? withReplies : false,
+		disabled: hasWithReplies(source.value) ? withReplies : false,
 	}, {
 		type: 'switch',
 		text: i18n.ts.withSensitive,

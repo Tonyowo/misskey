@@ -14,14 +14,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	>
 		<div v-if="showing" class="_acrylic" :class="$style.root" :style="{ zIndex, top }">
 			<div role="status" :class="$style.message">{{ message }}</div>
-			<button v-if="action" class="_textButton" :class="$style.action" @focus="pause" @blur="start" @click="run">{{ action.label }}</button>
+			<button v-if="action" ref="actionButton" type="button" class="_textButton" :class="$style.action" @mouseenter="pause" @mouseleave="start" @focus="pause" @blur="start" @click="run">{{ action.label }}</button>
 		</div>
 	</Transition>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 
@@ -38,6 +38,7 @@ const emit = defineEmits<{
 
 const zIndex = os.claimZIndex('high');
 const showing = ref(true);
+const actionButton = useTemplateRef('actionButton');
 const top = ref<string>();
 const viewport = window.visualViewport;
 
@@ -53,13 +54,14 @@ function pause() {
 
 function start() {
 	pause();
-	if (props.paused) return;
+	if (props.paused || !showing.value || (actionButton.value && actionButton.value === window.document.activeElement)) return;
 	timer = window.setTimeout(() => {
 		showing.value = false;
-	}, props.action ? 6500 : 4000);
+	}, props.action ? 6500 : 2400);
 }
 
 function run() {
+	if (!showing.value || props.paused) return;
 	pause();
 	showing.value = false;
 	props.action?.run();
@@ -99,9 +101,9 @@ onUnmounted(() => {
 	right: 0;
 	top: 8px;
 	margin: 0 auto;
-	min-width: min(300px, calc(100% - 32px));
-	max-width: calc(100% - 32px);
-	width: min-content;
+	min-width: min(148px, calc(100% - 32px));
+	max-width: min(440px, calc(100% - 32px));
+	width: max-content;
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 	border-radius: var(--MI-radius);
 	overflow: clip;
@@ -110,7 +112,8 @@ onUnmounted(() => {
 }
 
 .message {
-	padding: 12px 16px;
+	padding: 10px 16px;
+	line-height: 1.5;
 	overflow-wrap: anywhere;
 }
 

@@ -6,13 +6,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader :title="i18n.ts._communityProfile.saved" fallback="/my" :class="$style.frame">
-			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-		</MkProfileHeader>
+		<MkProfileHeader :title="i18n.ts._communityProfile.saved" fallback="/my" :class="$style.frame"/>
 	</template>
 	<div :class="[feed.feed, $style.frame]">
+		<div class="_panel" :class="$style.summary">
+			<span><i class="ti ti-lock" aria-hidden="true"></i>{{ i18n.ts._community.privateSaves }}</span>
+			<MkA to="/my/clips"><i class="ti ti-folder" aria-hidden="true"></i>{{ i18n.ts._community.collections }}<i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		</div>
 		<MkPagination :paginator="paginator">
-			<template #empty><MkResult type="empty" :text="i18n.ts.noNotes"/></template>
+			<template #empty>
+				<MkResult type="empty" :text="i18n.ts._viewFeedback.saved">
+					<MkA class="_link" :class="$style.discover" to="/explore">{{ i18n.ts._community.discover }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</MkResult>
+			</template>
 
 			<template #default="{ items }">
 				<MkNote v-for="item in items" :key="item.id" :note="item.note" homeCard withHardMute initiallySaved :class="$style.note"/>
@@ -26,7 +32,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { markRaw, onActivated, onDeactivated, onUnmounted } from 'vue';
 import feed from './community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
-import * as os from '@/os.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkNote from '@/components/MkNote.vue';
 import { useGlobalEvent } from '@/events.js';
@@ -38,13 +43,6 @@ import { Paginator } from '@/utility/paginator.js';
 const paginator = markRaw(new Paginator('i/favorites', {
 	limit: 10,
 }));
-
-function menu(ev: PointerEvent) {
-	os.popupMenu([
-		{ type: 'label', text: i18n.ts._community.privateSaves },
-		{ type: 'link', icon: 'ti ti-paperclip', text: i18n.ts._community.collections, to: '/my/clips' },
-	], ev.currentTarget ?? ev.target);
-}
 
 let active = true;
 let timer: number | undefined;
@@ -75,7 +73,20 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.frame { --home-width: 730px; }
+.discover { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-inline: auto; padding-inline: 14px; }
+.frame { --home-width: var(--home-library-width, 730px); }
+
+.summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	padding: 4px 16px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+
+	> * { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+	> a { color: var(--MI_THEME-accent); font-weight: 600; }
+}
 
 .note {
 	box-shadow: var(--home-shadow);

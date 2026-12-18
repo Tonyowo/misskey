@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #header>{{ i18n.ts.options }}</template>
 
 			<div class="_gaps_m">
-				<div style="display: flex; gap: 8px;">
+				<div :class="$style.dateRange">
 					<MkInput v-model="rangeStartAt" type="datetime-local">
 						<template #label>{{ i18n.ts._search.postFrom }}</template>
 					</MkInput>
@@ -85,6 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div>
 								<button
 									class="_button"
+									:aria-label="i18n.ts.remove"
 									:class="$style.userSelectedRemoveButton"
 									@click="removeUser"
 								>
@@ -127,6 +128,7 @@ import { topicName } from '@/utility/community-topics.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { i18n } from '@/i18n.js';
+import { isLocalLookup } from '@/utility/local-lookup.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -169,7 +171,7 @@ const rangeEndAt = ref<string | null>(null);
 const user = shallowRef<Misskey.entities.UserLite | null>(null);
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const noteSearchableScope = instance.noteSearchableScope ?? 'local';
+const noteSearchableScope = instance.federation === 'none' ? 'local' : instance.noteSearchableScope ?? 'local';
 
 //#region set user
 let fetchedUser: Misskey.entities.UserDetailed | null = null;
@@ -180,7 +182,7 @@ if (props.userId) {
 	}).catch(() => null);
 }
 
-if (props.username && fetchedUser == null) {
+if (props.username && fetchedUser == null && (!props.host || noteSearchableScope !== 'local' || props.host === localHost || props.host === '.')) {
 	fetchedUser = await misskeyApi('users/show', {
 		username: props.username,
 		...(props.host ? { host: props.host } : {}),
@@ -285,7 +287,7 @@ const searchParams = computed<SearchParams | null>(() => {
 function selectUser() {
 	os.selectUser({
 		includeSelf: true,
-		localOnly: instance.noteSearchableScope === 'local',
+		localOnly: noteSearchableScope === 'local',
 	}).then(_user => {
 		user.value = _user;
 	});
@@ -303,8 +305,9 @@ async function search() {
 	if (searchParams.value == null) return;
 	history.add(searchParams.value.query);
 
+	const allowLookup = instance.federation !== 'none' || isLocalLookup(searchParams.value.query);
 	//#region AP lookup
-	if (searchParams.value.query.startsWith('https://') && !searchParams.value.query.includes(' ')) {
+	if (allowLookup && searchParams.value.query.startsWith('https://') && !searchParams.value.query.includes(' ')) {
 		const confirm = await os.confirm({
 			type: 'info',
 			text: i18n.ts.lookupConfirm,
@@ -315,7 +318,7 @@ async function search() {
 			if (res.type === 'User') {
 				router.push('/@:acct/:page?', {
 					params: {
-						acct: `${res.object.username}@${res.object.host}`,
+						acct: res.object.host == null ? res.object.username : `${res.object.username}@${res.object.host}`,
 					},
 				});
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -333,7 +336,7 @@ async function search() {
 	//#endregion
 
 	if (searchParams.value.query.length > 1 && !searchParams.value.query.includes(' ')) {
-		if (searchParams.value.query.startsWith('@')) {
+		if (allowLookup && searchParams.value.query.startsWith('@')) {
 			const confirm = await os.confirm({
 				type: 'info',
 				text: i18n.ts.lookupConfirm,
@@ -372,6 +375,12 @@ async function search() {
 }
 </script>
 <style lang="scss" module>
+.dateRange {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+	gap: 8px;
+}
+
 .subOptionRoot {
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);

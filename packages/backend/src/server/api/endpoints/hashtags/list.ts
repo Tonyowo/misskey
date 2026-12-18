@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { HashtagsRepository } from '@/models/_.js';
 import { HashtagEntityService } from '@/core/entities/HashtagEntityService.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -40,6 +41,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.hashtagsRepository)
 		private hashtagsRepository: HashtagsRepository,
 
@@ -48,11 +52,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const query = this.hashtagsRepository.createQueryBuilder('tag');
 
+			if (this.serverSettings.federation === 'none') {
+				if (ps.attachedToRemoteUserOnly) return [];
+				query.andWhere('(tag.mentionedLocalUsersCount > 0 OR tag.attachedLocalUsersCount > 0)');
+				if (ps.attachedToUserOnly) query.andWhere('tag.attachedLocalUsersCount > 0');
+			}
+
 			if (ps.attachedToUserOnly) query.andWhere('tag.attachedUsersCount != 0');
 			if (ps.attachedToLocalUserOnly) query.andWhere('tag.attachedLocalUsersCount != 0');
 			if (ps.attachedToRemoteUserOnly) query.andWhere('tag.attachedRemoteUsersCount != 0');
 
-			switch (ps.sort) {
+			const sort = this.serverSettings.federation === 'none'
+				? ps.sort.replace(/(?:Local|Remote)?Users$/, 'LocalUsers')
+				: ps.sort;
+			switch (sort) {
 				case '+mentionedUsers': query.orderBy('tag.mentionedUsersCount', 'DESC'); break;
 				case '-mentionedUsers': query.orderBy('tag.mentionedUsersCount', 'ASC'); break;
 				case '+mentionedLocalUsers': query.orderBy('tag.mentionedLocalUsersCount', 'DESC'); break;
@@ -79,6 +92,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const tags = await query.limit(ps.limit).getMany();
 
+			if (this.serverSettings.federation === 'none') {
+				for (const tag of tags) {
+					tag.mentionedUsersCount = tag.mentionedLocalUsersCount;
+					tag.attachedUsersCount = tag.attachedLocalUsersCount;
+					tag.mentionedRemoteUsersCount = 0;
+					tag.attachedRemoteUsersCount = 0;
+				}
+			}
 			return this.hashtagEntityService.packMany(tags);
 		});
 	}

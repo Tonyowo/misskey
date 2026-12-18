@@ -193,6 +193,7 @@ export const moderationLogTypes = [
 	'deletePage',
 	'deleteFlash',
 	'deleteGalleryPost',
+	'moderateChatRoom',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
 ] as const;
@@ -546,6 +547,13 @@ export type ModerationLogPayloads = {
 		postUserId: string;
 		postUserUsername: string;
 		post: GalleryPost;
+	};
+	moderateChatRoom: {
+		roomId: string;
+		action: 'review' | 'pause' | 'resume' | 'remove' | 'mute' | 'unmute';
+		messageId?: string;
+		userId?: string;
+		reason?: string;
 	};
 	deleteChatRoom: {
 		roomId: string;

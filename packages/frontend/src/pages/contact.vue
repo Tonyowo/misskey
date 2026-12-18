@@ -7,25 +7,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div :class="tools.page">
 		<div class="_gaps_m">
+			<section :class="$style.guide">
+				<details v-for="item in questions" :key="item.title">
+					<summary>{{ item.title }}</summary>
+					<p>{{ item.answer }}</p>
+					<div v-if="$i && item.links.length" :class="$style.links">
+						<MkA v-for="link in item.links" :key="link.to" class="_link" :to="link.to">{{ link.title }}</MkA>
+					</div>
+				</details>
+			</section>
 			<MkKeyValue v-if="instance.maintainerName" :copy="instance.maintainerName">
 				<template #key>{{ i18n.ts.administrator }}</template>
 				<template #value>
 					{{ instance.maintainerName }}
 				</template>
 			</MkKeyValue>
-			<MkKeyValue v-if="instance.maintainerEmail" :copy="instance.maintainerEmail">
+			<MkKeyValue v-if="contact.email" :copy="contact.email">
 				<template #key>{{ i18n.ts.contact }}</template>
 				<template #value>
-					{{ instance.maintainerEmail }}
+					{{ contact.email }}
 				</template>
 			</MkKeyValue>
-			<MkKeyValue v-if="instance.inquiryUrl" :copy="instance.inquiryUrl">
-				<template #key>{{ i18n.ts.inquiry }}</template>
-				<template #value>
-					<MkLink :url="instance.inquiryUrl" target="_blank">{{ instance.inquiryUrl }}</MkLink>
-				</template>
-			</MkKeyValue>
-			<MkInfo v-if="!instance.maintainerEmail && !instance.inquiryUrl">{{ i18n.ts._toolbox.noContact }}</MkInfo>
+			<FormLink v-if="contact.inquiry" :to="contact.inquiry" external>
+				<template #icon><i class="ti ti-mail"></i></template>
+				{{ i18n.ts.inquiry }}
+			</FormLink>
+			<FormLink v-if="contact.feedback" :to="contact.feedback" external>
+				<template #icon><i class="ti ti-message"></i></template>
+				{{ i18n.ts._communityLayout.siteFeedback }}
+			</FormLink>
+			<MkInfo v-if="!contact.email && !contact.inquiry && !contact.feedback">{{ i18n.ts._toolbox.noContact }}</MkInfo>
 			<MkFolder @opened="onOpened">
 				<template #icon><i class="ti ti-report-search"></i></template>
 				<template #label>{{ i18n.ts.deviceInfo }}</template>
@@ -40,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import tools from './tools.module.scss';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
@@ -49,9 +60,24 @@ import type { UserEnvironment } from '@/utility/get-user-environment.js';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import MkLink from '@/components/MkLink.vue';
+import FormLink from '@/components/form/link.vue';
+import { communityContact } from '@/utility/community-contact.js';
+import { $i } from '@/i.js';
 import MkCode from '@/components/MkCode.vue';
 
+const guide = i18n.ts._communityGuide;
+const contact = computed(() => communityContact(instance));
+const questions = [
+	{ title: guide.publish, answer: guide.creation, links: [] },
+	{ title: guide.find, answer: guide.records, links: [
+		{ title: i18n.ts._communityProfile.saved, to: '/my/favorites' },
+		{ title: i18n.ts._communityProfile.drafts, to: '/my/drafts' },
+	] },
+	{ title: guide.safety, answer: guide.report, links: [
+		{ title: i18n.ts._communityGrowth.reports, to: '/my/reports' },
+		{ title: i18n.ts._postTools.filters, to: '/settings/mute-block' },
+	] },
+];
 const userEnv = ref<UserEnvironment | null>(null);
 
 async function onOpened() {
@@ -61,7 +87,30 @@ async function onOpened() {
 }
 
 definePage(() => ({
-	title: i18n.ts.inquiry,
+	title: guide.help,
 	icon: 'ti ti-help-circle',
 }));
 </script>
+
+<style lang="scss" module>
+.guide {
+	background: var(--MI_THEME-panel);
+	border-radius: 14px;
+	padding-inline: 18px;
+	overflow-wrap: anywhere;
+
+	details + details { border-top: 1px solid var(--MI_THEME-divider); }
+	summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
+	summary::marker { color: var(--MI_THEME-accent); }
+	p { margin: 0; padding-bottom: 12px; line-height: 1.75; }
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 18px;
+	padding-bottom: 8px;
+
+	a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+</style>

@@ -24,13 +24,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkA v-if="$i?.id === user.id" to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
 								<template v-else>
 									<MkA v-if="$i?.policies.chatAvailability === 'available' && user.canChat && user.host == null && !user.isBlocking && !user.isBlocked" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
-									<MkFollowButton v-model:user="user" inline full suggested class="follow"/>
+									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested class="follow"/>
 								</template>
 							</div>
 						</div>
 						<div :class="card.name">
 							<MkUserName :user="user" :nowrap="false"/>
-							<small v-if="$i && $i.id !== user.id && user.isFollowed">{{ i18n.ts.followsYou }}</small>
+							<small v-if="$i && $i.id !== user.id && user.isFollowed && !user.isFollowing">{{ i18n.ts.followsYou }}</small>
 							<MkAcct :class="card.acct" :user="user"/>
 						</div>
 						<div v-if="user.host == null && user.isStaff" :class="$style.verification">
@@ -283,7 +283,7 @@ const age = computed(() => {
 });
 
 function menu(ev: PointerEvent) {
-	const { menu, cleanup } = getUserMenu(user.value, router);
+	const { menu, cleanup } = getUserMenu(user.value, router, 'profile');
 	os.popupMenu(menu, ev.currentTarget ?? ev.target).finally(cleanup);
 }
 

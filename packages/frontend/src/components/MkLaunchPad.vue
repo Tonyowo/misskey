@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" v-slot="{ type, maxHeight }" :preferType="preferedModalType" :anchor="anchor" :transparentBg="true" :anchorElement="anchorElement" @click="modal?.close()" @closed="emit('closed')" @esc="modal?.close()">
-	<div class="szkkfdyq _popup _shadow" :class="{ asDrawer: type === 'drawer' }" :style="{ maxHeight: maxHeight ? maxHeight + 'px' : '' }">
+	<div class="szkkfdyq _popup _shadow" :class="{ community: prefer.r.communityDesktopNavigation.value, asDrawer: type === 'drawer' }" :style="{ maxHeight: maxHeight ? maxHeight + 'px' : '' }">
 		<div class="main">
 			<template v-for="item in items" :key="item.text">
 				<button v-if="item.action != null" v-click-anime class="_button item" @click="$event => { item.action!($event); close(); }">
@@ -32,6 +32,7 @@ import MkModal from '@/components/MkModal.vue';
 import { navbarItemDef } from '@/navbar.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
+import { communityExtras } from '@/utility/mobile-navigation.js';
 import { getDesktopNavigationItems } from '@/utility/desktop-navigation.js';
 import { getOverflowExcludedItems } from '@/utility/inbox-navigation.js';
 
@@ -53,8 +54,8 @@ const preferedModalType = (deviceKind === 'desktop' && props.anchorElement != nu
 
 const modal = useTemplateRef('modal');
 
-const excludedItems = computed(() => getOverflowExcludedItems(prefer.r.communityDesktopNavigation.value ? [...getDesktopNavigationItems(prefer.r.menu.value, true), 'publish'] : prefer.r.menu.value));
-const items = computed(() => Object.keys(navbarItemDef).filter(k => !excludedItems.value.has(k)).map(k => navbarItemDef[k]).filter(def => def.show == null || unref(def.show)).map(def => ({
+const excludedItems = computed(() => getOverflowExcludedItems([...getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value), 'publish']));
+const items = computed(() => (prefer.r.communityDesktopNavigation.value ? communityExtras : Object.keys(navbarItemDef)).filter(k => !excludedItems.value.has(k)).map(k => navbarItemDef[k]).filter(def => def.show == null || unref(def.show)).map(def => ({
 	type: def.to ? 'link' : 'button',
 	text: def.title,
 	icon: def.icon,
@@ -147,6 +148,39 @@ function close() {
 					left: 16px;
 				}
 			}
+		}
+	}
+}
+
+.szkkfdyq.community > .main {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+
+	> .item {
+		height: auto;
+		min-height: 88px;
+		padding: 8px 4px;
+		overflow-wrap: anywhere;
+
+		> .icon {
+			color: var(--MI_THEME-accent);
+		}
+
+		&:nth-child(n+5) {
+			grid-column: 1 / -1;
+			flex-direction: row;
+			justify-content: flex-start;
+			min-height: 48px;
+			gap: 12px;
+			padding: 8px 12px;
+
+			> .icon { font-size: 20px; height: auto; }
+			> .text { margin: 0; font-size: 0.95em; }
+			> .indicator, > .indicatorWithValue { position: static; margin-inline-start: auto; }
+		}
+
+		&:nth-child(5) {
+			margin-top: 8px;
+			border-top: 1px solid var(--MI_THEME-divider);
 		}
 	}
 }

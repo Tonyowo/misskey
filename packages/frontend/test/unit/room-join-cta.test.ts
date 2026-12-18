@@ -5,17 +5,17 @@
 
 import { describe, expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
-import { getRoomJoinCta } from '@/pages/chat/room-join-cta.js';
+import { getRoomJoinCta, parseRoomLink } from '@/pages/chat/room-join-cta.js';
 
 describe('getRoomJoinCta', () => {
-	test('shows direct join for public rooms', () => {
+	test('requires approval even for legacy public rooms', () => {
 		expect(getRoomJoinCta({
 			joinPolicy: 'public',
 			allowJoinRequest: true,
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
-			action: 'join',
-			text: i18n.ts._groupChat.join,
+			action: 'request',
+			text: i18n.ts._groupChat.request,
 			primary: true,
 			disabled: false,
 			notice: null,
@@ -56,9 +56,9 @@ describe('getRoomJoinCta', () => {
 			joinRequestExists: false,
 		}, 'available')).toMatchObject({
 			action: 'none',
-			text: i18n.ts._groupChat.invitation,
+			text: i18n.ts._groupChat.closed,
 			disabled: true,
-			notice: i18n.ts._groupChat.requiresInvite,
+			notice: i18n.ts._groupChat.notAccepting,
 		});
 	});
 
@@ -81,9 +81,28 @@ describe('getRoomJoinCta', () => {
 			allowJoinRequest: true,
 			joinRequestExists: false,
 		}, 'readonly')).toMatchObject({
-			action: 'join',
+			action: 'request',
 			disabled: true,
 			notice: i18n.ts._groupChat.readOnly,
 		});
 	});
+});
+
+test('only explicit invitations enable acceptance and capacity still applies', () => {
+	const room = { joinPolicy: 'request_required', invitationExists: true } as const;
+	expect(getRoomJoinCta(room, 'available')).toMatchObject({ action: 'accept', disabled: false });
+	expect(getRoomJoinCta(room, 'readonly').disabled).toBe(true);
+	expect(getRoomJoinCta({ ...room, isPaused: true }, 'available').action).toBe('none');
+	const full = { ...room, memberCount: 4, maxMembers: 4 };
+	expect(getRoomJoinCta(full, 'available').action).toBe('none');
+	expect(getRoomJoinCta({ ...full, joinRequestExists: true }, 'available').action).toBe('cancel-request');
+});
+
+test('accepts local group links with or without a code and rejects unrelated links', () => {
+	const site = 'https://example.test';
+	expect(parseRoomLink('/chat/room/abc', site)).toEqual({ roomId: 'abc', inviteCode: null });
+	expect(parseRoomLink(site + '/chat/room/abc?inviteCode=def', site)?.inviteCode).toBe('def');
+	for (const path of ['https://other.test/chat/room/abc', '/chat/room/abc/settings', '/chat/room/abc?inviteCode=', '/chat/room/%2f']) {
+		expect(parseRoomLink(path, site)).toBeNull();
+	}
 });

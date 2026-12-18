@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkFollowButton v-if="author.id !== $i?.id" :user="author" suggested/>
 		</div>
 	</section>
-	<section v-if="!discovering" class="_panel" :class="$style.panel">
+	<section v-if="!discovering && !searching" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
@@ -69,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<footer v-if="!embedded" :class="$style.links">
 		<MkA to="/about"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ i18n.ts._communityLayout.about }}</MkA>
 		<a v-if="source" :href="source" target="_blank" rel="noopener noreferrer"><i class="ti ti-code" aria-hidden="true"></i> {{ i18n.ts.sourceCode }}</a>
-		<a href="https://misskey-hub.net/docs/for-users/" target="_blank" rel="noopener noreferrer"><i class="ti ti-help-circle" aria-hidden="true"></i> {{ i18n.ts.help }}</a>
+		<MkA to="/contact"><i class="ti ti-help-circle" aria-hidden="true"></i> {{ i18n.ts.help }}</MkA>
 		<MkA to="/about-misskey">{{ i18n.ts._communityLayout.poweredBy }} Misskey</MkA>
 	</footer>
 </div>
@@ -84,6 +84,7 @@ import type { Ref } from 'vue';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
+import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
 import { i18n } from '@/i18n.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
@@ -98,10 +99,11 @@ const rooms = shallowRef<entities.ChatRoomsDiscoverResponse>([]);
 function roomStatus(room: entities.ChatRoomsDiscoverResponse[number]) {
 	const labels = i18n.ts._communityLayout;
 	if (room.isJoined) return labels.joinedRoom;
+	const blocked = roomJoinBlock(room);
+	if (blocked) return blocked;
 	if (room.invitationExists) return labels.inviteRoom;
 	if (room.joinRequestExists) return labels.pendingRoom;
-	if (room.joinPolicy === 'request_required') return labels.requestRoom;
-	return room.joinPolicy === 'public' ? labels.openRoom : labels.inviteOnlyRoom;
+	return room.allowJoinRequest && room.joinPolicy !== 'invite_only' ? labels.requestRoom : i18n.ts._groupChat.closed;
 }
 
 const source = computed(() => instance.repositoryUrl || (instance.providesTarball ? '/tarball/misskey-' + version + '.tar.gz' : null));
@@ -112,16 +114,17 @@ function nextBatch() {
 	offset.value = offset.value + 3 >= authors.value.length ? 0 : offset.value + 3;
 }
 
-watch([() => props.discovering, () => props.roomsEnabled], async ([discovering, enabled], _, onCleanup) => {
+watch([() => props.discovering, () => props.roomsEnabled, () => props.searching], async ([discovering, enabled, searching], _, onCleanup) => {
 	const controller = new AbortController();
 	onCleanup(() => controller.abort());
 	rooms.value = [];
+	if (searching) return;
 	try {
 		if (!discovering) {
 			const tags = await fetchTopicTrends();
 			if (!controller.signal.aborted) trends.value = tags.slice(0, 4);
 		} else if (enabled) {
-			const result = await misskeyApi('chat/rooms/discover', { limit: 2 }, undefined, controller.signal);
+			const result = await misskeyApi('chat/rooms/discover', { limit: 2, suggested: true }, undefined, controller.signal);
 			if (!controller.signal.aborted) rooms.value = result;
 		}
 	} catch { /* Optional sidebar recommendations. */ }

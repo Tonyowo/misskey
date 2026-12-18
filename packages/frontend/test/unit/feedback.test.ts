@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { activeToast, dismissToast, toast } from '@/utility/feedback.js';
+import { acknowledge, activeToast, dismissToast, toast } from '@/utility/feedback.js';
 
 test('coalesces passive feedback while preserving undo actions and ignoring stale disposal', () => {
 	toast('first');
@@ -30,6 +30,19 @@ test('coalesces passive feedback while preserving undo actions and ignoring stal
 test('removing a favorite clears its obsolete collection action', () => {
 	toast('saved', { label: 'add', run: () => {} }, 'favorite:1');
 	toast('removed', undefined, 'favorite:1');
+	expect(activeToast.value.message).toBe('removed');
+	dismissToast(activeToast.value.id);
+	expect(activeToast.value).toBeUndefined();
+});
+
+test('generic confirmations neither replace specific feedback nor queue behind undo', () => {
+	acknowledge('ok');
+	expect(activeToast.value.message).toBe('ok');
+	toast('copied');
+	acknowledge('ok');
+	expect(activeToast.value.message).toBe('copied');
+	toast('removed', { label: 'undo', run: () => {} });
+	acknowledge('ok');
 	expect(activeToast.value.message).toBe('removed');
 	dismissToast(activeToast.value.id);
 	expect(activeToast.value).toBeUndefined();

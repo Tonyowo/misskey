@@ -26,6 +26,7 @@ vi.mock('@/utility/paginator.js', async () => {
 			error = ref(null);
 			canFetchOlder = ref(false);
 			fetchingOlder = ref(false);
+			fetchOlderFailed = ref(false);
 			items = ref<{ id: string; type: string; isRead: boolean; createdAt: string }[]>([]);
 			init() {
 				this.items.value = ['first', 'second', 'below'].map(id => ({ id, type: 'follow', isRead: false, createdAt: '2026-12-01T10:00:00Z' }));

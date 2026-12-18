@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 	api: vi.fn(), submit: vi.fn(),
 }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
-vi.mock('@/i.js', () => ({ ensureSignin: () => mocks.user }));
+vi.mock('@/i.js', () => ({ $i: mocks.user, ensureSignin: () => mocks.user }));
 vi.mock('@/os.js', () => ({ apiWithDialog: mocks.submit }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({}) }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
@@ -31,7 +31,7 @@ function queue(count = 0) {
 }
 
 const room = { id: 'r', name: '画社', canManageJoinRequests: true, pendingRequestCount: 31 };
-const request = (id: number) => ({ id: String(id), user: { username: 'artist' + id }, userId: 'user' + id });
+const request = (id: number) => ({ id: String(id), createdAt: '2026-01-01T12:00:00Z', user: { username: 'artist' + id }, userId: 'user' + id });
 afterEach(() => {
 	cleanup();
 	vi.resetAllMocks();
@@ -68,7 +68,7 @@ test('retries a failed queue and locks both decisions during a pending approval'
 	accept.click();
 	view.getByText(i18n.ts._messageCenter.decline).click();
 	expect(mocks.submit).toHaveBeenCalledTimes(1);
-	expect(mocks.submit.mock.calls[0].slice(0, 2)).toEqual(['chat/rooms/requests/accept', { roomId: 'r', userId: 'user1' }]);
+	expect(mocks.submit.mock.calls[0].slice(0, 2)).toEqual(['chat/rooms/requests/accept', { roomId: 'r', userId: 'user1', requestId: '1' }]);
 });
 
 test('clears the open queue when another moderator resolves the last request', async () => {

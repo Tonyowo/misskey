@@ -49,12 +49,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-else-if="note.visibility === 'followers'" class="ti ti-lock"></i>
 				<i v-else-if="note.visibility === 'specified'" ref="specified" class="ti ti-mail"></i>
 			</span>
-			<span v-if="note.localOnly" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+			<span v-if="note.localOnly && instance.federation !== 'none'" style="margin-left: 0.5em;" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 			<span v-if="note.channel" style="margin-left: 0.5em;" :title="note.channel.name"><i class="ti ti-device-tv"></i></span>
 		</div>
 	</div>
-	<div v-if="isRenote && note.renote == null" :class="$style.deleted">
-		{{ i18n.ts.deletedNote }}
+	<div v-if="appearNote.deletedAt || appearNote.isHidden || (isRenote && note.renote == null)" :class="$style.deleted">
+		<i class="ti ti-info-circle" aria-hidden="true"></i> {{ missingNoteLabel(appearNote) }}
 	</div>
 	<div v-else-if="renoteCollapsed" :class="$style.collapsedRenoteTarget">
 		<MkAvatar :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
@@ -88,7 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;"/>
 				</p>
-				<div v-show="!hasCw || showContent" :data-comment-body="compact ? appearNote.id : undefined" :class="[{ [$style.contentCollapsed]: collapsed }]">
+				<div v-show="!hasCw || showContent" data-preview-scope :data-comment-body="compact ? appearNote.id : undefined" :class="[{ [$style.contentCollapsed]: collapsed }]">
 					<div :class="$style.text">
 						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
@@ -116,6 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
+						:readOnly="archived"
 						data-note-click-ignore
 						:noteId="appearNote.id"
 						:multiple="appearNote.poll.multiple"
@@ -125,9 +126,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
-					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview">
+					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview" data-inline-previews>
 						<template v-for="(link, index) in urls" :key="link">
-							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)"/>
+							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)" :data-preview-url="link"/>
 							<MkUrlPreview v-else-if="isEnabledUrlPreview && !workPath(link)" :url="link" :compact="true" :detail="false" :class="$style.urlPreview"/>
 						</template>
 					</div>
@@ -142,7 +143,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="appearNote.channel && !inChannel" :class="$style.channel" :to="`/channels/${appearNote.channel.id}`"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</MkA>
 			</div>
 			<MkReactionsViewer
-				v-if="appearNote.reactionAcceptance !== 'likeOnly'"
+				v-if="!archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
 				:class="[$style.reactions, { [$style.standard]: visitorPreview || prefer.s.reactionsDisplaySize === 'medium' }]"
 				:reactions="extraReactions"
 				:reactionEmojis="$appearNote.reactionEmojis"
@@ -161,7 +162,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<slot name="replyPreview"/>
 			<footer :class="$style.footer">
 
+				<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
 				<button
+					v-if="!archived"
 					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.previewLike]: styledCard, [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
 					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
 					@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
@@ -177,7 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
 					</template>
 				</button>
-				<MkA v-if="visitorPreview" :to="discussion ? replyLocation(appearNote.id, discussion.latest) : '/notes/' + appearNote.id + '/replies'" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click.stop>
+				<MkA v-if="visitorPreview || archived" :to="discussion ? replyLocation(appearNote.id, discussion.latest) : '/notes/' + appearNote.id + '/replies'" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click.stop>
 					<i class="ti ti-message-circle" aria-hidden="true"></i>
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
@@ -186,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<p v-if="!discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
 				<button
-					v-if="canRenote"
+					v-if="!archived && canRenote"
 					ref="renoteButton"
 					:class="$style.footerButton"
 					class="_button"
@@ -195,18 +198,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-repeat"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
 				</button>
-				<button v-else :class="$style.footerButton" class="_button" :aria-label="i18n.ts._community.reposts" disabled>
+				<button v-else-if="!archived && !compact" :class="$style.footerButton" class="_button" :aria-label="i18n.ts._community.reposts" disabled>
 					<i class="ti ti-ban"></i>
 				</button>
 				<button
-					v-if="$i && !mock"
+					v-if="$i && !mock && !compact"
 					v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved, [$style.previewEnd]: homeCard }]" class="_button" type="button"
 					:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
 					:disabled="saving" @click.stop="saveNote"
 				>
 					<MkFavoriteIcon :saved="saved"/>
 				</button>
-				<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="[$style.footerButton, $style.clipShortcut, { [$style.previewEnd]: homeCard }]" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
+				<button v-if="$i && !compact && prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="[$style.footerButton, $style.clipShortcut, { [$style.previewEnd]: homeCard }]" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
 					<i class="ti ti-paperclip"></i>
 				</button>
 				<button v-if="visitorPreview && !$i" type="button" class="_button" :class="[$style.footerButton, $style.previewEnd]" :aria-label="i18n.ts._community.savePrivate" @click.stop="pleaseLogin({ noteId: appearNote.id, action: 'favorite' })">
@@ -272,7 +275,9 @@ import { observeDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useTemporaryHide } from '@/utility/temporary-hide.js';
 import { shareNote } from '@/utility/share-url.js';
 import { pleaseLogin } from '@/utility/please-login.js';
+import { missingNoteLabel } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
@@ -357,6 +362,7 @@ const {
 	hideByPlugin,
 	isRenote,
 	showContent,
+	archived,
 	isDeleted,
 	menuOpen,
 	translating,
@@ -1034,7 +1040,7 @@ const keymap = {
 		margin-top: 12px;
 		gap: 6px;
 
-		&.standard > button {
+		&.standard > button:not(.addReaction) {
 			height: 32px;
 			background: var(--chip-background, var(--MI_THEME-buttonBg));
 			border-radius: 8px;
@@ -1103,7 +1109,7 @@ const keymap = {
 	}
 }
 
-.previewMenu, .addReaction {
+.previewMenu {
 	flex: none;
 	display: inline-grid;
 	place-items: center;
@@ -1197,14 +1203,19 @@ const keymap = {
 	font-size: 95%;
 }
 
+.archive {
+	font-size: 0.82em;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	align-self: center;
+}
+
 .deleted {
-	text-align: center;
-	padding: 32px;
-	margin: 6px 32px 28px;
-	--color: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.15));
-	background-size: auto auto;
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 10px, var(--color) 4px, var(--color) 14px);
-	border-radius: 8px;
+	padding: 14px;
+	font-size: 0.9em;
+	line-height: 1.6;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	background: var(--MI_THEME-bg);
+	border-radius: 10px;
 }
 .discussion {
 	display: flex;
@@ -1219,6 +1230,12 @@ const keymap = {
 }
 
 .homeCard {
+	@media (min-width: 1680px) {
+		.text {
+			max-width: 44em;
+		}
+	}
+
 	--note-account-size: .93rem;
 	--chip-height: 30px;
 	--chip-font: 17px;
@@ -1251,7 +1268,7 @@ const keymap = {
 		margin-top: 13px;
 	}
 
-	.reactions.standard > button, .reactions > .addReaction {
+	.reactions.standard > button:not(.addReaction) {
 		height: var(--chip-height);
 		border-radius: 7px;
 		padding-inline: 9px;
@@ -1261,12 +1278,6 @@ const keymap = {
 			line-height: var(--chip-height);
 			font-size: var(--chip-count);
 		}
-	}
-
-	.reactions > .addReaction {
-		width: 30px;
-		padding-inline: 0;
-		background: var(--MI_THEME-buttonBg);
 	}
 
 	.footer {
@@ -1351,29 +1362,6 @@ const keymap = {
 
 	@media (max-width: 600px) {
 		.main > .cardHeader { min-height: 39px; }
-	}
-}
-@media (pointer: coarse), (max-width: 600px) {
-	// Leave the coloured chip at its original size, reserving a separate
-	// touch target even when reactions wrap onto another row.
-	.preview .reactions > button.addReaction {
-		width: 44px;
-		height: 44px;
-		margin: -4px 0 -2px;
-		padding: 0;
-		background: none;
-		justify-items: start;
-
-		> i {
-			width: 30px;
-			line-height: var(--chip-height, 32px);
-			border-radius: inherit;
-			background: var(--MI_THEME-buttonBg);
-		}
-
-		&:hover > i {
-			background: var(--MI_THEME-buttonHoverBg);
-		}
 	}
 }
 </style>

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
 				<button v-if="failed && !items.length" class="_textButton" @click="clear(labels.clearHistory)">{{ library.clearViews }}</button>
 			</div>
-			<MkResult v-if="!items.length" type="empty" :text="labels.noViews"/>
+			<MkResult v-if="!items.length && !failed && enabled" type="empty" :text="labels.noViews"/>
 			<template v-for="(entry, index) in visible" :key="entry.value">
 				<div v-if="!index || differentDay(entry.time, visible[index - 1].time)" :class="layout.heading">
 					<span>{{ dayLabel(entry.time) }}</span>

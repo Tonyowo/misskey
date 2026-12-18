@@ -17,7 +17,7 @@ import { MiWorkSync } from '@/models/WorkSync.js';
 import { workSearchText } from '@/misc/community-works.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { matchesWorkTerm, readWork, record } from '@/misc/work-source.js';
+import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
@@ -222,16 +222,18 @@ export class WorkSyncService {
 				return Array.isArray(items) ? items.map(item => record(item).id) : [];
 			}).filter(id => Number.isSafeInteger(id) && Number(id) > 0);
 			if (!ids.length) throw new Error('No subjects');
-			return Array.from({ length: Math.min(ids.length, 6) }, (_, i) => 'https://bgm.tv/subject/' + ids[(row.cursor * 6 + i) % ids.length]);
+			return Array.from({ length: Math.min(ids.length, 6) }, (_, i) => 'https://bgm.tv/subject/' + ids[(row.cursor * 4 + i) % ids.length]);
 		}
 		const terms = row.keywords.split(',');
 		const term = terms[row.cursor % terms.length];
 		const result = record(await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(term)));
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
-		return result.data.flatMap(value => {
+		const matches = result.data.flatMap(value => {
 			const item = readWork('neodb', value);
 			return item && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
-		}).slice(0, 6);
+		});
+		const start = Math.floor(row.cursor / terms.length) * 4;
+		return Array.from({ length: Math.min(matches.length, 6) }, (_, i) => matches[(start + i) % matches.length]);
 	}
 
 	private async batch(row: MiWorkSync) {
@@ -243,16 +245,47 @@ export class WorkSyncService {
 		const attempts: string[] = [];
 		const blocked: string[] = [];
 		const bgm = row.provider === 'bangumi';
-		const existing = await this.db.manager.find(MiCommunityWork, {
-			where: { visible: true, sourceUrl: Like(bgm ? 'https://bgm.tv/%' : 'https://neodb.social/%') },
-			order: { syncedAt: 'ASC' }, take: 2,
+		const worksRepo = this.db.getRepository(MiCommunityWork);
+		const scope = { visible: true, sourceUrl: Like(bgm ? 'https://bgm.tv/%' : 'https://neodb.social/%') };
+		const existing = await worksRepo.find({
+			where: scope, order: { syncedAt: 'ASC', id: 'ASC' }, take: 2,
 		});
+		// Keep one FIFO slot for visibility checks. Never repeatedly retry a
+		// permanently incomplete entry or try to undo a moderator's blank field.
+		if (row.enabled && existing.length === 2) {
+			const repair = await worksRepo.createQueryBuilder('w').where(scope)
+				.andWhere('w.syncedAt < :cutoff', { cutoff: new Date(Date.now() - 1440 * minute) })
+				.andWhere(`((w.cover = '' AND NOT ('cover' = ANY(w.lockedFields))) OR
+					(w.year = 0 AND NOT ('year' = ANY(w.lockedFields))))`)
+				.orderBy('w.syncedAt', 'ASC').addOrderBy('w.id', 'ASC').getOne();
+			if (repair && repair.id !== existing[0].id) existing[1] = repair;
+		}
 		let discoveryFailed = false;
-		const urls: string[] = !row.enabled ? [] : await this.discover(row).catch(() => {
+		const primary: string[] = !row.enabled ? [] : await this.discover(row).catch(() => {
 			discoveryFailed = true;
 			report.failed++;
 			return [];
 		});
+		const urls = [...new Set(primary)];
+		const supplemental = new Set<string>();
+		const feed = discoveryFeed(row.provider, row.cursor);
+		if (row.enabled && !discoveryFailed) {
+			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { interestCategories: true } });
+			if (publicCategory(meta, feed.category)) {
+				await setTimeout(350);
+				const data = await this.json(feed.url).catch(() => null);
+				const candidates = feedCandidates(row.provider, row.cursor, data, feed).filter(url => !urls.includes(url));
+				if (candidates.length) {
+					const known = await worksRepo.find({ where: { sourceUrl: In(candidates) }, select: { sourceUrl: true } });
+					const seen = new Set(known.map(work => work.sourceUrl));
+					for (const url of candidates) {
+						if (!seen.has(url)) supplemental.add(url);
+						if (supplemental.size >= Math.max(2, 6 - urls.length)) break;
+					}
+					urls.splice(6 - supplemental.size, supplemental.size, ...supplemental);
+				}
+			}
+		}
 		for (const work of existing) if (work.sourceUrl) urls.push(work.sourceUrl);
 		// Keep a bounded retry list in the same transaction as the lease history.
 		// Two priority slots leave room for normal rotation even during an outage.
@@ -266,7 +299,9 @@ export class WorkSyncService {
 				pending.delete(source);
 				if (record(data).nsfw === true || record(data).sensitive === true) blocked.push(source);
 				const item = readWork(row.provider, data);
-				if (item?.sourceUrl === source && (bgm || existing.some(work => work.sourceUrl === source) || matchesWorkTerm(term, item))) items.push(item);
+				if (item?.sourceUrl === source && (supplemental.has(source)
+					? item.category === feed.category && item.year && item.cover && (!feed.year || item.year === feed.year)
+					: bgm || existing.some(work => work.sourceUrl === source) || matchesWorkTerm(term, item))) items.push(item);
 				else report.skipped++;
 			} catch {
 				if (bgm && row.enabled) {

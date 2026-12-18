@@ -113,6 +113,11 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/community-pulse',
 		active: currentPage.value?.route.name === 'community-pulse',
 	}, {
+		icon: 'ti ti-messages',
+		text: i18n.ts._roomModeration.title,
+		to: '/admin/chat-rooms',
+		active: currentPage.value?.route.name === 'chat-rooms',
+	}, {
 		icon: 'ti ti-exclamation-circle',
 		text: i18n.ts.abuseReports,
 		to: '/admin/abuses',

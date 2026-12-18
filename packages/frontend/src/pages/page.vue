@@ -325,7 +325,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: page.value ? page.value.title || page.value.name : i18n.ts.pages,
+	title: page.value ? page.value.title || page.value.name : i18n.ts._communityTools.pages,
 	...page.value ? {
 		avatar: page.value.user,
 		path: `/@${page.value.user.username}/pages/${page.value.name}`,

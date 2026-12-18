@@ -34,6 +34,9 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
+		excludeJoined: { type: 'boolean', default: false },
+		suggested: { type: 'boolean', default: false },
+		topics: { type: 'array', maxItems: 12, items: { type: 'string', minLength: 1, maxLength: 64 } },
 		query: { type: 'string', maxLength: 100 },
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
@@ -55,7 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
-			const rooms = await this.chatService.getDiscoverableRoomsWithPagination(me.id, ps.limit, ps.query ?? null, sinceId, untilId);
+			const rooms = await this.chatService.getDiscoverableRoomsWithPagination(me.id, ps.limit, ps.query ?? null, sinceId, untilId, ps);
 			return await this.chatEntityService.packRooms(rooms, me);
 		});
 	}

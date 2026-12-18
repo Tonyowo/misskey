@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkInfo v-if="$i.isLocked"><SearchText>{{ i18n.ts._followApproval.inactiveDescription }}</SearchText></MkInfo>
 								<MkDisableSection :disabled="$i.isLocked">
 									<div class="_gaps_m">
-										<div v-for="setting in followApprovalSettings" :key="setting.key" class="_gaps_s">
+										<div v-for="setting in visibleFollowApprovalSettings" :key="setting.key" class="_gaps_s">
 											<MkSelect v-model="setting.mode" :items="followApprovalModes" @update:modelValue="saveFollowApproval(setting)">
 												<template #label>{{ setting.label }}</template>
 												<template #caption>{{ setting.caption }}</template>
@@ -296,6 +296,9 @@ const followApprovalSettings = ref<FollowApprovalSetting[]>([
 	},
 ]);
 
+const visibleFollowApprovalSettings = computed(() => followApprovalSettings.value.filter(setting =>
+	instance.federation !== 'none' || setting.key === 'followApprovalLocalSeconds'));
+
 const followApprovalModes = [
 	{ label: i18n.ts._followApproval.useDefault, value: 'default' },
 	{ label: i18n.ts.disabled, value: 'disabled' },
@@ -521,7 +524,7 @@ async function saveMain() {
 	if (busy.value) return;
 	const next = mainValues();
 	const changes = changedSettings(savedMain, next);
-	if (!Object.keys(changes).length) return os.success();
+	if (!Object.keys(changes).length) return;
 	busy.value = true;
 	try {
 		if (changes.isLocked === false) {

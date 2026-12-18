@@ -7,6 +7,8 @@ import type { Router } from '@/router.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { isLocalLookup } from '@/utility/local-lookup.js';
+import { instance } from '@/instance.js';
 import { mainRouter } from '@/router.js';
 import { acct } from '@@/js/user.js';
 
@@ -18,6 +20,11 @@ export async function lookup(router?: Router) {
 	});
 	const query = temp ? temp.trim() : '';
 	if (canceled || query.length <= 1) return;
+
+	if (instance.federation === 'none' && !query.startsWith('#') && !isLocalLookup(query)) {
+		await os.alert({ type: 'info', text: i18n.ts._communityLayout.localOnly });
+		return;
+	}
 
 	if (query.startsWith('@') && !query.includes(' ')) {
 		_router.pushByPath(`/${query}`);

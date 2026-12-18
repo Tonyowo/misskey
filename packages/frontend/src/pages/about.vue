@@ -38,7 +38,7 @@ const props = withDefaults(defineProps<{
 	initialTab: 'overview',
 });
 
-const tab = ref(props.initialTab);
+const tab = ref('overview');
 
 watch(tab, () => {
 	if (tab.value === 'charts') {
@@ -61,9 +61,13 @@ const headerTabs = computed(() => [{
 	icon: 'ti ti-whirl',
 }] : []), {
 	key: 'charts',
-	title: i18n.ts.charts,
+	title: i18n.ts._communityGuide.stats,
 	icon: 'ti ti-chart-line',
 }]);
+
+watch(() => props.initialTab, key => {
+	tab.value = headerTabs.value.some(item => item.key === key) ? key : 'overview';
+}, { immediate: true });
 
 definePage(() => ({
 	title: i18n.ts._communityLayout.about,

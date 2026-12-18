@@ -170,6 +170,7 @@ export interface AdminEventTypes {
 }
 
 export interface ChatEventTypes {
+	roomModerated: null;
 	message: Packed<'ChatMessageLite'>;
 	deleted: Packed<'ChatMessageLite'>['id'];
 	react: {

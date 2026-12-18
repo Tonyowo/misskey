@@ -65,7 +65,7 @@ test.describe('After setup instance', () => {
 		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeTruthy();
 
 		await locateMkSwitch(page, 'signup-rules-server-agree').click();
-		await page.getByTestId('modal-dialog-ok').click();
+		await test.expect(page.getByTestId('modal-dialog-ok')).toHaveCount(0);
 		await page.getByTestId('signup-rules-continue').click();
 
 		test.expect(await page.getByTestId('signup-submit').isDisabled()).toBeTruthy();
@@ -97,7 +97,7 @@ test.describe('After setup instance', () => {
 		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeTruthy();
 
 		await locateMkSwitch(page, 'signup-rules-server-agree').click();
-		await page.getByTestId('modal-dialog-ok').click();
+		await test.expect(page.getByTestId('modal-dialog-ok')).toHaveCount(0);
 		test.expect(await page.getByTestId('signup-rules-continue').isDisabled()).toBeFalsy();
 		await page.getByTestId('signup-rules-continue').click();
 

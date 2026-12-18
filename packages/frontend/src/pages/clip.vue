@@ -71,6 +71,7 @@ import MkButton from '@/components/MkButton.vue';
 import { clipsCache } from '@/cache.js';
 import { isSupportShare } from '@/utility/navigator.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { prefer } from '@/preferences.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { assertServerContext, serverContext } from '@/server-context.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -217,7 +218,9 @@ function clipActions(anchor: EventTarget | null): MenuButton[] {
 				action: () => {
 					copyToClipboard(`${url}/clips/${target.id}`);
 				},
-			}, {
+			});
+
+			if (prefer.s.devMode) menuItems.push({
 				icon: 'ti ti-code',
 				text: i18n.ts.embed,
 				action: () => {

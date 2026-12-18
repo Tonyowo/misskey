@@ -42,6 +42,7 @@ import { topicName } from '@/utility/community-topics.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { i18n } from '@/i18n.js';
+import { isLocalLookup } from '@/utility/local-lookup.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
@@ -75,8 +76,9 @@ async function search() {
 	if (query == null || query === '') return;
 	history.add(query);
 
+	const allowLookup = instance.federation !== 'none' || isLocalLookup(query);
 	//#region AP lookup
-	if (query.startsWith('https://') && !query.includes(' ')) {
+	if (allowLookup && query.startsWith('https://') && !query.includes(' ')) {
 		const confirm = await os.confirm({
 			type: 'info',
 			text: i18n.ts.lookupConfirm,
@@ -93,7 +95,7 @@ async function search() {
 			if (res.type === 'User') {
 				router.push('/@:acct/:page?', {
 					params: {
-						acct: `${res.object.username}@${res.object.host}`,
+						acct: res.object.host == null ? res.object.username : `${res.object.username}@${res.object.host}`,
 					},
 				});
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -111,7 +113,7 @@ async function search() {
 	//#endregion
 
 	if (query.length > 1 && !query.includes(' ')) {
-		if (query.startsWith('@')) {
+		if (allowLookup && query.startsWith('@')) {
 			const confirm = await os.confirm({
 				type: 'info',
 				text: i18n.ts.lookupConfirm,

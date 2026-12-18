@@ -4,7 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="image.comment ?? image.name" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
+<div v-if="!hide && (failed || !url)" :class="$style.failed" data-note-click-ignore>
+	<span role="status"><i class="ti ti-photo-off" aria-hidden="true"></i> {{ i18n.ts._communityViewing.imageUnavailable }}</span>
+	<div v-if="controls" :class="$style.failedActions">
+		<button v-if="url" class="_button" type="button" @click.stop.prevent="failed = false"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</button>
+		<button v-if="disableImageLink" class="_button" type="button" @click.stop.prevent="onClick">{{ i18n.ts._communityViewing.originalImage }}</button>
+		<a v-else-if="image.url" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop>{{ i18n.ts._communityViewing.originalImage }}</a>
+	</div>
+</div>
+<div v-else :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="image.comment ?? image.name" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
 	<component
 		:is="disableImageLink ? 'div' : 'a'"
 		v-bind="disableImageLink ? {
@@ -32,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:style="hide ? 'filter: brightness(0.7);' : null"
 			:class="$style.image"
 			:marker="marker"
+			@error="failed = true"
 		/>
 		<div
 			v-else-if="hide"
@@ -49,6 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:title="image.comment || image.name"
 			:class="$style.image"
 			:data-marker="marker"
+			@error="failed = true"
 		/>
 	</component>
 	<template v-if="hide">
@@ -119,8 +129,13 @@ const url = computed(() => (props.raw || prefer.s.loadRawImages)
 	? props.image.url
 	: prefer.s.disableShowingAnimatedImages
 		? getStaticImageUrl(props.image.url)
-		: props.image.thumbnailUrl!,
+		: props.image.thumbnailUrl || props.image.url,
 );
+
+const failed = ref(false);
+watch([url, hide, () => props.image.id], () => {
+	failed.value = false;
+});
 
 async function onClick(ev: PointerEvent | KeyboardEvent) {
 	if (!props.controls) {
@@ -169,6 +184,37 @@ defineExpose<MediaComponentExposes>({
 </script>
 
 <style lang="scss" module>
+.failed {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: safe center;
+	width: 100%;
+	height: 100%;
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-fg);
+	font-size: 0.85em;
+	text-align: center;
+	overflow: auto;
+}
+
+.failedActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	position: relative;
+	z-index: 2;
+
+	> button, > a {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+		padding-inline: 10px;
+		color: var(--MI_THEME-accent);
+	}
+}
+
 .hidden {
 	position: relative;
 }

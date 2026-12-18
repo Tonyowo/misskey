@@ -145,6 +145,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<CodeDiff :context="5" :hideHeader="true" :oldString="JSON5.stringify(log.info.before, null, '\t')" :newString="JSON5.stringify(log.info.after, null, '\t')" language="javascript" maxHeight="300px"/>
 			</div>
 		</template>
+		<template v-else-if="log.type === 'moderateChatRoom'">
+			<div>{{ i18n.ts._roomModeration[log.info.action] }} · {{ log.info.roomId }}</div>
+			<div v-if="log.info.userId">{{ i18n.ts.user }} · {{ log.info.userId }}</div>
+			<div v-if="log.info.messageId">{{ log.info.messageId }}</div>
+			<div v-if="log.info.reason">{{ log.info.reason }}</div>
+		</template>
 		<template v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'">
 			<div>{{ i18n.ts.user }}: {{ log.info.userId }}</div>
 			<div :class="$style.diff">

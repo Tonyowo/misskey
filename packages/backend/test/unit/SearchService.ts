@@ -280,8 +280,20 @@ describe('SearchService', () => {
 				const localResult = await ctx.service.searchNote('hello', me, { host: '.' }, { limit: 10 });
 				expect(localResult.map(note => note.id)).toEqual([localNote.id]);
 
-				const remoteResult = await ctx.service.searchNote('hello', me, { host: 'example.com' }, { limit: 10 });
-				expect(remoteResult.map(note => note.id)).toEqual([remoteNote.id]);
+				const settings = ctx.app.get(DI.meta);
+				const previous = settings.federation;
+				try {
+					settings.federation = 'none';
+					expect((await ctx.service.searchNote('hello', me, {}, { limit: 10 })).map(n => n.id)).toEqual([localNote.id]);
+					expect(await ctx.service.searchNote('hello', me, { host: 'example.com' }, { limit: 10 })).toEqual([]);
+					for (const mode of ['all', 'specified'] as const) {
+						settings.federation = mode;
+						const remoteResult = await ctx.service.searchNote('hello', me, { host: 'example.com' }, { limit: 10 });
+						expect(remoteResult.map(note => note.id)).toEqual([remoteNote.id]);
+					}
+				} finally {
+					settings.federation = previous;
+				}
 			});
 
 			describe('date range', () => {

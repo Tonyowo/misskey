@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.dialog]: dialogMode }]"
+	:class="[$style.root, { [$style.dialog]: dialogMode, [$style.quick]: quick }]"
 	@dragover.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_buttonPrimary" style="padding: 4px; border-radius: 8px;" :disabled="isEditing" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
 			</div>
 		</div>
-		<MkInfo v-if="!dialogMode && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
+		<MkInfo v-if="!dialogMode && !quick && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 			<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 		</MkInfo>
 		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
@@ -151,13 +151,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"
 			/>
 		</div>
-		<div v-if="(dialogMode || withHashtags) && suggestions.length" :class="$style.trends">
+		<div v-if="withHashtags && suggestions.length" :class="$style.trends">
 			<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
 			<button v-for="tag in suggestions" :key="tag" class="_button" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 		</div>
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 		<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
-		<MkInfo v-if="hasReplyVisibleContentInText">{{ i18n.ts.replyVisibleLocalOnly }}</MkInfo>
+		<MkInfo v-if="hasReplyVisibleContentInText">{{ !canAddReplyVisible ? i18n.ts._reviewUi.editLimit : instance.federation === 'none' ? i18n.ts._reviewUi.replyHint : i18n.ts.replyVisibleLocalOnly }}</MkInfo>
 		<MkInfo v-if="publishUnknown" warn>{{ i18n.ts._community.publishUnknown }} <MkA class="_link" :to="`/@${$i.username}`">{{ i18n.ts._community.myProfile }}</MkA><MkButton small @click="confirmPublishChecked">{{ i18n.ts.retry }}</MkButton></MkInfo>
 	</div>
 	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
@@ -166,9 +166,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button ref="emojiButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.emoji }}</span></button>
 			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
+			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
 			<template v-if="dialogMode">
-				<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i></button>
-				<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.useCw" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i></button>
 				<button ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 				<button class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
 			</template>
@@ -176,11 +175,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
-			<button class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
+			<button v-if="!quick" class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
 			<button v-if="!isEditing && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
 			<button class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
 			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-books" aria-hidden="true"></i> {{ i18n.ts._kuping.insertWork }}</button>
-			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
+			<button v-if="canAddReplyVisible" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
@@ -245,7 +244,7 @@ import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { useRouter } from '@/router.js';
-import { restrictAudience } from '@/utility/post-audience.js';
+import { localReactionAcceptance, restrictAudience } from '@/utility/post-audience.js';
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
@@ -269,6 +268,7 @@ const MAX_NOTE_FILES = 18;
 const props = withDefaults(defineProps<PostFormProps & {
 	dialogMode?: boolean;
 	fixed?: boolean;
+	quick?: boolean;
 	autofocus?: boolean;
 	freezeAfterPosted?: boolean;
 	mock?: boolean;
@@ -310,7 +310,9 @@ const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
 const useCw = ref<boolean>(!!props.initialCw);
 const showPreview = ref(store.s.showPreview);
-watch(showPreview, () => store.set('showPreview', showPreview.value));
+watch(showPreview, () => {
+	if (!props.mock) store.set('showPreview', showPreview.value);
+});
 const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const cw = ref<string | null>(props.initialCw ?? null);
@@ -322,6 +324,7 @@ if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
 }
 const reactionAcceptance = ref(store.s.reactionAcceptance);
+const displayedAcceptance = computed(() => localReactionAcceptance(reactionAcceptance.value, instance.federation === 'none'));
 const scheduledAt = ref<number | null>(null);
 const draghover = ref(false);
 const quoteId = ref<string | null>(null);
@@ -334,6 +337,7 @@ const justEndedComposition = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
 const targetChannel = shallowRef(props.channel);
+const canAddReplyVisible = computed(() => !props.editNote || props.editNote.localOnly);
 const hasReplyVisibleContentInText = computed(() => text.value.includes('$[replyVisible'));
 const isLocalOnlyForcedByReplyVisible = computed(() => hasReplyVisibleContentInText.value && !isEditing.value);
 const inheritedLocalOnly = computed(() => replyTargetNote.value?.localOnly || renoteTargetNote.value?.localOnly);
@@ -530,7 +534,7 @@ const suggestions = computed(() => {
 });
 
 async function toggleTopics() {
-	if (!props.dialogMode) {
+	if (!props.dialogMode || (withHashtags.value && !hashtags.value.trim())) {
 		withHashtags.value = !withHashtags.value;
 		return;
 	}
@@ -545,7 +549,7 @@ function removeTopic(tag: string) {
 	if (!hashtags.value.trim()) withHashtags.value = false;
 }
 
-watch(() => props.dialogMode || withHashtags.value, async visible => {
+watch(withHashtags, async visible => {
 	if (!visible || trends.value.length || props.mock) return;
 	try {
 		trends.value = topicNames((await misskeyApiGet('hashtags/trend')).map(item => item.tag)).slice(0, 8);
@@ -795,7 +799,7 @@ function setVisibility() {
 	}, {
 		changeVisibility: v => {
 			visibility.value = v;
-			if (prefer.s.rememberNoteVisibility) {
+			if (!props.mock && prefer.s.rememberNoteVisibility) {
 				store.set('visibility', visibility.value);
 			}
 		},
@@ -837,13 +841,13 @@ async function toggleLocalOnly() {
 		if (confirm.canceled) return;
 		if (confirm.result === 'no') return;
 
-		if (confirm.result === 'neverShow') {
+		if (!props.mock && confirm.result === 'neverShow') {
 			miLocalStorage.setItem('neverShowLocalOnlyInfo', 'true');
 		}
 	}
 
 	localOnly.value = !localOnly.value;
-	if (prefer.s.rememberNoteVisibility) {
+	if (!props.mock && prefer.s.rememberNoteVisibility) {
 		store.set('localOnly', localOnly.value);
 	}
 }
@@ -853,12 +857,12 @@ async function toggleReactionAcceptance() {
 		title: i18n.ts.reactionAcceptance,
 		items: [
 			{ value: null, label: i18n.ts.all },
-			{ value: 'likeOnlyForRemote' as const, label: i18n.ts.likeOnlyForRemote },
+			...(instance.federation === 'none' ? [] : [{ value: 'likeOnlyForRemote' as const, label: i18n.ts.likeOnlyForRemote }]),
 			{ value: 'nonSensitiveOnly' as const, label: i18n.ts.nonSensitiveOnly },
-			{ value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' as const, label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote },
+			...(instance.federation === 'none' ? [] : [{ value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' as const, label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote }]),
 			{ value: 'likeOnly' as const, label: i18n.ts.likeOnly },
 		],
-		default: reactionAcceptance.value,
+		default: displayedAcceptance.value,
 	});
 	if (select.canceled) return;
 	reactionAcceptance.value = select.result;
@@ -869,7 +873,7 @@ function showOtherSettings() {
 	let reactionAcceptanceIcon = 'ti ti-icons';
 	let reactionAcceptanceCaption = '';
 
-	switch (reactionAcceptance.value) {
+	switch (displayedAcceptance.value) {
 		case 'likeOnly':
 			reactionAcceptanceIcon = 'ti ti-heart _love';
 			reactionAcceptanceCaption = i18n.ts.likeOnly;
@@ -909,7 +913,7 @@ function showOtherSettings() {
 	}];
 
 	const menuItems: MenuItem[] = props.dialogMode ? [] : advanced;
-	if (!isEditing.value) {
+	if (!props.mock && !isEditing.value) {
 		if (!props.dialogMode) menuItems.push({ type: 'divider' });
 		menuItems.push({
 			type: 'button',
@@ -1005,13 +1009,14 @@ function showOtherSettings() {
 	});
 
 	if (props.dialogMode) {
-		advanced.unshift({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive },
-			{ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
+		if (canAddReplyVisible.value) advanced.unshift({ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
+		advanced.unshift({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
 		if (showAddMfmFunction.value) advanced.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
 		if (postFormActions.length) advanced.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
 		if (!targetChannel.value) advanced.push({ icon: 'ti ti-help-circle', text: i18n.ts._postForm.showHowToUse, action: showTour });
 		menuItems.unshift({ icon: 'ti ti-books', text: i18n.ts._kuping.insertWork, action: insertWork });
-		menuItems.unshift({ icon: 'ti ti-eye-off', text: i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
+		if (!isEditing.value) menuItems.unshift({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
+		menuItems.unshift({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
 		menuItems.push({ type: 'parent', icon: 'ti ti-adjustments', text: i18n.ts._community.advanced, children: advanced });
 	}
 	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools } : undefined);
@@ -1344,10 +1349,10 @@ async function post(ev?: PointerEvent) {
 
 		if (props.mock) return;
 
-		if (isEditing.value && hasReplyVisibleContentInText.value && !localOnly.value) {
+		if (hasReplyVisibleContentInText.value && !canAddReplyVisible.value) {
 			os.alert({
 				type: 'error',
-				text: String(i18n.ts.replyVisibleLocalOnly),
+				text: i18n.ts._reviewUi.editLimit,
 			});
 			return;
 		}
@@ -1581,18 +1586,6 @@ function sanitizeReplyVisibleContent(value: string) {
 	return value.trim().replaceAll(']', '］');
 }
 
-async function showReplyVisibleLocalOnlyTip() {
-	const key = 'neverShowReplyVisibleLocalOnlyInfo';
-	if (miLocalStorage.getItem(key) === 'true') return;
-
-	await os.alert({
-		type: 'info',
-		title: String(i18n.ts.replyVisible),
-		text: String(i18n.ts.replyVisibleLocalOnly),
-	});
-	miLocalStorage.setItem(key, 'true');
-}
-
 function openReplyVisibleDialog(defaultValue: string): Promise<{ canceled: true } | { canceled: false; result: string }> {
 	return new Promise(resolve => {
 		const { dispose } = os.popup(MkPostFormReplyVisibleDialog, {
@@ -1640,7 +1633,6 @@ async function insertReplyVisible() {
 	const pos = Math.min(selection.start, selection.end);
 	const posEnd = Math.max(selection.start, selection.end);
 	const selectedText = text.value.substring(pos, posEnd);
-	await showReplyVisibleLocalOnlyTip();
 	const dialogResult = await openReplyVisibleDialog(selectedText);
 
 	if (dialogResult.canceled) return;
@@ -2070,6 +2062,13 @@ async function retryUpload() {
 }
 
 async function canClose() {
+	if (props.quick) {
+		if (submitting.value || posting.value || restoringDraft.value) return false;
+		if (draftStatus.value === 'failed') {
+			const { canceled } = await os.confirm({ type: 'warning', text: labels.failed, danger: true, okText: i18n.ts.discard });
+			if (canceled) return false;
+		}
+	}
 	if (savingCloudDraft.value && !uploader.uploading.value) return false;
 	if (!uploader.allItemsUploaded.value) {
 		const { canceled } = await os.confirm({
@@ -2430,6 +2429,10 @@ html[data-color-scheme=light] .preview {
 	border-top: 1px solid var(--MI_THEME-divider);
 }
 
+.quick .footerLeft {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .footerButton {
 	display: flex;
 	flex-direction: column;
@@ -2629,7 +2632,7 @@ html[data-color-scheme=light] .preview {
 	.footer { flex: none; padding: 0; }
 	.footerLeft {
 		padding: 0 12px;
-		grid-template-columns: repeat(7, 46px) 1fr;
+		grid-template-columns: repeat(5, 46px) 1fr;
 		align-items: center;
 		min-height: 56px;
 		button[aria-pressed=true] { color: var(--MI_THEME-accent); }
@@ -2673,7 +2676,7 @@ html[data-color-scheme=light] .preview {
 	@container (max-width: 480px) {
 		.footerLeft {
 			padding: 0 5px;
-			grid-template-columns: repeat(7, minmax(0, 1fr)) auto;
+			grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
 			min-height: 52px;
 			button:last-child {
 				padding-inline: 6px;

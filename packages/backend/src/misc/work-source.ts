@@ -110,8 +110,10 @@ export function readWork(provider: Provider, input: unknown) {
 	if (!stem) return null;
 	const suffix = topicSuffix.get(category);
 	const tag = suffix ? [...stem].slice(0, 45).join('') + '_' + suffix : /^\d+$/.test(stem) ? category + '_' + stem.slice(0, 40) : stem;
-	const image = clean(bgm ? record(row.images).large : row.cover_image_url, 1024);
-	const cover = /^https:\/\/(?:lain\.bgm\.tv|neodb\.social)\//.test(image) ? image : '';
+	const images = record(row.images);
+	const cover = (bgm ? [images.large, images.common, images.medium, images.small] : [row.cover_image_url])
+		.map(value => clean(value, 1025))
+		.find(url => url.length <= 1024 && /^https:\/\/(?:lain\.bgm\.tv|neodb\.social)\//.test(url)) ?? '';
 	const date = String(bgm ? row.date : row.year ?? row.release_date ?? row.pub_year ?? row.release_year);
 	const year = /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : 0;
 	const count = category === 'anime' || category === 'tv' ? (bgm ? row.eps : row.episode_count) : 0;
@@ -122,4 +124,38 @@ export function readWork(provider: Provider, input: unknown) {
 		aliases: original !== title ? original : '',
 		description: clean(bgm ? row.summary : row.description, 1200),
 	};
+}
+
+// Supplemental feeds never provide trusted metadata. Only the canonical detail
+// endpoint can confirm an identity, its visibility and its current fields.
+const trends = [
+	['movie', 'film'], ['game', 'game'], ['book', 'book'], ['music', 'music'], ['tv', 'tv'],
+] as const;
+
+export function discoveryFeed(provider: Provider, cursor: number, now = Date.now()) {
+	if (provider === 'bangumi') {
+		// Alternate the current calendar year in China with all-time hits.
+		const year = cursor % 2 === 0 ? new Date(now + 8 * 3600000).getUTCFullYear() : null;
+		const offset = (Math.floor(cursor / 2) % (year ? 36 : 300)) * 2;
+		const url = 'https://api.bgm.tv/v0/subjects?type=2&sort=rank&limit=12&offset=' + offset;
+		return { url: year ? url + '&year=' + year : url, category: 'anime', year };
+	}
+	const [path, category] = trends[cursor % trends.length];
+	return { url: 'https://neodb.social/api/trending/' + path + '/', category, year: null };
+}
+
+export function feedCandidates(provider: Provider, cursor: number, response: unknown, feed = discoveryFeed(provider, cursor)) {
+	const rows = provider === 'bangumi' ? record(response).data : response;
+	if (!Array.isArray(rows)) return [];
+	const { category, year } = feed;
+	const urls = new Set<string>();
+	for (const value of rows.slice(0, 100)) {
+		const item = readWork(provider, value);
+		if (item?.category === category && item.cover && (!year || item.year === year)) urls.add(item.sourceUrl);
+	}
+	// NeoDB lists omit years. Validate them on detail and rotate past
+	// incomplete candidates so a bad first entry cannot starve the feed.
+	const entries = [...urls];
+	const start = provider === 'neodb' && entries.length ? Math.floor(cursor / trends.length) * 2 % entries.length : 0;
+	return [...entries.slice(start), ...entries.slice(0, start)];
 }

@@ -7,11 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader :class="frame.bar" :title="i18n.ts.channel" fallback="/explore">
-			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button class="_button" :aria-label="i18n.ts.search" :aria-pressed="tab === 'search'" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<div :class="[frame.body, ui.body]">
+		<div v-if="$i" :class="[frame.tabs, $style.tabs]" role="group" :aria-label="i18n.ts.channel">
+			<button v-for="item in headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}</button>
+			<MkA v-if="(tab === 'home' || tab === 'owned') && $i.policies.canCreateChannel" :class="[ui.action, $style.create]" to="/channels/new"><i class="ti ti-plus" aria-hidden="true"></i> {{ labels.newChannel }}</MkA>
+		</div>
 		<template v-if="tab === 'home'">
+			<p :class="$style.hint">{{ i18n.ts._creationHub.channel }}</p>
 			<MkPagination v-slot="{ items }" :paginator="featuredPaginator">
 				<MkA :class="ui.hero" :to="'/channels/' + items[0].id">
 					<img v-if="items[0].bannerUrl && !items[0].isSensitive && !prefer.s.dataSaver.media" :class="ui.cover" :src="items[0].bannerUrl" alt="" referrerpolicy="no-referrer"/>
@@ -22,15 +27,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span :class="ui.action">{{ labels.enterChannel }}</span>
 					</div>
 				</MkA>
-				<div v-if="!$i">
+				<div>
 					<MkChannelPreview v-for="item in items.slice(1)" :key="item.id" compact :channel="item"/>
 				</div>
 			</MkPagination>
 		</template>
-		<h2 v-if="tab !== 'home' || $i" :class="[frame.heading, ui.heading]">
-			{{ tab === 'home' ? labels.myChannels : headerTabs.find(item => item.key === tab)?.title }}
-			<MkA v-if="(tab === 'home' || tab === 'owned') && $i?.policies.canCreateChannel" :class="ui.action" to="/channels/new">{{ labels.newChannel }}</MkA>
-		</h2>
 		<div v-if="tab === 'search'" class="_gaps">
 			<div class="_gaps">
 				<MkInput v-model="searchQuery" :large="true" :autofocus="true" type="search" :ariaLabel="i18n.ts.search" @enter="search">
@@ -61,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<template #empty>
 				<MkResult type="empty">
-					<button v-if="tab !== 'featured'" class="_button _link" @click="tab = 'featured'">{{ i18n.ts._community.allChannels }}</button>
+					<button class="_button _link" @click="tab = 'home'">{{ i18n.ts._community.allChannels }}</button>
 				</MkResult>
 			</template>
 		</MkPagination>
@@ -70,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onMounted, ref, shallowRef } from 'vue';
+import { computed, markRaw, ref, shallowRef, watch } from 'vue';
 import MkChannelPreview from '@/components/MkChannelPreview.vue';
 import MkChannelList from '@/components/MkChannelList.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -83,7 +84,6 @@ import { i18n } from '@/i18n.js';
 import ui from './discovery.module.scss';
 import frame from './library/library.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
-import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { Paginator } from '@/utility/paginator.js';
 import { $i } from '@/i.js';
@@ -93,20 +93,26 @@ const labels = i18n.ts._communityDiscovery;
 type SearchType = 'nameAndDescription' | 'nameOnly';
 
 const props = defineProps<{
-	query: string;
+	query?: string;
 	type?: SearchType;
 }>();
 
 const key = ref('');
-const tab = ref('home');
+const tab = ref(props.query?.trim() ? 'search' : 'home');
+let previousTab = 'home';
+
+function toggleSearch() {
+	if (tab.value === 'search') {
+		tab.value = previousTab;
+	} else {
+		previousTab = tab.value;
+		tab.value = 'search';
+	}
+}
+
 const searchQuery = ref('');
 const searchType = ref<SearchType>('nameAndDescription');
 const channelPaginator = shallowRef();
-
-onMounted(() => {
-	searchQuery.value = props.query ?? '';
-	searchType.value = props.type ?? 'nameAndDescription';
-});
 
 const featuredPaginator = markRaw(new Paginator('channels/featured', {
 	limit: 10,
@@ -149,48 +155,47 @@ async function search() {
 	key.value = query + type;
 }
 
+watch(() => [props.query, props.type] as const, ([query, type]) => {
+	searchQuery.value = query?.trim() ?? '';
+	searchType.value = type === 'nameOnly' ? type : 'nameAndDescription';
+	tab.value = searchQuery.value ? 'search' : 'home';
+	search();
+}, { immediate: true });
+
 const list = computed(() => {
-	if (tab.value === 'featured') return featuredPaginator;
 	if (!$i) return null;
 	if (tab.value === 'favorites') return favoritesPaginator;
 	if (tab.value === 'following') return followingPaginator;
-	return ownedPaginator;
+	return tab.value === 'owned' ? ownedPaginator : null;
 });
 
-function menu(ev: MouseEvent) {
-	os.popupMenu(headerTabs.filter(item => item.key !== tab.value && ($i || ['home', 'featured', 'search'].includes(item.key))).map(item => ({
-		text: item.title, icon: item.icon, action: () => { tab.value = item.key; },
-	})), ev.currentTarget as HTMLElement);
-}
-
-const headerTabs = [{
-	key: 'home',
-	title: i18n.ts.channel,
-	icon: 'ti ti-device-tv',
-}, {
-	key: 'search',
-	title: i18n.ts.search,
-	icon: 'ti ti-search',
-}, {
-	key: 'featured',
-	title: i18n.ts._channel.featured,
-	icon: 'ti ti-comet',
-}, {
-	key: 'favorites',
-	title: i18n.ts.favorites,
-	icon: 'ti ti-star',
-}, {
-	key: 'following',
-	title: i18n.ts._channel.following,
-	icon: 'ti ti-eye',
-}, {
-	key: 'owned',
-	title: i18n.ts._channel.owned,
-	icon: 'ti ti-edit',
-}];
+const headerTabs = [
+	{ key: 'home', title: i18n.ts._channel.featured },
+	{ key: 'following', title: i18n.ts._community.following },
+	{ key: 'favorites', title: i18n.ts.favorites },
+	{ key: 'owned', title: i18n.ts._creationHub.mine },
+];
 
 definePage(() => ({
 	title: i18n.ts.channel,
 	icon: 'ti ti-device-tv',
 }));
 </script>
+
+<style lang="scss" module>
+.hint {
+	margin: 12px 0;
+	font-size: .93em;
+	line-height: 1.6;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
+div.tabs {
+	margin-bottom: 14px;
+	button { min-height: 44px; padding-inline: 9px; }
+}
+.create {
+	margin-inline-start: auto;
+	min-height: 44px;
+}
+</style>

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<!-- eslint-disable-next-line vue/no-v-html -->
 		<div v-if="instance.description" :class="$style.description" v-html="instance.description"></div>
 		<p v-else :class="$style.description">{{ labels.tagline }}</p>
-		<MkInfo v-if="instance.disableRegistration" warn>{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
+		<MkInfo v-if="instance.disableRegistration">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
 		<div :class="$style.actions">
 			<MkButton type="routerLink" primary rounded large full :class="$style.browse" :to="showTimeline ? '/timeline' : '/explore'">
 				<i class="ti ti-compass" aria-hidden="true"></i> {{ labels.browse }}

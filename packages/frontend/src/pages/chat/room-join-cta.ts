@@ -6,7 +6,29 @@
 import { i18n } from '@/i18n.js';
 type ChatAvailability = 'available' | 'readonly' | 'unavailable';
 
-type RoomJoinState = {
+type Capacity = { isPaused?: boolean; memberCount?: number; maxMembers?: number };
+
+export function roomJoinBlock(room: Capacity): string | null {
+	if (room.isPaused) return i18n.ts._roomModeration.paused;
+	if (room.memberCount != null && room.maxMembers != null && room.memberCount >= room.maxMembers) return i18n.ts._roomDaily.full;
+	return null;
+}
+
+export function parseRoomLink(input: string, site: string) {
+	try {
+		const parsed = new URL(input, site);
+		if (parsed.origin !== new URL(site).origin || parsed.username || parsed.password) return null;
+		const match = parsed.pathname.match(/^\/chat\/room\/([A-Za-z0-9_-]+)\/?$/);
+		const inviteCode = parsed.searchParams.get('inviteCode');
+		if (!match || (inviteCode != null && (!inviteCode.trim() || inviteCode.length > 64))) return null;
+		return { roomId: match[1], inviteCode };
+	} catch {
+		return null;
+	}
+}
+
+type RoomJoinState = Capacity & {
+	invitationExists?: boolean;
 	isJoined?: boolean;
 	joinPolicy: 'public' | 'request_required' | 'invite_only';
 	allowJoinRequest?: boolean;
@@ -14,7 +36,7 @@ type RoomJoinState = {
 };
 
 export type RoomJoinCta = {
-	action: 'join' | 'request' | 'cancel-request' | 'none';
+	action: 'accept' | 'request' | 'cancel-request' | 'none';
 	icon: string;
 	text: string;
 	primary: boolean;
@@ -39,6 +61,18 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 		};
 	}
 
+	const blocked = roomJoinBlock(room);
+	if (room.invitationExists && !blocked && !(chatDisabled && room.joinRequestExists)) {
+		return {
+			action: 'accept',
+			icon: 'ti ti-user-plus',
+			text: i18n.ts._groupChat.accept,
+			primary: true,
+			disabled: chatDisabled,
+			notice: chatDisabled ? chatUnavailableNotice : null,
+		};
+	}
+
 	if (room.joinRequestExists) {
 		return {
 			action: 'cancel-request',
@@ -50,18 +84,11 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 		};
 	}
 
-	if (room.joinPolicy === 'public') {
-		return {
-			action: 'join',
-			icon: 'ti ti-plus',
-			text: i18n.ts._groupChat.join,
-			primary: true,
-			disabled: chatDisabled,
-			notice: chatDisabled ? chatUnavailableNotice : null,
-		};
+	if (blocked) {
+		return { action: 'none', icon: 'ti ti-lock', text: blocked, primary: false, disabled: true, notice: blocked };
 	}
 
-	if (room.joinPolicy === 'request_required' && room.allowJoinRequest) {
+	if (room.joinPolicy !== 'invite_only' && room.allowJoinRequest) {
 		return {
 			action: 'request',
 			icon: 'ti ti-user-plus',
@@ -75,9 +102,9 @@ export function getRoomJoinCta(room: RoomJoinState, chatAvailability: ChatAvaila
 	return {
 		action: 'none',
 		icon: 'ti ti-lock',
-		text: room.joinPolicy === 'invite_only' ? i18n.ts._groupChat.invitation : i18n.ts._groupChat.closed,
+		text: i18n.ts._groupChat.closed,
 		primary: false,
 		disabled: true,
-		notice: room.joinPolicy === 'invite_only' ? i18n.ts._groupChat.requiresInvite : i18n.ts._groupChat.notAccepting,
+		notice: i18n.ts._groupChat.notAccepting,
 	};
 }

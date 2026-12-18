@@ -9,6 +9,7 @@ import type { UsersRepository } from '@/models/_.js';
 import { safeForSql } from "@/misc/safe-for-sql.js";
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -43,6 +44,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -60,6 +64,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('user.updatedAt > :date', { date: recent });
 			}
 
+			if (this.serverSettings.federation === 'none' && ps.origin === 'combined') query.andWhere('user.host IS NULL');
+			if (this.serverSettings.federation === 'none' && ps.origin === 'remote') return [];
 			if (ps.origin === 'local') {
 				query.andWhere('user.host IS NULL');
 			} else if (ps.origin === 'remote') {

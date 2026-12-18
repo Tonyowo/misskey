@@ -50,6 +50,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i :class="link.icon" aria-hidden="true"></i>{{ link.title }}
 				</MkA>
 			</div>
+			<details :class="$style.more">
+				<summary>{{ i18n.ts._creationHub.manage }}</summary>
+				<div :class="$style.tools">
+					<MkA v-for="item in creations" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
+				</div>
+			</details>
 			<MkA v-for="item in content" :key="item.to" :class="$style.row" :to="item.to">
 				<i :class="item.icon" aria-hidden="true"></i>
 				<div>{{ item.title }}<small>{{ item.hint }}</small></div>
@@ -57,14 +63,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</section>
 		<section class="_panel" :class="$style.section">
-			<MkA :class="$style.row" to="/settings">
-				<i class="ti ti-settings" aria-hidden="true"></i><div>{{ i18n.ts.settings }}</div><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
 			<h2>{{ i18n.ts._community.myTools }}</h2>
 			<div :class="$style.tools">
 				<MkA v-for="item in tools" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
-				<button v-if="openWidgets" class="_button" @click="openWidgets"><i class="ti ti-apps" aria-hidden="true"></i>{{ i18n.ts.widgets }}</button>
+				<MkA v-if="me.hasPendingReceivedFollowRequest" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts.followRequests }}</MkA>
 			</div>
+			<details :class="$style.more">
+				<summary>{{ i18n.ts._socialHub.more }}</summary>
+				<div :class="$style.tools">
+					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
+				</div>
+			</details>
 		</section>
 	</div>
 </PageWithHeader>
@@ -74,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import card from './profile-card.module.scss';
 import feed from './community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
-import { computed, inject, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { userPage } from '@@/js/user.js';
 import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -90,29 +99,35 @@ const banner = computed(() => {
 	return prefer.s.disableShowingAnimatedImages ? getStaticImageUrl(me.bannerUrl) : me.bannerUrl;
 });
 
-const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
 const labels = i18n.ts._communityProfile;
 const activity = [
 	{ tab: 'likes', icon: 'ti ti-heart', title: labels.liked },
 	{ tab: 'comments', icon: 'ti ti-message-circle', title: labels.commented },
 	{ tab: 'history', icon: 'ti ti-history', title: i18n.ts._communitySearch.history },
 ];
+const creations = [
+	{ title: i18n.ts._communityTools.pages, icon: 'ti ti-news', to: '/pages#my' },
+	{ title: i18n.ts._communityTools.gallery, icon: 'ti ti-photo', to: '/gallery#my' },
+	{ title: i18n.ts._communityTools.play, icon: 'ti ti-player-play', to: '/play#my' },
+];
+
 const content = [
-	{ title: i18n.ts._honors.title, hint: i18n.ts._honors.collection, icon: 'ti ti-medal', to: '/my/achievements' },
-	{ title: labels.saved, hint: i18n.ts._community.privateSaves, icon: 'ti ti-star', to: '/my/favorites' },
-	{ title: i18n.ts._community.collections, hint: labels.folders, icon: 'ti ti-paperclip', to: '/my/clips' },
-	{ title: labels.topics, hint: labels.updates, icon: 'ti ti-hash', to: '/explore#subscriptions' },
+	{ title: i18n.ts._kuping.library, hint: i18n.ts._kuping.name, icon: 'ti ti-books', to: '/works/library' },
+	{ title: labels.saved, hint: i18n.ts._community.collections, icon: 'ti ti-star', to: '/my/favorites' },
+	{ title: i18n.ts._communityLayout.mySubscriptions, hint: i18n.ts._community.topic, icon: 'ti ti-hash', to: '/explore#subscriptions' },
 	{ title: labels.drafts, hint: labels.devices, icon: 'ti ti-file-text', to: '/my/drafts' },
 ];
 
 const tools = [
+	{ title: i18n.ts._honors.title, icon: 'ti ti-medal', to: '/my/achievements' },
 	{ title: i18n.ts._communityGrowth.reports, icon: 'ti ti-shield-check', to: '/my/reports' },
 	...(iAmModerator ? [{ title: i18n.ts.controlPanel, icon: 'ti ti-dashboard', to: '/admin' }] : []),
-	...(iAmModerator ? [{ title: i18n.ts._communityModeration.panel, icon: 'ti ti-shield', to: '/admin/abuses' }] : []),
 	iAmAdmin ? { title: i18n.ts.drive, icon: 'ti ti-cloud', to: '/my/drive' } : { title: i18n.ts._mediaManager.media, icon: 'ti ti-photo', to: '/settings/drive/cleaner' },
+];
+
+const extra = [
 	{ title: i18n.ts.lists, icon: 'ti ti-list', to: '/my/lists' },
 	{ title: i18n.ts.antennas, icon: 'ti ti-antenna', to: '/my/antennas' },
-	{ title: i18n.ts.followRequests, icon: 'ti ti-user-plus', to: '/my/follow-requests' },
 ];
 
 definePage(() => ({
@@ -122,7 +137,13 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.frame { --home-width: 730px; }
+.more {
+	margin-top: 8px;
+	border-top: 1px solid var(--MI_THEME-divider);
+	summary { cursor: pointer; line-height: 44px; font-size: .93em; }
+}
+
+.frame { --home-width: var(--home-library-width, 730px); }
 
 .section {
 	padding: 8px 22px;

@@ -12,9 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div :class="layout.body">
 		<h2 :class="[layout.heading, $style.heading]">
-			{{ mine ? i18n.ts.myClips : labels.likedClips }}
+			<button class="_button" :aria-pressed="mine" @click="mine = true">{{ i18n.ts.myClips }}</button>
+			<button class="_button" :aria-pressed="!mine" @click="mine = false">{{ labels.likedClips }}</button>
 			<button v-if="mine" class="_button" @click="create">{{ labels.newFolder }}</button>
-			<button v-else class="_button" @click="mine = true">{{ i18n.ts.myClips }}</button>
 		</h2>
 		<MkPagination :key="String(mine)" :paginator="mine ? paginator : favoritesPaginator" :withControl="mine && controls">
 			<template #empty><MkResult type="empty" :text="i18n.ts._clip.tip"/></template>
@@ -39,9 +39,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</MkPagination>
-		<MkA to="/my/favorites" :class="$style.all">
-			<i class="ti ti-star" aria-hidden="true"></i>{{ labels.allSaves }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</MkA>
 	</div>
 </PageWithHeader>
 </template>
@@ -68,10 +65,9 @@ const covers = ref(true);
 
 function menu(ev: PointerEvent) {
 	os.popupMenu([
-		{ text: mine.value ? labels.likedClips : i18n.ts.myClips, icon: 'ti ti-heart', action: () => { controls.value = false; mine.value = !mine.value; } },
 		{ type: 'switch', text: labels.previews, ref: covers },
 		...(mine.value ? [{ type: 'switch' as const, text: i18n.ts.sort, ref: controls }] : []),
-		{ type: 'label', text: i18n.ts._clip.tip },
+		{ type: 'link', text: i18n.ts._communityProfile.saved, icon: 'ti ti-star', to: '/my/favorites' },
 	], ev.currentTarget ?? ev.target);
 }
 
@@ -128,7 +124,16 @@ definePage(() => ({
 
 <style lang="scss" module>
 
-h2.heading { margin: 8px 0; }
+h2.heading {
+	margin: 0 0 12px;
+	justify-content: flex-start;
+	flex-wrap: wrap;
+
+	button { min-height: 44px; }
+	button[aria-pressed=false] { color: var(--MI_THEME-fg); font-weight: 400; }
+	button[aria-pressed=true] { box-shadow: inset 0 -2px var(--MI_THEME-accent); }
+	button:not([aria-pressed]) { margin-inline-start: auto; }
+}
 
 .grid {
 	display: grid;
@@ -156,7 +161,7 @@ h2.heading { margin: 8px 0; }
 	@media (max-width: 600px) { aspect-ratio: 1.45; }
 }
 
-.name, .all {
+.name {
 	display: flex;
 	align-items: center;
 	gap: 5px;
@@ -167,12 +172,5 @@ h2.heading { margin: 8px 0; }
 .name {
 	margin-top: 8px;
 	span { flex: none; }
-}
-
-.all {
-	min-height: 56px;
-	gap: 12px;
-	border-bottom: 1px solid var(--MI_THEME-divider);
-	i:first-child { color: var(--MI_THEME-accent); font-size: 19px; }
 }
 </style>

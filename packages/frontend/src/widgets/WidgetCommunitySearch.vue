@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="widgetProps.showLinks" :class="$style.links">
 		<MkA to="/explore#users"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts._community.explorePeople }}</MkA>
 		<MkA to="/explore#topics"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._community.topic }}</MkA>
-		<MkA to="/explore#channels"><i class="ti ti-device-tv" aria-hidden="true"></i>{{ i18n.ts.channel }}</MkA>
+		<MkA to="/channels"><i class="ti ti-device-tv" aria-hidden="true"></i>{{ i18n.ts.channel }}</MkA>
 	</div>
 </div>
 </template>

@@ -60,6 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
+			this.queryService.restrictDiscoveryNotes(query);
 			if (ps.local) {
 				query.andWhere('note.userHost IS NULL');
 			}

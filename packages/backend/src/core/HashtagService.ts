@@ -81,7 +81,7 @@ export class HashtagService {
 	public async updateHashtag(user: { id: MiUser['id']; host: MiUser['host']; }, tag: string, isUserAttached = false, inc = true) {
 		tag = normalizeTag(tag);
 
-		if (!isUserAttached && inc) {
+		if (!isUserAttached && inc && (this.meta.federation !== 'none' || user.host == null)) {
 			await this.updateHashtagsRanking(tag, user.id);
 		}
 
@@ -201,6 +201,21 @@ export class HashtagService {
 	public async getCharts(hashtags: string[], range: number): Promise<Record<string, number[]>> {
 		const stats = await this.getTrends(hashtags, range);
 		return Object.fromEntries(stats.map(({ tag, chart }) => [tag, chart]));
+	}
+
+	@bindThis
+	public async getTrendingTags() {
+		const local = this.meta.federation === 'none';
+		const ranking = await this.featuredService.getHashtagsRanking(local ? 100 : 10);
+		if (!local || !ranking.length) return ranking;
+		// Ranking windows can still contain tags from before federation was disabled.
+		const rows = await this.hashtagsRepository.createQueryBuilder('tag')
+			.select('tag.name')
+			.where('tag.name IN (:...ranking)', { ranking })
+			.andWhere('tag.mentionedLocalUsersCount > 0')
+			.getMany();
+		const names = new Set(rows.map(row => row.name));
+		return ranking.filter(name => names.has(name)).slice(0, 10);
 	}
 
 	@bindThis

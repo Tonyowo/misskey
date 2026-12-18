@@ -5,20 +5,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker v-slot="{ isParentOfTarget }" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
-	<label :class="ui.field">{{ i18n.ts.language }}
-		<select v-model="lang">
-			<option v-for="entry in langs" :key="entry[0]" :value="entry[0]">{{ entry[1] }}</option>
-		</select>
-	</label>
-	<label :class="ui.field">{{ labels.font }}
-		<select v-model="fontSize">
-			<option :value="null">{{ labels.standard }} · 14px</option>
-			<option v-for="size in ['1', '2', '3']" :key="size" :value="size">{{ 14 + Number(size) }}px</option>
-		</select>
-	</label>
-	<label :class="ui.toggle">{{ i18n.ts.enableInfiniteScroll }}<input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
-	<label :class="ui.toggle">{{ labels.autoplay }}<input v-model="autoplayEmbededPlayerOfUrlPreview" type="checkbox" role="switch"/></label>
-	<label :class="ui.toggle">{{ labels.reduce }}<input v-model="reduceAnimation" type="checkbox" role="switch"/></label>
+	<SearchMarker :keywords="['language']">
+		<label :class="ui.field"><SearchLabel>{{ i18n.ts.language }}</SearchLabel>
+			<select v-model="lang">
+				<option v-for="entry in langs" :key="entry[0]" :value="entry[0]">{{ entry[1] }}</option>
+			</select>
+		</label>
+	</SearchMarker>
+	<SearchMarker :keywords="['font', 'size']">
+		<label :class="ui.field"><SearchLabel>{{ i18n.ts._communityPreferences.font }}</SearchLabel>
+			<select v-model="fontSize">
+				<option :value="null">{{ labels.standard }} · 14px</option>
+				<option v-for="size in ['1', '2', '3']" :key="size" :value="size">{{ 14 + Number(size) }}px</option>
+			</select>
+		</label>
+	</SearchMarker>
+	<SearchMarker :keywords="['auto', 'load', 'auto', 'more', 'scroll']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel><input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
+	</SearchMarker>
+	<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" type="checkbox" role="switch"/></label>
+	</SearchMarker>
+	<SearchMarker :keywords="['animation', 'motion', 'reduce']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.reduce }}</SearchLabel><input v-model="reduceAnimation" type="checkbox" role="switch"/></label>
+	</SearchMarker>
 	<p :class="ui.hint">{{ labels.instant }}</p>
 	<details :class="ui.details" :open="isParentOfTarget">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
@@ -30,18 +40,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #icon><SearchIcon><i class="ti ti-settings"></i></SearchIcon></template>
 
 						<div class="_gaps_m">
-							<SearchMarker :keywords="['language']">
-								<MkSelect v-model="lang" :items="langs.map(x => ({ label: x[1], value: x[0] }))">
-									<template #label><SearchLabel>{{ i18n.ts.uiLanguage }}</SearchLabel></template>
-									<template #caption>
-										<I18n :src="i18n.ts.i18nInfo" tag="span">
-											<template #link>
-												<MkLink url="https://crowdin.com/project/misskey">Crowdin</MkLink>
-											</template>
-										</I18n>
-									</template>
-								</MkSelect>
-							</SearchMarker>
 
 							<SearchMarker :keywords="['device', 'type', 'kind', 'smartphone', 'tablet', 'desktop']">
 								<MkRadios
@@ -126,13 +124,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkPreferenceContainer>
 								</SearchMarker>
 
-								<SearchMarker :keywords="['auto', 'load', 'auto', 'more', 'scroll']">
-									<MkPreferenceContainer k="enableInfiniteScroll">
-										<MkSwitch v-model="enableInfiniteScroll">
-											<template #label><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
 							</div>
 
 							<SearchMarker :keywords="['emoji', 'style', 'native', 'system', 'fluent', 'twemoji']">
@@ -218,14 +209,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 										</MkPreferenceContainer>
 									</SearchMarker>
 
-									<SearchMarker :keywords="['reaction', 'count', 'show']">
-										<MkPreferenceContainer k="showReactionsCount">
-											<MkSwitch v-model="showReactionsCount">
-												<template #label><SearchLabel>{{ i18n.ts.showReactionsCount }}</SearchLabel></template>
-											</MkSwitch>
-										</MkPreferenceContainer>
-									</SearchMarker>
-
 									<SearchMarker :keywords="['reaction', 'confirm']">
 										<MkPreferenceContainer k="confirmOnReact">
 											<MkSwitch v-model="confirmOnReact">
@@ -298,10 +281,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkPreferenceContainer>
 								</SearchMarker>
 
-								<SearchMarker :keywords="['ticker', 'information', 'label', 'instance', 'server', 'host', 'federation']">
+								<SearchMarker v-if="instance.federation !== 'none'" :keywords="['ticker', 'information', 'label', 'instance', 'server', 'host', 'federation']">
 									<MkPreferenceContainer k="instanceTicker">
 										<MkSelect
-											v-if="instance.federation !== 'none'"
 											v-model="instanceTicker"
 											:items="[
 												{ label: i18n.ts._instanceTicker.none, value: 'none' },
@@ -388,7 +370,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 												</MkSelect>
 											</MkPreferenceContainer>
 
-											<MkPreferenceContainer k="defaultNoteLocalOnly">
+											<MkPreferenceContainer v-if="instance.federation !== 'none'" k="defaultNoteLocalOnly">
 												<MkSwitch v-model="defaultNoteLocalOnly">{{ i18n.ts._visibility.disableFederation }}</MkSwitch>
 											</MkPreferenceContainer>
 										</div>
@@ -496,13 +478,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div class="_gaps_m">
 											<div class="_gaps_s">
-								<SearchMarker :keywords="['animation', 'motion', 'reduce']">
-									<MkPreferenceContainer k="animation">
-										<MkSwitch v-model="reduceAnimation">
-											<template #label><SearchLabel>{{ i18n.ts.reduceUiAnimation }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
 
 								<SearchMarker :keywords="['disable', 'animation', 'image', 'photo', 'picture', 'media', 'thumbnail', 'gif']">
 									<MkPreferenceContainer k="disableShowingAnimatedImages">
@@ -602,20 +577,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['font', 'size']">
-								<MkRadios
-									v-model="fontSize"
-									:options="[
-										{ value: null, label: 'Aa', labelStyle: 'font-size: 14px;' },
-										{ value: '1', label: 'Aa', labelStyle: 'font-size: 15px;' },
-										{ value: '2', label: 'Aa', labelStyle: 'font-size: 16px;' },
-										{ value: '3', label: 'Aa', labelStyle: 'font-size: 17px;' },
-									]"
-								>
-									<template #label><SearchLabel>{{ i18n.ts.fontSize }}</SearchLabel></template>
-								</MkRadios>
-							</SearchMarker>
-
 							<SearchMarker :keywords="['font', 'system', 'native']">
 								<MkSwitch v-model="useSystemFont">
 									<template #label><SearchLabel>{{ i18n.ts.useSystemFont }}</SearchLabel></template>
@@ -631,26 +592,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #icon><SearchIcon><i class="ti ti-battery-vertical-eco"></i></SearchIcon></template>
 
 						<div class="_gaps_s">
-							<SearchMarker :keywords="['animation', 'motion', 'reduce']">
-								<MkPreferenceContainer k="animation">
-									<MkSwitch :modelValue="!reduceAnimation" @update:modelValue="v => reduceAnimation = !v">
-										<template #label><SearchLabel>{{ i18n.ts._settings.uiAnimations }}</SearchLabel></template>
-										<template #caption><SearchText>{{ i18n.ts.turnOffToImprovePerformance }}</SearchText></template>
-									</MkSwitch>
-								</MkPreferenceContainer>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['animation', 'image', 'photo', 'picture', 'media', 'thumbnail', 'gif']">
-								<MkPreferenceContainer k="disableShowingAnimatedImages">
-									<MkSwitch :modelValue="!disableShowingAnimatedImages" @update:modelValue="v => disableShowingAnimatedImages = !v">
-										<template #label><SearchLabel>{{ i18n.ts._settings.enableAnimatedImages }}</SearchLabel></template>
-										<template #caption>
-											<SearchText>{{ i18n.ts.turnOffToImprovePerformance }}</SearchText>
-											<div>{{ i18n.ts.disableShowingAnimatedImages_caption }}</div>
-										</template>
-									</MkSwitch>
-								</MkPreferenceContainer>
-							</SearchMarker>
 
 							<SearchMarker :keywords="['blur']">
 								<MkPreferenceContainer k="useBlurEffect">
@@ -762,14 +703,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkPreferenceContainer>
 								</SearchMarker>
 
-								<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
-									<MkPreferenceContainer k="autoplayEmbededPlayerOfUrlPreview">
-										<MkSwitch v-model="autoplayEmbededPlayerOfUrlPreview">
-											<template #label><SearchLabel>{{ i18n.ts._settings.autoplayEmbededPlayerOfUrlPreview }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-
 								<SearchMarker :keywords="['url', 'preview', 'expand', 'player', 'embed']">
 									<MkPreferenceContainer k="expandUrlPreviewAutomatically">
 										<MkSwitch v-model="expandUrlPreviewAutomatically">
@@ -867,15 +800,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 			</div>
 
-			<hr>
-
-			<div class="_gaps_s">
-				<FormLink to="/settings/navbar"><template #icon><i class="ti ti-list"></i></template>{{ i18n.ts.navbar }}</FormLink>
-				<FormLink to="/settings/statusbar"><template #icon><i class="ti ti-list"></i></template>{{ i18n.ts.statusbar }}</FormLink>
-				<FormLink to="/settings/deck"><template #icon><i class="ti ti-columns"></i></template>{{ i18n.ts.deck }}</FormLink>
-				<FormLink to="/settings/custom-css"><template #icon><i class="ti ti-code"></i></template>{{ i18n.ts.customCss }}</FormLink>
-			</div>
 		</div>
+	</details>
+	<details :class="ui.details">
+		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
+		<MkPreferenceContainer k="enableInfiniteScroll" :menuLabel="i18n.ts.enableInfiniteScroll"><span>{{ i18n.ts.enableInfiniteScroll }}</span></MkPreferenceContainer>
+		<MkPreferenceContainer k="autoplayEmbededPlayerOfUrlPreview" :menuLabel="i18n.ts._communityPreferences.autoplay"><span>{{ i18n.ts._communityPreferences.autoplay }}</span></MkPreferenceContainer>
+		<MkPreferenceContainer k="animation" :menuLabel="i18n.ts._communityPreferences.reduce"><span>{{ i18n.ts._communityPreferences.reduce }}</span></MkPreferenceContainer>
 	</details>
 </SearchMarker>
 </template>
@@ -892,8 +823,6 @@ import MkRange from '@/components/MkRange.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDisableSection from '@/components/MkDisableSection.vue';
-import FormLink from '@/components/form/link.vue';
-import MkLink from '@/components/MkLink.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
@@ -928,7 +857,6 @@ const showNoteActionsOnlyHover = prefer.model('showNoteActionsOnlyHover');
 const showClipButtonInNoteFooter = prefer.model('showClipButtonInNoteFooter');
 const collapseRenotes = prefer.model('collapseRenotes');
 const advancedMfm = prefer.model('advancedMfm');
-const showReactionsCount = prefer.model('showReactionsCount');
 const enableQuickAddMfmFunction = prefer.model('enableQuickAddMfmFunction');
 const forceShowAds = prefer.model('forceShowAds');
 const loadRawImages = prefer.model('loadRawImages');

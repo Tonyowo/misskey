@@ -94,7 +94,7 @@ const tagUsersPaginator = props.tag != null ? markRaw(new Paginator('hashtags/us
 	limit: 30,
 	params: {
 		tag: props.tag,
-		origin: 'combined',
+		origin: instance.federation === 'none' ? 'local' : 'combined',
 		sort: '+follower',
 	},
 })) : null;
@@ -167,11 +167,13 @@ misskeyApi('hashtags/list', {
 }).then(tags => {
 	tagsLocal.value = tags;
 });
-misskeyApi('hashtags/list', {
-	sort: '+attachedRemoteUsers',
-	attachedToRemoteUserOnly: true,
-	limit: 30,
-}).then(tags => {
-	tagsRemote.value = tags;
-});
+if (instance.federation !== 'none') {
+	misskeyApi('hashtags/list', {
+		sort: '+attachedRemoteUsers',
+		attachedToRemoteUserOnly: true,
+		limit: 30,
+	}).then(tags => {
+		tagsRemote.value = tags;
+	});
+}
 </script>

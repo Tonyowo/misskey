@@ -22,11 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div v-if="room.description" :class="$style.description">{{ room.description }}</div>
 	<div :class="$style.badges">
-		<div :class="$style.badge">{{ joinPolicyLabel }}</div>
-		<div :class="$style.badge">{{ discoverabilityLabel }}</div>
 		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">{{ i18n.ts._groupChat.joined }}</div>
+		<div v-else-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
+		<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
 		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
 		<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
+		<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.badge">{{ i18n.ts._groupChat.request }}</div>
+		<div v-if="room.isMuted" :class="$style.badge"><i class="ti ti-bell-off" aria-hidden="true"></i> {{ i18n.ts._roomDaily.muted }}</div>
 		<div v-if="(room.pendingRequestCount ?? 0) > 0" :class="[$style.badge, $style.statePending]">{{ i18n.ts._groupChat.pending }} {{ room.pendingRequestCount }}</div>
 	</div>
 </MkA>
@@ -34,30 +36,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { i18n } from '@/i18n.js';
-import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 
-const props = defineProps<{
+defineProps<{
 	room: Misskey.entities.ChatRoom;
 }>();
-
-const joinPolicyLabel = computed(() => {
-	switch (props.room.joinPolicy) {
-		case 'invite_only': return i18n.ts._groupChat.inviteOnly;
-		case 'request_required': return i18n.ts._groupChat.approval;
-		case 'public': return i18n.ts._groupChat.open;
-		default: return i18n.ts._groupChat.inviteOnly;
-	}
-});
-
-const discoverabilityLabel = computed(() => {
-	switch (props.room.discoverability) {
-		case 'private': return i18n.ts._groupChat.privateGroup;
-		case 'unlisted': return i18n.ts._groupChat.hidden;
-		case 'public': return i18n.ts._groupChat.listed;
-		default: return i18n.ts._groupChat.privateGroup;
-	}
-});
 </script>
 
 <style lang="scss" module>

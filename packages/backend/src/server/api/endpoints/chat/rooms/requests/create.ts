@@ -21,7 +21,8 @@ export const meta = {
 
 	limit: {
 		duration: ms('1day'),
-		max: 50,
+		max: 30,
+		minInterval: ms('5sec'),
 	},
 
 	res: {

@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { matchesWorkTerm, readWork } from '@/misc/work-source.js';
+import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
 	const movie = {
@@ -19,6 +19,25 @@ describe('catalogue source normalization', () => {
 			expect(readWork('neodb', { ...movie, release_date: date })?.releaseDate).toBe('');
 		}
 		expect(readWork('bangumi', { type: 2, nsfw: false, name: '星空', id: 1, date: '2026-05-01' })?.releaseDate).toBe('2026-05-01');
+	});
+
+	test('rotates feeds, deduplicates identities and accepts yearless summaries for detail validation', () => {
+		const entry = { ...movie, cover_image_url: 'https://neodb.social/cover.jpg' };
+		expect([0, 1, 2, 3, 4, 5].map(cursor => discoveryFeed('neodb', cursor).category)).toEqual(['film', 'game', 'book', 'music', 'tv', 'film']);
+		expect(feedCandidates('neodb', 0, [{ ...entry, year: undefined }, entry, movie, { ...entry, uuid: 'X'.repeat(22), sensitive: true }]))
+			.toEqual(['https://neodb.social/movie/' + movie.uuid]);
+		expect(feedCandidates('neodb', 1, [entry])).toEqual([]);
+		expect(feedCandidates('neodb', 0, null)).toEqual([]);
+		const anime = { id: 32, type: 2, name: '星空', date: '2020', nsfw: false,
+			images: { large: 'https://example.org/cover', common: 'https://lain.bgm.tv/common.jpg' } };
+		const boundary = Date.parse('2026-12-31T16:00:00Z');
+		const annual = discoveryFeed('bangumi', 0, boundary - 1);
+		expect(annual.url).toContain('&year=2026');
+		expect(discoveryFeed('bangumi', 2, boundary).url).toContain('&year=2027');
+		expect(discoveryFeed('bangumi', 1, boundary).url).not.toContain('year=');
+		expect(feedCandidates('bangumi', 0, { data: [anime, { ...anime, id: 33, date: '2026-01-01' }] }, annual)).toEqual(['https://bgm.tv/subject/33']);
+		expect(readWork('bangumi', anime)?.cover).toBe(anime.images.common);
+		expect(feedCandidates('bangumi', 1, { data: [anime, { ...anime, nsfw: true }] })).toEqual(['https://bgm.tv/subject/32']);
 	});
 
 	test('filters unrelated recommendations and matches alternate names', () => {
@@ -76,6 +95,13 @@ describe('Bangumi episode calendar', () => {
 			{ ...episode, ep: undefined, sort: 5 }];
 		expect((await fetch(rows)).dates).toEqual([{ n: 2, day: episode.airdate }, { n: 5, day: episode.airdate }]);
 		expect((await fetch([])).dates).toEqual([]);
+	});
+
+	test('keeps confirmed dates beside Bangumi placeholders without inventing release days', async () => {
+		const pending = { ...episode, ep: 3, airdate: '2099' };
+		expect((await fetch([episode, pending])).dates).toEqual([{ n: 2, day: episode.airdate }]);
+		expect((await fetch([pending])).dates).toEqual([]);
+		await expect(fetch([episode, { ...pending, airdate: '2026-13-02' }])).rejects.toThrow();
 	});
 
 	test('rejects partial, conflicting and mismatched snapshots', async () => {

@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkInfo>
 
 		<!-- 外部サーバーへの転送 -->
-		<div v-if="openOnRemote" class="_gaps_m">
+		<div v-if="openOnRemote && instance.federation !== 'none'" class="_gaps_m">
 			<div class="_gaps_s">
 				<MkButton type="button" rounded primary style="margin: 0 auto;" @click="openRemote(openOnRemote)">
 					{{ i18n.ts.continueOnRemote }} <i class="ti ti-external-link"></i>
@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.password }}</template>
 			</MkInput>
 			<div :class="$style.links">
-				<button type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
+				<button v-if="usernames.length" type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
 				<button type="button" class="_textButton" data-testid="signin-recover" @click="resetPassword">{{ i18n.ts._communityLayout.forgotLink }}</button>
 			</div>
 			<MkButton type="submit" large primary rounded full data-testid="signin-page-input-continue">{{ requiresChallenge ? i18n.ts.continue : i18n.ts.login }}</MkButton>
@@ -59,7 +59,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
+import { normalizeSigninIdentifier } from '@/utility/first-steps.js';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { getAccounts } from '@/accounts.js';
 import { toUnicode } from 'punycode.js';
@@ -100,21 +101,20 @@ const identity = useTemplateRef('identity');
 const supportsPasskey = browserSupportsWebAuthn();
 const requiresChallenge = computed(() => instance.enableHcaptcha || instance.enableMcaptcha || instance.enableRecaptcha || instance.enableTurnstile || instance.enableTestcaptcha);
 
+const usernames = ref<string[]>([]);
+onMounted(async () => {
+	usernames.value = (await getAccounts()).filter(account => account.host === configHost).map(account => account.username);
+});
+
 async function changeAccount(event: MouseEvent) {
-	const target = event.currentTarget as HTMLElement;
-	password.value = '';
-	identifier.value = '';
-	const accounts = (await getAccounts()).filter(account => account.host === configHost);
-	if (!target.isConnected) return;
-	if (accounts.length) {
-		await os.popupMenu(accounts.map(account => ({
-			text: '@' + account.username,
-			action: () => {
-				identifier.value = account.username;
-			},
-		})), target);
-	}
-	identity.value?.focus();
+	await os.popupMenu(usernames.value.map(username => ({
+		text: '@' + username,
+		action: () => {
+			password.value = '';
+			identifier.value = username;
+			identity.value?.focus();
+		},
+	})), event.currentTarget as HTMLElement);
 }
 
 async function resetPassword() {
@@ -131,7 +131,7 @@ function isValidEmailAddress(value: string): boolean {
 }
 
 function onSubmit(): void {
-	const value = identifier.value.trim();
+	const value = normalizeSigninIdentifier(identifier.value);
 	if (value === '' || (!requiresChallenge.value && !password.value)) return;
 	const mode = value.includes('@') ? 'email' : 'username';
 	if (mode === 'email' && !isValidEmailAddress(value)) {

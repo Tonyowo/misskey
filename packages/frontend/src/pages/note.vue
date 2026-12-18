@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA class="_link" :to="'/notes/' + resume.commentId">{{ i18n.ts._communityContent.findComment }}</MkA>
 				</MkInfo>
 				<div class="_gaps_s">
-					<MkRemoteCaution v-if="note.user.host != null" :href="note.url ?? note.uri"/>
+					<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :href="original.url ?? original.uri"/>
 					<MkNoteDetailed ref="post" :key="note.id" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
 				</div>
 				<div v-if="clips && clips.length > 0" class="_margin">
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</Transition>
 	</div>
 	<template #footer>
-		<div v-if="post?.visible" :class="$style.composer">
+		<div v-if="post?.visible && !post.archived" :class="$style.composer">
 			<MkAvatar v-if="$i" :user="$i" :class="$style.avatar" :link="false"/>
 			<button class="_button _nowrap" :class="$style.placeholder" @click="post.reply()">{{ i18n.ts._community.writeComment }}</button>
 			<button class="_button" :aria-label="i18n.ts.emoji" @click="post.reply('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
@@ -92,6 +92,7 @@ const props = defineProps<{
 }>();
 
 const note = ref<null | Misskey.entities.Note>(CTX_NOTE);
+const original = computed(() => note.value && (getAppearNote(note.value) ?? note.value));
 const detail = useTemplateRef('detail');
 const resume = ref($i && !props.discussionId ? takeNoteReturn($i.id, props.noteId) : null);
 const targetId = computed(() => {
@@ -271,7 +272,7 @@ function fetchNote() {
 		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err?.id)) {
 			pleaseLogin({
 				path: '/',
-				message: err.id === 'fbcc002d-37d9-4944-a6b0-d9e29f2d33ab' ? i18n.ts.thisContentsAreMarkedAsSigninRequiredByAuthor : i18n.ts.signinOrContinueOnRemote,
+				message: err.id === 'fbcc002d-37d9-4944-a6b0-d9e29f2d33ab' ? i18n.ts.thisContentsAreMarkedAsSigninRequiredByAuthor : undefined,
 				openOnRemote: {
 					type: 'lookup',
 					url: `https://${host}/notes/${props.noteId}`,

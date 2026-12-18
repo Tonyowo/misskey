@@ -11,8 +11,10 @@ import type { Router } from '@/router.js';
 import type { MenuItem } from '@/types/menu.js';
 import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
@@ -22,11 +24,10 @@ import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 
-export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
-	const protection = i18n.ts._communityProtection;
-	const meId = $i ? $i.id : null;
+type ProtectionTarget = Pick<Misskey.entities.UserDetailed, 'id' | 'username' | 'isMuted' | 'isBlocking' | 'isRenoteMuted'>;
 
-	const cleanups = [] as (() => void)[];
+export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
+	const protection = i18n.ts._communityProtection;
 
 	async function toggleMute() {
 		if (user.isMuted) {
@@ -34,7 +35,8 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				userId: user.id,
 			}).then(() => {
 				user.isMuted = false;
-			});
+				authorFilter.setMuted(user.id, false);
+			}).catch(() => { /* apiWithDialog reports failures */ });
 		} else {
 			const { canceled, result: period } = await os.select({
 				title: protection.duration,
@@ -65,8 +67,9 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				expiresAt,
 			}).then(() => {
 				user.isMuted = true;
+				authorFilter.setMuted(user.id, true, expiresAt);
 				globalEvents.emit('authorExcluded', user.id);
-			});
+			}).catch(() => { /* apiWithDialog reports failures */ });
 		}
 	}
 
@@ -75,19 +78,48 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			userId: user.id,
 		}).then(() => {
 			user.isRenoteMuted = !user.isRenoteMuted;
-		});
+		}).catch(() => { /* apiWithDialog reports failures */ });
 	}
 
 	async function toggleBlock() {
-		if (!await getConfirmed(user.isBlocking ? protection.undoBlock : protection.blockConfirm)) return;
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: '@' + user.username,
+			text: user.isBlocking ? protection.undoBlock : protection.blockConfirm,
+		});
+		if (canceled) return;
 
 		os.apiWithDialog(user.isBlocking ? 'blocking/delete' : 'blocking/create', {
 			userId: user.id,
 		}).then(() => {
 			user.isBlocking = !user.isBlocking;
+			authorFilter.setBlocked(user.id, user.isBlocking);
 			if (user.isBlocking) globalEvents.emit('authorExcluded', user.id);
-		});
+		}).catch(() => { /* apiWithDialog reports failures */ });
 	}
+
+	return [{
+		icon: user.isMuted ? 'ti ti-eye' : 'ti ti-eye-off',
+		text: user.isMuted ? protection.unmute : protection.mute,
+		action: toggleMute,
+	}, {
+		icon: user.isRenoteMuted ? 'ti ti-repeat' : 'ti ti-repeat-off',
+		text: user.isRenoteMuted ? protection.unrenote : protection.renotes,
+		action: toggleRenoteMute,
+	}, {
+		icon: 'ti ti-ban',
+		text: user.isBlocking ? protection.unblock : protection.block,
+		action: toggleBlock,
+	}];
+}
+
+export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter, context: 'profile' | 'menu' = 'menu') {
+	const meId = $i?.id;
+	const localOrConnected = user.host == null || instance.federation !== 'none';
+	const canInteract = localOrConnected && !user.isBlocking && !user.isBlocked;
+	const profile = context === 'profile';
+
+	const cleanups = [] as (() => void)[];
 
 	async function toggleNotify() {
 		os.apiWithDialog('following/update', {
@@ -175,7 +207,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		icon: 'ti ti-at',
 		text: i18n.ts.copyUsername,
 		action: () => {
-			copyToClipboard(`@${user.username}@${user.host ?? host}`);
+			copyToClipboard(user.host == null && instance.federation === 'none' ? '@' + user.username : `@${user.username}@${user.host ?? host}`);
 		},
 	});
 
@@ -188,7 +220,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		},
 	});
 
-	menuItems.push({
+	if (prefer.s.devMode) menuItems.push({
 		icon: 'ti ti-rss',
 		text: i18n.ts.copyRSS,
 		action: () => {
@@ -205,7 +237,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				window.open(user.url, '_blank', 'noopener');
 			},
 		});
-	} else {
+	} else if (prefer.s.devMode && user.host == null) {
 		menuItems.push({
 			icon: 'ti ti-code',
 			text: i18n.ts.embed,
@@ -249,18 +281,20 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if ($i) {
+	if ($i && meId !== user.id) {
 		menuItems.push({ type: 'divider' }, {
 			icon: 'ti ti-pencil',
 			text: i18n.ts.editMemo,
 			action: editMemo,
-		}, {
+		});
+		if (canInteract) menuItems.push({
 			type: 'parent',
 			icon: 'ti ti-list',
-			text: i18n.ts.addToList,
+			text: i18n.ts.lists,
 			children: async () => {
 				const lists = await userListsCache.fetch();
-				return lists.map(list => {
+				if (!lists.length) return [{ type: 'link' as const, text: i18n.ts.createNew, to: '/my/lists' }];
+				return lists.map((list): MenuItem => {
 					const isListed = ref(list.userIds?.includes(user.id) ?? false);
 					cleanups.push(watch(isListed, () => {
 						if (isListed.value) {
@@ -275,7 +309,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 								listId: list.id,
 								userId: user.id,
 							}).then(() => {
-								list.userIds?.splice(list.userIds.indexOf(user.id), 1);
+								if (list.userIds) list.userIds = list.userIds.filter(id => id !== user.id);
 							});
 						}
 					}));
@@ -290,13 +324,17 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		}, {
 			type: 'parent',
 			icon: 'ti ti-antenna',
-			text: i18n.ts.addToAntenna,
+			text: i18n.ts.antennas,
 			children: async () => {
 				const antennas = await antennasCache.fetch();
 				const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${toUnicode(user.host)}`;
-				return antennas.filter((a) => a.src === 'users').map(antenna => ({
+				const targets = antennas.filter(a => a.src === 'users');
+				if (!targets.length) return [{ type: 'link' as const, text: i18n.ts.manage, to: '/my/antennas' }];
+				return targets.map(antenna => ({
+					active: antenna.users.includes(canonical),
 					text: antenna.name,
 					action: async () => {
+						if (antenna.users.includes(canonical)) return;
 						await os.apiWithDialog('antennas/update', {
 							antennaId: antenna.id,
 							name: antenna.name,
@@ -359,41 +397,43 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			});
 		}
 
-		// フォローしたとしても user.isFollowing はリアルタイム更新されないので不便なため
-		//if (user.isFollowing) {
-		const withRepliesRef = ref(user.withReplies ?? false);
+		if (user.isFollowing && canInteract) {
+			const withRepliesRef = ref(user.withReplies ?? false);
 
-		menuItems.push({
-			type: 'switch',
-			icon: 'ti ti-messages',
-			text: i18n.ts.showRepliesToOthersInTimeline,
-			ref: withRepliesRef,
-		}, {
-			icon: user.notify === 'none' ? 'ti ti-bell' : 'ti ti-bell-off',
-			text: user.notify === 'none' ? i18n.ts.notifyNotes : i18n.ts.unnotifyNotes,
-			action: toggleNotify,
-		});
-
-		watch(withRepliesRef, (withReplies) => {
-			misskeyApi('following/update', {
-				userId: user.id,
-				withReplies,
-			}).then(() => {
-				user.withReplies = withReplies;
+			menuItems.push({
+				type: 'switch',
+				icon: 'ti ti-messages',
+				text: i18n.ts.showRepliesToOthersInTimeline,
+				ref: withRepliesRef,
+			}, {
+				icon: user.notify === 'normal' ? 'ti ti-bell-off' : 'ti ti-bell',
+				text: user.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes,
+				action: toggleNotify,
 			});
-		});
-		//}
 
-		menuItems.push({ type: 'divider' }, {
-			icon: 'ti ti-pencil-heart',
-			text: i18n.ts.createUserSpecifiedNote,
-			action: () => {
-				const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${user.host}`;
-				os.post({ specified: user, initialText: `${canonical} ` });
-			},
-		});
+			cleanups.push(watch(withRepliesRef, async withReplies => {
+				if (withReplies === !!user.withReplies) return;
+				try {
+					await os.apiWithDialog('following/update', { userId: user.id, withReplies });
+					user.withReplies = withReplies;
+				} catch {
+					withRepliesRef.value = !!user.withReplies;
+				}
+			}));
+		}
 
-		if ($i.policies.chatAvailability === 'available' && user.canChat && user.host == null) {
+		if (canInteract && instance.federation !== 'none') {
+			menuItems.push({ type: 'divider' }, {
+				icon: 'ti ti-pencil-heart',
+				text: i18n.ts.createUserSpecifiedNote,
+				action: () => {
+					const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${user.host}`;
+					os.post({ specified: user, initialText: `${canonical} ` });
+				},
+			});
+		}
+
+		if (!profile && canInteract && $i.policies.chatAvailability === 'available' && user.canChat && user.host == null) {
 			menuItems.push({
 				type: 'link',
 				icon: 'ti ti-messages',
@@ -402,19 +442,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			});
 		}
 
-		menuItems.push({ type: 'divider' }, {
-			icon: user.isMuted ? 'ti ti-eye' : 'ti ti-eye-off',
-			text: user.isMuted ? protection.unmute : protection.mute,
-			action: toggleMute,
-		}, {
-			icon: user.isRenoteMuted ? 'ti ti-repeat' : 'ti ti-repeat-off',
-			text: user.isRenoteMuted ? protection.unrenote : protection.renotes,
-			action: toggleRenoteMute,
-		}, {
-			icon: 'ti ti-ban',
-			text: user.isBlocking ? protection.unblock : protection.block,
-			action: toggleBlock,
-		});
+		menuItems.push({ type: 'divider' }, ...getProtectionMenu(user));
 
 		if (user.isFollowed) {
 			menuItems.push({
@@ -431,7 +459,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if ($i != null && user.host !== null) {
+	if ($i != null && user.host !== null && instance.federation !== 'none') {
 		menuItems.push({ type: 'divider' }, {
 			icon: 'ti ti-refresh',
 			text: i18n.ts.updateRemoteUser,
@@ -449,7 +477,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if ($i && meId === user.id) {
+	if ($i && meId === user.id && !profile) {
 		menuItems.push({ type: 'divider' }, {
 			icon: 'ti ti-pencil',
 			text: i18n.ts.editProfile,

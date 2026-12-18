@@ -19,7 +19,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton full large :disabled="didHide" @click="hide">{{ didHide ? labels.savedHere : labels[target.kind] }}</MkButton>
 					<small>{{ labels.scope }}</small>
 				</template>
-				<MkButton full large @click="uiWindow?.close()">{{ i18n.ts.close }}</MkButton>
 			</template>
 			<template v-else>
 				<details :class="$style.evidence">
@@ -53,6 +52,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ labels.reportFailed }}
 					<a class="_link" style="display: inline-block;" href="/my/reports" target="_blank" rel="noopener">{{ i18n.ts._communityGrowth.reports }}</a>
 				</div>
+				<label v-if="evidence.kind === 'note' && !didHide" :class="$style.hideOption">
+					<input v-model="alsoHide" type="checkbox" :disabled="sending"/>
+					<span>{{ i18n.ts._postTools.alsoHide }}<small>{{ labels.scope }}</small></span>
+				</label>
 				<MkButton primary full large rounded :disabled="!valid || sending" @click="send">{{ sending ? labels.sending : labels.submit }}</MkButton>
 			</template>
 		</div>
@@ -82,6 +85,7 @@ import { i18n } from '@/i18n.js';
 const props = defineProps<{
 	user: Misskey.entities.UserLite;
 	evidence?: ReportEvidence;
+	commentTarget?: boolean;
 	preview?: { text?: string; image?: string | null };
 }>();
 
@@ -107,13 +111,14 @@ function close() {
 
 const labels = i18n.ts._communitySafety;
 const evidence: ReportEvidence = props.evidence ?? { kind: 'user' };
-const title = labels[`${evidence.kind}Report`];
-const hint = labels[`${evidence.kind}Hint`];
+const title = props.commentTarget && evidence.kind === 'note' ? i18n.ts._postTools.reportComment : labels[`${evidence.kind}Report`];
+const hint = props.commentTarget && evidence.kind === 'note' ? labels.details : labels[`${evidence.kind}Hint`];
 const account = Misskey.acct.toString(props.user);
 const links = evidenceLinks(evidence, url, userPage(props.user));
 const details = ref('');
 const reason = ref<ReportReason>();
 const sending = ref(false);
+const alsoHide = ref(false);
 const sent = ref(false);
 const failed = ref(false);
 
@@ -159,13 +164,19 @@ async function send() {
 		window.clearTimeout(timeout);
 		sending.value = false;
 	}
-	if (sent.value) globalEvents.emit('abuseReportSubmitted');
+	if (sent.value) {
+		if (alsoHide.value) hide();
+		globalEvents.emit('abuseReportSubmitted');
+	}
 }
 </script>
 
 <style lang="scss" module>
 .panel {
 	width: min(464px, 100%);
+	max-height: calc(100dvh - 32px);
+	display: flex;
+	flex-direction: column;
 	margin: auto;
 	border-radius: 18px;
 	background: var(--MI_THEME-panel);
@@ -175,8 +186,6 @@ async function send() {
 	@media (max-width: 600px) {
 		width: 100%;
 		max-height: calc(100dvh - 20px);
-		display: flex;
-		flex-direction: column;
 		border-radius: 22px 22px 0 0;
 	}
 }
@@ -217,6 +226,17 @@ async function send() {
 		border-radius: 12px;
 		padding: 14px;
 	}
+}
+
+.hideOption {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	cursor: pointer;
+
+	input { width: 18px; height: 18px; flex: none; accent-color: var(--MI_THEME-accent); }
+	small { display: block; margin-top: 4px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 
 .evidence {

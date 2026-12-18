@@ -36,7 +36,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		inbox
 		:query="searchQuery"
 		:filter="currentFilter"
-		:emptyDescription="currentFilter === 'all' ? i18n.ts._chat.noMessagesYet : undefined"
 		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : undefined"
 		@matches="hasConversations = $event"
 		@emptyAction="currentFilter = 'all'"
@@ -76,8 +75,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</section>
 
-				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty">
-					<MkButton rounded @click="clearSearch">{{ i18n.ts.clear }}</MkButton>
+				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty" :text="i18n.ts._communitySearch.empty">
+					<MkButton rounded :class="$style.retry" @click="clearSearch">{{ i18n.ts._viewFeedback.clear }}</MkButton>
 				</MkResult>
 			</template>
 		</div>
@@ -312,12 +311,14 @@ watch(searchQuery, (value) => {
 	gap: 14px;
 }
 
+.retry { margin: 0 auto; min-height: 44px; }
+
 .search {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	padding-inline: 14px;
-	min-height: 41px;
+	min-height: 44px;
 	background: var(--MI_THEME-bg);
 	border-radius: 24px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
@@ -329,6 +330,8 @@ watch(searchQuery, (value) => {
 		color: var(--MI_THEME-fg);
 		outline: none;
 		font: inherit;
+		min-height: 44px;
+		@media (pointer: coarse) { font-size: 16px; }
 		flex: 1;
 		min-width: 0;
 	}

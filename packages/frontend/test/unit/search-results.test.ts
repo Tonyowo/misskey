@@ -68,3 +68,34 @@ test('continues popular results from the last score and ID without reordering th
 	expect(search).toHaveBeenLastCalledWith('notes/search', expect.objectContaining({ searchMode: 'popular', untilId: '15', untilScore: 6 }));
 	expect(view.getAllByText(/^\d+$/).map(el => el.textContent)).toEqual([...rows.map(row => row.id), '16']);
 });
+
+test('keeps the author, date range and local scope when loading more filtered posts', async () => {
+	const constraints = { userId: 'artist', rangeStartAt: 1000, rangeEndAt: 2000 };
+	search.mockResolvedValueOnce(Array.from({ length: 15 }, (_, i) => ({ id: String(i + 1) }))).mockResolvedValueOnce([]);
+	const view = render(SearchResults, {
+		props: { query: '画展', filter: 'media', tab: 'notes', tabs: [{ key: 'notes', title: 'Notes' }], constraints },
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true, MkAvatar: true, MkUserName: true, MkAcct: true } },
+	});
+	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.morePosts));
+	expect(search).toHaveBeenLastCalledWith('notes/search', expect.objectContaining({
+		...constraints, host: '.', query: '画展', searchMode: 'media', untilId: '15',
+	}));
+});
+
+test('combines mixed failures and retries only failed sections without losing successful posts', async () => {
+	search.mockRejectedValueOnce(new Error()).mockResolvedValueOnce([{ id: '71' }]).mockRejectedValueOnce(new Error());
+	const view = render(SearchResults, {
+		props: {
+			query: '画展', filter: 'latest', tab: 'all',
+			tabs: ['users', 'notes', 'groups'].map(key => ({ key, title: key })),
+		},
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
+	});
+	await view.findByText('71');
+	const retry = await view.findByText(i18n.ts.retry);
+	search.mockResolvedValue([]);
+	await fireEvent.click(retry);
+	expect(search).toHaveBeenCalledTimes(5);
+	expect(search.mock.calls.filter(([path]) => path === 'notes/search')).toHaveLength(1);
+	expect(view.queryByText('71')).not.toBeNull();
+});

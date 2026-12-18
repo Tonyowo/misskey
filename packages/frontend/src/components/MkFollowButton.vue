@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <button
+	v-if="user.host == null || instance.federation !== 'none' || isFollowing || hasPendingFollowRequestFromYou"
 	class="_button"
 	:class="[$style.root, { [$style.wait]: wait, [$style.active]: isFollowing || hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large, [$style.suggested]: suggested, [$style.relation]: relation }]"
 	:aria-label="relation || (suggested && !full) ? suggestionLabel : undefined"
@@ -20,13 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="full" :class="$style.text">{{ i18n.ts.processing }}</span><MkLoading :em="true" :colored="false"/>
 		</template>
 		<template v-else-if="isFollowing">
-			<span v-if="full" :class="$style.text">{{ relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i>
+			<span v-if="full" :class="$style.text">{{ user.isFollowed ? i18n.ts._communityRelations.mutual : relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i>
 		</template>
 		<template v-else-if="!isFollowing && user.isLocked">
 			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
 		</template>
 		<template v-else-if="!isFollowing && !user.isLocked">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.follow }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
+			<span v-if="full" :class="$style.text">{{ followLabel }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
 		</template>
 	</template>
 	<template v-else>
@@ -43,6 +44,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
+import { instance } from '@/instance.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { $i } from '@/i.js';
@@ -68,29 +70,42 @@ const emit = defineEmits<{
 const isFollowing = ref(props.user.isFollowing);
 const hasPendingFollowRequestFromYou = ref(props.user.hasPendingFollowRequestFromYou);
 const wait = ref(false);
+const followLabel = computed(() => props.user.isFollowed ? i18n.ts._socialHub.back : i18n.ts.follow);
 const suggestionLabel = computed(() => {
 	const action = isFollowing.value ? i18n.ts.unfollow
 		: hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestPending
-		: props.user.isLocked ? i18n.ts.followRequest : i18n.ts.follow;
+		: props.user.isLocked ? i18n.ts.followRequest : followLabel.value;
 	return action + ' @' + props.user.username;
 });
 const connection = useStream().useChannel('main');
 
-if (props.user.isFollowing == null && $i) {
-	misskeyApi('users/show', {
-		userId: props.user.id,
-	})
-		.then(onFollowChange);
+let revision = 0;
+if (props.user.isFollowing == null && $i) void refreshRelation();
+
+async function refreshRelation() {
+	const request = ++revision;
+	const result = await misskeyApi('users/relation', { userId: props.user.id }).catch(() => null);
+	const relation = Array.isArray(result) ? result[0] : result;
+	if (request === revision && relation) onFollowChange({ ...props.user, ...relation });
 }
 
 function onFollowChange(user: Misskey.entities.UserDetailed) {
-	if (user.id === props.user.id) {
+	if (user.id === props.user.id && user.isFollowing != null) {
+		revision++;
 		isFollowing.value = user.isFollowing;
+		emit('update:user', {
+			...props.user,
+			isFollowing: user.isFollowing,
+			notify: user.notify,
+			withReplies: user.withReplies,
+			hasPendingFollowRequestFromYou: user.hasPendingFollowRequestFromYou,
+		});
 		hasPendingFollowRequestFromYou.value = user.hasPendingFollowRequestFromYou;
 	}
 }
 
 async function onClick() {
+	if (wait.value) return;
 	const isLoggedIn = await pleaseLogin({
 		openOnRemote: {
 			type: 'web',
@@ -118,7 +133,6 @@ async function onClick() {
 			await misskeyApi('following/delete', {
 				userId: props.user.id,
 			});
-			isFollowing.value = false;
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
@@ -135,7 +149,6 @@ async function onClick() {
 			await misskeyApi('following/requests/cancel', {
 				userId: props.user.id,
 			});
-			hasPendingFollowRequestFromYou.value = false;
 		} else {
 			if (prefer.s.alwaysConfirmFollow) {
 				const { canceled } = await os.confirm({
@@ -153,11 +166,6 @@ async function onClick() {
 				userId: props.user.id,
 				withReplies: prefer.s.defaultFollowWithReplies,
 			});
-			emit('update:user', {
-				...props.user,
-				withReplies: prefer.s.defaultFollowWithReplies,
-			});
-			hasPendingFollowRequestFromYou.value = !isFollowing.value;
 
 			if ($i == null) {
 				wait.value = false;
@@ -179,6 +187,7 @@ async function onClick() {
 				claimAchievement('following300');
 			}
 		}
+		await refreshRelation();
 		emit('changed');
 	} catch {
 		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });

@@ -6,13 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps">
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
-	<div v-else-if="!focusTarget" class="_buttons">
-		<MkButton primary rounded @click="createRoom"><i class="ti ti-plus"></i> {{ i18n.ts._community.newGroup }}</MkButton>
-		<MkButton rounded @click="toggleDiscover"><i class="ti ti-compass"></i> {{ i18n.ts._community.discoverGroups }}</MkButton>
-		<MkButton rounded @click="joinByLink"><i class="ti ti-link"></i> {{ i18n.ts._community.joinLink }}</MkButton>
+	<div v-else-if="!focusTarget" :class="$style.groupActions">
+		<button class="_button" :aria-expanded="showDiscover" @click="toggleDiscover">
+			<i :class="showDiscover ? 'ti ti-arrow-left' : 'ti ti-compass'" aria-hidden="true"></i>
+			{{ showDiscover ? i18n.ts._messageCenter.groupHub : i18n.ts._community.discoverGroups }}
+		</button>
+		<button class="_button" @click="createRoom"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts._community.newGroup }}</button>
+		<button class="_button" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._community.joinLink }}</button>
 	</div>
 
-	<div v-if="fetchError" class="_gaps_s">
+	<div v-if="fetchError && !showDiscover" class="_gaps_s">
 		<MkInfo warn>{{ i18n.ts._community.groupError }}</MkInfo>
 		<div class="_buttons">
 			<MkButton rounded @click="fetchAll()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
@@ -21,33 +24,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<section v-if="showDiscover" class="_gaps_s">
 		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.discoverGroups }}</h2>
-		<MkInfo>{{ i18n.ts._groupChat.discover }}</MkInfo>
 		<div :class="$style.discoverControls">
 			<MkInput
 				v-model="discoverQuery"
+				:maxLength="100"
 				:placeholder="i18n.ts._groupChat.searchGroup"
 				type="search"
+				:ariaLabel="i18n.ts._groupChat.searchGroup"
 				@enter="searchDiscover"
 			>
 				<template #prefix><i class="ti ti-search"></i></template>
 			</MkInput>
-			<div class="_buttons">
-				<MkButton rounded @click="searchDiscover"><i class="ti ti-search"></i> {{ i18n.ts._groupChat.search }}</MkButton>
-				<MkButton rounded @click="refreshDiscover"><i class="ti ti-refresh"></i> {{ i18n.ts._groupChat.refresh }}</MkButton>
-			</div>
+			<MkButton rounded @click="searchDiscover">{{ i18n.ts._groupChat.search }}</MkButton>
 		</div>
-		<div v-if="discoverRooms.length > 0" class="_gaps_s">
-			<XRoom v-for="room in discoverRooms" :key="room.id" :room="room"/>
+		<div v-if="suggestions.length" class="_gaps_s">
+			<h3 :class="$style.sectionTitle"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ daily.suggested }}</h3>
+			<small>{{ daily.suggestionHint }}</small>
+			<XRoom v-for="room in suggestions" :key="room.id" :room="room"/>
 		</div>
-		<MkResult v-else-if="!discoverFetching && !discoverError" type="empty" :text="i18n.ts._groupChat.noPublic"/>
+		<div v-if="directory.length" class="_gaps_s">
+			<h3 v-if="suggestions.length" :class="$style.sectionTitle">{{ daily.others }}</h3>
+			<XRoom v-for="room in directory" :key="room.id" :room="room"/>
+		</div>
+		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError" type="empty" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
+			<button v-if="submittedQuery" class="_button _link" @click="discoverQuery = ''; searchDiscover()">{{ i18n.ts.reset }}</button>
+		</MkResult>
 		<div v-if="discoverError" class="_gaps_s">
 			<MkInfo warn>{{ i18n.ts._groupChat.failed }}</MkInfo>
 			<div class="_buttons">
 				<MkButton rounded @click="refreshDiscover"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 			</div>
 		</div>
-		<MkLoading v-if="discoverFetching"/>
-		<div v-if="discoverHasMore && !discoverFetching" class="_buttons">
+		<MkLoading v-if="discoverFetching || (recommending && !discoverRooms.length)"/>
+		<div v-if="discoverHasMore && !discoverFetching && !discoverError" class="_buttons">
 			<MkButton rounded @click="loadMoreDiscover"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.more }}</MkButton>
 		</div>
 	</section>
@@ -68,8 +77,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #label>{{ invitation.room.name }}</template>
 			<template #suffix><MkTime :time="invitation.createdAt"/></template>
 			<template v-if="canManageGroups" #footer>
+				<MkInfo v-if="roomJoinBlock(invitation.room)" warn>{{ roomJoinBlock(invitation.room) }}</MkInfo>
 				<div class="_buttons">
-					<MkButton primary rounded :disabled="busy.has(invitation.id)" @click="act(invitation.id, () => acceptInvitation(invitation))"><i class="ti ti-check"></i> {{ labels.join }}</MkButton>
+					<MkButton primary rounded :disabled="busy.has(invitation.id) || !!roomJoinBlock(invitation.room)" @click="act(invitation.id, () => acceptInvitation(invitation))"><i class="ti ti-check"></i> {{ labels.join }}</MkButton>
 					<MkButton rounded danger :disabled="busy.has(invitation.id)" @click="act(invitation.id, () => ignoreInvitation(invitation))"><i class="ti ti-x"></i> {{ labels.ignore }}</MkButton>
 				</div>
 			</template>
@@ -108,6 +118,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #suffix>{{ i18n.tsx._messageCenter.pending({ count: approvalRoom.pendingRequestCount ?? 0 }) }}</template>
 
 			<div class="_gaps_s">
+				<MkInfo v-if="approvalRoom.isPaused" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
+				<MkInfo v-else-if="approvalRoom.memberCount >= approvalRoom.maxMembers" warn>{{ daily.full }}</MkInfo>
 				<div v-if="approvalLoadingRoomIds.includes(approvalRoom.id)">
 					<MkLoading/>
 				</div>
@@ -124,9 +136,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkA :class="$style.requestUser" :to="userPage(request.user)">
 							<MkUserCardMini :user="request.user" :withChart="false"/>
 						</MkA>
-						<div v-if="request.message" :class="$style.requestMessage">{{ request.message }}</div>
+						<small><MkTime :time="request.createdAt" mode="detail"/></small>
+						<div :class="$style.requestMessage">{{ request.message || daily.noMessage }}</div>
 						<div v-if="canManageGroups" class="_buttons">
-							<MkButton rounded primary :disabled="busy.has(request.id)" @click="act(request.id, () => decide(approvalRoom, request, true))"><i class="ti ti-check" aria-hidden="true"></i> {{ labels.accept }}</MkButton>
+							<MkButton rounded primary :disabled="busy.has(request.id) || approvalRoom.isPaused || approvalRoom.memberCount >= approvalRoom.maxMembers" @click="act(request.id, () => decide(approvalRoom, request, true))"><i class="ti ti-check" aria-hidden="true"></i> {{ labels.accept }}</MkButton>
 							<MkButton rounded danger :disabled="busy.has(request.id)" @click="act(request.id, () => decide(approvalRoom, request, false))"><i class="ti ti-x" aria-hidden="true"></i> {{ labels.decline }}</MkButton>
 						</div>
 					</div>
@@ -138,7 +151,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFolder>
 	</section>
 
-	<section v-if="!focusTarget" class="_gaps_s">
+	<section v-if="!focusTarget && !showDiscover" class="_gaps_s">
 		<h2 :class="$style.sectionTitle">{{ labels.groupName }}</h2>
 
 		<div :class="$style.filters">
@@ -160,7 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkResult v-else-if="!fetching && !fetchError" type="empty" :text="i18n.ts._groupChat.noGroups"/>
 		<MkLoading v-if="fetching"/>
 	</section>
-	<MkButton v-if="hasMore" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
+	<MkButton v-if="hasMore && !showDiscover" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
 </div>
 </template>
 
@@ -187,7 +200,9 @@ import MkTime from '@/components/global/MkTime.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { useGlobalEvent } from '@/events.js';
+import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { ensureSignin } from '@/i.js';
+import { parseRoomLink, roomJoinBlock } from './room-join-cta.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { userPage } from '@@/js/user.js';
@@ -223,9 +238,15 @@ const joiningMemberships = ref<Misskey.entities.ChatRoomMembership[]>([]);
 const invitations = ref<Misskey.entities.ChatRoomInvitation[]>([]);
 const requests = ref<Misskey.entities.ChatRoomJoinRequest[]>([]);
 const discoverRooms = ref<Misskey.entities.ChatRoom[]>([]);
+const daily = i18n.ts._roomDaily;
+const { topics, refresh: refreshTopics } = useTopicSubscriptions(() => showDiscover.value);
+const suggestions = ref<Misskey.entities.ChatRoom[]>([]);
+const directory = computed(() => discoverRooms.value.filter(r => !r.isJoined && !suggestions.value.some(item => item.id === r.id)));
 const discoverFetching = ref(false);
 const discoverError = ref(false);
 const discoverQuery = ref('');
+const submittedQuery = ref('');
+let discoverRevision = 0;
 const discoverUntilId = ref<string | null>(null);
 const discoverHasMore = ref(false);
 const approvalRequestsByRoom = ref<Partial<Record<string, Misskey.entities.ChatRoomJoinRequest[]>>>({});
@@ -291,26 +312,47 @@ const filteredRooms = computed(() => {
 const approvalRooms = computed(() => allRooms.value.filter(room => room.canManageJoinRequests && (room.pendingRequestCount ?? 0) > 0));
 const hasTasks = computed(() => invitations.value.length || requests.value.length || approvalRooms.value.length);
 
+let recommendationVersion = 0;
+const recommending = ref(false);
+
+async function recommendRooms() {
+	const version = ++recommendationVersion;
+	recommending.value = true;
+	try {
+		await refreshTopics();
+		if (version !== recommendationVersion) return;
+		const picks = await misskeyApi('chat/rooms/discover', {
+			limit: 3, suggested: true, topics: topics.value.filter(t => t.length <= 64).slice(0, 12),
+		}, undefined, AbortSignal.timeout?.(8000));
+		if (version === recommendationVersion) suggestions.value = picks;
+	} catch {
+		if (version === recommendationVersion) suggestions.value = [];
+	} finally {
+		if (version === recommendationVersion) recommending.value = false;
+	}
+}
+
 async function fetchDiscoverRooms(options?: {
 	append?: boolean;
 }) {
+	const request = ++discoverRevision;
 	discoverFetching.value = true;
 	discoverError.value = false;
 	try {
-		const rooms = await misskeyApi<Misskey.entities.ChatRoom[]>('chat/rooms/discover' as never, {
-			limit: 30,
-			query: discoverQuery.value.trim() || undefined,
+		if (!options?.append && !submittedQuery.value) void recommendRooms();
+		const rooms = await misskeyApi('chat/rooms/discover', {
+			limit: 30, excludeJoined: true, query: submittedQuery.value || undefined,
 			untilId: options?.append ? discoverUntilId.value ?? undefined : undefined,
-		} as never);
-
+		});
+		if (request !== discoverRevision) return;
 		const nextRooms = rooms.filter(room => !room.isJoined);
 		discoverRooms.value = options?.append ? [...discoverRooms.value, ...nextRooms.filter(room => !discoverRooms.value.some(existing => existing.id === room.id))] : nextRooms;
 		discoverHasMore.value = rooms.length === 30;
 		discoverUntilId.value = rooms.length > 0 ? rooms[rooms.length - 1].id : null;
 	} catch {
-		discoverError.value = true;
+		if (request === discoverRevision) discoverError.value = true;
 	} finally {
-		discoverFetching.value = false;
+		if (request === discoverRevision) discoverFetching.value = false;
 	}
 }
 
@@ -375,38 +417,9 @@ async function createRoom() {
 		description: {
 			type: 'string',
 			label: i18n.ts.description,
+			description: i18n.ts._groupChat.discover,
 			required: false,
 			multiline: true,
-		},
-		joinPolicy: {
-			type: 'enum',
-			label: i18n.ts._groupChat.policy,
-			default: 'invite_only',
-			enum: [{
-				label: i18n.ts._groupChat.inviteOnly,
-				value: 'invite_only',
-			}, {
-				label: i18n.ts._groupChat.requestOnly,
-				value: 'request_required',
-			}, {
-				label: i18n.ts._groupChat.publicJoin,
-				value: 'public',
-			}],
-		},
-		discoverability: {
-			type: 'enum',
-			label: i18n.ts._groupChat.visibility,
-			default: 'private',
-			enum: [{
-				label: i18n.ts._groupChat.privateGroup,
-				value: 'private',
-			}, {
-				label: i18n.ts._groupChat.linkOnly,
-				value: 'unlisted',
-			}, {
-				label: i18n.ts._groupChat.listed,
-				value: 'public',
-			}],
 		},
 	});
 	if (canceled) return;
@@ -420,21 +433,9 @@ async function createRoom() {
 		return;
 	}
 
-	const joinPolicy = result.joinPolicy as Misskey.entities.ChatRoom['joinPolicy'];
-	const discoverability = result.discoverability as Misskey.entities.ChatRoom['discoverability'];
-	if (joinPolicy === 'public' && discoverability === 'private') {
-		await os.alert({
-			type: 'warning',
-			text: i18n.ts._groupChat.restriction,
-		});
-		return;
-	}
-
-	const room = await misskeyApi('chat/rooms/create', {
+	const room = await os.apiWithDialog('chat/rooms/create', {
 		name,
 		description: result.description?.trim() || undefined,
-		joinPolicy,
-		discoverability,
 	});
 
 	router.push('/chat/room/:roomId', {
@@ -446,7 +447,7 @@ async function createRoom() {
 
 async function toggleDiscover() {
 	showDiscover.value = !showDiscover.value;
-	if (showDiscover.value && discoverRooms.value.length === 0) {
+	if (showDiscover.value) {
 		await fetchDiscoverRooms();
 	}
 }
@@ -457,8 +458,13 @@ async function refreshDiscover() {
 }
 
 async function searchDiscover() {
-	discoverUntilId.value = null;
-	await fetchDiscoverRooms();
+	recommendationVersion++;
+	recommending.value = false;
+	suggestions.value = [];
+	submittedQuery.value = discoverQuery.value.trim();
+	discoverRooms.value = [];
+	discoverHasMore.value = false;
+	await refreshDiscover();
 }
 
 async function loadMoreDiscover() {
@@ -526,13 +532,15 @@ async function act(id: string, action: () => Promise<void>) {
 }
 
 async function decide(room: Misskey.entities.ChatRoom, request: Misskey.entities.ChatRoomJoinRequest, accept: boolean) {
-	const params = { roomId: room.id, userId: request.userId };
+	const params = { roomId: room.id, userId: request.userId, requestId: request.id };
 	if (accept) {
 		await os.apiWithDialog('chat/rooms/requests/accept', params, undefined, {
 			'a8844dab-b854-4c8c-ba88-f8eb4a93a71b': { title: room.name, text: labels.roomFull },
 			'f5648269-cf9d-4e13-9075-b9fba45f81e7': { title: room.name, text: labels.banned },
 		});
 	} else {
+		const { canceled } = await os.confirm({ type: 'warning', title: daily.decline, text: room.name + ' · @' + request.user.username, plainText: true });
+		if (canceled) return;
 		await os.apiWithDialog('chat/rooms/requests/reject', params);
 	}
 	approvalRequestsByRoom.value[room.id] = (approvalRequestsByRoom.value[room.id] ?? []).filter(item => item.id !== request.id);
@@ -556,21 +564,11 @@ async function joinByLink() {
 	if (canceled || !result) return;
 
 	try {
-		const parsed = new URL(result, url);
-		const roomMatch = parsed.pathname.match(/\/chat\/room\/([^/]+)/);
-		const inviteCode = parsed.searchParams.get('inviteCode');
-
-		if (roomMatch?.[1] == null || inviteCode == null) {
-			throw new Error('invalid invite link');
-		}
-
+		const parsed = parseRoomLink(result, url);
+		if (!parsed) throw new Error('invalid invite link');
 		router.push('/chat/room/:roomId', {
-			params: {
-				roomId: roomMatch[1],
-			},
-			query: {
-				inviteCode,
-			},
+			params: { roomId: parsed.roomId },
+			query: parsed.inviteCode ? { inviteCode: parsed.inviteCode } : {},
 		});
 	} catch {
 		os.alert({
@@ -593,11 +591,11 @@ async function acceptInvitation(invitation: Misskey.entities.ChatRoomInvitation)
 		joinRequestExists: false,
 		memberCount: invitation.room.memberCount + 1,
 	});
-	emitChatRoomCollectionsInvalidated(invitation.room.id, ['myInvitations', 'joiningRooms']);
+	emitChatRoomCollectionsInvalidated(invitation.room.id, ['myInvitations', 'joiningRooms', 'myRequests']);
 	emitChatHomeInvalidated({
 		reason: 'room-joined-from-groups',
 		roomId: invitation.room.id,
-		scopes: ['myInvitations', 'joiningRooms', 'counts'],
+		scopes: ['myInvitations', 'joiningRooms', 'myRequests', 'counts'],
 	});
 }
 
@@ -622,12 +620,17 @@ function activate() {
 	if (!active) {
 		active = true;
 		refresh();
+		if (showDiscover.value) void refreshDiscover();
 	}
 }
 
 function deactivate() {
 	active = false;
 	revision++;
+	recommendationVersion++;
+	recommending.value = false;
+	discoverRevision++;
+	discoverFetching.value = false;
 }
 
 // The last task disappears from the summary when another moderator resolves it.
@@ -646,6 +649,7 @@ useGlobalEvent('chatHomeInvalidated', ({ reason }) => {
 
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 	patchRoomCollections(roomId, patch);
+	if (patch.isJoined || patch.joinRequestExists || patch.isPaused) suggestions.value = removeById(suggestions.value, roomId);
 	invitations.value = invitations.value.map(invitation => applyChatRoomPatch(invitation, {
 		roomId,
 		patch,
@@ -659,7 +663,7 @@ useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 	if (!shouldRefreshChatCollections(payload, ['joiningRooms', 'ownedRooms', 'myInvitations', 'myRequests', 'counts'])) return;
 	refresh();
-	if (showDiscover.value) {
+	if (active && showDiscover.value) {
 		void fetchDiscoverRooms();
 	}
 });
@@ -667,8 +671,32 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 </script>
 
 <style lang="scss" module>
+.groupActions {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+
+	button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		min-height: 66px;
+		padding: 6px;
+		border-radius: 12px;
+		background: var(--MI_THEME-panel);
+		font-size: .85em;
+		overflow-wrap: anywhere;
+		i { font-size: 20px; color: var(--MI_THEME-accent); }
+		&:hover, &[aria-expanded=true] { background: var(--MI_THEME-accentedBg); }
+	}
+}
+
 .discoverControls {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
 	gap: 12px;
 }
 
@@ -690,7 +718,9 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 }
 
 .requestMessage {
-	margin-top: 8px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 8px 0 12px;
 	font-size: 0.92rem;
 	line-height: 1.5;
 	color: color-mix(in srgb, var(--MI_THEME-fg) 82%, transparent);

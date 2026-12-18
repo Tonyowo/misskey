@@ -158,3 +158,18 @@ test('a larger restore batch leaves regular paging and its cursor intact', async
 	expect(api.mock.calls[1][1]).toMatchObject({ untilId: '04', limit: 100 });
 	expect(api.mock.calls[2][1]).toMatchObject({ untilId: '03', limit: 30 });
 });
+
+test('retries newer posts from the same cursor after a failure and blocks duplicate requests', async () => {
+	const paginator = new Paginator('notes/search-by-tag', { params: { tag: 'test' }, initialDirection: 'newer' });
+	api.mockResolvedValueOnce(page('01')).mockRejectedValueOnce(rateLimitError).mockResolvedValueOnce(page('02'));
+	await paginator.init();
+	await Promise.all([paginator.fetchNewer(), paginator.fetchNewer()]);
+	expect(api).toHaveBeenCalledTimes(2);
+	expect(paginator.fetchNewerFailed.value).toBe(true);
+	expect(paginator.canFetchNewer.value).toBe(true);
+	expect(paginator.items.value.map(item => item.id)).toEqual(['01']);
+	await paginator.fetchNewer();
+	expect(api).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({ sinceId: '01' }));
+	expect(paginator.fetchNewerFailed.value).toBe(false);
+	expect(paginator.items.value.map(item => item.id)).toEqual(['02', '01']);
+});

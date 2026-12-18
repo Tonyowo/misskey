@@ -119,3 +119,19 @@ test('advertising can be selected without losing the note evidence', async () =>
 	expect(mocks.api.mock.calls[0][1].comment).toContain(spam);
 	expect(mocks.api.mock.calls[0][1].comment).toContain('/notes/n');
 });
+
+test('optional hiding waits for a successful report and targets the reported post on retry', async () => {
+	const view = form({ kind: 'note', id: 'reported' });
+	await fireEvent.click(view.getByText(labels.spoiler));
+	const option = view.getByRole('checkbox') as HTMLInputElement;
+	expect(option.checked).toBe(false);
+	await fireEvent.click(option);
+	mocks.api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+	await fireEvent.click(view.getByText(labels.submit));
+	await view.findByText(labels.reportFailed);
+	expect(mocks.hide).not.toHaveBeenCalled();
+	expect(option.checked).toBe(true);
+	await fireEvent.click(view.getByText(labels.submit));
+	await view.findByText(labels.sent);
+	expect(mocks.hide).toHaveBeenCalledExactlyOnceWith({ kind: 'post', value: 'reported' });
+});

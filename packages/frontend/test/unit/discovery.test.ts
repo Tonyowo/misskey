@@ -9,7 +9,7 @@ import { defineComponent, h } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 
-vi.mock('@/os.js', () => ({ popupMenu: vi.fn(items => items.find((item: { text: string }) => item.text === i18n.ts._community.subscriptions)?.action()) }));
+vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
 const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false }));
 vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice', policies: { chatAvailability: 'available' } }; } }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ replace: env.replace, currentRoute: { value: { path: '/explore' } } }) }));
@@ -43,8 +43,8 @@ afterEach(() => {
 
 test('tab changes update the hash without overwriting the cached page', async () => {
 	const view = open('topics');
-	expect(view.queryByRole('button', { name: i18n.ts._community.subscriptions })).toBeNull();
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
+	expect(view.getByRole('button', { name: i18n.ts._communityLayout.mySubscriptions }).getAttribute('aria-pressed')).toBe('false');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.mySubscriptions }));
 	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'subscriptions' });
 	expect(view.getByTestId('topics').getAttribute('data-subscribed')).toBe('false');
 	await view.rerender({ initialTab: 'subscriptions' });
@@ -58,15 +58,17 @@ test('tab changes update the hash without overwriting the cached page', async ()
 test('a shared subscriptions URL falls back to public discovery for a guest', () => {
 	env.guest = true;
 	const view = open('subscriptions');
-	expect(view.getByTestId('featured')).toBeTruthy();
-	expect(view.queryByRole('button', { name: i18n.ts._community.subscriptions })).toBeNull();
+	expect(view.getByTestId('topics').getAttribute('data-subscribed')).toBe('false');
+	expect(view.queryByRole('button', { name: i18n.ts._communityLayout.mySubscriptions })).toBeNull();
 });
 
-test('room and channel links select the community tab, without a guest chat dead end', async () => {
+test('channels stay separate from people and groups while old links still open', async () => {
 	const view = open('groups');
 	expect(view.getByRole('button', { name: i18n.ts._community.publicRooms }).getAttribute('aria-pressed')).toBe('true');
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.channel }));
-	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'channels' });
+	expect(view.queryByRole('button', { name: i18n.ts.channel })).toBeNull();
+	await view.rerender({ initialTab: 'channels' });
+	expect(env.replace).toHaveBeenCalledWith('/channels');
+	expect(view.queryByTestId('featured')).toBeNull();
 	cleanup();
 	env.guest = true;
 	const guest = open('groups');

@@ -20,6 +20,7 @@ import { checkWordMute } from '@/utility/check-word-mute.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import * as os from '@/os.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
@@ -32,14 +33,20 @@ import { getAppearNote } from '@/utility/get-appear-note.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
+import { instance } from '@/instance.js';
+import { isArchived } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
-import { isLikeReaction, countLikes } from '@/utility/like-reaction.js';
+import { isLikeReaction, countLikes, getEmojiReactions } from '@/utility/like-reaction.js';
 import { notePage } from '@@/js/note.js';
 
 export interface UseNoteProps {
+	compact?: boolean;
+	homeCard?: boolean;
+	visitorPreview?: boolean;
+	standalone?: boolean;
 	note: Misskey.entities.Note;
 	pinned?: boolean;
 	mock?: boolean;
@@ -136,6 +143,7 @@ export function useNote(
 	// 基本状態
 	const isRenote = Misskey.note.isPureRenote(rawNote);
 	const appearNote = getAppearNote(rawNote) ?? rawNote;
+	const archived = computed(() => isArchived(appearNote.user.host, instance.federation));
 
 	// キャプチャ（ストリーム購読）
 	const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
@@ -158,7 +166,9 @@ export function useNote(
 	const checkSoftMute = () => $i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) : false as const;
 	const muted = ref(checkSoftMute());
 	if ($i) watch(() => $i?.mutedWords, () => { muted.value = checkSoftMute(); });
-	const hardMuted = computed(() => props.withHardMute && $i ? checkNoteWordMute(appearNote, $i, $i.hardMutedWords) : false);
+	const excluded = computed(() => (inTimeline || props.compact || props.homeCard) &&
+		(authorFilter.excludes(appearNote.userId) || authorFilter.excludes(rawNote.userId)));
+	const hardMuted = computed(() => excluded.value || (props.withHardMute && $i ? checkNoteWordMute(appearNote, $i, $i.hardMutedWords) : false));
 
 	// 導出値
 	// 編集イベントで本文が変わるため導出値を再計算する
@@ -168,7 +178,7 @@ export function useNote(
 	const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? [], false));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
 	const canRenote = ['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id);
-	const showTicker = (prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
+	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	const renoteCollapsed = ref(prefer.s.collapseRenotes && isRenote && (($i && ($i.id === rawNote.userId || $i.id === appearNote.userId)) || ($appearNote.myReaction != null)));
 
 	const pleaseLoginContext: OpenOnRemoteOptions = {
@@ -239,6 +249,7 @@ export function useNote(
 
 	// 共通アクション関数群
 	async function renote() {
+		if (archived.value) return;
 		if (props.mock) return;
 		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
@@ -254,6 +265,7 @@ export function useNote(
 	}
 
 	async function reply(initialAction?: 'emoji') {
+		if (archived.value) return;
 		if (props.mock) return;
 		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'reply', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
@@ -270,9 +282,10 @@ export function useNote(
 	const { likePending, submit } = useNoteReaction(appearNote.id, () => $appearNote.myReaction);
 	const liked = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.myReaction != null : isLikeReaction($appearNote.myReaction));
 	const likeCount = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? $appearNote.reactionCount : countLikes($appearNote.reactions));
-	const extraReactions = computed(() => Object.fromEntries(Object.entries($appearNote.reactions).filter(([reaction]) => !isLikeReaction(reaction))));
+	const extraReactions = computed(() => getEmojiReactions($appearNote.reactions));
 
 	async function applyReaction(reaction: string | null, mockCallback?: (emoji: string) => void) {
+		if (archived.value) return;
 		if (props.mock && !mockCallback) return;
 		const sent = await submit(reaction, props.mock ? mockCallback : undefined);
 		if (sent && appearNote.text && appearNote.text.length > 100 && Date.now() - new Date(appearNote.createdAt).getTime() < 3000) {
@@ -281,12 +294,14 @@ export function useNote(
 	}
 
 	async function toggleLike(mockCallback?: (emoji: string) => void) {
+		if (archived.value) return;
 		if (!await pleaseLogin({ noteId: appearNote.id, action: 'like', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		await applyReaction(liked.value ? null : '❤', mockCallback);
 	}
 
 	async function react(mockCallback?: (reaction: string) => void) {
+		if (archived.value) return;
 		if (appearNote.reactionAcceptance === 'likeOnly') return toggleLike(mockCallback);
 		if (!await pleaseLogin({ noteId: appearNote.id, action: 'reaction', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
@@ -314,6 +329,7 @@ export function useNote(
 	onScopeDispose(cancelHold);
 
 	function startHold(ev: PointerEvent) {
+		if (archived.value) return;
 		cancelHold();
 		held = false;
 		if (!ev.isPrimary || ev.button !== 0 || props.mock || appearNote.reactionAcceptance === 'likeOnly') return;
@@ -340,12 +356,14 @@ export function useNote(
 	}
 
 	async function reactViaMfmEmoji(reaction: string) {
+		if (archived.value) return;
 		if (props.mock || !await pleaseLogin({ noteId: appearNote.id, action: 'reaction', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		await applyReaction(reaction);
 	}
 
 	function addReactionActions(menu: MenuItem[]) {
+		if (archived.value) return;
 		if (appearNote.reactionAcceptance === 'likeOnly') return;
 		if ($appearNote.myReaction && !liked.value) {
 			menu.unshift({ icon: 'ti ti-heart', text: i18n.ts._community.like, action: () => toggleLike() });
@@ -366,7 +384,7 @@ export function useNote(
 			ev.preventDefault();
 			react();
 		} else {
-			const { menu, cleanup } = getNoteMenu({
+			const menu = getNoteMenu({
 				note: rawNote,
 				translating,
 				translation,
@@ -374,24 +392,24 @@ export function useNote(
 				currentAntenna: currentAntenna?.value ?? undefined,
 			});
 			addReactionActions(menu);
-			os.contextMenu(menu, ev).then(focus).finally(cleanup);
+			os.contextMenu(menu, ev).then(focus);
 		}
 	}
 
 	function showMenu(): void {
 		if (props.mock || els.menuButton == null) return;
-		const { menu, cleanup } = getNoteMenu({
+		const menu = getNoteMenu({
 			note: rawNote,
+			footer: { share: !!(props.homeCard || props.visitorPreview || props.standalone), clip: !!els.clipButton?.value?.getClientRects().length, compact: !!props.compact },
 			translating,
 			translation,
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
 		});
-		addReactionActions(menu);
+		if (appearNote.userId !== $i?.id || props.compact) addReactionActions(menu);
 		menuOpen.value = true;
 		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).then(focus).finally(() => {
 			menuOpen.value = false;
-			cleanup();
 		});
 	}
 
@@ -467,6 +485,7 @@ export function useNote(
 		appearNote,
 		$appearNote,
 		hideByPlugin,
+		archived,
 		isRenote,
 		showContent,
 		isDeleted,

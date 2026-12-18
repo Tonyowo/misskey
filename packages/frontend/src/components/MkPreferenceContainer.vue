@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.root" @contextmenu.prevent.stop="showMenu($event, true)">
+<div :class="[$style.root, { [$style.sync]: props.menuLabel }]" @contextmenu.prevent.stop="showMenu($event, true)">
 	<div :class="$style.body">
 		<slot></slot>
 	</div>
@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i v-if="isSyncEnabled" class="ti ti-cloud-cog" style="color: var(--MI_THEME-accent); opacity: 0.7;"></i>
 		<i v-if="isAccountOverrided" class="ti ti-user-cog" style="color: var(--MI_THEME-accent); opacity: 0.7;"></i>
 		<div :class="$style.buttons">
-			<button class="_button" style="color: var(--MI_THEME-fg)" @click="showMenu($event)"><i class="ti ti-dots"></i></button>
+			<button class="_button" :aria-label="props.menuLabel ?? i18n.ts.more" style="color: var(--MI_THEME-fg)" @click="showMenu($event)"><i class="ti ti-dots"></i></button>
 		</div>
 	</div>
 </div>
@@ -22,10 +22,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref } from 'vue';
 import type { PREF_DEF } from '@/preferences/def.js';
 import * as os from '@/os.js';
+import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
 const props = withDefaults(defineProps<{
 	k: keyof typeof PREF_DEF;
+	menuLabel?: string;
 }>(), {
 });
 
@@ -77,6 +79,7 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 	}
 
 	.body {
+		min-width: 0;
 		flex: 1;
 	}
 
@@ -99,5 +102,11 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 			opacity: 0.3;
 		}
 	}
+}
+
+.root.sync {
+	align-items: center;
+	.menu .buttons { opacity: 1; }
+	button { min-width: 44px; min-height: 44px; }
 }
 </style>

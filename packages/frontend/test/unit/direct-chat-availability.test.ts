@@ -15,6 +15,13 @@ const baseUser = {
 } as const;
 
 describe('direct chat availability', () => {
+	test('a prior invitation cannot override either block or read-only status', () => {
+		for (const flags of [{ isBlocking: true }, { isBlocked: true }]) {
+			expect(canWriteInDirectChat({ user: { ...baseUser, ...flags }, myChatAvailability: 'available', hasApprovalFromOtherUser: true })).toBe(false);
+		}
+		expect(canWriteInDirectChat({ user: baseUser, myChatAvailability: 'readonly', hasApprovalFromOtherUser: true })).toBe(false);
+	});
+
 	test('allows direct chat when the target accepts chats from everyone', () => {
 		expect(canWriteInDirectChat({
 			myChatAvailability: 'available',

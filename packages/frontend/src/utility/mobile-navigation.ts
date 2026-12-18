@@ -5,10 +5,14 @@
 
 import { getInboxItems } from '@/utility/inbox-navigation.js';
 
+export const communityExtras = ['events', 'gallery', 'pages', 'games', 'announcements', 'help', 'about'] as const;
+
 export function getMobileNavigationItems(items: readonly string[], withFooter = false): string[] {
 	if (withFooter) {
 		const covered = new Set(['explore', 'publish', 'messages', 'profile', 'notifications', 'chat', '-']);
-		return [...new Set(['search', ...getMobileNavigationItems([...items, 'messages']).filter(item => !covered.has(item))])];
+		const isDefault = items.filter(item => item !== 'publish').join(',') === 'explore,messages,profile,-,favorites,search';
+		const pinned = isDefault ? [] : items.filter(item => !covered.has(item));
+		return [...new Set(['search', 'kuping', ...communityExtras, ...pinned])];
 	}
 
 	if (!items.includes('messages')) return [...items];

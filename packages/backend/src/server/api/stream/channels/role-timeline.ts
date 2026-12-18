@@ -59,6 +59,7 @@ export class RoleTimelineChannel extends Channel {
 
 		if (data.type === 'note') {
 			let note = data.body;
+			if (!this.isDiscoveryNote(note)) return;
 
 			if (note.visibility !== 'public') return;
 			if (note.user.requireSigninToViewContents && this.user == null) return;

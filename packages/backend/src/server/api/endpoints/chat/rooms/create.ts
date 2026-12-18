@@ -22,7 +22,8 @@ export const meta = {
 
 	limit: {
 		duration: ms('1day'),
-		max: 10,
+		max: 5,
+		minInterval: ms('30sec'),
 	},
 
 	res: {
@@ -40,6 +41,10 @@ export const paramDef = {
 	properties: {
 		name: { type: 'string', maxLength: 256 },
 		description: { type: 'string', maxLength: 1024 },
+		// Reject incompatible requests from older clients instead of silently publishing a private group.
+		joinPolicy: { type: 'string', enum: ['request_required'] },
+		discoverability: { type: 'string', enum: ['public'] },
+		allowJoinRequest: { type: 'boolean', const: true },
 	},
 	required: ['name'],
 } as const;
@@ -57,7 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: ps.name,
 				description: ps.description ?? '',
 			});
-			return await this.chatEntityService.packRoom(room);
+			return await this.chatEntityService.packRoom(room, me);
 		});
 	}
 }

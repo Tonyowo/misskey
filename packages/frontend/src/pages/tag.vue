@@ -19,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-else :class="[feed.cover, match ? categoryIcon(match.category.icon) : 'ti ti-hash']" aria-hidden="true"></i>
 				<div :class="$style.name">
 					<h2>{{ episode ? part?.work : match ? match.character ?? match.work.tag : '# ' + tag }} <template v-if="episode">· {{ i18n.tsx._watchlist.episode({ n: episode }) }}</template></h2>
-					<button class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+					<MkA v-if="!prefer.s.devMode" :class="$style.more" :to="$i ? '/explore#subscriptions' : '/explore#topics'">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} · {{ $i ? i18n.ts._community.myTopics : i18n.ts._community.findTopics }}</MkA>
+					<button v-else class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 				</div>
 				<button v-if="$i" type="button" class="_button" :class="feed.pill" :disabled="loading || saving || failed" :aria-pressed="followed" :aria-label="followed ? i18n.ts._community.stopFollowingTopic : i18n.ts._community.followTopic" @click="toggle(tagName)">
 					<i :class="followed ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i>
@@ -90,6 +91,7 @@ import { $i } from '@/i.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { topicName, topicPath, topicQuery } from '@/utility/community-topics.js';
 import * as os from '@/os.js';
+import { prefer } from '@/preferences.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { Paginator } from '@/utility/paginator.js';
 

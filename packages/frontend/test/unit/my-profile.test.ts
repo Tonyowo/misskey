@@ -69,7 +69,9 @@ describe('my profile header', () => {
 		const { view } = renderProfile();
 		const visible = (url: string) => !!view.container.querySelector(`a[href="${url}"]`);
 		expect(visible('/admin')).toBe(moderator);
-		expect(visible('/admin/abuses')).toBe(moderator);
+		expect(visible('/admin/abuses')).toBe(false);
+		expect(visible('/my/reports')).toBe(true);
+		expect(visible('/works/library')).toBe(true);
 		expect(visible('/my/drive')).toBe(admin);
 		expect(visible('/settings/drive/cleaner')).toBe(!admin);
 	});

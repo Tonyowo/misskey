@@ -31,7 +31,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)">{{ word }}</button>
 		</div>
 		<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
-		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, revision, tabs])" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
+		<details v-if="canRefine" ref="options" class="_panel" :class="$style.options">
+			<summary>
+				<i class="ti ti-adjustments" aria-hidden="true"></i>{{ i18n.ts.filter }}
+				<span v-if="applied" class="_nowrap">{{ applied.label }}</span>
+				<i class="ti ti-chevron-down" aria-hidden="true"></i>
+			</summary>
+			<form @submit.prevent="applyOptions">
+				<div :class="$style.row">
+					<button type="button" class="_textButton _nowrap" :aria-label="author ? i18n.ts.selectUser + ' @' + author.username : undefined" @click="chooseAuthor">{{ author ? '@' + author.username : i18n.ts.selectUser }}</button>
+					<button v-if="author" type="button" class="_textButton" @click="author = null">{{ i18n.ts.clear }}</button>
+					<button v-else-if="$i" type="button" class="_textButton" @click="author = $i">{{ i18n.ts.selectSelf }}</button>
+				</div>
+				<div :class="$style.dates">
+					<label>{{ i18n.ts._search.postFrom }}<input v-model="start" type="date" :max="end || undefined"/></label>
+					<label>{{ i18n.ts._search.postTo }}<input v-model="end" type="date" :min="start || undefined"/></label>
+				</div>
+				<div :class="$style.row">
+					<button type="button" class="_textButton" @click="resetOptions">{{ i18n.ts.reset }}</button>
+					<button type="submit" class="_textButton">{{ i18n.ts.apply }}</button>
+				</div>
+			</form>
+		</details>
+		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
 		<template v-else>
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
@@ -57,13 +79,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkResult v-else type="empty" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
 		</template>
-		<button v-if="notesSearchAvailable || usersSearchAvailable" class="_textButton" :class="$style.advanced" @click="emit('advanced', input)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ labels.advanced }}</button>
+		<button v-if="instance.federation !== 'none' && (notesSearchAvailable || usersSearchAvailable)" class="_textButton" :class="$style.advanced" @click="emit('advanced', input)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ labels.advanced }}</button>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { entities } from 'misskey-js';
+import * as os from '@/os.js';
+import { instance } from '@/instance.js';
 import { lang } from '@@/js/config.js';
 import XResults from './search.results.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -82,6 +107,7 @@ import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-perm
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import { fetchTopicTrends } from '@/utility/topic-trends.js';
 
+const props = defineProps<{ initialQuery?: string }>();
 const emit = defineEmits<{ advanced: [query: string] }>();
 const labels = i18n.ts._communitySearch;
 const covers = useTopicCovers();
@@ -105,10 +131,6 @@ const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHisto
 const router = useRouter();
 
 function back() {
-	if (input.value) {
-		input.value = '';
-		return;
-	}
 	if (router === mainRouter && window.history.length > 1) window.history.back();
 	else router.push('/explore');
 }
@@ -121,13 +143,50 @@ function restore() {
 	return canSave() && enabled.value && !failed.value ? readSearch($i?.id, items.value, tabs.value) : null;
 }
 
-const initial = restore();
-const tab = ref(initial?.tab ?? 'all');
+const seed = normalizeQuery(props.initialQuery ?? '');
+const initial = seed ? null : restore();
+const tab = ref(initial?.tab ?? (seed && notesSearchAvailable.value ? 'notes' : 'all'));
 const filter = ref<SearchFilter>(initial?.filter ?? 'latest');
-const input = ref(initial?.term ?? '');
+const input = ref(seed || initial?.term || '');
 const query = ref(input.value);
+const options = useTemplateRef('options');
+const author = shallowRef<entities.UserLite | null>(null);
+const start = ref('');
+const end = ref('');
+const applied = shallowRef<{ label: string; params: { userId?: string; rangeStartAt?: number; rangeEndAt?: number } } | null>(null);
+const canRefine = computed(() => instance.federation === 'none' && notesSearchAvailable.value && tab.value === 'notes' && !!query.value && !query.value.startsWith('#'));
+const constraints = computed(() => canRefine.value ? applied.value?.params : undefined);
+
+async function chooseAuthor() {
+	const panel = options.value;
+	const user = await os.selectUser({ includeSelf: true, localOnly: true });
+	if (panel && options.value === panel && user.host == null) author.value = user;
+}
+
+function applyOptions() {
+	if (!author.value && !start.value && !end.value) return resetOptions();
+	applied.value = {
+		label: [author.value && '@' + author.value.username, start.value && i18n.ts._search.postFrom + ' ' + start.value, end.value && i18n.ts._search.postTo + ' ' + end.value].filter(Boolean).join(' · '),
+		params: {
+			userId: author.value?.id,
+			rangeStartAt: start.value ? new Date(start.value + 'T00:00:00').getTime() : undefined,
+			rangeEndAt: end.value ? new Date(end.value + 'T23:59:59.999').getTime() : undefined,
+		},
+	};
+	if (options.value) options.value.open = false;
+}
+
+function resetOptions() {
+	applied.value = null;
+	author.value = null;
+	start.value = end.value = '';
+	if (options.value) options.value.open = false;
+}
+
+watch(query, resetOptions);
+
 const session = computed(() => {
-	if (!canSave() || !enabled.value || failed.value || !query.value) return undefined;
+	if (constraints.value || !canSave() || !enabled.value || failed.value || !query.value) return undefined;
 	const id = items.value.find(item => item.value === query.value)?.id;
 	return id ? [id, tab.value, filter.value].join(':') : undefined;
 });
@@ -138,14 +197,18 @@ let visit: string | undefined;
 
 function activateSearch() {
 	if (!canSave()) return;
+	if (visit && window.history.state?.searchVisit === visit && applied.value) return;
+	const keepSeed = !visit && seed;
 	const saved = restore();
 	if (visit && window.history.state?.searchVisit === visit && !window.history.state?.communitySearch) return;
+	resetOptions();
 	visit = randomId();
 	try {
 		window.history.replaceState({ ...window.history.state, searchVisit: visit }, '');
 	} catch {
 		// No persistent fallback when history is unavailable.
 	}
+	if (keepSeed) return;
 	input.value = query.value = saved?.term ?? '';
 	tab.value = saved?.tab ?? 'all';
 	filter.value = saved?.filter ?? 'latest';
@@ -224,7 +287,7 @@ void trends();
 .bar {
 	--MI-formFieldBg: var(--MI_THEME-bg);
 	--MI-formBorder: transparent;
-	--MI-formHeight: 40px;
+	--MI-formHeight: 44px;
 	--MI-formFontSize: 16px;
 	--MI-controlRadius: 99px;
 	grid-template-columns: 51px minmax(0, 1fr) 58px;
@@ -239,13 +302,50 @@ void trends();
 
 .clear {
 	pointer-events: auto;
-	height: 40px;
-	width: 40px;
+	height: 44px;
+	width: 44px;
 	margin-right: -10px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
 .bar input::-webkit-search-cancel-button { appearance: none; }
+
+.options {
+	padding: 0 16px;
+	summary {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		list-style: none;
+		&::-webkit-details-marker { display: none; }
+		gap: 8px;
+		cursor: pointer;
+		span { color: var(--MI_THEME-accent); font-size: .9em; }
+		i:last-child { margin-inline-start: auto; }
+	}
+	&[open] summary i:last-child { transform: rotate(180deg); }
+	button { min-height: 44px; }
+	.row { justify-content: space-between; }
+}
+
+.dates {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+	gap: 8px;
+	input {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
+		min-height: 44px;
+		border-radius: 10px;
+		border: 1px solid var(--MI_THEME-divider);
+		background: var(--MI_THEME-bg);
+		color: var(--MI_THEME-fg);
+		font: inherit;
+		padding: 0 8px;
+	}
+}
 
 .advanced {
 	align-self: center;
@@ -291,7 +391,10 @@ void trends();
 		padding: 0 6px 0 12px;
 		gap: 0;
 
+		button { min-height: 44px; }
+
 		button:last-child {
+			min-width: 44px;
 			padding: 10px;
 		}
 	}

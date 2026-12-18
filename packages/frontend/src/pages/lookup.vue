@@ -31,6 +31,8 @@ import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { isLocalLookup } from '@/utility/local-lookup.js';
+import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { mainRouter } from '@/router.js';
 import MkInput from '@/components/MkInput.vue';
@@ -48,6 +50,11 @@ function lookup() {
 		return;
 	}
 
+	if (instance.federation === 'none' && !isLocalLookup(uri)) {
+		state.value = 'done';
+		os.alert({ type: 'info', text: i18n.ts._communityLayout.localOnly });
+		return;
+	}
 	state.value = 'fetching';
 	let promise: Promise<unknown>;
 

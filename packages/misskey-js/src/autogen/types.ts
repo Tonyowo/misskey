@@ -223,6 +223,26 @@ export type paths = {
          */
         post: operations['admin___captcha___save'];
     };
+    '/admin/chat-room-messages': {
+        /**
+         * admin/chat-room-messages
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['admin___chat-room-messages'];
+    };
+    '/admin/chat-rooms': {
+        /**
+         * admin/chat-rooms
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['admin___chat-rooms'];
+    };
     '/admin/community-pulse': {
         /**
          * admin/community-pulse
@@ -531,6 +551,16 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
          */
         post: operations['admin___meta'];
+    };
+    '/admin/moderate-chat-room': {
+        /**
+         * admin/moderate-chat-room
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['admin___moderate-chat-room'];
     };
     '/admin/promo/create': {
         /**
@@ -1624,6 +1654,16 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:chat*
          */
         post: operations['chat___messages___user-timeline'];
+    };
+    '/chat/peer': {
+        /**
+         * chat/peer
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['chat___peer'];
     };
     '/chat/read-all': {
         /**
@@ -6640,6 +6680,7 @@ export type components = {
             pinnedMessageId: string | null;
             memberCanInvite: boolean;
             adminPermissions: ('invite' | 'approve' | 'kick' | 'ban' | 'mute' | 'announcement' | 'pin')[];
+            isPaused?: boolean;
             allowJoinRequest: boolean;
             maxMembers: number;
             memberCount: number;
@@ -8536,6 +8577,171 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___chat-room-messages': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    roomId: string;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    /** @default 30 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ChatMessageLiteForRoom'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___chat-rooms': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    query?: string;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    /** @default 20 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        room: components['schemas']['ChatRoom'];
+                        staffMutes: {
+                            userId: string;
+                            username: string;
+                        }[];
+                        /** Format: date-time */
+                        lastActivity: string | null;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11098,6 +11304,85 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___moderate-chat-room': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    roomId: string;
+                    /** Format: misskey:id */
+                    messageId?: string;
+                    /** Format: misskey:id */
+                    userId?: string;
+                    /** @enum {string} */
+                    action: 'pause' | 'resume' | 'mute' | 'unmute' | 'remove';
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19778,6 +20063,12 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    /** @default false */
+                    onlyMine?: boolean;
+                    /** @default false */
+                    withFiles?: boolean;
                     query: string;
                     /** @default 10 */
                     limit?: number;
@@ -20032,6 +20323,84 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    chat___peer: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        user: components['schemas']['UserDetailed'];
+                        hasReplyApproval: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20315,6 +20684,12 @@ export interface operations {
                 'application/json': {
                     name: string;
                     description?: string;
+                    /** @enum {string} */
+                    joinPolicy?: 'request_required';
+                    /** @enum {string} */
+                    discoverability?: 'public';
+                    /** @constant */
+                    allowJoinRequest?: true;
                 };
             };
         };
@@ -20453,6 +20828,11 @@ export interface operations {
                 'application/json': {
                     /** @default 30 */
                     limit?: number;
+                    /** @default false */
+                    excludeJoined?: boolean;
+                    /** @default false */
+                    suggested?: boolean;
+                    topics?: string[];
                     query?: string;
                     /** Format: misskey:id */
                     sinceId?: string;
@@ -22031,6 +22411,8 @@ export interface operations {
                     /** Format: misskey:id */
                     roomId: string;
                     /** Format: misskey:id */
+                    requestId?: string;
+                    /** Format: misskey:id */
                     userId: string;
                 };
             };
@@ -22452,6 +22834,8 @@ export interface operations {
                     /** Format: misskey:id */
                     roomId: string;
                     /** Format: misskey:id */
+                    requestId?: string;
+                    /** Format: misskey:id */
                     userId: string;
                 };
             };
@@ -22788,14 +23172,15 @@ export interface operations {
                     name?: string;
                     description?: string;
                     /** @enum {string} */
-                    joinPolicy?: 'invite_only' | 'request_required' | 'public';
+                    joinPolicy?: 'request_required';
                     /** @enum {string} */
-                    discoverability?: 'private' | 'unlisted' | 'public';
+                    discoverability?: 'public';
                     /** Format: misskey:id */
                     avatarFileId?: string | null;
                     memberCanInvite?: boolean;
                     adminPermissions?: ('invite' | 'approve' | 'kick' | 'ban' | 'mute' | 'announcement' | 'pin')[];
-                    allowJoinRequest?: boolean;
+                    /** @constant */
+                    allowJoinRequest?: true;
                     maxMembers?: number;
                 };
             };
@@ -43006,6 +43391,71 @@ export interface operations {
                             characters: string[];
                             featured: boolean;
                             average: number;
+                            count: number;
+                        }[];
+                        season: {
+                            sourceUrl: string | null;
+                            id: string;
+                            tag: string;
+                            category: string;
+                            parent: string;
+                            categoryName: string;
+                            title: string;
+                            mediaInfo: string;
+                            aliases: string;
+                            cover: string;
+                            description: string;
+                            year: number;
+                            total: number;
+                            episodes: number;
+                            characters: string[];
+                            featured: boolean;
+                            average: number;
+                            count: number;
+                        }[];
+                        fresh: {
+                            sourceUrl: string | null;
+                            id: string;
+                            tag: string;
+                            category: string;
+                            parent: string;
+                            categoryName: string;
+                            title: string;
+                            mediaInfo: string;
+                            aliases: string;
+                            cover: string;
+                            description: string;
+                            year: number;
+                            total: number;
+                            episodes: number;
+                            characters: string[];
+                            featured: boolean;
+                            average: number;
+                            count: number;
+                            releaseDate: string;
+                        }[];
+                        daily: {
+                            sourceUrl: string | null;
+                            id: string;
+                            tag: string;
+                            category: string;
+                            parent: string;
+                            categoryName: string;
+                            title: string;
+                            mediaInfo: string;
+                            aliases: string;
+                            cover: string;
+                            description: string;
+                            year: number;
+                            total: number;
+                            episodes: number;
+                            characters: string[];
+                            featured: boolean;
+                            average: number;
+                            count: number;
+                        }[];
+                        categories: {
+                            id: string;
                             count: number;
                         }[];
                         reviews: {

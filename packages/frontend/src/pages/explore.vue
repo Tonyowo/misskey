@@ -20,25 +20,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div v-if="tab === 'users'" :class="feed.feed">
-		<div class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
+		<div v-if="people.length > 1" class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
 			<button v-for="item in people" :key="item.key" type="button" class="_button" :aria-pressed="section === item.key" @click="tab = item.key">
 				{{ item.title }}
 			</button>
 		</div>
 		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded discovering :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
 	</div>
-	<XTopics v-if="section === 'topics' || section === 'subscriptions'" :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'"/>
+	<template v-if="tab === 'topics'">
+		<div v-if="$i" :class="feed.feed">
+			<div class="_panel" :class="feed.tabs" role="group" :aria-label="i18n.ts._community.topic">
+				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ i18n.ts._creationHub.topics }}</button>
+				<button type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ layout.mySubscriptions }}</button>
+			</div>
+		</div>
+		<XTopics :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'"/>
+	</template>
 	<XEvents v-else-if="section === 'events'"/>
 	<template v-else-if="section === 'users'">
 		<XUsers v-if="!peers || expanded"/>
 	</template>
 	<XRoles v-else-if="section === 'roles'"/>
-	<XFeatured v-else :key="tab" :initialSection="section" :interest="initialTab"/>
+	<XFeatured v-else-if="section !== 'channels'" :key="tab" :initialSection="section" :interest="initialTab"/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
 import frame from './library/library.module.scss';
 import feed from './community-feed.module.scss';
 import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
@@ -55,7 +63,8 @@ import { $i } from '@/i.js';
 const XEvents = defineAsyncComponent(() => import('./explore.events.vue'));
 const props = defineProps<{ initialTab?: string }>();
 const router = useRouter();
-const headerActions = computed(() => [{
+const sidebarSearch = inject('communitySidebarSearch', ref(false));
+const headerActions = computed(() => sidebarSearch.value ? [] : [{
 	icon: 'ti ti-search',
 	text: i18n.ts.search,
 	handler: () => router.push('/search'),
@@ -66,25 +75,28 @@ const mobileMenu = inject('communityMobileMenu', ref<(() => void) | null>(null))
 const layout = i18n.ts._communityLayout;
 const people = computed(() => [
 	{ key: 'users', title: i18n.ts._community.explorePeople, icon: 'ti ti-user-search' },
-	{ key: 'channels', title: i18n.ts.channel, icon: 'ti ti-device-tv' },
 	...($i?.policies.chatAvailability === 'available' ? [{ key: 'groups', title: i18n.ts._community.publicRooms, icon: 'ti ti-users-group' }] : []),
 ]);
 const extra = computed(() => [
 	{ key: 'hot', title: i18n.ts._communitySearch.popular },
 	...($i ? [
-		{ key: 'subscriptions', title: i18n.ts._community.subscriptions },
 		{ key: 'polls', title: i18n.ts.poll },
 	] : []),
 ]);
 
+watch(() => props.initialTab, key => {
+	if (key === 'channels' && router.currentRoute.value.path === '/explore') router.replace('/channels');
+}, { immediate: true });
+
 const section = computed(() => {
 	const key = props.initialTab;
+	if (key === 'subscriptions') return $i ? key : 'topics';
 	if (key === 'groups' && !people.value.some(t => t.key === key)) return 'users';
-	if (key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
+	if (key === 'channels' || key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
 	return [...people.value, ...extra.value].find(t => t.key === key)?.key ?? 'featured';
 });
 const tab = computed({
-	get: () => people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
+	get: () => section.value === 'subscriptions' ? 'topics' : people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
 	set: (value: string) => {
 		if (value && router.currentRoute.value.path === '/explore') {
 			router.replace('/explore', { hash: value === 'featured' ? undefined : value });
