@@ -1,0 +1,151 @@
+# SPDX-FileCopyrightText: syuilo and misskey-project
+# SPDX-License-Identifier: AGPL-3.0-only
+
+import io
+import json
+import os
+import tarfile
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import retention as r
+
+
+class Retention(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.p = Path(tmp.name).resolve()
+        self.v = self.p / 'vite'
+        self.state = self.p / 'retention'
+        self.state.mkdir()
+        (self.v / 'scripts').mkdir(parents=True)
+        self.now = time.time()
+        self.releases = []
+        self.shared = 'scripts/shared.js'
+        self.old = 'scripts/v0.js'
+        for n in range(4):
+            d = self.p / str(n)
+            self.releases.append(d)
+            c = d / 'candidate'
+            (c / 'scripts').mkdir(parents=True)
+            if n:
+                (d / 'previous-manifest.json').write_bytes(manifest)
+            else:
+                (d / 'previous-manifest.json').write_bytes(b'base')
+            name = f'scripts/v{n}.js'
+            manifest = json.dumps({'src/_boot_.ts': {'file': name}}).encode()
+            if not n:
+                self.anchor = r.digest(manifest)
+            (c / 'manifest.json').write_bytes(manifest)
+            m = {'manifest.json': r.digest(manifest)}
+            with tarfile.open(d / 'new.xz', 'w:xz') as tar:
+                for key in [name, self.shared]:
+                    data = key.encode()
+                    m[key] = r.digest(data)
+                    m[key + '.gz'] = True
+                    if not (self.v / key).exists():
+                        (c / key).write_bytes(data)
+                        os.link(c / key, self.v / key)
+                        (self.v / (key + '.gz')).write_bytes(b'gz')
+                        tar.add(c / key, key)
+            (c / 'new.json').write_text(json.dumps(m))
+            log = d / 'activation.log'
+            log.write_text('switched\nActiveState=active\n')
+            t = self.now - (4 - n) * r.DAY
+            os.utime(log, (t, t))
+        (self.v / 'manifest.json').write_bytes(manifest)
+        self.assertEqual(self.collect(days=1), 0)
+
+    def collect(self, days=35, apply=True, live=lambda _: 123):
+        return r.run(self.p, self.v, live, self.anchor, apply, self.now + days * r.DAY)
+
+    def test_boundary_shared_and_idempotent(self):
+        self.assertEqual(self.collect(days=26), 0)
+        self.assertEqual(self.collect(apply=False), 1)
+        self.assertTrue((self.v / self.old).exists())
+        self.assertEqual(self.collect(), 1)
+        self.assertEqual(self.collect(), 0)
+        self.assertFalse((self.v / self.old).exists())
+        self.assertFalse((self.v / (self.old + '.gz')).exists())
+        self.assertFalse((self.p / '0/candidate' / self.old).exists())
+        for key in [self.shared, 'scripts/v1.js', 'scripts/v2.js', 'scripts/v3.js']:
+            self.assertTrue((self.v / key).is_file())
+            self.assertTrue((self.v / (key + '.gz')).is_file())
+        self.assertTrue((self.p / '0/new.xz').is_file())
+
+    def test_busy_and_unknown_links(self):
+        with patch.object(r, 'open_files', return_value={str(self.v / self.old)}):
+            self.assertEqual(self.collect(), 0)
+        os.link(self.v / self.old, self.p / 'extra')
+        self.assertEqual(self.collect(), 0)
+
+    @unittest.skipUnless(Path('/proc/self/fd').exists(), 'Linux procfs')
+    def test_real_open_file(self):
+        with (self.v / self.old).open('rb') as active:
+            self.assertEqual(self.collect(), 0)
+            self.assertTrue(active.read())
+        self.assertEqual(self.collect(), 1)
+
+    def test_missing_backup(self):
+        (self.p / '0/new.xz').unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.collect()
+        self.assertTrue((self.v / self.old).exists())
+
+    def test_live_change(self):
+        with self.assertRaises(RuntimeError):
+            self.collect(live=unittest.mock.Mock(side_effect=[123, 123, 456]))
+        self.assertTrue((self.v / self.old).exists())
+
+    def test_rollback_corruption(self):
+        (self.v / 'scripts/v1.js').write_bytes(b'broken')
+        with self.assertRaises(RuntimeError):
+            self.collect()
+        self.assertTrue((self.v / self.old).exists())
+
+    def test_catalog_mismatch(self):
+        path = self.p / '1/candidate/new.json'
+        path.write_bytes(path.read_bytes() + b'\n')
+        with self.assertRaises(RuntimeError):
+            self.collect()
+
+    def test_unactivated_candidate(self):
+        import shutil
+        shutil.copytree(self.p / '0/candidate', self.p / 'staging/candidate')
+        self.assertEqual(self.collect(), 0)
+
+    def test_symlink(self):
+        target = self.p / 'precious'
+        target.write_bytes(b'data')
+        link = self.v / self.old
+        link.unlink()
+        link.symlink_to(target)
+        with self.assertRaises(RuntimeError):
+            self.collect()
+        self.assertEqual(target.read_bytes(), b'data')
+
+    def test_pause(self):
+        (self.state / 'PAUSE').touch()
+        with self.assertRaises(RuntimeError):
+            self.collect()
+
+    def test_parts_require_equal_archive(self):
+        for d in self.releases[1:3]:
+            data = (d / 'new.xz').read_bytes()
+            for n in range(4):
+                part = d / f'part{n}'
+                part.write_bytes(data[n*10:(n+1)*10] if n < 3 else data[30:])
+        (self.p / '1/part2').write_bytes(b'wrong')
+        self.assertEqual(self.collect(days=4), 1)
+        self.assertTrue((self.p / '1/part2').exists())
+        self.assertFalse((self.p / '2/part2').exists())
+        self.assertTrue((self.p / '2/new.xz').exists())
+
+
+if __name__ == '__main__':
+    with unittest.mock.patch('sys.stdout', new_callable=io.StringIO):
+        unittest.main()

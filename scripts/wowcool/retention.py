@@ -1,0 +1,284 @@
+# SPDX-FileCopyrightText: syuilo and misskey-project
+# SPDX-License-Identifier: AGPL-3.0-only
+
+"""Retention for the WowCool rc2 incremental Vite deployment layout. Dry by default."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import tarfile
+import time
+from pathlib import Path
+
+DAY = 86400
+ANCHOR = '74018e7e0a306f2c20a06e32e40a24be15b6bb805b0352d6bbe4b03995903893'
+P = Path.home() / 'wowcool-prep/rc2'
+V = Path.home() / 'wowcool-releases/341f6c47d662/built/_frontend_vite_'
+BATCH = 10000
+
+
+def require(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check(path):
+    s = path.lstat()
+    require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
+            and path.parent.resolve() == path.parent, f'unsafe file {path}')
+    return s
+
+
+def stamp(path):
+    s = check(path)
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_nlink
+
+
+def read(path):
+    check(path)
+    return path.read_bytes()
+
+
+def indexes(root):
+    files = [*root.glob('*/candidate/new.json'), *root.glob('*/candidate/manifest.json'),
+             *root.glob('*/previous-manifest.json'), *root.glob('*/activation.log')]
+    return {p: stamp(p) for p in files}
+
+
+def open_files():
+    result = set()
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            for fd in (proc / 'fd').iterdir():
+                try:
+                    result.add(os.readlink(fd))
+                except FileNotFoundError:
+                    pass
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+        except PermissionError:
+            # Non-dumpable login helpers have user-owned /proc entries.
+            # Never ignore an unreadable application process.
+            if (proc / 'comm').read_text().strip() not in {'(sd-pam)', 'sshd'}:
+                raise
+    return result
+
+
+def online(entry):
+    pid = subprocess.check_output(['systemctl', 'show', 'misskey', '-p', 'MainPID',
+                                   '--value'], timeout=5).strip()
+    require(int(pid) > 1 and Path(f'/proc/{int(pid)}/cwd').resolve()
+            == V.parents[1] / 'packages/backend', 'service root changed')
+    page = subprocess.check_output(['curl', '-fsS', '--max-time', '6', '-H',
+                                    'Host: wowcool.moe', 'http://127.0.0.1:3000/'])
+    require(f'CLIENT_ENTRY = "{entry}"'.encode() in page, 'unexpected live entry')
+    return pid
+
+
+def base(k):
+    return k[:-3] if k.endswith(('.gz', '.br')) else k
+
+
+def inventory(directory):
+    c = directory / 'candidate'
+    data = read(c / 'new.json')
+    files = json.loads(data)
+    manifest = read(c / 'manifest.json')
+    require(files['manifest.json'] == digest(manifest), 'manifest mismatch')
+    entry = json.loads(manifest)['src/_boot_.ts']['file']
+    require(entry.startswith('scripts/') and entry in files, 'entry missing')
+    for key, value in files.items():
+        require(re.fullmatch(r'[\w.-]+(?:/[\w.-]+)?', key) and '..' not in key
+                and base(key) in files and ((key != base(key) and value is True)
+                or (isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value))),
+                f'invalid inventory: {directory.name}')
+    return files, entry, digest(data)
+
+
+def archive_hashes(directory):
+    archive = directory / 'new.xz'
+    if not archive.exists():
+        archive = directory / 'final/new.xz'
+    check(archive)
+    hashes = {}
+    # Stream only. Never extract a path supplied by a tar header.
+    with tarfile.open(archive, 'r|xz') as t:
+        for item in t:
+            if item.isfile() and item.name.endswith(('.css', '.js')):
+                hashes[item.name] = digest(t.extractfile(item).read())
+    return hashes
+
+
+def run(root, vite, live, anchor, apply=False, now=None):
+    now = time.time() if now is None else now
+    state = root / 'retention'
+    require(root.resolve() == root and vite.resolve() == vite
+            and state.resolve() == state and not (state / 'PAUSE').exists(), 'paused or unsafe root')
+    snapshot = indexes(root)
+    current = digest(read(vite / 'manifest.json'))
+    catalog = state / 'catalog.json'
+    known = json.loads(read(catalog)) if catalog.exists() else {}
+    records = {}
+    identities = {}
+    protected = set()
+    for f in snapshot:
+        if f.name != 'new.json':
+            continue
+        d = f.parent.parent
+        files, entry, fingerprint = inventory(d)
+        log = d / 'activation.log'
+        if log not in snapshot:
+            # Never collect from a staged release. Protect pending assets too.
+            protected.update(map(base, files))
+            continue
+        lines = read(log).decode().splitlines()
+        require(lines.count('switched') == 1 and 'ActiveState=active' in lines
+                and 'reverted' not in lines, f'ambiguous activation: {d.name}')
+        prev = digest(read(d / 'previous-manifest.json'))
+        key = files['manifest.json']
+        require(key not in records, 'duplicate version')
+        records[key] = (d, prev, log.stat().st_mtime, entry)
+        identities[d.name] = [fingerprint, prev, key, log.stat().st_mtime_ns]
+    require(all(identities.get(k) == v for k, v in known.items()), 'deployment history changed')
+    order = []
+    key = current
+    while True:
+        require(key in records and key not in order, 'broken release chain')
+        order.append(key)
+        if key == anchor:
+            break
+        key = records[key][1]
+    require(len(order) >= 3 and len(order) == len(records), 'unexpected rollback or branch')
+    entry = records[current][3]
+    pid = live(entry)
+
+    def guard():
+        require(not (state / 'PAUSE').exists() and snapshot == indexes(root)
+                and digest(read(vite / 'manifest.json')) == current and live(entry) == pid,
+                'service or deployment changed')
+
+    keep, expired = [], []
+    for i, key in enumerate(order):
+        d, _, activated, _ = records[key]
+        replaced = records[order[i - 1]][2] if i else now
+        require(activated <= replaced <= now, 'invalid activation order')
+        if i < 3 or replaced > now - 30 * DAY or d.name not in known:
+            keep.append(d)
+            files, _, _ = inventory(d)
+            protected.update(map(base, files))
+            for name, expected in files.items():
+                if name == 'manifest.json' or base(name) != name:
+                    continue
+                if i < 3:
+                    require(digest(read(vite / name)) == expected, f'rollback file mismatch: {name}')
+                else:
+                    check(vite / name)
+            if i < 3:
+                for name in files:
+                    if name != base(name):
+                        check(vite / name)
+        else:
+            expired.append(d)
+
+    guard()
+    print('protected:', ', '.join(d.name for d in keep), 'expired:', len(expired), flush=True)
+    if apply:
+        temp = state / f'catalog-{os.getpid()}.tmp'
+        with temp.open('x') as out:
+            json.dump(identities, out)
+        temp.replace(catalog)
+
+    # Every unlink must match the inode seen in the plan, including both hard links.
+    plans = []
+    for d in reversed(expired):
+        files, _, _ = inventory(d)
+        backup = None
+        for name, expected in files.items():
+            if len(plans) >= BATCH:
+                break
+            if name in protected or not re.fullmatch(r'[\w-]+/[\w-]+\.(js|css)', name):
+                continue
+            src, copy = vite / name, d / 'candidate' / name
+            if not src.exists() or not copy.exists():
+                continue
+            pair = stamp(src)
+            if pair[4] != 2 or pair != stamp(copy) or src.stat().st_mtime > now - 30 * DAY:
+                continue
+            if backup is None:
+                backup = archive_hashes(d)
+            if backup.get(name) != expected or digest(read(src)) != expected:
+                continue
+            group = []
+            for ext in ('.gz', '.br'):
+                side = vite / (name + ext)
+                if side.exists():
+                    st = stamp(side)
+                    if name + ext not in files or st[4] != 1 or side.stat().st_mtime > now - 30 * DAY:
+                        break
+                    group.append((side, st))
+            else:
+                plans.append((name, group + [(src, pair), (copy, pair)]))
+        if len(plans) >= BATCH:
+            break
+
+    # Only redundant 4-part uploads, with the complete byte-identical package retained.
+    for d, _, activated, _ in records.values():
+        probe = d / 'check.asset'
+        if activated <= now - 2 * DAY and probe.exists():
+            st = stamp(probe)
+            if st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9:
+                files, _, _ = inventory(d)
+                if digest(read(probe)) in files.values():
+                    plans.append((None, [(probe, st)]))
+        parts = [d / f'part{i}' for i in range(4)]
+        if activated > now - 2 * DAY or not all(p.exists() for p in parts):
+            continue
+        archive = d / 'new.xz'
+        if not archive.exists():
+            continue
+        stamps = [(p, stamp(p)) for p in parts]
+        if all(st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9 for _, st in stamps):
+            if digest(b''.join(read(p) for p in parts)) == digest(read(archive)):
+                plans.append((None, stamps))
+
+    guard()
+    print('planned groups:', len(plans), flush=True)
+    if not apply:
+        return len(plans)
+    deleted = 0
+    for start in range(0, len(plans), 250):
+        guard()
+        busy = open_files()
+        guard()
+        for name, group in plans[start:start + 250]:
+            if any(str(p) in busy or stamp(p) != st for p, st in group):
+                continue
+            if name is not None:
+                require(name not in protected, 'protected asset')
+            for p, _ in group:
+                p.unlink()
+            deleted += 1
+        time.sleep(0.1)
+    guard()
+    print('removed groups:', deleted, flush=True)
+    return deleted
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args()
+    os.umask(0o077)
+    with (P / 'retention/lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run(P, V, online, ANCHOR, args.apply)
