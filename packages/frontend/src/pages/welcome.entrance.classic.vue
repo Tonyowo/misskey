@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkFeaturedPhotos v-if="instance.backgroundImageUrl" :class="$style.wallpaper"/>
 		<img v-else :class="$style.wallpaper" src="/client-assets/wowcool-cover.jpg" alt="" fetchpriority="high"/>
 	</div>
-	<MkA to="/about-misskey" :class="$style.powered">
+	<div :class="$style.powered">
 		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
 		<img src="/client-assets/misskey.svg" alt="Misskey" width="515" height="136"/>
-	</MkA>
+	</div>
 	<MkVisitorDashboard :class="$style.contents" entrance :split="!simple"/>
 </div>
 </template>

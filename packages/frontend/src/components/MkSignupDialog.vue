@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
-	:width="424"
+	:width="520"
 	branded
 	:height="null"
 	closeButtonPosition="right"
@@ -104,7 +104,7 @@ function onSignupEmailPending() {
 
 .transition_x_enterActive,
 .transition_x_leaveActive {
-	transition: opacity 160ms, transform 160ms;
+	transition: opacity 140ms, transform 140ms;
 
 	@media (prefers-reduced-motion: reduce) {
 		transition: none;
@@ -113,10 +113,10 @@ function onSignupEmailPending() {
 }
 .transition_x_enterFrom {
 	opacity: 0;
-	transform: translateX(50px);
+	transform: translateY(8px);
 }
 .transition_x_leaveTo {
 	opacity: 0;
-	transform: translateX(-50px);
+	transform: translateY(-8px);
 }
 </style>

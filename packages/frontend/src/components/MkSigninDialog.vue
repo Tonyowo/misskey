@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="modal"
-	:width="424"
+	:width="460"
 	:height="null"
 	branded
 	@click="onClose"

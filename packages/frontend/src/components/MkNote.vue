@@ -24,6 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-hotkey="keymap"
 	:class="[$style.root, { [$style.preview]: styledCard, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed }]"
 	tabindex="0"
+	@click.capture="onPreviewClick"
+	@keydown.capture="onPreviewKeydown"
 	@keydown.enter.self.prevent.stop="openNote"
 >
 	<div v-if="groupReplies && appearNote.replyId && appearNote.reply?.userId === appearNote.userId" :class="$style.tip">{{ i18n.ts._communityContent.continuation }}</div>
@@ -62,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<article v-else :class="$style.article" role="link" tabindex="0" :aria-label="i18n.ts.note" @click="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
-		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock" :preview="!mock"/>
+		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">
 			<MkNoteHeader :class="$style.cardHeader" :note="appearNote" :noteUrl="replyUrl" :comment="compact" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId">
 				<template #replyTarget>
@@ -70,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						{{ i18n.ts.reply }} @<MkUserName :user="appearNote.reply.user" :nowrap="true"/>
 					</MkA>
 				</template>
-				<template v-if="styledCard" #actions>
+				<template v-if="styledCard && !visitorPreview" #actions>
 					<button ref="menuButton" data-timeline-menu type="button" :class="$style.previewMenu" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()"><i class="ti ti-dots" aria-hidden="true"></i></button>
 				</template>
 			</MkNoteHeader>
@@ -116,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
-						:readOnly="archived"
+						:readOnly="archived || appearNote.canFederate"
 						data-note-click-ignore
 						:noteId="appearNote.id"
 						:multiple="appearNote.poll.multiple"
@@ -152,16 +154,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:maxNumber="styledCard ? 3 : 16"
 				@mockUpdateMyReaction="emitUpdReaction"
 			>
-				<template #more>
+				<template v-if="!visitorPreview" #more>
 					<MkA :to="`/notes/${appearNote.id}/reactions`" :class="[$style.reactionOmitted]">{{ i18n.ts.more }}</MkA>
 				</template>
-				<template v-if="styledCard" #add>
+				<template v-if="styledCard && !visitorPreview" #add>
 					<button type="button" class="_button" :class="$style.addReaction" :aria-label="i18n.ts.reaction" @click.stop="react()"><i class="ti ti-mood-plus" aria-hidden="true"></i></button>
 				</template>
 			</MkReactionsViewer>
 			<slot name="replyPreview"/>
 			<footer :class="$style.footer">
 
+				<span v-if="appearNote.canFederate" :title="i18n.ts._communityViewing.limited" :aria-label="i18n.ts._communityViewing.limited" role="img"><i class="ti ti-world" aria-hidden="true"></i></span>
 				<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
 				<button
 					v-if="!archived"
@@ -431,6 +434,7 @@ const replyUrl = computed(() => props.locateReply && appearNote.replyId ? replyL
 
 function openNote() {
 	if (props.mock) return;
+	if (props.visitorPreview) return;
 	if (props.locateReply && appearNote.replyId) {
 		router.push('/notes/:noteId/:initialTab?', { params: { noteId: appearNote.replyId, initialTab: 'replies' }, query: { comment: appearNote.id } });
 	} else {
@@ -441,6 +445,20 @@ function openNote() {
 function onNoteClick(ev: MouseEvent) {
 	if (!shouldOpenNoteOnClick(ev)) return;
 	openNote();
+}
+
+function onPreviewClick(ev: MouseEvent) {
+	if (!props.visitorPreview || ev.button !== 0) return;
+	ev.preventDefault();
+	ev.stopPropagation();
+}
+
+function onPreviewKeydown(ev: KeyboardEvent) {
+	if (!props.visitorPreview) return;
+	if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+		ev.preventDefault();
+		ev.stopPropagation();
+	}
 }
 
 // provide

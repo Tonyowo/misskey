@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" draggable="false" :class="$style.headerIcon"/>
 			</span>
 			<MkButton rounded :class="$style.signin" data-testid="signin" @click="signin">{{ i18n.ts.login }}</MkButton>
-			<MkButton primary rounded data-testid="signup" @click="signup">{{ i18n.ts._communityLayout.register }}</MkButton>
+			<MkButton primary rounded data-testid="signup" @click="signup">{{ i18n.ts._communityLayout.newAccount }}</MkButton>
 		</div>
 		<div ref="content" :class="$style.content" :tabindex="!narrow && isNote ? -1 : undefined">
 			<RouterView/>
@@ -146,6 +146,13 @@ onBeforeUnmount(() => desktop.removeEventListener('change', updateLayout));
 
 .header .signin {
 	min-width: 64px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-panel);
+	border: 1px solid var(--MI_THEME-accent);
+
+	&:not(:disabled):is(:hover, :active) {
+		background: var(--MI_THEME-accentedBg);
+	}
 }
 
 .header > button {

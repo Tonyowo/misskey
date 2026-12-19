@@ -12,16 +12,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else :class="$style.name">{{ instanceName }}</span>
 			</span>
 		</h1>
-		<!-- eslint-disable-next-line vue/no-v-html -->
-		<div v-if="instance.description" :class="$style.description" v-html="instance.description"></div>
-		<p v-else :class="$style.description">{{ labels.tagline }}</p>
-		<MkInfo v-if="instance.disableRegistration">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
+		<p :class="$style.description">{{ labels.tagline }}</p>
+		<MkInfo v-if="instance.disableRegistration" :class="$style.registrationNotice">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
 		<div :class="$style.actions">
-			<MkButton type="routerLink" primary rounded large full :class="$style.browse" :to="showTimeline ? '/timeline' : '/explore'">
-				<i class="ti ti-arrow-right" aria-hidden="true"></i> {{ labels.browse }}
-			</MkButton>
-			<MkButton full rounded data-testid="signup" @click="signup()">{{ labels.register }}</MkButton>
-			<MkButton full rounded data-testid="signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
+			<MkButton primary full rounded data-testid="signup" @click="signup()">{{ labels.newAccount }}</MkButton>
+			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
 		</div>
 		<footer :class="$style.footer">
 			<label :class="$style.language">
@@ -32,53 +27,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</select>
 				<i class="ti ti-chevron-down" aria-hidden="true"></i>
 			</label>
-			<div :class="$style.links">
-				<MkA to="/about"><i class="ti ti-info-circle" aria-hidden="true"></i>{{ labels.about }}</MkA>
-				<template v-if="source">
-					<span aria-hidden="true">|</span>
-					<a :href="source" target="_blank" rel="noopener noreferrer"><i class="ti ti-code" aria-hidden="true"></i>{{ i18n.ts.sourceCode }}</a>
-				</template>
-			</div>
 		</footer>
-		<MkA v-if="!entrance" to="/about-misskey" :class="$style.credit">{{ labels.poweredBy }} Misskey</MkA>
+		<span v-if="!entrance" :class="$style.credit">{{ labels.poweredBy }} Misskey</span>
 	</div>
 	<section v-if="entrance && showTimeline" :class="$style.feed">
-		<MkA to="/timeline" :class="$style.heading">
-			<i class="ti ti-world" aria-hidden="true"></i>
+		<div :class="$style.heading">
+			<i class="ti ti-notes" aria-hidden="true"></i>
 			{{ labels.seePosts }}
-			<span>{{ i18n.ts.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
-		</MkA>
+		</div>
 		<div :class="$style.timeline">
 			<MkStreamingNotesTimeline src="local" visitorPreview groupReplies :withRenotes="false" :sound="false"/>
 		</div>
 	</section>
-	<details v-if="stats" class="_panel" :class="$style.stats" @toggle="chartOpen = ($event.target as HTMLDetailsElement).open">
-		<summary>
-			{{ i18n.ts.users }} <MkNumber :value="stats.originalUsersCount"/>
-			{{ i18n.ts.notes }} <MkNumber :value="stats.originalNotesCount"/>
-		</summary>
-		<XActiveUsersChart v-if="chartOpen"/>
-	</details>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref } from 'vue';
-import type { entities } from 'misskey-js';
-import { lang, langs, instanceName, version } from '@@/js/config.js';
+import { computed, ref } from 'vue';
+import { lang, langs, instanceName } from '@@/js/config.js';
 import { miLocalStorage } from '@/local-storage.js';
 import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import MkNumber from '@/components/MkNumber.vue';
 import { signin, signup } from '@/utility/please-login.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 
-const props = defineProps<{ entrance?: boolean; split?: boolean }>();
+defineProps<{ entrance?: boolean; split?: boolean }>();
 const labels = i18n.ts._communityLayout;
-const source = computed(() => instance.repositoryUrl || (instance.providesTarball ? '/tarball/misskey-' + version + '.tar.gz' : null));
 const showTimeline = computed(() => instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false);
 const iconFailed = ref(false);
 const languages = langs;
@@ -91,14 +67,6 @@ function changeLanguage(event: Event) {
 	window.location.reload();
 }
 
-const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
-const chartOpen = ref(false);
-const stats = ref<entities.StatsResponse | null>(null);
-if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false) {
-	misskeyApi('stats', {}).then(res => {
-		if (res.originalUsersCount > 0 && res.originalNotesCount > 0) stats.value = res;
-	}).catch(() => { /* Optional statistics. */ });
-}
 </script>
 
 <style lang="scss" module>
@@ -186,18 +154,13 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 		color: color-mix(in srgb, var(--MI_THEME-fg) 86%, var(--MI_THEME-panel));
 	}
 
-	.browse:global(._button) {
-		--MI_THEME-primaryButton: var(--MI_THEME-guestButton, var(--MI_THEME-brand, var(--MI_THEME-accent)));
-		display: grid;
-		place-items: center;
-		grid-column: 1 / -1;
-		min-height: 46px;
-		font-size: 1.14rem;
-		text-shadow: 0 1px 2px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 32%, transparent);
+	.signin:global(._button) {
+		color: var(--MI_THEME-accent) !important;
+		background: var(--MI_THEME-panel);
+		border: 1px solid var(--MI_THEME-accent);
 
-		@media (prefers-contrast: more) {
-			--MI_THEME-primaryButton: inherit;
-			text-shadow: none;
+		&:not(:disabled):is(:hover, :active) {
+			background: var(--MI_THEME-accentedBg);
 		}
 	}
 }
@@ -211,7 +174,7 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 }
 
 .footer {
-	justify-content: space-between;
+	justify-content: center;
 	border-top: 1px solid var(--MI_THEME-divider);
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	font-size: .93rem;
@@ -219,18 +182,6 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 
 	i {
 		font-size: 1.1em;
-	}
-}
-
-.links {
-	column-gap: 9px;
-
-	> a {
-		min-height: var(--MI-touchTarget);
-	}
-
-	span {
-		color: var(--MI_THEME-inputBorder);
 	}
 }
 
@@ -269,6 +220,11 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 	min-width: 0;
 }
 
+.registrationNotice {
+	margin-block: 16px;
+	text-align: start;
+}
+
 .timeline {
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 }
@@ -299,23 +255,8 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 	}
 }
 
-.stats {
-	font-size: .93rem;
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-
-	summary {
-		padding: 14px;
-		text-align: center;
-		cursor: pointer;
-	}
-}
-
 @media (min-width: 961px) {
 	.split {
-		.stats {
-			grid-row: 2;
-		}
-
 		max-width: 1230px;
 		grid-template-columns: minmax(320px, 35%) minmax(0, 47%);
 		grid-template-rows: auto 1fr;
@@ -328,6 +269,10 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 
 		.feed {
 			grid-area: 1 / 2 / 3;
+			max-height: calc(100cqh - 48px);
+			overflow: auto;
+			overscroll-behavior: contain;
+			padding-bottom: 24px;
 		}
 	}
 
@@ -356,10 +301,6 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 		font-size: 1rem;
 	}
 
-	.actions .browse:global(._button) {
-		font-size: 1.07rem;
-	}
-
 	.heading {
 		padding-inline: 14px;
 		min-height: 46px;
@@ -369,9 +310,6 @@ if (props.entrance && instance.clientOptions.showActivitiesForVisitor !== false)
 		font-size: .86rem;
 	}
 
-	.links {
-		column-gap: 6px;
-	}
 }
 
 @container (max-width: 315px) {
