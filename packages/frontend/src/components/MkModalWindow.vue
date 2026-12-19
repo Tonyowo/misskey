@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
+<MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :origami="branded" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
 	<div
 		ref="rootEl"
 		:class="[$style.root, !branded ? $style.sheet : null, branded ? $style.branded : null, type === 'drawer' ? $style.asDrawer : null, height == null ? $style.autoHeight : null]"

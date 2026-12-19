@@ -32,7 +32,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	})"
 	:duration="transitionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
-	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
+	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup', [$style.origami]: origami }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
+		<div v-if="origami" :class="$style.origamiFold" aria-hidden="true"></div>
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent, [$style.wall]: wallpaper }]" :style="{ zIndex }" @click="onBgClick" @mousedown="onBgClick" @contextmenu.prevent.stop="() => {}">
 			<img v-if="wallpaper" :src="wallpaper" alt=""/>
 		</div>
@@ -76,6 +77,7 @@ const props = withDefaults(defineProps<{
 	zPriority?: 'low' | 'middle' | 'high';
 	noOverlap?: boolean;
 	transparentBg?: boolean;
+	origami?: boolean;
 	hasInteractionWithOtherFocusTrappedEls?: boolean;
 	returnFocusTo?: HTMLElement | null;
 }>(), {
@@ -533,6 +535,18 @@ defineExpose({
 }
 
 .bg {
+	&.wall::after {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: min(54vw, 760px);
+		background: linear-gradient(135deg, color-mix(in srgb, var(--MI_THEME-accent) 74%, white), var(--MI_THEME-brand, var(--MI_THEME-accent)) 55%, color-mix(in srgb, var(--MI_THEME-accent) 35%, black));
+		clip-path: polygon(0 0, 72% 0, 100% 50%, 72% 100%, 0 100%);
+		transform-origin: left center;
+		animation: origamiFoldIn .62s cubic-bezier(.2,.78,.2,1) both;
+		pointer-events: none;
+	}
+
 	&.wall {
 		background: var(--MI_THEME-bg);
 		overflow: hidden;
@@ -572,5 +586,14 @@ defineExpose({
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}
+}
+
+@keyframes origamiFoldIn {
+	from { transform: perspective(900px) rotateY(-78deg) scaleX(.2); opacity: .15; }
+	to { transform: perspective(900px) rotateY(0) scaleX(1); opacity: .9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bg.wall::after { animation: none; }
 }
 </style>
