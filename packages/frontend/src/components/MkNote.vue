@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
 		<Mfm :text="episodeWarning ? i18n.ts._watchlist.ahead : getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="$style.collapsedRenoteTargetText" @click="renoteCollapsed = false"/>
 	</div>
-	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" role="link" tabindex="0" :aria-label="i18n.ts.note" @click="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
+	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" :role="visitorPreview ? 'article' : 'link'" :tabindex="visitorPreview ? undefined : 0" :aria-label="i18n.ts.note" @click="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
 		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">

@@ -34,6 +34,10 @@ defineProps<{ simple?: boolean }>();
 	overflow: auto;
 	overscroll-behavior: contain;
 	background: var(--MI_THEME-bg);
+
+	@media (min-width: 961px) {
+		overflow: hidden;
+	}
 }
 
 .bg {

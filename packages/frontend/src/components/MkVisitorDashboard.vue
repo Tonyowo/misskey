@@ -189,6 +189,16 @@ function changeLanguage(event: Event) {
 	position: relative;
 	min-height: var(--MI-touchTarget);
 	flex-wrap: nowrap;
+	padding: 0 12px;
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 75%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--MI_THEME-bg) 72%, transparent);
+	transition: background .15s ease, border-color .15s ease;
+
+	&:hover {
+		background: var(--MI_THEME-accentedBg);
+		border-color: var(--MI_THEME-accent);
+	}
 
 	select {
 		position: absolute;
@@ -218,6 +228,9 @@ function changeLanguage(event: Event) {
 
 .feed {
 	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
 }
 
 .registrationNotice {
@@ -227,6 +240,10 @@ function changeLanguage(event: Event) {
 
 .timeline {
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	flex: 1;
 }
 
 .heading {
@@ -270,7 +287,7 @@ function changeLanguage(event: Event) {
 		.feed {
 			grid-area: 1 / 2 / 3;
 			max-height: calc(100cqh - 48px);
-			overflow: auto;
+		overflow: hidden;
 			overscroll-behavior: contain;
 			padding-bottom: 24px;
 		}

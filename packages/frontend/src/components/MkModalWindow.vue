@@ -239,6 +239,15 @@ defineExpose({
 	--MI-touchTarget: 45px;
 	line-height: 1.55;
 
+	.title {
+		padding-inline: 120px;
+		text-align: center;
+
+		@media (max-width: 500px) {
+			padding-inline: 104px 54px;
+		}
+	}
+
 	@media (max-width: 600px) {
 		--MI-authPadding: 20px;
 		--MI-authBottom: 19px;
@@ -320,9 +329,9 @@ defineExpose({
 }
 
 .poweredBy {
-	position: fixed;
-	top: max(24px, env(safe-area-inset-top));
-	left: max(28px, env(safe-area-inset-left));
+	position: absolute;
+	top: 12px;
+	left: 20px;
 	display: grid;
 	gap: 2px;
 	font: 600 16px/1.15 system-ui, sans-serif;
@@ -331,9 +340,17 @@ defineExpose({
 	z-index: 1;
 
 	img {
-		width: 112px;
+		width: 100px;
 		height: auto;
 		filter: brightness(0) invert(1);
+	}
+
+	@media (max-width: 500px) {
+		top: 10px;
+		left: 14px;
+		font-size: 13px;
+
+		img { width: 88px; }
 	}
 }
 </style>
