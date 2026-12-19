@@ -11,6 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:style="{ width: type === 'drawer' ? '' : `${width}px`, height: type === 'drawer' ? '' : height == null ? 'auto' : `min(${height}px, 100%)` }"
 		@keydown.esc="onEscape"
 	>
+		<div v-if="branded" :class="$style.poweredBy" aria-hidden="true">
+			<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
+			<img src="/client-assets/misskey.svg" alt=""/>
+		</div>
 		<div :class="$style.header">
 			<button v-if="withCloseButton && closeButtonPosition === 'left'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
 			<span :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
@@ -312,6 +316,24 @@ defineExpose({
 		.headerButton {
 			top: 0;
 		}
+	}
+}
+
+.poweredBy {
+	position: fixed;
+	top: max(24px, env(safe-area-inset-top));
+	left: max(28px, env(safe-area-inset-left));
+	display: grid;
+	gap: 2px;
+	font: 600 16px/1.15 system-ui, sans-serif;
+	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent));
+	z-index: 1;
+
+	img {
+		width: 112px;
+		height: auto;
+		filter: brightness(0) invert(1);
 	}
 }
 </style>
