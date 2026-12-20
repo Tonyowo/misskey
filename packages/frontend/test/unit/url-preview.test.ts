@@ -75,6 +75,41 @@ describe('MkUrlPreview', () => {
 		cleanup();
 	});
 
+	test('shows the original cover, then the site icon and finally a local glyph on errors', async () => {
+		const { container } = await renderPreviewBy({
+			url: 'https://example.local/article', thumbnail: '/cover.webp', icon: '/logo.webp',
+		});
+		const image = () => container.querySelector('[aria-hidden="true"] img');
+		assert.equal(image()?.getAttribute('src'), '/cover.webp');
+		image()?.dispatchEvent(new Event('error'));
+		await Promise.resolve();
+		assert.equal(image()?.getAttribute('src'), '/logo.webp');
+		image()?.dispatchEvent(new Event('error'));
+		await Promise.resolve();
+		assert.include(image()?.getAttribute('src') ?? '', 'favicon.ico');
+		image()?.dispatchEvent(new Event('error'));
+		await Promise.resolve();
+		assert.exists(container.querySelector('.ti-link'));
+	});
+
+	test('uses a site icon once when no cover exists', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://example.local', icon: '/site.png' });
+		assert.lengthOf(container.querySelectorAll('img'), 1);
+		assert.exists(container.querySelector('[aria-hidden="true"] img[src="/site.png"]'));
+	});
+
+	test('replaces one-pixel covers and never loads sensitive covers', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://example.local', thumbnail: '/pixel', icon: '/site.png' });
+		const pixel = container.querySelector('img[src="/pixel"]')!;
+		Object.defineProperty(pixel, 'naturalWidth', { value: 1 });
+		pixel.dispatchEvent(new Event('load'));
+		await Promise.resolve();
+		assert.notExists(container.querySelector('img[src="/pixel"]'));
+		const hidden = await renderPreviewBy({ url: 'https://example.local/other', thumbnail: '/hidden', sensitive: true, icon: '/site.png' });
+		assert.notExists(hidden.container.querySelector('img[src="/hidden"]'));
+		assert.exists(hidden.container.querySelector('img[src="/site.png"]'));
+	});
+
 	test('Should render the description', async () => {
 		const mkUrlPreview = await renderPreviewBy({
 			url: 'https://example.local',

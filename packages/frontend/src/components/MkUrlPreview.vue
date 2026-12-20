@@ -48,7 +48,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 <div v-else :data-preview-url="url">
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
-		<div v-if="thumbnail && !sensitive" :class="$style.thumbnail" :style="prefer.s.dataSaver.urlPreviewThumbnail ? '' : { backgroundImage: `url('${thumbnail}')` }">
+		<div :class="$style.thumbnail" aria-hidden="true">
+			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="coverFailed = true" @load="checkCover"/>
+			<img v-else-if="siteImage" :key="siteImage" :src="siteImage" :class="$style.siteImage" alt="" loading="lazy" @error="rejectIcon" @load="checkIcon"/>
+			<i v-else class="ti ti-link" :class="$style.linkIcon"></i>
 		</div>
 		<article :class="$style.body">
 			<header :class="$style.header">
@@ -60,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p v-else-if="fetching" :class="$style.text"><MkEllipsis/></p>
 			<p v-else-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
 			<footer :class="$style.footer">
-				<img v-if="icon" :class="$style.siteIcon" :src="icon"/>
+				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
 				<p v-if="unknownUrl" :class="$style.siteName">{{ requestUrl.host }}</p>
 				<p v-else-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
 				<p v-else :class="$style.siteName" :title="sitename ?? requestUrl.host">{{ sitename ?? requestUrl.host }}</p>
@@ -95,6 +98,7 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkButton from '@/components/MkButton.vue';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { transformPlayerUrl } from '@/utility/url-preview.js';
 import { store } from '@/store.js';
 import { prefer } from '@/preferences.js';
@@ -157,6 +161,36 @@ if (requestUrl.hostname === 'music.youtube.com' && requestUrl.pathname.match('^/
 }
 
 requestUrl.hash = '';
+
+const coverFailed = ref(false);
+const iconFailed = ref(false);
+const faviconFailed = ref(false);
+const cover = computed(() => {
+	if (sensitive.value || prefer.s.dataSaver.urlPreviewThumbnail || coverFailed.value || thumbnail.value === icon.value) return null;
+	return thumbnail.value;
+});
+const usableIcon = computed(() => iconFailed.value || (sensitive.value && thumbnail.value === icon.value) ? null : icon.value);
+const siteImage = computed(() => {
+	if (usableIcon.value) return usableIcon.value;
+	if (fetching.value || faviconFailed.value || prefer.s.dataSaver.urlPreviewThumbnail) return null;
+	const fallback = getProxiedImageUrl(new URL('/favicon.ico', requestUrl).href, 'preview', false, true);
+	return fallback === icon.value || fallback === thumbnail.value ? null : fallback;
+});
+
+function checkCover(event: Event) {
+	const image = event.target as HTMLImageElement;
+	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) coverFailed.value = true;
+}
+
+function rejectIcon() {
+	if (usableIcon.value) iconFailed.value = true;
+	else faviconFailed.value = true;
+}
+
+function checkIcon(event: Event) {
+	const image = event.target as HTMLImageElement;
+	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) rejectIcon();
+}
 
 window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}`)
 	.then(res => {
@@ -266,6 +300,7 @@ onUnmounted(() => {
 }
 
 .link {
+	--preview-size: 100px;
 	position: relative;
 	display: block;
 	font-size: 14px;
@@ -284,11 +319,33 @@ onUnmounted(() => {
 	}
 
 	&.compact {
+		height: var(--preview-size);
+
 		> .body {
-			> .header .title, .text, .footer {
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			gap: 6px;
+			height: 100%;
+			padding-block: 0;
+			line-height: 1.4;
+
+			> .header, > .footer {
+				margin: 0;
+			}
+
+			.title, .text, .siteName {
 				overflow: hidden;
 				white-space: nowrap;
 				text-overflow: ellipsis;
+			}
+
+			&:not(:has(> .text)) .title {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 2;
+				white-space: normal;
+				overflow-wrap: anywhere;
 			}
 		}
 	}
@@ -296,19 +353,34 @@ onUnmounted(() => {
 
 .thumbnail {
 	position: absolute;
-	width: 100px;
+	width: var(--preview-size);
 	height: 100%;
-	background-position: center;
-	background-size: cover;
-	background-color: var(--MI_THEME-bg);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-bg));
 	display: flex;
 	justify-content: center;
 	align-items: center;
 
 	& + .body {
-		left: 100px;
-		width: calc(100% - 100px);
+		left: var(--preview-size);
+		width: calc(100% - var(--preview-size));
 	}
+}
+
+.cover {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.siteImage {
+	width: min(50%, 36px);
+	height: min(60%, 36px);
+	object-fit: contain;
+}
+
+.linkIcon {
+	font-size: 1.65em;
+	color: var(--MI_THEME-accent);
 }
 
 .body {
@@ -332,12 +404,14 @@ onUnmounted(() => {
 }
 
 .footer {
+	display: flex;
+	align-items: center;
 	margin-top: 8px;
 	height: 16px;
 }
 
 .siteIcon {
-	display: inline-block;
+	flex-shrink: 0;
 	width: 16px;
 	height: 16px;
 	margin-right: 4px;
@@ -361,11 +435,8 @@ onUnmounted(() => {
 
 @container (max-width: 400px) {
 	.link {
+		--preview-size: 84px;
 		font-size: 12px;
-	}
-
-	.thumbnail {
-		height: 80px;
 	}
 
 	.body {
@@ -375,33 +446,11 @@ onUnmounted(() => {
 
 @container (max-width: 350px) {
 	.link {
-		font-size: 10px;
+		--preview-size: 76px;
 
-		&.compact {
-			> .thumbnail {
-				position: absolute;
-				width: 56px;
-				height: 100%;
-			}
-
-			> .body {
-				left: 56px;
-				width: calc(100% - 56px);
-				padding: 4px;
-
-				> .header {
-					margin-bottom: 2px;
-				}
-
-				> .footer {
-					margin-top: 2px;
-				}
-			}
+		&.compact > .body {
+			gap: 4px;
 		}
-	}
-
-	.thumbnail {
-		height: 70px;
 	}
 
 	.body {
