@@ -29,14 +29,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </template>
 <template v-else-if="tweetId && tweetExpanded">
-	<div ref="twitter" :data-preview-url="url">
+	<div ref="twitter" :data-preview-url="url" :class="$style.tweet">
 		<iframe
 			ref="tweet"
 			allow="fullscreen;web-share"
 			sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin"
 			referrerpolicy="strict-origin-when-cross-origin"
 			scrolling="no"
-			:style="{ position: 'relative', width: '100%', height: `${tweetHeight}px`, border: 0 }"
+			:style="{ height: `${tweetHeight}px` }"
 			:src="`https://platform.twitter.com/embed/index.html?embedId=${embedId}&amp;hideCard=false&amp;hideThread=false&amp;lang=en&amp;theme=${store.s.darkMode ? 'dark' : 'light'}&amp;id=${tweetId}`"
 		></iframe>
 	</div>
@@ -46,8 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkButton>
 	</div>
 </template>
-<div v-else-if="showCard || (showActions && tweetId)" :data-preview-url="showCard ? url : undefined">
-	<component :is="self ? 'MkA' : 'a'" v-if="showCard" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
+<div v-else-if="!disabled" :data-preview-url="url">
+	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div :class="$style.thumbnail" aria-hidden="true">
 			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="coverFailed = true" @load="checkCover"/>
 			<template v-else-if="siteImage">
@@ -59,14 +59,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<article :class="$style.body">
 			<header :class="$style.header">
 				<h1 v-if="fetching" :class="$style.title"><MkEllipsis/></h1>
-				<h1 v-else :class="$style.title" :title="title ?? undefined">{{ title }}</h1>
+				<h1 v-else :class="$style.title" :title="title">{{ title }}</h1>
 			</header>
 			<p v-if="fetching" :class="$style.text"><MkEllipsis/></p>
 			<p v-else-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
-			<footer :class="$style.footer">
+			<footer v-if="fetching || sourceLabel" :class="$style.footer">
 				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
 				<p v-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
-				<p v-else :class="$style.siteName" :title="sitename ?? requestUrl.host">{{ sitename ?? requestUrl.host }}</p>
+				<p v-else :class="$style.siteName" :title="sourceLabel">{{ sourceLabel }}</p>
 			</footer>
 		</article>
 	</component>
@@ -122,12 +122,10 @@ const self = maybeRelativeUrl !== props.url;
 const attr = self ? 'to' : 'href';
 const target = self ? null : '_blank';
 const fetching = ref(true);
+const disabled = ref(false);
 const summalyResult = ref<SummalyResult | null>(null);
-const title = computed(() => summalyResult.value?.title ?? null);
-const description = computed(() => summalyResult.value?.description ?? null);
 const thumbnail = computed(() => summalyResult.value?.thumbnail ?? null);
 const icon = computed(() => summalyResult.value?.icon ?? null);
-const sitename = computed(() => summalyResult.value?.sitename ?? null);
 const sensitive = computed(() => summalyResult.value?.sensitive ?? false);
 const player = computed(() => summalyResult.value?.player ?? { url: null, width: null, height: null });
 const playerEnabled = ref(false); // 初期値はsummaly取り終わったあとに設定
@@ -136,13 +134,6 @@ const tweetExpanded = ref(false); // 初期値はsummaly取り終わったあと
 let tweetExpandedByUser = false;
 const embedId = `embed${Math.random().toString().replace(/\D/, '')}`;
 const tweetHeight = ref(150);
-// Leave the original inline link and independent X controls available on failure.
-const showCard = computed(() => {
-	if (fetching.value) return true;
-	if (!summalyResult.value) return false;
-	if (!thumbnail.value && !player.value.url && /^未获取到(?:详情[， ]|正文，|该词条的摘要$)/u.test(description.value ?? '')) return false;
-	return !!(thumbnail.value || player.value.url || description.value?.trim() || (title.value?.trim() && title.value !== props.url));
-});
 let isDeactivated = false;
 
 onActivated(() => {
@@ -154,7 +145,8 @@ onDeactivated(() => {
 	playerEnabled.value = false;
 });
 
-const requestUrl = new URL(props.url, window.location.href);
+const originalUrl = new URL(props.url, window.location.href);
+const requestUrl = new URL(originalUrl);
 if (!['http:', 'https:'].includes(requestUrl.protocol)) throw new Error('invalid url');
 
 if (requestUrl.hostname === 'twitter.com' || requestUrl.hostname === 'mobile.twitter.com' || requestUrl.hostname === 'x.com' || requestUrl.hostname === 'mobile.x.com') {
@@ -168,19 +160,34 @@ if (requestUrl.hostname === 'music.youtube.com' && requestUrl.pathname.match('^/
 
 requestUrl.hash = '';
 
+// A basic proxy response contains a generated title and a diagnostic, not article metadata.
+const basic = computed(() => /^未获取到(?:详情(?:[， ]|$)|正文(?:，|$)|该词条的摘要$)/u.test(summalyResult.value?.description?.trim() ?? ''));
+const articleTitle = computed(() => {
+	const text = summalyResult.value?.title?.trim();
+	return basic.value || !text || text === props.url || text === requestUrl.href || text === summalyResult.value?.url ? null : text;
+});
+const site = computed(() => summalyResult.value?.sitename?.trim() || originalUrl.host);
+const title = computed(() => articleTitle.value ?? site.value);
+const description = computed(() => basic.value ? null : summalyResult.value?.description?.trim());
+const sourceLabel = computed(() => {
+	const label = articleTitle.value ? site.value : originalUrl.host;
+	return label === title.value ? null : label;
+});
+
 const coverFailed = ref(false);
 const iconFailed = ref(false);
 const iconFit = ref<'full' | 'wide' | 'small' | null>(null);
 const faviconFailed = ref(false);
 const cover = computed(() => {
-	if (sensitive.value || prefer.s.dataSaver.urlPreviewThumbnail || coverFailed.value || thumbnail.value === icon.value) return null;
+	if (basic.value || sensitive.value || prefer.s.dataSaver.urlPreviewThumbnail || coverFailed.value || thumbnail.value === icon.value) return null;
 	return thumbnail.value;
 });
 const usableIcon = computed(() => iconFailed.value || (sensitive.value && thumbnail.value === icon.value) ? null : icon.value);
 const siteImage = computed(() => {
+	if (fetching.value || disabled.value || prefer.s.dataSaver.urlPreviewThumbnail) return null;
 	if (usableIcon.value) return usableIcon.value;
-	if (fetching.value || faviconFailed.value || prefer.s.dataSaver.urlPreviewThumbnail) return null;
-	const fallback = getProxiedImageUrl(new URL('/favicon.ico', requestUrl).href, 'preview', false, true);
+	if (faviconFailed.value) return null;
+	const fallback = getProxiedImageUrl(new URL('/favicon.ico', originalUrl.origin).href, 'preview', false, true);
 	return fallback === icon.value || fallback === thumbnail.value ? null : fallback;
 });
 
@@ -210,9 +217,11 @@ function checkIcon(event: Event) {
 	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) rejectIcon();
 }
 
-window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}`)
+// Keep the old immutable browser cache of retired fallback cards out of this layout.
+window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`)
 	.then(res => {
 		if (!res.ok) {
+			if (res.status === 403) disabled.value = true;
 			if (_DEV_) {
 				console.warn(`[HTTP${res.status}] Failed to fetch url preview`);
 			}
@@ -284,6 +293,22 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.tweet {
+	// X limits the post to 550px even inside a wider iframe.
+	max-width: 550px;
+	border-radius: 12px;
+	overflow: hidden;
+
+	> iframe {
+		display: block;
+		width: 100%;
+		border: 0;
+		// The embed paints its own dark theme inside a light document.
+		color-scheme: light;
+		background: transparent;
+	}
+}
+
 .player {
 	position: relative;
 	width: 100%;

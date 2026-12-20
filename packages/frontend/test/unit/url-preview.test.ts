@@ -75,23 +75,44 @@ describe('MkUrlPreview', () => {
 		cleanup();
 	});
 
-	test('omits failed, empty and path-only cards without hiding real titles', async () => {
-		const url = 'https://example.org/story';
+	test('keeps a clickable host without repeating the raw URL or exposing its query on failure', async () => {
+		const url = 'https://example.org/story?token=private#section';
 		for (const preview of [
 			await renderPreviewBy({ url }, 503),
+			await renderPreviewBy({ url }),
 			await renderPreviewBy({ url, title: url, icon: '/icon' }),
-			await renderPreviewBy({ url, title: 'Example · 新闻', description: '未获取到详情 · 链接路径：story' }),
 		]) {
-			assert.isEmpty(preview.container.textContent);
-			assert.notExists(preview.container.querySelector('[data-preview-url]'));
+			assert.equal(preview.container.textContent?.trim(), 'example.org');
+			assert.equal(preview.container.querySelector('[data-preview-url] a')?.getAttribute('href'), url);
 		}
-		const preview = await renderPreviewBy({ url, title: 'Story' });
-		assert.include(preview.container.textContent, 'Story');
 	});
 
-	test('keeps X controls when the preview fails', async () => {
+	test.each(['未获取到详情 · 链接路径：story', '未获取到详情，请打开原链接查看', '未获取到正文，请打开原链接查看', '未获取到该词条的摘要'])('shows site and domain for %s', async description => {
+		const { container } = await renderPreviewBy({
+			url: 'https://example.org/story', title: 'Example · 新闻', description, sitename: 'Example', icon: '/icon',
+		});
+		assert.equal(container.querySelector('h1')?.textContent, 'Example');
+		assert.equal(container.querySelector('footer')?.textContent, 'example.org');
+		assert.notInclude(container.textContent, '未获取到');
+		assert.exists(container.querySelector('img[src="/icon"]'));
+	});
+
+	test('shows a real title with the site icon and no invented summary', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://example.org/news', title: 'Story', sitename: 'Example', icon: '/logo' });
+		assert.equal(container.querySelector('h1')?.textContent, 'Story');
+		assert.equal(container.querySelector('footer')?.textContent, 'Example');
+		assert.notExists(container.querySelector('article > p'));
+		assert.exists(container.querySelector('img[src="/logo"]'));
+	});
+
+	test('respects disabled previews without fetching a fallback icon', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://example.org' }, 403);
+		assert.notExists(container.querySelector('[data-preview-url], img'));
+	});
+
+	test('keeps X controls alongside the basic card when the preview fails', async () => {
 		const { container } = await renderPreviewBy({ url: 'https://x.com/example/status/123' }, 500);
-		assert.notExists(container.querySelector('[data-preview-url]'));
+		assert.exists(container.querySelector('[data-preview-url]'));
 		assert.exists(container.querySelector('button'));
 	});
 
