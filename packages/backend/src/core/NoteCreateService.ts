@@ -669,7 +669,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async insertNote(user: { id: MiUser['id']; host: MiUser['host']; }, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[]) {
+	private async insertNote(user: Pick<MiUser, 'id' | 'host' | 'isBot'>, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[]) {
 		const insert = new MiNote({
 			id: this.idService.gen(data.createdAt?.getTime()),
 			fileIds: data.files ? data.files.map(file => file.id) : [],
@@ -735,6 +735,14 @@ export class NoteCreateService implements OnApplicationShutdown {
 			// Persist the note and its author's count together, before deferred side effects.
 			await this.db.transaction(async transactionalEntityManager => {
 				await transactionalEntityManager.insert(MiNote, insert);
+
+				// Commit counters before the client refreshes or immediately undoes the post.
+				if (insert.replyId) {
+					await transactionalEntityManager.increment(MiNote, { id: insert.replyId }, 'repliesCount', 1);
+				}
+				if (!insert.privateAudience && insert.renoteId && insert.renoteUserId !== user.id && !user.isBot) {
+					await transactionalEntityManager.increment(MiNote, { id: insert.renoteId }, 'renoteCount', 1);
+				}
 
 				if (insert.hasPoll) {
 					const poll = new MiPoll({
@@ -815,10 +823,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 			channel: data.channel ?? null,
 		}, user);
 
-		if (data.reply) {
-			this.saveReply(data.reply, note);
-		}
-
 		if (data.reply == null) {
 			// TODO: キャッシュ
 			this.followingsRepository.findBy({
@@ -845,7 +849,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (!note.privateAudience && data.renote && data.renote.userId !== user.id && !user.isBot) {
-			this.incRenoteCount(data.renote);
+			this.updateRenoteRanking(data.renote);
 		}
 
 		if (data.poll && data.poll.expiresAt) {
@@ -1012,14 +1016,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private incRenoteCount(renote: MiNote) {
-		this.notesRepository.createQueryBuilder().update()
-			.set({
-				renoteCount: () => '"renoteCount" + 1',
-			})
-			.where('id = :id', { id: renote.id })
-			.execute();
-
+	private updateRenoteRanking(renote: MiNote) {
 		// 30%の確率、3日以内に投稿されたノートの場合ハイライト用ランキング更新
 		if (Math.random() < 0.3 && (Date.now() - this.idService.parse(renote.id).date.getTime()) < 1000 * 60 * 60 * 24 * 3) {
 			if (renote.channelId != null) {
@@ -1059,11 +1056,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 			// Create notification
 			nm.push(u.id, 'mention');
 		}
-	}
-
-	@bindThis
-	private saveReply(reply: MiNote, note: MiNote) {
-		this.notesRepository.increment({ id: reply.id }, 'repliesCount', 1);
 	}
 
 	@bindThis

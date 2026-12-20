@@ -186,8 +186,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
 				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" @click="reply()">
-					<i class="ti" :class="compact ? 'ti-arrow-back-up' : 'ti-message-circle'"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
-					<p v-if="!discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
+					<i class="ti" :class="compact ? 'ti-arrow-back-up' : 'ti-message-circle'"></i><span :class="compact ? $style.replyLabel : $style.actionLabel">{{ compact ? i18n.ts.reply : i18n.ts._community.comment }}</span>
+					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
 				<button
 					v-if="!archived && canRenote"
@@ -1172,6 +1172,16 @@ const keymap = {
 }
 
 .root.compact {
+	.replyLabel {
+		font-size: .92em;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.footerButton:has(.replyLabel) { flex-basis: 58px; }
+	@container (width < 250px) {
+		.replyLabel { display: none; }
+		.footerButton:has(.replyLabel) { flex-basis: 44px; }
+	}
 	.article {
 		display: flex;
 		padding: 12px var(--inset, 16px);

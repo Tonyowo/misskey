@@ -120,6 +120,25 @@ describe('community consistency with PostgreSQL transactions', () => {
 		await chat.readAllChatMessages(c.id);
 	});
 
+	test('commits discussion counts immediately and repairs stale repost counts on undo', async () => {
+		const owner = await createUser();
+		const reader = await createUser();
+		const creator = app.get(NoteCreateService);
+		const remove = app.get(NoteDeleteService);
+		const parent = await notes.save({ id: ids.gen(), userId: owner.id, text: 'photo', visibility: 'public', localOnly: true });
+		const opts = { visibility: 'public', localOnly: true, renote: parent } as const;
+		const repost = await creator['insertNote'](reader, opts, [], [], []);
+		await creator['insertNote'](owner, opts, [], [], []);
+		await creator['insertNote'](reader, { ...opts, visibility: 'specified', privateAudience: 'self' }, [], [], []);
+		const quote = await creator['insertNote'](reader, { ...opts, text: 'reply', reply: parent }, [], [], []);
+		expect(await notes.findOneByOrFail({ id: parent.id })).toMatchObject({ repliesCount: 1, renoteCount: 2 });
+		await notes.update(parent.id, { renoteCount: 8 });
+		await Promise.all([remove.delete(reader, repost, true), remove.delete(reader, repost, true)]);
+		expect((await notes.findOneByOrFail({ id: parent.id })).renoteCount).toBe(1);
+		await remove.delete(reader, quote, true);
+		expect(await notes.findOneByOrFail({ id: parent.id })).toMatchObject({ repliesCount: 0, renoteCount: 0 });
+	});
+
 	test('concurrent deletion decrements author and parent counts once and emits one event', async () => {
 		const author = await createUser();
 		const parent = await notes.save({ id: ids.gen(), userId: author.id, text: 'parent', visibility: 'public', repliesCount: 1, localOnly: true });

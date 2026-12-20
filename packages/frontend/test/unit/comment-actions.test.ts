@@ -100,7 +100,7 @@ describe('comment actions', () => {
 		const reply = view.getByRole('button', { name: i18n.ts.reply });
 		expect(view.container.querySelector('a .ti-arrow-back-up')).toBeNull();
 		expect(reply.querySelector('.ti-arrow-back-up')).not.toBeNull();
-		expect(reply.textContent?.trim()).toBe('1');
+		expect(reply.textContent?.trim()).toBe(i18n.ts.reply);
 		expect(view.queryByTestId('parent-preview')).toBeNull();
 		expect(states.get('comment').options.forceCapture).toBe(true);
 
@@ -150,6 +150,33 @@ describe('comment actions', () => {
 		expect(api).toHaveBeenCalledOnce();
 	});
 
+	test('reads nested conversations in order even when top-level comments are ranked', async () => {
+		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'answer' };
+		const next = { ...comment(), id: 'next', replyId: 'first', text: 'follow-up', repliesCount: 7 };
+		api.mockResolvedValueOnce({ ...response([first]), hasMore: true, nextCursor: 'first' }).mockResolvedValueOnce(response([next]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), popular: true } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+		await view.findByText('follow-up');
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', expect.objectContaining({ sinceId: 'first', oldestFirst: true }));
+		expect(view.container.textContent!.indexOf('answer')).toBeLessThan(view.container.textContent!.indexOf('follow-up'));
+		handlers.get('noteDeleted')!('next');
+		handlers.get('noteDeleted')!('first');
+		await nextTick();
+		expect(view.queryByRole('button', { name: i18n.ts._community.collapseReplies })).toBeNull();
+	});
+
+	test('does not restore a deleted reply from an in-flight page', async () => {
+		let complete!: (value: ReturnType<typeof response>) => void;
+		api.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), resumeReplyId: 'removed' } });
+		handlers.get('noteDeleted')!('removed');
+		complete(response([{ ...comment(), id: 'removed', text: 'stale' }, { ...comment(), id: 'kept', text: 'current' }]));
+		await view.findByText('current');
+		expect(view.queryByText('stale')).toBeNull();
+		expect(api).toHaveBeenCalledWith('notes/replies-thread', expect.objectContaining({ limit: 100, oldestFirst: false }));
+	});
+
 	test('folds and reopens replies without fetching twice', async () => {
 		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'child body' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
@@ -189,7 +216,7 @@ describe('comment actions', () => {
 		expect(states.get('child').options.forceCapture).toBe(true);
 		handlers.get('notePosted')!({ replyId: 'child' });
 		await waitFor(() => expect(view.queryByText('new reply')).not.toBeNull());
-		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', untilId: undefined, limit: 20, authorOnly: false, oldestFirst: false });
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', sinceId: undefined, limit: 20, authorOnly: false, oldestFirst: true });
 		expect(view.queryByText('child body')).toBeNull();
 	});
 

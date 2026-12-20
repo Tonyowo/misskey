@@ -14,12 +14,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 		</template>
 	</MkNote>
-	<button v-if="!authorOnly && (note.repliesCount > 0 || loaded)" class="_button" :class="$style.loadReplies" :aria-expanded="expanded" @click="toggleReplies">
+	<button v-if="!authorOnly && canExpand" class="_button" :class="$style.loadReplies" :aria-expanded="expanded" @click="toggleReplies">
 		<i aria-hidden="true" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'"></i>
-		{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: Math.max(note.repliesCount, replies.length) }) }}
+		{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: replyCount }) }}
 	</button>
-	<div v-if="loaded && !showPreview" v-show="expanded" :class="{ [$style.replies]: !authorOnly }">
-		<MkNote v-for="reply in orderComments(visibleReplies, !!popular)" :key="reply.id" :data-comment-id="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
+	<div v-if="loaded && !showPreview" v-show="expanded && (authorOnly || canExpand)" :class="{ [$style.replies]: !authorOnly }">
+		<MkNote v-for="reply in orderComments(visibleReplies, authorOnly && !!popular)" :key="reply.id" :data-comment-id="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
 		<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 		<MkError v-if="error" @retry="loadReplies()"/>
 		<MkLoading v-else-if="loading"/>
@@ -53,13 +53,18 @@ const props = defineProps<{
 const expanded = ref(false);
 const replies = ref<entities.Note[]>([]);
 const visibleReplies = computed(() => otherComments(replies.value, props.excludedId));
-const showPreview = computed(() => !expanded.value && props.preview && replies.value.length === 1 && replies.value[0].replyId === props.note.id);
+// The server count is for direct replies only. Once loaded, use the visible thread.
+const complete = computed(() => loaded.value && !loading.value && !error.value && !hasMore.value && !truncated.value);
+const replyCount = computed(() => complete.value ? visibleReplies.value.length : Math.max(props.note.repliesCount, visibleReplies.value.length));
+const canExpand = computed(() => replyCount.value > 0 || (loaded.value && !complete.value));
+const showPreview = computed(() => !expanded.value && complete.value && props.preview && replies.value.length === 1 && replies.value[0].replyId === props.note.id);
 const loaded = ref(false);
 const loading = ref(false);
 const hasMore = ref(true);
 const truncated = ref(false);
 const error = ref(false);
 const threadNoteIds = new Set([props.note.id]);
+const deleted = new Set<string>();
 let cursor: string | undefined;
 let reloadPending = false;
 
@@ -81,6 +86,7 @@ useGlobalEvent('noteUpdated', updated => {
 });
 
 useGlobalEvent('noteDeleted', id => {
+	if (loading.value) deleted.add(id);
 	const index = replies.value.findIndex(reply => reply.id === id);
 	if (index !== -1) replies.value.splice(index, 1);
 });
@@ -105,21 +111,27 @@ async function loadReplies(open = true) {
 	expanded.value = open;
 	error.value = false;
 	try {
+		// Sort top-level comments independently. Keep each conversation in reading order.
+		const oldestFirst = props.authorOnly ? props.oldestFirst : !props.resumeReplyId;
 		const response = await misskeyApi('notes/replies-thread', {
 			noteId: props.note.id,
 			// Restore a deep reply in one bounded request. Keep the usual page size afterwards.
 			limit: props.resumeReplyId && cursor == null ? 100 : 20,
 			authorOnly: props.authorOnly,
-			oldestFirst: props.oldestFirst,
-			...(props.oldestFirst ? { sinceId: cursor } : { untilId: cursor }),
+			oldestFirst,
+			...(oldestFirst ? { sinceId: cursor } : { untilId: cursor }),
 		});
 		for (const reply of response.items) threadNoteIds.add(reply.id);
-		replies.value.push(...response.items.filter(item => !replies.value.some(existing => existing.id === item.id)));
+		const existing = new Set(replies.value.map(item => item.id));
+		const page = response.items.filter(item => !existing.has(item.id) && !deleted.has(item.id));
+		if (!props.authorOnly && !oldestFirst) replies.value.unshift(...page.reverse());
+		else replies.value.push(...page);
 		cursor = response.nextCursor ?? undefined;
 		hasMore.value = response.hasMore;
 		truncated.value = response.truncated;
 	} catch { error.value = true; } finally {
 		loading.value = false;
+		deleted.clear();
 		if (reloadPending) void reloadReplies();
 	}
 }
@@ -131,9 +143,12 @@ async function loadReplies(open = true) {
 }
 
 .loadReplies {
-	margin-inline-start: calc(var(--inset, 16px) + 44px);
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin-inline-start: calc(var(--inset, 16px) + 48px);
 	min-height: 44px;
-	padding: 6px 4px 10px;
+	padding: 4px 0 8px;
 	font-size: 0.9em;
 	color: var(--MI_THEME-accent);
 }
@@ -143,8 +158,12 @@ async function loadReplies(open = true) {
 	border-radius: 10px;
 	background: var(--MI_THEME-bg);
 
+	> * + * {
+		border-top: 1px solid var(--MI_THEME-divider);
+	}
+
 	@container (max-width: 400px) {
-		margin-inline-start: 34px;
+		margin-inline-start: calc(var(--inset, 16px) + 12px);
 	}
 }
 </style>

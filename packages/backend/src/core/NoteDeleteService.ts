@@ -75,7 +75,26 @@ export class NoteDeleteService {
 			if (!result.affected) return null;
 
 			if (note.replyId) {
-				await notes.decrement({ id: note.replyId }, 'repliesCount', 1);
+				await notes.update(note.replyId, { repliesCount: () => 'GREATEST("repliesCount" - 1, 0)' });
+			}
+			if (note.renoteId && !note.privateAudience) {
+				// Serialize against concurrent increments. Recount only this target to
+				// repair old stale totals and handle changes to an account's bot flag.
+				const target = await notes.findOne({
+					select: { id: true, userId: true },
+					where: { id: note.renoteId },
+					lock: { mode: 'for_no_key_update' },
+				});
+				if (target) {
+					const renoteCount = await notes.createQueryBuilder('repost')
+						.innerJoin('repost.user', 'author')
+						.where('repost.renoteId = :id', { id: target.id })
+						.andWhere('repost.privateAudience IS NULL')
+						.andWhere('repost.userId <> :owner', { owner: target.userId })
+						.andWhere('author.isBot = false')
+						.getCount();
+					await notes.update(target.id, { renoteCount });
+				}
 			}
 			await manager.getRepository(this.usersRepository.target).createQueryBuilder().update()
 				.set({
