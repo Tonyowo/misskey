@@ -603,14 +603,13 @@ export function getRenoteMenu(props: {
 	const normalRenoteItems: MenuItem[] = [];
 
 	if (!appearNote.channel || appearNote.channel.allowRenoteToExternal) {
-		const getVisibility = () => {
-			const configured = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
-			const visibility = smallerVisibility(appearNote.visibility, configured);
-			return appearNote.channel?.isSensitive ? smallerVisibility(visibility, 'home') : visibility;
-		};
+		const configured = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
+		const scope = smallerVisibility(appearNote.visibility, configured);
+		const visibility = appearNote.channel?.isSensitive ? smallerVisibility(scope, 'home') : scope;
+		const directRepost = i18n.ts._communityViewing.directRepost;
 
 		normalRenoteItems.push(...[{
-			text: [i18n.ts._communityViewing.directRepost, i18n.ts._visibility[getVisibility()]].join(' · '),
+			text: visibility === 'public' ? directRepost : `${directRepost} · ${i18n.ts._visibility[visibility]}`,
 			icon: 'ti ti-repeat',
 			action: () => {
 				const el = props.renoteButton.value;
@@ -624,8 +623,6 @@ export function getRenoteMenu(props: {
 				}
 
 				const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
-
-				const visibility = getVisibility();
 
 				if (!props.mock) {
 					misskeyApi('notes/create', {
