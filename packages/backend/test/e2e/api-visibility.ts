@@ -246,9 +246,10 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, 'x');
 		});
 
-		test('[show] followers-replyを非フォロワーでもリプライされていれば見れる', async () => {
+		test('[show] followers-replyを返信先でも非フォロワーには見えない', async () => {
 			const res = await show(folR.id, target);
-			assert.strictEqual(res.body.text, 'x');
+			assert.strictEqual(res.body.isHidden, true);
+			assert.strictEqual(res.body.text, null);
 		});
 
 		test('[show] followers-replyをフォロワーが見れる', async () => {
@@ -357,9 +358,10 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, '@target x');
 		});
 
-		test('[show] followers-mentionをメンションされていれば非フォロワーでも見れる', async () => {
+		test('[show] followers-mentionをメンションされても非フォロワーには見えない', async () => {
 			const res = await show(folM.id, target);
-			assert.strictEqual(res.body.text, '@target x');
+			assert.strictEqual(res.body.isHidden, true);
+			assert.strictEqual(res.body.text, null);
 		});
 
 		test('[show] followers-mentionをフォロワーが見れる', async () => {
@@ -477,10 +479,8 @@ describe('API visibility', () => {
 				await cannotSeeReactions(spe.id);
 			});
 
-			test('[reactions] followers-replyのリアクションを非フォロワー (リプライ先である) が見れる', async () => {
-				const res = await reactions(folR.id, target);
-				assert.strictEqual(res.status, 200);
-				assert.strictEqual(res.body.length, 1);
+			test('[reactions] followers-replyのリアクションを非フォロワー (リプライ先である) が見れない', async () => {
+				await cannotSeeReactions(folR.id, target);
 			});
 
 			test('[reactions] followers-replyのリアクションを非フォロワー (リプライ先ではない) が見れない', async () => {
@@ -535,27 +535,27 @@ describe('API visibility', () => {
 			assert.strictEqual(notes.length, 0);
 		});
 
-		test('[replies] followers-reply が 非フォロワー (リプライ先である) から見れる', async () => {
+		test('[replies] followers-reply が 非フォロワー (リプライ先である) から見れない', async () => {
 			const res = await api('notes/replies', { noteId: tgt.id, limit: 100 }, target);
 			assert.strictEqual(res.status, 200);
 			const notes = res.body.filter(n => n.id === folR.id);
-			assert.strictEqual(notes[0].text, 'x');
+			assert.strictEqual(notes.length, 0);
 		});
 		//#endregion
 
 		//#region MTL
-		test('[mentions] followers-reply が 非フォロワー (リプライ先である) から見れる', async () => {
+		test('[mentions] followers-reply が 非フォロワー (リプライ先である) から見れない', async () => {
 			const res = await api('notes/mentions', { limit: 100 }, target);
 			assert.strictEqual(res.status, 200);
 			const notes = res.body.filter(n => n.id === folR.id);
-			assert.strictEqual(notes[0].text, 'x');
+			assert.strictEqual(notes.length, 0);
 		});
 
-		test('[mentions] followers-mention が 非フォロワー (メンション先である) から見れる', async () => {
+		test('[mentions] followers-mention が 非フォロワー (メンション先である) から見れない', async () => {
 			const res = await api('notes/mentions', { limit: 100 }, target);
 			assert.strictEqual(res.status, 200);
 			const notes = res.body.filter(n => n.id === folM.id);
-			assert.strictEqual(notes[0].text, '@target x');
+			assert.strictEqual(notes.length, 0);
 		});
 		//#endregion
 	});
