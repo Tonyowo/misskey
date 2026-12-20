@@ -4,56 +4,49 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<div class="_gaps">
-			<MkInfo v-if="$i && $i.hasUnreadAnnouncement && tab === 'current'" warn>{{ i18n.ts.youHaveUnreadAnnouncements }}</MkInfo>
-			<MkPagination v-slot="{items}" :paginator="paginator" class="_gaps">
-				<section v-for="announcement in items" :key="announcement.id" class="_panel" :class="$style.announcement">
-					<div v-if="announcement.forYou" :class="$style.forYou"><i class="ti ti-pin"></i> {{ i18n.ts.forYou }}</div>
-					<div :class="$style.header">
-						<span v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" style="margin-right: 0.5em;">🆕</span>
-						<span style="margin-right: 0.5em;">
-							<i v-if="announcement.icon === 'info'" class="ti ti-info-circle"></i>
-							<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warnText, var(--MI_THEME-warn));"></i>
-							<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);"></i>
-							<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);"></i>
-						</span>
-						<MkA :to="`/announcements/${announcement.id}`"><span>{{ announcement.title }}</span></MkA>
+<PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
+	<div :class="feed.feed">
+		<MkPagination v-slot="{items}" :paginator="paginator" class="_gaps">
+			<article v-for="announcement in items" :key="announcement.id" class="_panel" :class="$style.card">
+				<MkA :to="'/announcements/' + announcement.id" :class="$style.link">
+					<div :class="$style.text">
+						<div :class="$style.meta">
+							<span v-if="unread(announcement)"><i class="ti ti-circle-filled" aria-hidden="true"></i> {{ i18n.ts.unread }}</span>
+							<span v-if="announcement.forYou">{{ i18n.ts.forYou }}</span>
+							<MkTime :time="announcement.createdAt"/>
+						</div>
+						<h2>{{ announcement.title }}</h2>
+						<p>{{ announcement.text.replace(/\*\*(.+?)\*\*/g, '$1') }}</p>
 					</div>
-					<div :class="$style.content">
-						<Mfm :text="announcement.text" class="_selectable"/>
-						<img v-if="announcement.imageUrl" :src="announcement.imageUrl"/>
-						<MkA :to="`/announcements/${announcement.id}`">
-							<div style="margin-top: 8px; opacity: 0.7; font-size: 85%;">
-								{{ i18n.ts.createdAt }}: <MkTime :time="announcement.createdAt" mode="detail"/>
-							</div>
-							<div v-if="announcement.updatedAt" style="opacity: 0.7; font-size: 85%;">
-								{{ i18n.ts.updatedAt }}: <MkTime :time="announcement.updatedAt" mode="detail"/>
-							</div>
-						</MkA>
-					</div>
-					<div v-if="tab !== 'past' && $i != null && !announcement.silence && !isAnnouncementRead(announcement)" :class="$style.footer">
-						<MkButton primary :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check"></i> {{ i18n.ts.gotIt }}</MkButton>
-					</div>
-				</section>
-			</MkPagination>
-		</div>
+					<img v-if="announcement.imageUrl && !prefer.s.dataSaver.media" :src="announcement.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+				<button v-if="unread(announcement)" class="_textButton" :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._communityGuide.markRead }}</button>
+			</article>
+		</MkPagination>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, markRaw } from 'vue';
+import { computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkPagination from '@/components/MkPagination.vue';
-import MkButton from '@/components/MkButton.vue';
-import MkInfo from '@/components/MkInfo.vue';
+import feed from './community-feed.module.scss';
+import { prefer } from '@/preferences.js';
+import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
 import { acknowledgeAnnouncement, isAnnouncementRead, pendingAnnouncementReads } from '@/utility/announcement-read.js';
 import { Paginator } from '@/utility/paginator.js';
+
+const router = useRouter();
+const props = defineProps<{ initialTab?: string }>();
+const tab = computed({
+	get: () => props.initialTab === 'past' ? 'past' : 'current',
+	set: (value: string) => router.replace('/announcements', { hash: value === 'past' ? 'past' : undefined }),
+});
 
 const paginator = markRaw(new Paginator('announcements', {
 	limit: 10,
@@ -62,59 +55,64 @@ const paginator = markRaw(new Paginator('announcements', {
 	})),
 }));
 
-const tab = ref('current');
+function unread(item: Misskey.entities.Announcement) {
+	return tab.value === 'current' && $i && !item.silence && !isAnnouncementRead(item);
+}
 
 async function read(target: Misskey.entities.Announcement) {
 	if (!await acknowledgeAnnouncement(target)) return;
 	paginator.updateItem(target.id, a => ({ ...a, isRead: true }));
 }
 
-const headerActions = computed(() => []);
-
 const headerTabs = computed(() => [{
 	key: 'current',
 	title: i18n.ts.currentAnnouncements,
-	icon: 'ti ti-flare',
+	icon: 'ti ti-speakerphone',
 }, {
 	key: 'past',
 	title: i18n.ts.pastAnnouncements,
-	icon: 'ti ti-point',
+	icon: 'ti ti-archive',
 }]);
 
 definePage(() => ({
-	title: i18n.ts.announcements,
+	title: i18n.ts._communityGuide.news,
 	icon: 'ti ti-speakerphone',
 }));
 </script>
 
 <style lang="scss" module>
-.announcement {
-	padding: 16px;
+.card {
+	box-shadow: var(--home-shadow);
+	> button { margin: 0 20px 14px; min-height: 36px; }
 }
 
-.forYou {
+.link {
 	display: flex;
 	align-items: center;
-	line-height: 24px;
-	font-size: 90%;
-	white-space: pre;
-	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
+	gap: 14px;
+	padding: 20px;
+	&:hover { text-decoration: none; }
+	&:hover h2 { color: var(--MI_THEME-accent); }
+	img { width: 23%; aspect-ratio: 1.2; object-fit: cover; border-radius: var(--MI-radius); }
+	> i { opacity: .6; }
 }
 
-.header {
-	margin-bottom: 16px;
-	font-weight: bold;
+.text {
+	min-width: 0;
+	flex: 1;
+	overflow-wrap: anywhere;
+	h2 { margin: 8px 0; font-size: 1.12rem; }
+	p { margin: 0; opacity: .78; line-height: 1.65; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 
-.content {
-	> img {
-		display: block;
-		max-height: 300px;
-		max-width: 100%;
-	}
-}
-
-.footer {
-	margin-top: 16px;
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: .85rem;
+	color: var(--home-muted, var(--MI_THEME-fg));
+	> span { color: var(--MI_THEME-accent); }
+	i { font-size: .62em; vertical-align: middle; }
 }
 </style>

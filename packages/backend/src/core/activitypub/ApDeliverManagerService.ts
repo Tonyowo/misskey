@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { directActivity } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { IsNull, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -53,6 +54,7 @@ class DeliverManager {
 
 		actor: { id: MiUser['id']; host: null; },
 		activity: IActivity | null,
+		private directOnly = false,
 	) {
 		// 型で弾いてはいるが一応ローカルユーザーかチェック
 		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -105,6 +107,15 @@ class DeliverManager {
 	 */
 	@bindThis
 	public async execute(): Promise<void> {
+		if (this.directOnly) {
+			const sent = new Set<string>();
+			for (const { to } of this.recipes.filter(isDirect)) {
+				if (!to.inbox || sent.has(to.id) || !directActivity(this.activity, to.uri)) continue;
+				sent.add(to.id);
+				await this.queueService.deliver(this.actor, this.activity, to.inbox, false, to.id);
+			}
+			return;
+		}
 		// The value flags whether it is shared or not.
 		// key: inbox URL, value: whether it is sharedInbox
 		const inboxes = new Map<string, boolean>();
@@ -216,7 +227,7 @@ export class ApDeliverManagerService {
 	}
 
 	@bindThis
-	public createDeliverManager(actor: { id: MiUser['id']; host: null; }, activity: IActivity | null): DeliverManager {
+	public createDeliverManager(actor: { id: MiUser['id']; host: null; }, activity: IActivity | null, directOnly = false): DeliverManager {
 		return new DeliverManager(
 			this.userEntityService,
 			this.followingsRepository,
@@ -224,6 +235,7 @@ export class ApDeliverManagerService {
 
 			actor,
 			activity,
+			directOnly,
 		);
 	}
 }

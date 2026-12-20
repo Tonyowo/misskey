@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XCover :work="item"/>
 		<div :class="$style.info">
 			<strong>{{ item.title }}</strong>
-			<small>{{ [item.categoryName, item.year || '', mediaLine(item.mediaInfo), item.aliases].filter(Boolean).join(' · ') }}</small>
+			<small>{{ [catalogueName(item.category, item.categoryName), item.year || '', mediaLine(item.mediaInfo), item.aliases].filter(Boolean).join(' · ') }}</small>
 		</div>
 		<MkA v-if="item.workId" :to="'/works/' + item.workId" class="_link">{{ i18n.ts._communityWorks.work }}</MkA>
 		<MkButton v-else rounded small :disabled="saving" @click="add(item)">{{ kp.addTitle }}</MkButton>
@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { mediaLine } from './kuping-media.js';
-import { workCategories } from '@/utility/interest-directory.js';
+import { catalogueName, workCategories } from '@/utility/interest-directory.js';
 import { onUnmounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
@@ -54,8 +54,7 @@ const controller = new AbortController();
 onUnmounted(() => controller.abort());
 
 void misskeyApi('works/sources', {}, undefined, controller.signal).then(rows => {
-	sources.value = rows.filter(provider => !props.category || workCategories[provider].includes(props.category) ||
-		(provider === 'neodb' && props.category === 'screen'));
+	sources.value = rows.filter(provider => !props.category || workCategories[provider].includes(props.category));
 }).catch(() => {
 	// Keep the local catalogue usable when external search is unavailable.
 });
@@ -80,7 +79,7 @@ async function add(item: entities.WorksLookupResponse[number]) {
 	saving.value = true;
 	try {
 		const result = await os.confirm({
-			type: 'question', plainText: true, okText: kp.addTitle, title: [item.categoryName, item.year || '', mediaLine(item.mediaInfo)].filter(Boolean).join(' · '),
+			type: 'question', plainText: true, okText: kp.addTitle, title: [catalogueName(item.category, item.categoryName), item.year || '', mediaLine(item.mediaInfo)].filter(Boolean).join(' · '),
 			text: i18n.tsx._kuping.confirmTitle({ title: item.title }),
 		});
 		if (result.canceled || controller.signal.aborted) return;

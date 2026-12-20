@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.cover, { [$style.album]: work.category === 'music' }]">
 	<img v-if="src && !failed" :src="src" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failed = true"/>
-	<i v-else class="ti ti-books" aria-hidden="true"></i>
+	<i v-else class="ti ti-photo-off" aria-hidden="true"></i>
 </div>
 </template>
 

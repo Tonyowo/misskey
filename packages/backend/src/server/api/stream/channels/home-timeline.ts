@@ -43,7 +43,10 @@ export class HomeTimelineChannel extends Channel {
 
 	@bindThis
 	private async onNote(note: Packed<'Note'>) {
-		if (!this.isDiscoveryNote(note)) return;
+		if (!this.isDiscoveryNote(note)) {
+			if (!this.connection.limitedContacts || note.user.host == null || !Object.hasOwn(this.following, note.userId)) return;
+			if (isRenotePacked(note) && !isQuotePacked(note) && note.renote?.user.host != null) return;
+		}
 		const isMe = this.user!.id === note.userId;
 
 		if (this.withFiles && (note.fileIds == null || note.fileIds.length === 0)) return;

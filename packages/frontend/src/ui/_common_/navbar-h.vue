@@ -20,11 +20,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="navbarItemDef[item].indicated" :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</component>
 			</template>
-			<button v-click-anime v-tooltip="i18n.ts.more" type="button" :aria-label="i18n.ts.more" :class="$style.item" class="_button" data-testid="navigation-more" @click="more">
+			<button v-if="!prefer.r.communityDesktopNavigation.value" v-click-anime v-tooltip="i18n.ts.more" type="button" :aria-label="i18n.ts.more" :class="$style.item" class="_button" data-testid="navigation-more" @click="more">
 				<i :class="$style.itemIcon" class="ti ti-dots ti-fw" aria-hidden="true"></i>
 				<span v-if="$i?.hasUnreadAnnouncement && !menu.includes('announcements')" :class="$style.indicator" aria-hidden="true"><i class="_indicatorCircle"></i></span>
 			</button>
-			<div :class="$style.divider"></div>
+			<div v-if="$i && ($i.isAdmin || $i.isModerator)" :class="$style.divider"></div>
 			<MkA v-if="$i && ($i.isAdmin || $i.isModerator)" v-click-anime v-tooltip="i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin" :behavior="settingsWindowed ? 'window' : null">
 				<i :class="$style.itemIcon" class="ti ti-dashboard ti-fw"></i>
 			</MkA>
@@ -72,7 +72,8 @@ const menu = computed(() => getDesktopNavigationItems(prefer.r.menu.value, prefe
 
 const section = computed(() => {
 	const route = router.currentRef.value;
-	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, route.props.get('initialTab') === 'events');
+	const tab = route.props.get('initialTab');
+	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, tab === 'events', typeof tab === 'string' ? tab : undefined);
 });
 
 async function openAccountMenu(ev: PointerEvent) {

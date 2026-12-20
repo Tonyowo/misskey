@@ -21,6 +21,7 @@ test('stale actor refreshes coalesce while pending and retry after either outcom
 	const error = vi.fn();
 	const service: ApInboxService = Object.assign(Object.create(ApInboxService.prototype), {
 		staleActorRefreshes: new Set(),
+		utilityService: { isFederationAllowedUri: () => true },
 		apResolverService: { createResolver: () => resolver },
 		apPersonService: { updatePerson },
 		logger: { error, debug: vi.fn() },

@@ -12,6 +12,7 @@ vi.mock('@/i18n.js', () => ({
 
 test('only external authors become read-only when federation is off', () => {
 	expect(isArchived('example.org', 'none')).toBe(true);
+	expect(isArchived('example.org', 'none', true)).toBe(false);
 	expect(isArchived(null, 'none')).toBe(false);
 	expect(isArchived('example.org', 'all')).toBe(false);
 	expect(isArchived('example.org', 'specified')).toBe(false);

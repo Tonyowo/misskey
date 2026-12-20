@@ -136,10 +136,9 @@ describe('MkMediaList', () => {
 		} as Misskey.entities.DriveFile;
 	};
 
-	const renderMediaList = (count: number, previewCover = false, prioritizeCover = false): RenderResult => {
+	const renderMediaList = (count: number, prioritizeCover = false): RenderResult => {
 		return render(MkMediaList, {
 			props: {
-				previewCover,
 				prioritizeCover,
 				mediaList: Array.from({ length: count }, (_, index) => file(index)),
 			},
@@ -166,11 +165,12 @@ describe('MkMediaList', () => {
 		const images = feed.container.querySelectorAll('img[data-marker]');
 		assert.lengthOf(images, 3);
 		for (const image of images) assert.equal(image.getAttribute('loading'), 'lazy');
-		const home = renderMediaList(9, true);
+		const home = renderMediaList(9);
 		assert.equal(home.container.querySelector('img[data-marker]')?.getAttribute('loading'), 'lazy');
-		const detail = renderMediaList(9, true, true);
+		const detail = renderMediaList(9, true);
 		const cover = detail.container.querySelectorAll('img[data-marker]');
-		assert.lengthOf(cover, 1);
+		assert.lengthOf(cover, 9);
+		for (const image of Array.from(cover).slice(1)) assert.equal(image.getAttribute('loading'), 'lazy');
 		assert.equal(cover[0].getAttribute('fetchpriority'), 'high');
 		assert.equal(cover[0].getAttribute('loading'), 'eager');
 	});
@@ -188,11 +188,13 @@ describe('MkMediaList', () => {
 		}
 	});
 
-	test('single image keeps the single-image layout', () => {
+	test('single image keeps its layout without corner action buttons', () => {
 		const view = renderMediaList(1);
 		const element = gallery(view);
 
 		assert.strictEqual(element.dataset.mediaLayout, 'single');
+		assert.isNull(element.querySelector('button'));
+		assert.isNotNull(element.querySelector('[role="button"]'));
 		assert.strictEqual(element.dataset.mediaCount, '1');
 		assert.strictEqual(element.dataset.visibleMediaCount, '1');
 		assert.strictEqual(element.dataset.overflowCount, '0');

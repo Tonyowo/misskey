@@ -106,7 +106,7 @@ import { genId } from '@/utility/id.js';
 const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
 const labels = i18n.ts._communityPreferences;
 
-const items = ref(prefer.s.menu.filter(x => x !== 'publish').map(x => ({
+const items = ref(prefer.s.menu.filter(x => x !== 'publish' && x !== 'channels').map(x => ({
 	id: genId(),
 	type: x,
 })));
@@ -165,7 +165,7 @@ function save() {
 }
 
 function reset() {
-	items.value = getInitialPrefValue('menu').filter(x => x !== 'publish').map(x => ({
+	items.value = getInitialPrefValue('menu').filter(x => x !== 'publish' && x !== 'channels').map(x => ({
 		id: genId(),
 		type: x,
 	}));

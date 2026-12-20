@@ -42,19 +42,19 @@ const options = { global: {
 afterEach(() => { cleanup(); delete preferReactive.menu; delete preferReactive.communityDesktopNavigation; });
 
 describe('navigation overflow launcher', () => {
-	test('keeps the community launcher focused on seven destinations', () => {
+	test('keeps only help and about in community extras', () => {
 		preferReactive.communityDesktopNavigation = ref(true);
 		preferReactive.menu = ref(['messages']);
 		const view = render(LaunchPad, options);
 		expect(view.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
-			'/explore#events', '/gallery', '/pages', '/games', '/announcements', '/contact', '/about',
+			'/contact', '/about',
 		]);
 	});
 	test('provides omitted community features without repeating pinned destinations', () => {
 		preferReactive.communityDesktopNavigation = ref(false);
 		preferReactive.menu = ref(['messages']);
 		const view = render(LaunchPad, options);
-		expect(view.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/explore#events', '/games', '/contact', '/about', '/announcements', '/channels', '/pages', '/gallery']);
+		expect(view.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/explore#events', '/games', '/contact', '/about', '/announcements', '/pages', '/gallery']);
 		expect(view.queryByText('Messages')).toBeNull();
 		expect(view.queryByText('Notifications')).toBeNull();
 		expect(view.queryByText('Chat alias')).toBeNull();
@@ -63,7 +63,7 @@ describe('navigation overflow launcher', () => {
 		preferReactive.communityDesktopNavigation = ref(false);
 		preferReactive.menu = ref(['announcements']);
 		const view = render(LaunchPad, options);
-		expect(view.getByRole('link', { name: 'Channels' }).getAttribute('href')).toBe('/channels');
+		expect(view.queryByRole('link', { name: 'Channels' })).toBeNull();
 		expect(view.getByRole('link', { name: 'Messages' })).toBeTruthy();
 		expect(view.queryByText('Announcements')).toBeNull();
 	});

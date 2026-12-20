@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>
 						<MkA :to="'/works/' + item.id"><strong>{{ item.title }}</strong></MkA>
 						<small>{{ label }}</small>
-						<small>{{ item.categoryName }}<template v-if="item.tracking"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
+						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">
 							<button v-if="item.unread && selected === 'alerts'" class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
 							<button v-if="!planned && item.tracking && item.watched < item.episodes" class="_textButton" :disabled="progressLoading || savingProgress" @click="advance(item)">{{ fmt.calendarContinue({ n: item.watched + 1 }) }}</button>
@@ -74,6 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import { catalogueName } from '@/utility/interest-directory.js';
 import { computed, ref } from 'vue';
 import { lang } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';

@@ -19,6 +19,8 @@ import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { bindThis } from '@/decorators.js';
 
+export class UserNotCachedError extends Error {}
+
 @Injectable()
 export class RemoteUserResolveService {
 	private logger: Logger;
@@ -40,7 +42,7 @@ export class RemoteUserResolveService {
 	}
 
 	@bindThis
-	public async resolveUser(username: string, host: string | null): Promise<MiLocalUser | MiRemoteUser> {
+	public async resolveUser(username: string, host: string | null, cacheOnly = false): Promise<MiLocalUser | MiRemoteUser> {
 		const usernameLower = username.toLowerCase();
 
 		if (host == null) {
@@ -68,6 +70,11 @@ export class RemoteUserResolveService {
 		}
 
 		const user = await this.usersRepository.findOneBy({ usernameLower, host }) as MiRemoteUser | null;
+
+		if (cacheOnly) {
+			if (!user) throw new UserNotCachedError();
+			return user;
+		}
 
 		const acctLower = `${usernameLower}@${host}`;
 

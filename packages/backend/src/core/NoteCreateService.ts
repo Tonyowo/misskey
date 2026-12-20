@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, limitedFederation } from '@/misc/limited-federation.js';
 import { setImmediate } from 'node:timers/promises';
 import * as mfm from 'mfm-js';
 import { In, DataSource, IsNull, LessThan } from 'typeorm';
@@ -648,6 +649,16 @@ export class NoteCreateService implements OnApplicationShutdown {
 			throw new IdentifiableError('9f466dab-c856-48cd-9e65-ff90ff750580', 'Note contains too many mentions');
 		}
 
+		if (limitedFederation(this.meta) && user.host == null && !data.localOnly) {
+			for (const peer of mentionedUsers) {
+				if (peer.host == null) continue;
+				if ((data.visibility === 'specified' && !data.visibleUsers?.some(u => u.id === peer.id)) ||
+					!(await contacts(this.usersRepository.manager, user.id, peer.id)).length) {
+					throw new IdentifiableError('11cd37b3-a411-4f77-8633-c580ce6a8dce', 'Recipient is unavailable');
+				}
+			}
+		}
+
 		const note = await this.insertNote(user, data, tags, emojis, mentionedUsers);
 		if (data.reply?.replyVisibleContents?.length) {
 			this.globalEventService.publishNoteStream(data.reply, 'updated', await this.noteEntityService.pack(data.reply, null));
@@ -928,7 +939,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			if (!data.localOnly && this.userEntityService.isLocalUser(user)) {
 				(async () => {
 					const noteActivity = await this.renderNoteOrRenoteActivity(data, note);
-					const dm = this.apDeliverManagerService.createDeliverManager(user, noteActivity);
+					const dm = this.apDeliverManagerService.createDeliverManager(user, noteActivity, limitedFederation(this.meta));
 
 					// メンションされたリモートユーザーに配送
 					for (const u of mentionedUsers.filter(u => this.userEntityService.isRemoteUser(u))) {
@@ -952,7 +963,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 						dm.addFollowersRecipe();
 					}
 
-					if (['public'].includes(note.visibility)) {
+					if (note.visibility === 'public' && !limitedFederation(this.meta)) {
 						this.relayService.deliverToRelays(user, noteActivity);
 					}
 
@@ -1081,7 +1092,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		const mentions = extractMentions(tokens);
 		let mentionedUsers = (await Promise.all(mentions.map(m =>
-			this.remoteUserResolveService.resolveUser(m.username, m.host ?? user.host).catch(() => null),
+			this.remoteUserResolveService.resolveUser(m.username, m.host ?? user.host, limitedFederation(this.meta)).catch(() => null),
 		))).filter(x => x != null);
 
 		// Drop duplicate users

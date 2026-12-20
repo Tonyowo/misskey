@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="!peers && !events" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
+<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="headerTabs.some(item => item.key === tab)" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
 	<template v-if="events" #header>
 		<div :class="[feed.bar, frame.bar]">
-			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'featured'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'hot'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ layout.eventLabel }}</strong>
 			<button class="_button" :aria-label="i18n.ts.more" @click="eventMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
@@ -28,25 +28,57 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded discovering :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
 	</div>
 	<template v-if="tab === 'topics'">
-		<div v-if="$i" :class="feed.feed">
-			<div class="_panel" :class="feed.tabs" role="group" :aria-label="i18n.ts._community.topic">
-				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ i18n.ts._creationHub.topics }}</button>
-				<button type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ layout.mySubscriptions }}</button>
+		<div :class="feed.feed" style="padding-bottom: 0;">
+			<div class="_panel" :class="[feed.tabs, $style.topicTabs]" role="group" :aria-label="i18n.ts._community.topic">
+				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.boardBrowse }}</button>
+				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
+				<button type="button" class="_button" :aria-pressed="section === 'featured'" @click="tab = 'categories'">{{ i18n.ts._community.interestTab }}</button>
+				<button v-if="$i" type="button" class="_button" :class="$style.launch" :aria-expanded="creating" @click="creating = !creating">
+					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i> {{ creating ? i18n.ts.close : labels.topicLaunch }}
+				</button>
+			</div>
+			<div v-if="creating" class="_panel _gaps_s" :class="$style.create">
+				<MkInput v-model="name" autofocus :placeholder="labels.topicInput" :ariaLabel="labels.topicInput" @enter="write">
+					<template v-if="!name.trim().match(/^[#＃]/)" #prefix><i class="ti ti-hash" aria-hidden="true"></i></template>
+				</MkInput>
+				<small v-if="name.trim() && !tag" role="alert">{{ labels.invalidTopic }}</small>
+				<button v-else-if="lookupFailed" class="_textButton" @click="retry++">{{ i18n.ts.retry }}</button>
+				<small v-else-if="!count && !checking && !similar.length">{{ labels.topicCreateHint }}</small>
+				<div v-if="similar.length" :class="$style.matches">
+					<small>{{ labels.topicMatch }}</small>
+					<MkA v-for="item in similar" :key="item" :to="topicPath(item)" class="_nowrap">#{{ item }}</MkA>
+				</div>
+				<div v-if="tag" :class="$style.preview">
+					<MkA class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+					<MkButton rounded primary small :disabled="writing" @click="write">{{ labels.topicWrite }}</MkButton>
+				</div>
+				<MkA v-if="tag && count" class="_link" :to="topicPath(tag)">
+					{{ i18n.tsx._community.publicPosts({ n: count }) }} · {{ labels.topicExisting }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
 			</div>
 		</div>
-		<XTopics :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'"/>
+		<XFeatured v-if="section === 'featured'" initialSection="featured" :interest="initialTab"/>
+		<XTopics v-else discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
+			<XTopics :subscriptions="false" :class="$style.topicSearch"/>
+		</XTopics>
 	</template>
 	<XEvents v-else-if="section === 'events'"/>
 	<template v-else-if="section === 'users'">
 		<XUsers v-if="!peers || expanded"/>
 	</template>
 	<XRoles v-else-if="section === 'roles'"/>
-	<XFeatured v-else-if="section !== 'channels'" :key="tab" :initialSection="section" :interest="initialTab"/>
+	<XFeatured v-else :key="tab" :initialSection="section" :interest="initialTab"/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
+import MkInput from '@/components/MkInput.vue';
+import MkButton from '@/components/MkButton.vue';
+import { topicName, topicPath } from '@/utility/community-topics.js';
+import { discussionPost } from '@/utility/discussion-post.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { useGlobalEvent } from '@/events.js';
 import frame from './library/library.module.scss';
 import feed from './community-feed.module.scss';
 import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
@@ -85,23 +117,82 @@ const extra = computed(() => [
 ]);
 
 watch(() => props.initialTab, key => {
-	if (key === 'channels' && router.currentRoute.value.path === '/explore') router.replace('/channels');
+	if (key === 'channels' && router.currentRoute.value.path === '/explore') router.replace('/explore', { hash: 'topics' });
 }, { immediate: true });
 
 const section = computed(() => {
 	const key = props.initialTab;
+	if (!key) return 'hot';
 	if (key === 'subscriptions') return $i ? key : 'topics';
 	if (key === 'groups' && !people.value.some(t => t.key === key)) return 'users';
-	if (key === 'channels' || key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
+	if (key === 'channels') return 'topics';
+	if (key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
 	return [...people.value, ...extra.value].find(t => t.key === key)?.key ?? 'featured';
 });
 const tab = computed({
-	get: () => section.value === 'subscriptions' ? 'topics' : people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
+	get: () => section.value === 'subscriptions' || section.value === 'featured' ? 'topics' : people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
 	set: (value: string) => {
+		if (value === 'kuping') {
+			router.push('/works');
+			return;
+		}
 		if (value && router.currentRoute.value.path === '/explore') {
-			router.replace('/explore', { hash: value === 'featured' ? undefined : value });
+			router.replace('/explore', { hash: value === 'hot' ? undefined : value });
 		}
 	},
+});
+
+const labels = i18n.ts._community;
+const creating = ref(false);
+const writing = ref(false);
+const name = ref('');
+const tag = computed(() => topicName(name.value));
+const count = ref(0);
+const similar = ref<string[]>([]);
+const checking = ref(false);
+const lookupFailed = ref(false);
+const retry = ref(0);
+watch(tab, () => { creating.value = false; });
+watch([creating, tag, retry], ([open, key], _, onCleanup) => {
+	count.value = 0;
+	similar.value = [];
+	lookupFailed.value = false;
+	checking.value = !!(open && key);
+	if (!open || !key) return;
+	const controller = new AbortController();
+	const timer = window.setTimeout(async () => {
+		const [result, matches] = await Promise.all([
+			misskeyApi('hashtags/overview', { tag: key }, undefined, controller.signal).catch(() => null),
+			misskeyApi('hashtags/discover', { query: key }, undefined, controller.signal).catch(() => null),
+		]);
+		if (controller.signal.aborted) return;
+		checking.value = false;
+		lookupFailed.value = !result || !matches;
+		count.value = result?.posts ?? 0;
+		similar.value = (matches ?? []).map(row => row.tag).filter(item => item !== key).slice(0, 4);
+	}, 350);
+	onCleanup(() => {
+		window.clearTimeout(timer);
+		controller.abort();
+	});
+});
+
+async function write() {
+	if (!$i || !tag.value || writing.value) return;
+	writing.value = true;
+	try {
+		await os.post(discussionPost(tag.value, $i.id));
+	} finally {
+		writing.value = false;
+	}
+}
+
+useGlobalEvent('notePosted', note => {
+	if (!writing.value || !tag.value || !note.tags?.includes(tag.value)) return;
+	const postedTag = tag.value;
+	creating.value = false;
+	name.value = '';
+	router.push('/tags/:tag', { params: { tag: postedTag } });
 });
 
 const events = computed(() => section.value === 'events');
@@ -118,7 +209,7 @@ const expanded = ref(false);
 
 function backFromPeers() {
 	if (expanded.value && section.value === 'users') expanded.value = false;
-	else tab.value = 'featured';
+	else tab.value = 'hot';
 }
 
 function peerMenu(ev: PointerEvent) {
@@ -133,35 +224,57 @@ function peerMenu(ev: PointerEvent) {
 }
 
 const headerTabs = computed(() => {
-	const selected = extra.value.find(item => item.key === tab.value);
-	const title = tab.value === 'events' ? i18n.ts._communityGrowth.events : tab.value === 'roles' ? layout.roles : selected?.title;
+	if (communityHome.value && !mobileLayout.value) return [];
 	return [
-		{ key: 'featured', title: layout.browseTopics },
+		{ key: 'hot', title: i18n.ts._communitySearch.popular },
 		{ key: 'topics', title: i18n.ts._community.topic },
-		{ key: 'users', title: layout.peers },
-		{
-			key: title ? tab.value : '',
-			title: title ?? i18n.ts.more,
-			dropdown: true,
-			onClick: (ev: PointerEvent) => {
-				os.popupMenu([
-					{ text: layout.eventLabel, action: () => { tab.value = 'events'; } },
-					...extra.value.map(item => ({
-						text: item.title,
-						action: () => { tab.value = item.key; },
-					})),
-					{ type: 'link', text: i18n.ts._communityTools.gallery, to: '/gallery' },
-					{ type: 'link', text: i18n.ts._communityTools.pages, to: '/pages' },
-					{ type: 'link', text: layout.about, to: '/about' },
-				], ev.currentTarget ?? ev.target);
-			},
-		},
+		{ key: 'kuping', title: i18n.ts._kuping.name },
 	];
 });
 
 definePage(() => ({
 	needWideArea: peers.value || events.value,
-	title: events.value ? layout.eventLabel : peers.value ? layout.peers : i18n.ts._community.discover,
-	icon: 'ti ti-compass',
+	title: events.value ? layout.eventLabel : peers.value ? layout.peers : tab.value === 'topics' ? i18n.ts._community.topic : i18n.ts._communitySearch.popular,
+	icon: tab.value === 'topics' ? 'ti ti-hash' : 'ti ti-flame',
 }));
 </script>
+
+<style lang="scss" module>
+.topicTabs {
+	gap: 2px;
+	padding-inline: 8px;
+	button { padding-inline: clamp(8px, 2vw, 16px); }
+	button.launch {
+		align-self: center;
+		min-height: 36px;
+		border-radius: 20px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		font-size: .93em;
+		margin-left: 6px;
+	}
+}
+.create {
+	padding: 16px;
+	small { line-height: 1.5; opacity: .8; }
+}
+.topicSearch.topicSearch {
+	width: 100%;
+	padding: 0;
+}
+.matches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	a { max-width: 100%; padding: 8px 12px; border-radius: 24px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+}
+.preview {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	justify-content: space-between;
+	a { min-width: 0; font-weight: 600; }
+	button { flex: none; }
+}
+</style>

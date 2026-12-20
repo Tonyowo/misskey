@@ -6,6 +6,7 @@
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
+import { MiHashtag } from '@/models/Hashtag.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { applyNoteSearchMode, chronologicalUntil, noteSearchParams, searchScore } from '@/misc/note-search.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -71,6 +72,8 @@ export const paramDef = {
 					default: false,
 					description: 'Only show notes that have attached files.',
 				},
+				mine: { type: 'boolean', default: false, description: 'Only the signed-in user’s posts. Returns no results for guests.' },
+				discovery: { type: 'boolean', default: false, description: 'Only local public originals from discoverable human authors.' },
 				publicOnly: {
 					type: 'boolean',
 					default: false,
@@ -98,6 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (ps.mine && !me) return [];
 			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, chronologicalUntil(ps, ps.untilId), ps.sinceDate, ps.untilDate)
 				.innerJoinAndSelect('note.user', 'user')
 				.leftJoinAndSelect('note.reply', 'reply')
@@ -105,6 +109,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
+			if (ps.mine && me) query.andWhere('note.userId = :topicAuthor', { topicAuthor: me.id });
 			this.queryService.restrictDiscoveryNotes(query);
 			this.queryService.generateVisibilityQuery(query, me);
 			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
@@ -113,6 +118,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const groups = ('tag' in ps ? [[ps.tag]] : ps.query).map(tags => tags.map(normalizeTag));
 			// Tags are bound as array parameters. PostgreSQL text cannot represent NUL.
 			if (groups.some(tags => tags.some(tag => tag.includes('\0')))) return [];
+
+			// Expand aliases for a single topic or a union of topic subscriptions.
+			if (groups.every(group => group.length === 1)) {
+				const repo = this.notesRepository.manager.getRepository(MiHashtag);
+				const names = groups.flat();
+				const aliases = await repo.createQueryBuilder('h').select(['h.name', 'h.topicTarget'])
+					.where('h.topicTarget IS NOT NULL AND (h.name IN (:...names) OR h.topicTarget IN (:...names))', { names }).getMany();
+				const targets = aliases.filter(h => names.includes(h.name)).map(h => h.topicTarget!);
+				if (targets.length) {
+					const siblings = await repo.createQueryBuilder('h').select('h.name').where('h.topicTarget IN (:...targets)', { targets }).getMany();
+					groups.push(...targets.map(t => [t]), ...siblings.map(h => [h.name]));
+				}
+				groups.push(...aliases.map(h => [h.name]));
+			}
 
 			// A subscription feed is an OR of single tags. Array overlap avoids a long chain of predicates.
 			if (groups.length > 1 && groups.every(tags => tags.length === 1)) {
@@ -127,7 +146,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}));
 			}
 
-			if (ps.publicOnly) {
+			if (ps.discovery) {
+				query.andWhere('note.userHost IS NULL AND note.replyId IS NULL AND note.renoteId IS NULL');
+				query.andWhere('user.isExplorable = TRUE AND user.isBot = FALSE AND user.isDeleted = FALSE');
+			}
+			if (ps.publicOnly || ps.discovery) {
 				if (me) {
 					this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true });
 					this.queryService.generateBlockedUserQueryForNotes(query, me, { outgoing: true, noteColumn: 'renote' });

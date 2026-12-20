@@ -8,6 +8,7 @@ import { DataSource, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
+import { catalogueCategory, inCatalogue } from '@/misc/work-catalogue.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { MiWorkPreference } from '@/models/WorkPreference.js';
 import { workGroup, workIdParam } from '@/misc/work-ratings.js';
@@ -55,13 +56,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (!ids) throw new ApiError(meta.errors.invalid);
 				key = 'work:' + ids[0];
 			} else {
-				if (!ps.category || ps.workId) throw new ApiError(meta.errors.invalid);
+				if (!ps.category || !inCatalogue(ps.category) || ps.workId) throw new ApiError(meta.errors.invalid);
 				key = 'category:' + ps.category;
 				if (ps.action === 'normal') {
 					await repo.delete({ userId, key });
 					return;
 				}
-				if (!await db.manager.existsBy(MiCommunityWork, { category: ps.category, visible: true, matchState: In(['single', 'separate']) })) {
+				if (!await db.manager.createQueryBuilder(MiCommunityWork, 'w').where({ visible: true, matchState: In(['single', 'separate']) })
+					.andWhere(`${catalogueCategory('w')} = :category`, { category: ps.category }).getExists()) {
 					throw new ApiError(meta.errors.invalid);
 				}
 			}

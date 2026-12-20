@@ -7,8 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
+import { MiCommunityWorkVoiceHistory } from '@/models/CommunityWorkVoiceHistory.js';
 import { MiMeta } from '@/models/Meta.js';
 import { MiCommunityWork, workFields } from '@/models/CommunityWork.js';
+import { VOICE_EDITIONS, VOICE_EVIDENCE_KINDS, reviewEvidence, voiceVerificationsFor, voiceRevision, type VoiceVerification } from '@/misc/work-voice-verifications.js';
 import { workRevision, workSearchText } from '@/misc/community-works.js';
 import { WorkSyncService, lockWorkLinks, publicCategory, recheckLinks } from '@/core/WorkSyncService.js';
 import { ApiError } from '@/server/api/error.js';
@@ -51,6 +53,29 @@ export const paramDef = {
 		workId: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
 		revision: { type: 'string', pattern: '^[0-9a-f]{64}$' },
 		hidden: { type: 'boolean' },
+		voice: {
+			type: 'object', additionalProperties: false,
+			properties: {
+				roleId: { type: 'integer', minimum: 1 },
+				actorId: { type: 'integer', minimum: 1 },
+				reset: { type: 'boolean' },
+				castChecked: { type: 'boolean' },
+				rollbackOf: { type: 'integer', minimum: 1, maximum: 2147483647 },
+				items: {
+					type: 'array', maxItems: 15, uniqueItems: true,
+					items: {
+						type: 'object', additionalProperties: false,
+						properties: {
+							edition: { type: 'string', enum: VOICE_EDITIONS },
+							evidence: { type: 'string', enum: VOICE_EVIDENCE_KINDS },
+							sourceUrl: { ...text, maxLength: 500 },
+						},
+						required: ['edition', 'evidence', 'sourceUrl'],
+					},
+				},
+			},
+			required: ['roleId', 'actorId', 'items', 'reset'],
+		},
 		edit: {
 			type: 'object', additionalProperties: false,
 			properties: {
@@ -75,8 +100,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.db) private db: DataSource,
 		private sync: WorkSyncService,
 	) {
-		super(meta, paramDef, async (ps) => {
-			if ((ps.hidden == null) === (ps.edit == null)) throw new ApiError(meta.errors.invalid);
+		super(meta, paramDef, async (ps, me) => {
+			if ([ps.hidden, ps.edit, ps.voice].filter(value => value != null).length !== 1) throw new ApiError(meta.errors.invalid);
 			// Do not hold a row or catalogue lock while waiting for an external provider.
 			if (ps.hidden === false) {
 				const entry = await this.db.manager.findOneBy(MiCommunityWork, { id: ps.workId, adminHidden: true });
@@ -92,8 +117,53 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const repo = manager.getRepository(MiCommunityWork);
 				const work = await repo.createQueryBuilder('w')
 					.addSelect(['w.adminHidden', 'w.lockedFields', 'w.sourceBlocked', 'w.visible', 'w.matchId', 'w.matchState'])
+					.addSelect(ps.voice ? ['w.castData', 'w.voiceReviews', 'w.voiceVersion'] : [])
 					.where({ id: ps.workId }).setLock('pessimistic_write').getOne();
-				if (!work?.sourceUrl || workRevision(work) !== ps.revision) throw new ApiError(meta.errors.conflict);
+				if (!work?.sourceUrl) throw new ApiError(meta.errors.conflict);
+				const revision = workRevision(work);
+				if (ps.voice) {
+					if (voiceRevision(revision, work.castData, work.voiceReviews, work.voiceVersion) !== ps.revision) throw new ApiError(meta.errors.conflict);
+					const subject = /^https:\/\/bgm\.tv\/subject\/([1-9]\d*)$/.exec(work.sourceUrl)?.[1];
+					const { roleId, actorId, reset, items, rollbackOf } = ps.voice;
+					if (!subject || work.category !== 'anime' || !work.visible || work.adminHidden || work.sourceBlocked ||
+						!work.castData?.some(role => role.id === roleId && role.actors.some(actor => actor.id === actorId)) ||
+						(reset && items.length) || (rollbackOf && (reset || items.length))) throw new ApiError(meta.errors.invalid);
+					const key = `${subject}:${roleId}:${actorId}`;
+					const reviews = { ...work.voiceReviews };
+					const history = manager.getRepository(MiCommunityWorkVoiceHistory);
+					const snapshot = () => ({
+						manual: reviews[key] != null,
+						items: reviews[key] ?? voiceVerificationsFor(subject, roleId, actorId),
+					});
+					const before = snapshot();
+					const records: VoiceVerification[] = [];
+					for (const item of items) {
+						const record = reviewEvidence(item, subject, actorId);
+						if (!record || records.some(row => row.edition === record.edition && row.sourceUrl === record.sourceUrl)) throw new ApiError(meta.errors.invalid);
+						if (record.source !== 'wikipedia-characters' && record.source !== 'bilibili-mandarin' && !ps.voice.castChecked) {
+							throw new ApiError(meta.errors.invalid);
+						}
+						records.push(record);
+					}
+					if (rollbackOf) {
+						const target = await history.findOneBy({ workId: work.id, key, version: rollbackOf });
+						if (!target) throw new ApiError(meta.errors.invalid);
+						if (target.before.manual) reviews[key] = target.before.items;
+						else delete reviews[key];
+					} else if (reset) {
+						delete reviews[key];
+					} else {
+						reviews[key] = records;
+					}
+					const version = work.voiceVersion + 1;
+					await history.insert({
+						workId: work.id, version, key, editorId: me.id, username: me.username,
+						createdAt: new Date(), before, after: snapshot(), rollbackOf: rollbackOf ?? null,
+					});
+					await repo.update(work.id, { voiceVersion: version, voiceReviews: Object.keys(reviews).length ? reviews : null });
+					return;
+				}
+				if (revision !== ps.revision) throw new ApiError(meta.errors.conflict);
 				if (ps.hidden != null) {
 					if (!ps.hidden && (work.sourceBlocked || !publicCategory(config, work.category))) throw new ApiError(meta.errors.blocked);
 					if (!ps.hidden && work.matchState === 'linked' && (!work.matchId || !await repo.existsBy({

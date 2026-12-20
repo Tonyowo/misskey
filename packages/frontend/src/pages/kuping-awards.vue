@@ -83,7 +83,7 @@ import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, use
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
+import { catalogueName } from '@/utility/interest-directory.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
@@ -114,7 +114,7 @@ const timeline = computed(() => [
 ]);
 
 function categoryName(id: string, fallback = id) {
-	return instance.interestCategories?.find(row => row.id === id)?.name ?? fallback;
+	return catalogueName(id, fallback);
 }
 
 const inactive = computed(() => data.value?.ballots.filter(ballot => !data.value?.items.some(row => row.category === ballot.category && row.mine)) ?? []);

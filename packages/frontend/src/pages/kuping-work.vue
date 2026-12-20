@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>
 		<div :class="[feed.bar, $style.bar]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<strong>{{ work?.categoryName ? fmt.mediaProfileTitle({ name: work.categoryName }) : kp.detailTitle }}</strong>
+			<strong>{{ work?.categoryName ? fmt.mediaProfileTitle({ name: catalogueName(work.category, work.categoryName, work.parent) }) : kp.detailTitle }}</strong>
 			<div>
 				<button v-if="work" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + '/works/' + work.id)"><i class="ti ti-share" aria-hidden="true"></i></button>
 				<MkA to="/works" :aria-label="kp.name"><i class="ti ti-star" aria-hidden="true"></i></MkA>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XProgress v-if="$i && (game || reading)" :key="work.id" :workId="work.id" :game="game" :platforms="profile.platforms"/>
 			<XEpisodes v-if="count" :key="work.id" :work="work" :count="count" :today="today"/>
 			<section v-if="plans.length" class="_panel" :class="$style.panel">
-				<h2><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.episodePlans }}</h2>
+				<h2><i class="ti ti-clock-play" aria-hidden="true"></i> {{ kp.episodePlans }}</h2>
 				<small>{{ kp.episodeSource }}</small>
 				<div :class="$style.plans">
 					<div v-for="ep in plans.slice(0, allPlans ? undefined : 3)" :key="ep.n">
@@ -69,20 +69,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</dl>
 			</section>
-			<XCast v-if="work.cast?.length" :key="work.id" :work="work"/>
 			<XEssays :key="work.id" :work="work"/>
-			<section v-if="work.characters.length" class="_panel" :class="$style.panel">
-				<h2><i class="ti ti-user" aria-hidden="true"></i> {{ hub.character }}</h2>
-				<div class="_buttons">
-					<MkA v-for="name in work.characters" :key="name" :class="$style.button" :to="topicPath(work.tag + '_' + name)">{{ name }}</MkA>
-				</div>
-			</section>
 		</XRatings>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import { catalogueName } from '@/utility/interest-directory.js';
 import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XEssays from './kuping-essays.vue';
@@ -99,7 +93,6 @@ import { watchlist } from '@/composables/use-watchlist.js';
 import { episodeCount } from '@/utility/watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import XRatings from './kuping-ratings.vue';
-import XCast from './kuping-cast.vue';
 import XEpisodes from './kuping-episodes.vue';
 import { url } from '@@/js/config.js';
 import { shareUrl } from '@/utility/share-url.js';
@@ -107,7 +100,6 @@ import feed from './community-feed.module.scss';
 
 const props = defineProps<{ workId: string; review?: string; reply?: string }>();
 const router = useRouter();
-const hub = i18n.ts._communityWorks;
 const kp = i18n.ts._kuping;
 const fmt = i18n.tsx._kuping;
 const work = shallowRef<entities.WorksShowResponse>();
@@ -116,7 +108,7 @@ const game = computed(() => work.value?.category === 'game');
 const reading = computed(() => ['manga', 'novel', 'book'].includes(work.value?.category ?? ''));
 const team = computed(() => {
 	if (game.value) return { name: kp.mediaGameTeam, icon: 'ti-device-gamepad' };
-	if (reading.value) return { name: kp.mediaBookTeam, icon: 'ti-books' };
+	if (reading.value) return { name: kp.mediaBookTeam, icon: 'ti-writing' };
 	if (work.value?.category === 'anime') return { name: kp.mediaAnimeTeam, icon: 'ti-palette' };
 	return { name: kp.mediaScreenTeam, icon: 'ti-movie' };
 });
@@ -124,7 +116,7 @@ const expanded = ref(false);
 const allPlans = ref(false);
 const currentDay = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const today = ref(currentDay());
-const plans = computed(() => work.value?.schedule.filter(ep => ep.day >= today.value) ?? []);
+const plans = computed(() => work.value?.schedule?.filter(ep => ep.day >= today.value) ?? []);
 const preview = computed(() => Array.from(work.value?.description ?? '').slice(0, 96).join(''));
 const shortened = computed(() => preview.value.length < (work.value?.description.length ?? 0));
 const sources = computed(() => work.value ? [...new Set([...(work.value.sourceUrl ? [work.value.sourceUrl] : []), ...(work.value.linkedSources ?? [])])] : []);
@@ -155,7 +147,10 @@ async function load() {
 		if (request === current) failed.value = !err || typeof err !== 'object' || !('code' in err) || !['NO_SUCH_WORK', 'INVALID_PARAM'].includes(String(err.code));
 	} finally {
 		window.clearTimeout(timeout);
-		if (request === current) loading.value = false;
+		if (request === current) {
+			request = undefined;
+			loading.value = false;
+		}
 	}
 }
 
@@ -166,28 +161,40 @@ async function refreshPlans() {
 	today.value = currentDay();
 	const current = work.value;
 	if (!current || !['anime', 'tv'].includes(current.category)) return;
+	const refresh = new AbortController();
+	request = refresh;
+	const timeout = window.setTimeout(() => refresh.abort(), 15000);
 	try {
-		const latest = await misskeyApi('works/show', { workId: props.workId }, undefined, AbortSignal.timeout(15000));
-		if (active && work.value === current) work.value = latest;
+		const latest = await misskeyApi('works/show', { workId: props.workId }, undefined, refresh.signal);
+		if (request === refresh && active && work.value === current) work.value = latest;
 	} catch {
 		// Keep the last verified dates while offline.
+	} finally {
+		window.clearTimeout(timeout);
+		if (request === refresh) request = undefined;
 	}
 }
 
-onDeactivated(() => { active = false; });
+function cancelLoad() {
+	request?.abort();
+	request = undefined;
+}
+
+onDeactivated(() => {
+	active = false;
+	cancelLoad();
+});
 onActivated(() => {
 	if (!active) {
 		active = true;
-		void refreshPlans();
+		if (loading.value) void load();
+		else void refreshPlans();
 	}
 });
 useInterval(() => {
 	if (active && !window.document.hidden && currentDay() !== today.value) void refreshPlans();
 }, 60000, { immediate: false, afterMounted: true });
-onUnmounted(() => {
-	request?.abort();
-	request = undefined;
-});
+onUnmounted(cancelLoad);
 definePage(() => ({ title: work.value?.title ?? kp.name, icon: 'ti ti-star' }));
 </script>
 

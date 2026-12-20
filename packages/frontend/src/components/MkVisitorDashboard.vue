@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 		</h1>
 		<p :class="$style.description">{{ labels.tagline }}</p>
-		<MkInfo v-if="instance.disableRegistration" :class="$style.registrationNotice">{{ i18n.ts.invitationRequiredToRegister }}</MkInfo>
+		<MkInfo :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
 		<div :class="$style.actions">
 			<MkButton primary full rounded data-testid="signup" @click="signup()">{{ labels.newAccount }}</MkButton>
 			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
@@ -189,16 +189,6 @@ function changeLanguage(event: Event) {
 	position: relative;
 	min-height: var(--MI-touchTarget);
 	flex-wrap: nowrap;
-	padding: 0 12px;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-divider) 75%, transparent);
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI_THEME-bg) 72%, transparent);
-	transition: background .15s ease, border-color .15s ease;
-
-	&:hover {
-		background: var(--MI_THEME-accentedBg);
-		border-color: var(--MI_THEME-accent);
-	}
 
 	select {
 		position: absolute;
@@ -239,6 +229,7 @@ function changeLanguage(event: Event) {
 }
 
 .timeline {
+	--home-gap: 0px;
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	min-height: 0;
 	overflow: auto;

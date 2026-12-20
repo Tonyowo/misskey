@@ -29,7 +29,7 @@ export const navbarItemDef = reactive<{
 	messages: {
 		title: i18n.ts._community.messages, icon: 'ti ti-messages', to: '/my/messages',
 		show: computed(() => $i != null),
-		indicated: computed(() => Boolean($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)),
+		indicated: computed(() => Boolean($i?.hasUnreadChatMessages || $i?.hasUnreadNotification || $i?.hasUnreadAnnouncement)),
 	},
 	publish: { title: i18n.ts._community.publish, icon: 'ti ti-pencil', action: () => { os.post(); } },
 	profile: {
@@ -64,6 +64,16 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-user-plus',
 		indicated: computed(() => $i != null && $i.hasPendingReceivedFollowRequest),
 		to: '/my/follow-requests',
+	},
+	hot: {
+		title: i18n.ts._communitySearch.popular,
+		icon: 'ti ti-flame',
+		to: '/explore',
+	},
+	topics: {
+		title: i18n.ts._community.topic,
+		icon: 'ti ti-hash',
+		to: '/explore#topics',
 	},
 	explore: {
 		title: i18n.ts._community.discover,
@@ -137,11 +147,6 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-folder-heart',
 		show: computed(() => $i != null),
 		to: '/my/clips',
-	},
-	channels: {
-		title: i18n.ts.channel,
-		icon: 'ti ti-device-tv',
-		to: '/channels',
 	},
 	chat: {
 		title: i18n.ts._community.messages,

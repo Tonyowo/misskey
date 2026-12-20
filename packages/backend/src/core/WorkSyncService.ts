@@ -11,18 +11,33 @@ import type { EntityManager } from 'typeorm';
 import { DataSource, In, LessThanOrEqual, Like } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
+import { MiCommunityWorkCredit } from '@/models/CommunityWorkCredit.js';
+import { MiCommunityPerson } from '@/models/CommunityPerson.js';
 import { MiMeta } from '@/models/Meta.js';
 import type { Provider } from '@/models/WorkSync.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import { workSearchText } from '@/misc/community-works.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
-import { collectCast } from '@/misc/work-cast.js';
+import { compatibleEdition, supplementMedia, titleSeason, workDetails } from '@/misc/work-details.js';
+import { creditSources, readRelatedSubjects, readStaff, readStaffFull, readVolumes, readVolumeDetail } from '@/misc/work-relations.js';
+import type { Credit } from '@/misc/work-relations.js';
+import { replaceWorkCredits } from '@/misc/work-full-credits.js';
+import { indexPeople, personSearchText, profileFromRow, readPerson } from '@/misc/work-people.js';
+import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
-type Item = NonNullable<ReturnType<typeof readWork>>;
+const creditRefreshInterval = 600;
+const creditRefreshLock = 30000;
+const creditRefreshAttempts = 40;
+export type CreditRefreshState = 'ready' | 'pending' | 'backoff' | 'disabled';
+type Item = NonNullable<ReturnType<typeof readWork>> & Partial<Pick<MiCommunityWork, 'staffData' | 'volumeData' | 'relatedData'>>;
+
+function creditRefreshKey(kind: 'lock' | 'failure' | 'attempts', workId: string) {
+	return `wowcool:work-credits:${kind}:${workId}`;
+}
 
 export function publicCategory(meta: MiMeta, id: string) {
 	const rows = meta.interestCategories ?? [];
@@ -49,16 +64,12 @@ export async function lockWorkLinks(manager: EntityManager) {
 	await manager.query("SELECT pg_advisory_xact_lock(hashtext('community_work_links'))");
 }
 
-function season(title: string) {
-	const normalized = title.normalize('NFKC').toLowerCase();
-	return normalized.match(/第\s*([一二三四五六七八九十0-9]+)\s*[季期部]|(?:season|s)\s*(\d+)\b/)?.[0] ?? '';
-}
-
 export function verifiedPair(item: Item | MiCommunityWork, other: MiCommunityWork) {
 	const explicit = item.bangumiRef != null && item.bangumiRef === other.sourceUrl ||
 		other.bangumiRef != null && other.bangumiRef === item.sourceUrl;
-	return explicit && season(item.title) === season(other.title) && item.category === 'anime' && other.category === 'anime' &&
-		item.year > 0 && item.year === other.year && item.total > 0 && item.total === other.total;
+	return explicit && item.category === 'anime' && item.year > 0 && item.total > 0 &&
+		item.year === other.year && item.total === other.total && titleSeason(item.title)?.[0] === titleSeason(other.title)?.[0] &&
+		compatibleEdition(item, other);
 }
 
 async function storeCandidate(manager: EntityManager, item: Item, category: { name: string; parent: string }) {
@@ -114,6 +125,11 @@ export async function recheckLinks(manager: EntityManager, id: string) {
 
 @Injectable()
 export class WorkSyncService {
+	private readonly personRequests = new Map<string, Promise<void>>();
+
+	// Keep historical credits readable while new imports focus on works.
+	protected readonly collectPeople: boolean = false;
+
 	constructor(
 		@Inject(DI.db) private db: DataSource,
 		private http: HttpRequestService,
@@ -147,19 +163,19 @@ export class WorkSyncService {
 	}
 
 	public async lookup(userId: string, provider: Provider, query: string, filter?: string) {
-		if (!query || !await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
+		if ((filter && !inCatalogue(filter)) || !query || !await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
 		const result = record(provider === 'bangumi'
-			? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: query, sort: 'match', filter: { type: filter === 'anime' ? [2] : filter === 'music' ? [3] : filter === 'manga' || filter === 'novel' ? [1] : [1, 2, 3], nsfw: false } }))
+			? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: query, sort: 'match', filter: { type: [2], nsfw: false } }))
 			: await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(query) +
-				(filter === 'book' || filter === 'music' || filter === 'game' ? '&category=' + filter : '')));
+				(filter === 'game' ? '&category=' + filter : '')));
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
 		const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, order: { id: 'DESC' } });
 		const candidates = new Map<string, Item>();
 		for (const value of result.data.slice(0, 12)) {
 			const item = readWork(provider, value);
-			if (!item || !matchesWorkTerm(query, item)) continue;
+			if (!item || !inCatalogue(item.category) || !matchesWorkTerm(query, item)) continue;
 			const category = publicCategory(meta, item.category);
-			if (!category || reservedTopic(meta, item.tag) || (filter && category.id !== filter && category.parent !== filter)) continue;
+			if (!category || reservedTopic(meta, item.tag) || (filter && category.id !== filter)) continue;
 			candidates.set(item.sourceUrl, item);
 		}
 		const items = [...candidates.values()];
@@ -181,6 +197,7 @@ export class WorkSyncService {
 				}) : local;
 			if (local && !primary) continue;
 			const display = primary ?? item;
+			if (!inCatalogue(display.category) || (filter && display.category !== filter)) continue;
 			const ticket = randomUUID();
 			if (!local) {
 				const { sourceUrl, category, tag, year } = item;
@@ -194,15 +211,258 @@ export class WorkSyncService {
 		return rows;
 	}
 
+	private async relations(item: Item, data: unknown): Promise<Credit[] | undefined> {
+		if (item.sourceUrl.startsWith('https://neodb.social/')) {
+			const credits = record(data).credits;
+			const summary = readStaff(credits, false);
+			if (summary?.length) item.staffData = summary;
+			return readStaffFull(credits, false);
+		}
+		const id = Number(item.sourceUrl.split('/').pop());
+		const read = async (path: string) => {
+			await setTimeout(500);
+			return this.json('https://api.bgm.tv/v0/subjects/' + id + '/' + path).catch(() => null);
+		};
+		const persons = await read('persons');
+		const summary = readStaff(persons, true);
+		if (summary?.length) item.staffData = summary;
+		if (['anime', 'film', 'tv', 'manga', 'novel', 'game'].includes(item.category)) {
+			const related = await read('subjects');
+			if (['manga', 'novel'].includes(item.category)) item.volumeData = readVolumes(related, id);
+			item.relatedData = readRelatedSubjects(related, id);
+		}
+		return readStaffFull(persons, true);
+	}
+
+	private async canReadProvider(provider: Provider, manager: EntityManager = this.db.manager) {
+		return manager.getRepository(MiWorkSync).findOneBy([
+			{ provider, enabled: true },
+			{ provider, onDemand: true },
+		]);
+	}
+
+	private async creditRefreshTarget(workId: string, manager: EntityManager = this.db.manager) {
+		const rows = await manager.getRepository(MiCommunityWork).createQueryBuilder('s')
+			.innerJoin(MiCommunityWork, 'w', "(s.id = w.id OR (s.matchState = 'linked' AND s.matchId = w.id))")
+			.innerJoin(MiCommunityWork, 'entry', "w.id = CASE WHEN entry.matchState = 'linked' THEN entry.matchId ELSE entry.id END")
+			.where("entry.id = :id AND entry.visible AND entry.matchState <> 'pending'", { id: workId })
+			.andWhere("w.visible AND w.matchState IN ('single', 'separate') AND s.visible")
+			.addSelect(['s.matchState', 's.matchId', 's.lockedFields', 's.visible', 's.sourceBlocked'])
+			.orderBy('s.id', 'ASC')
+			.getMany();
+		const work = rows.find(row => row.matchState !== 'linked');
+		if (!work || work.category !== 'anime') return { state: 'disabled' as const };
+		const linked = rows.filter(row => row !== work);
+		const details = workDetails(work, linked);
+		const candidates = creditSources(work, linked, details.linkedSources).filter(row =>
+			row.category === 'anime' && !row.sourceBlocked && /^https:\/\/bgm\.tv\/subject\/[1-9][0-9]{0,9}$/.test(row.sourceUrl ?? ''));
+		if (!candidates.length) return { state: 'disabled' as const };
+		const credits = manager.getRepository(MiCommunityWorkCredit);
+		for (const source of candidates) {
+			if (!await credits.existsBy({ workId: source.id })) {
+				return { state: 'target' as const, id: source.id, sourceUrl: source.sourceUrl! };
+			}
+		}
+		return { state: 'ready' as const };
+	}
+
+	private async releaseCreditRefreshLock(workId: string, token: string) {
+		const lockKey = creditRefreshKey('lock', workId);
+		await this.redis.eval(
+			"if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0",
+			1, lockKey, token,
+		).catch(() => {});
+	}
+
+	private async recordCreditRefreshFailure(workId: string, fixedSeconds?: number) {
+		const failureKey = creditRefreshKey('failure', workId);
+		if (fixedSeconds) {
+			await this.redis.set(failureKey, '1', 'EX', fixedSeconds).catch(() => {});
+			return;
+		}
+		// Keep consecutive failures beyond the cooldown so retries actually back off.
+		await this.redis.eval(`
+			local attempts = redis.call('incr', KEYS[1])
+			redis.call('expire', KEYS[1], 86400)
+			local seconds = math.min(300 * 2 ^ math.min(attempts - 1, 7), 21600)
+			return redis.call('set', KEYS[2], attempts, 'EX', seconds)
+		`, 2, creditRefreshKey('attempts', workId), failureKey).catch(() => {});
+	}
+
+	private async waitForCreditRefreshSlot() {
+		const key = 'wowcool:work-credits:rate:bangumi';
+		for (let attempt = 0; attempt < creditRefreshAttempts; attempt++) {
+			if (await this.redis.set(key, '1', 'PX', creditRefreshInterval, 'NX') === 'OK') return true;
+			await setTimeout(250);
+		}
+		return false;
+	}
+
+	private async performCreditsRefresh(workId: string, target: { id: string; sourceUrl: string }): Promise<CreditRefreshState> {
+		try {
+			if (!await this.waitForCreditRefreshSlot()) {
+				await this.recordCreditRefreshFailure(workId, 60);
+				return 'backoff';
+			}
+			const id = Number(target.sourceUrl.split('/').pop());
+			const credits = readStaffFull(await this.json('https://api.bgm.tv/v0/subjects/' + id + '/persons'), true);
+			if (credits === undefined || credits.length === 0) throw new Error('Invalid or empty complete credit response');
+			const state = await this.db.transaction(async manager => {
+				// Recheck after acquiring the locks, including changes committed while we waited.
+				await manager.getRepository(MiCommunityWork).find({
+					where: { id: In([workId, target.id]) }, select: { id: true }, order: { id: 'ASC' },
+					lock: { mode: 'pessimistic_write' },
+				});
+				if (!await this.canReadProvider('bangumi', manager)) return 'disabled' as const;
+				const current = await this.creditRefreshTarget(workId, manager);
+				if (current.state === 'ready') return 'ready' as const;
+				if (current.state !== 'target' || current.id !== target.id || current.sourceUrl !== target.sourceUrl) return 'disabled' as const;
+				await indexPeople(manager, credits);
+				await replaceWorkCredits(manager, target.sourceUrl, credits);
+				return 'ready' as const;
+			});
+			if (state === 'ready') {
+				await this.redis.del(creditRefreshKey('failure', workId), creditRefreshKey('attempts', workId)).catch(() => {});
+			}
+			return state;
+		} catch {
+			await this.recordCreditRefreshFailure(workId);
+			return 'backoff';
+		}
+	}
+
+	/**
+	 * Starts one controlled background refresh when an existing public anime has no normalized complete list.
+	 * The caller keeps serving its legacy summary and can poll the normal read endpoint for the result.
+	 */
+	public async requestCreditsRefresh(workId: string): Promise<CreditRefreshState> {
+		if (!this.collectPeople) return 'disabled';
+		try {
+			const lockKey = creditRefreshKey('lock', workId);
+			const failureKey = creditRefreshKey('failure', workId);
+			const target = await this.creditRefreshTarget(workId);
+			if (target.state === 'ready') return 'ready';
+			if (target.state === 'disabled' || !await this.canReadProvider('bangumi')) return 'disabled';
+			if (await this.redis.exists(failureKey)) return 'backoff';
+			const token = randomUUID();
+			if (await this.redis.set(lockKey, token, 'PX', creditRefreshLock, 'NX') !== 'OK') return 'pending';
+			let scheduled = false;
+			try {
+				const current = await this.creditRefreshTarget(workId);
+				if (current.state === 'ready') return 'ready';
+				if (current.state === 'disabled' || !await this.canReadProvider('bangumi')) return 'disabled';
+				if (await this.redis.exists(failureKey)) return 'backoff';
+				scheduled = true;
+				const request = this.performCreditsRefresh(workId, current)
+					.finally(() => this.releaseCreditRefreshLock(workId, token));
+				void request.catch(() => {});
+				return 'pending';
+			} finally {
+				if (!scheduled) await this.releaseCreditRefreshLock(workId, token);
+			}
+		} catch {
+			return 'backoff';
+		}
+	}
+
+	public async person(key: string, fallback?: { name: string; image: string }): Promise<MiCommunityPerson | null> {
+		const repo = this.db.getRepository(MiCommunityPerson);
+		let row = await repo.findOneBy({ key });
+		if (!this.collectPeople || !key.startsWith('bgm-')) return row;
+		const age = row?.fetchedAt ? Date.now() - row.fetchedAt.getTime() : Infinity;
+		const stale = row?.sourceAvailable ? 7 * 24 * 3600000 : 3600000;
+		if (age < stale || !await this.canReadProvider('bangumi')) return row;
+		const pending = this.personRequests.get(key);
+		if (pending) {
+			await pending;
+			return repo.findOneBy({ key });
+		}
+		const request = (async () => {
+			const checkedAt = new Date();
+			const create = () => repo.create({
+				key, name: fallback?.name ?? '', localizedName: '', originalName: '', aliases: [], birthDate: '',
+				image: fallback?.image ?? '', summary: '', sourceUrl: 'https://bgm.tv/person/' + key.slice(4),
+				searchText: '', fetchedAt: null, sourceAvailable: false,
+			});
+			try {
+				const parsed = readPerson(key, await this.json('https://api.bgm.tv/v0/persons/' + key.slice(4)));
+				row ??= create();
+				row.fetchedAt = checkedAt;
+				if (!parsed) {
+					row.localizedName = '';
+					row.originalName = '';
+					row.aliases = [];
+					row.birthDate = '';
+					row.summary = '';
+					row.sourceAvailable = false;
+				} else {
+					row.name = parsed.name || row.name;
+					row.localizedName = parsed.localizedName;
+					row.originalName = parsed.originalName;
+					row.aliases = parsed.aliases;
+					row.birthDate = parsed.birthDate;
+					row.summary = parsed.summary;
+					row.image = parsed.image || row.image;
+					row.sourceUrl = parsed.sourceUrl;
+					row.sourceAvailable = true;
+				}
+				row.searchText = personSearchText(profileFromRow(row));
+				await repo.save(row);
+			} catch {
+				row ??= create();
+				row.fetchedAt = checkedAt;
+				row.sourceAvailable = false;
+				row.searchText = personSearchText(profileFromRow(row));
+				await repo.save(row);
+			}
+		})().finally(() => this.personRequests.delete(key));
+		this.personRequests.set(key, request);
+		await request;
+		return repo.findOneBy({ key });
+	}
+
+	public async volumeDetail(id: number) {
+		if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647 || !await this.canReadProvider('bangumi')) return null;
+		const key = 'work-volume:' + id;
+		const miss = 'work-volume-miss:' + id;
+		const cached = await this.redis.get(key).catch(() => null);
+		if (cached) {
+			try {
+				const value = JSON.parse(cached);
+				if (value?.id === id) return value as { id: number; title: string; cover: string; releaseDate: string; isbn: string; pages: number; summary: string };
+			} catch {
+				// Ignore a malformed cache entry and fetch it again.
+			}
+		}
+		if (await this.redis.get(miss).catch(() => null)) return null;
+		let data: unknown;
+		try {
+			data = await this.json('https://api.bgm.tv/v0/subjects/' + id);
+		} catch (error) {
+			await this.redis.set(miss, '1', 'EX', 300).catch(() => {});
+			throw error;
+		}
+		const value = readVolumeDetail(data, id);
+		if (!value) {
+			await this.redis.set(miss, '1', 'EX', 300).catch(() => {});
+			return null;
+		}
+		await this.redis.set(key, JSON.stringify(value), 'EX', 7 * 24 * 3600).catch(() => {});
+		return value;
+	}
+
 	public async importWork(userId: string, ticket: string) {
 		const raw = await this.redis.get('work-lookup:' + userId + ':' + ticket);
 		if (!raw) return null;
 		const candidate = JSON.parse(raw) as Pick<Item, 'sourceUrl' | 'category' | 'tag' | 'year'> & { provider: Provider };
 		const { provider, sourceUrl } = candidate;
+		if (!inCatalogue(candidate.category)) return null;
 		if (!await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
-		const item = readWork(provider, await this.detail(provider, sourceUrl));
+		const data = await this.detail(provider, sourceUrl);
+		const item: Item | null = readWork(provider, data);
 		if (!item || item.sourceUrl !== sourceUrl || item.category !== candidate.category || item.tag !== candidate.tag ||
 			(candidate.year && item.year && candidate.year !== item.year)) return null;
+		const fullStaff = this.collectPeople ? await this.relations(item, data) : undefined;
 		return this.db.transaction(async manager => {
 			const settings = await manager.findOne(MiWorkSync, { where: { provider, onDemand: true }, lock: { mode: 'pessimistic_read' } });
 			if (!settings) return null;
@@ -210,7 +470,12 @@ export class WorkSyncService {
 			const category = publicCategory(meta, item.category);
 			if (!category || reservedTopic(meta, item.tag)) return null;
 			await lockWorkLinks(manager);
-			return storeCandidate(manager, item, category);
+			const result = await storeCandidate(manager, item, category);
+			if (result) {
+				await indexPeople(manager, fullStaff ?? item.staffData ?? []);
+				if (fullStaff) await replaceWorkCredits(manager, item.sourceUrl, fullStaff);
+			}
+			return result;
 		});
 	}
 
@@ -231,7 +496,7 @@ export class WorkSyncService {
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
 		const matches = result.data.flatMap(value => {
 			const item = readWork('neodb', value);
-			return item && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
+			return item && inCatalogue(item.category) && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
 		});
 		const start = Math.floor(row.cursor / terms.length) * 4;
 		return Array.from({ length: Math.min(matches.length, 100) }, (_, i) => matches[(start + i) % matches.length]);
@@ -240,14 +505,16 @@ export class WorkSyncService {
 	private async batch(row: MiWorkSync) {
 		const report = { at: new Date().toISOString(), added: 0, updated: 0, skipped: 0, failed: 0, schedules: 0, scheduleFailed: 0 };
 		const items: Item[] = [];
+		const responses = new Map<string, unknown>();
 		const schedules = new Map<string, NonNullable<MiCommunityWork['episodeSchedule']>>();
+		const fullStaff = new Map<string, Credit[]>();
 		const terms = row.keywords.split(',');
 		const term = terms[row.cursor % terms.length];
 		const attempts: string[] = [];
 		const blocked: string[] = [];
 		const bgm = row.provider === 'bangumi';
 		const worksRepo = this.db.getRepository(MiCommunityWork);
-		const scope = { visible: true, sourceUrl: Like(bgm ? 'https://bgm.tv/%' : 'https://neodb.social/%') };
+		const scope = { visible: true, category: In(catalogueIds), sourceUrl: Like(bgm ? 'https://bgm.tv/%' : 'https://neodb.social/%') };
 		const existing = await worksRepo.find({
 			where: scope, order: { syncedAt: 'ASC', id: 'ASC' }, take: 2,
 		});
@@ -314,12 +581,13 @@ export class WorkSyncService {
 				pending.delete(source);
 				if (record(data).nsfw === true || record(data).sensitive === true) blocked.push(source);
 				const item = readWork(row.provider, data);
+				responses.set(source, data);
 				const parent = parents.get(source);
 				if (parent && record(data).parent_uuid !== parent) {
 					report.skipped++;
 					continue;
 				}
-				if (item?.sourceUrl === source && (supplemental.has(source)
+				if (item?.sourceUrl === source && inCatalogue(item.category) && (supplemental.has(source)
 					? item.category === feed.category && item.year && item.cover && (!feed.year || item.year === feed.year)
 					: bgm || existing.some(work => work.sourceUrl === source) || matchesWorkTerm(term, item))) items.push(item);
 				else report.skipped++;
@@ -351,28 +619,13 @@ export class WorkSyncService {
 			}
 		}
 
-		// Credit lookups have a separate budget and never hold a database lock.
-		const casts = new Map<string, NonNullable<Awaited<ReturnType<typeof collectCast>>>>();
-		if (bgm && row.enabled) {
-			let budget = 8;
-			for (const item of items) {
-				if (budget < 2) break;
-				if (item.category === 'music') continue;
-				const previous = await worksRepo.findOne({
-					where: { sourceUrl: item.sourceUrl }, select: { id: true, visible: true, castData: true },
-				});
-				if (previous && !previous.visible) continue;
-				try {
-					const credits = await collectCast(item.sourceUrl.split('/').pop()!, async url => {
-						budget--;
-						await setTimeout(600);
-						return this.json(url);
-					}, previous?.castData ?? [], Math.min(4, budget - 1));
-					if (credits) casts.set(item.sourceUrl, credits);
-				} catch {
-					// A failed credit response must not replace a known cast or stall the catalogue.
-					continue;
-				}
+		// Bound optional requests and rotate past the discovery feed to older titles.
+		if (this.collectPeople && row.enabled && items.length) {
+			const start = row.cursor % items.length;
+			const selected = bgm ? [...items.slice(start), ...items.slice(0, start)].slice(0, 2) : items;
+			for (const item of selected) {
+				const credits = await this.relations(item, responses.get(item.sourceUrl));
+				if (credits) fullStaff.set(item.sourceUrl, credits);
 			}
 		}
 
@@ -401,8 +654,11 @@ export class WorkSyncService {
 					.where({ sourceUrl: item.sourceUrl }).getOne();
 				const tag = previous?.tag ?? item.tag;
 				const aliases = item.aliases || previous?.aliases || '';
+				// A partial refresh can omit individual credits. Retain only this provider's own fields.
+				const mediaInfo = previous && compatibleEdition(item, previous, 'refresh')
+					? supplementMedia(item.mediaInfo, previous.mediaInfo) : item.mediaInfo;
 				const fields = {
-					...item, tag, aliases, mediaInfo: item.mediaInfo || previous?.mediaInfo || '', categoryName: category.name, parent: category.parent,
+					...item, tag, aliases, mediaInfo, categoryName: category.name, parent: category.parent,
 					cover: item.cover || previous?.cover || '', description: item.description || previous?.description || '',
 					releaseDate: item.releaseDate || previous?.releaseDate || '',
 					year: item.year || previous?.year || 0, total: item.total || previous?.total || 0,
@@ -414,18 +670,25 @@ export class WorkSyncService {
 					const changed = await works.update({ id: previous.id, visible: true }, { ...fields, searchText });
 					if (changed.affected) {
 						await recheckLinks(manager, previous.id);
+						const credits = fullStaff.get(item.sourceUrl);
+						await indexPeople(manager, credits ?? item.staffData ?? []);
+						if (credits) await replaceWorkCredits(manager, item.sourceUrl, credits);
 						report.updated++;
 					} else {
 						report.skipped++;
 					}
 				} else {
 					const result = await storeCandidate(manager, item, category);
-					if (result && result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) report.added++;
-					else report.skipped++;
+					if (result) {
+						const credits = fullStaff.get(item.sourceUrl);
+						await indexPeople(manager, credits ?? item.staffData ?? []);
+						if (credits) await replaceWorkCredits(manager, item.sourceUrl, credits);
+						if (result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) report.added++;
+						else report.skipped++;
+					} else {
+						report.skipped++;
+					}
 				}
-			}
-			for (const [sourceUrl, credits] of casts) {
-				await works.update({ sourceUrl, visible: true }, credits);
 			}
 			for (const [sourceUrl, episodeSchedule] of schedules) {
 				const update = await works.update({ sourceUrl, category: 'anime', visible: true }, { episodeSchedule });

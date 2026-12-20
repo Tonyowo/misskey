@@ -69,9 +69,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="me.hasPendingReceivedFollowRequest" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts.followRequests }}</MkA>
 			</div>
 			<details :class="$style.more">
-				<summary>{{ i18n.ts._socialHub.more }}<span v-if="me.hasUnreadAnnouncement" class="_indicatorCircle" :class="$style.dot" :aria-label="i18n.ts.youHaveUnreadAnnouncements" role="img"></span></summary>
+				<summary>{{ i18n.ts._socialHub.more }}</summary>
 				<div :class="$style.tools">
-					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}<span v-if="item.to === '/announcements' && me.hasUnreadAnnouncement" class="_indicatorCircle" :class="$style.dot" :aria-label="i18n.ts.youHaveUnreadAnnouncements" role="img"></span></span></MkA>
+					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span></MkA>
 				</div>
 			</details>
 		</section>
@@ -150,9 +150,7 @@ const tools = [
 ];
 
 const extra = computed(() => [
-	{ title: i18n.ts._communityTools.games, icon: 'ti ti-device-gamepad', to: '/games' },
 	...(!instance.disableRegistration || me.policies.canInvite ? [{ title: i18n.ts._toolbox.inviteFriends, icon: 'ti ti-user-plus', to: '/invite' }] : []),
-	{ title: i18n.ts._communityGuide.news, icon: 'ti ti-speakerphone', to: '/announcements' },
 	{ title: i18n.ts._communityGuide.help, icon: 'ti ti-help-circle', to: '/contact' },
 	{ title: i18n.ts.lists, icon: 'ti ti-list', to: '/my/lists' },
 	{ title: i18n.ts.antennas, icon: 'ti ti-antenna', to: '/my/antennas' },
@@ -165,15 +163,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.dot {
-	margin-inline-start: 6px;
-	font-size: 8px;
-	color: var(--MI_THEME-indicator);
-	vertical-align: middle;
-}
-
-.more[open] > summary .dot { display: none; }
-
 .more {
 	margin-top: 8px;
 	border-top: 1px solid var(--MI_THEME-divider);

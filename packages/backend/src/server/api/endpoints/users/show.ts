@@ -9,7 +9,7 @@ import type { MiMeta, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
+import { RemoteUserResolveService, UserNotCachedError } from '@/core/RemoteUserResolveService.js';
 import { DI } from '@/di-symbols.js';
 import PerUserPvChart from '@/core/chart/charts/per-user-pv.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -121,6 +121,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			//	throw new ApiError(meta.errors.noSuchUser);
 			//}
 
+			const localVisitor = me == null && (this.serverSettings.ugcVisibilityForVisitor === 'local' ||
+				(this.serverSettings.federation === 'none' && this.serverSettings.ugcVisibilityForVisitor === 'none'));
 			let user;
 
 			const isModerator = await this.roleService.isModerator(me);
@@ -138,7 +140,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} : {
 					id: In(ps.userIds),
 					isSuspended: false,
-					...(this.serverSettings.ugcVisibilityForVisitor === 'local' && me == null ? { host: IsNull() } : {}),
+					...(localVisitor ? { host: IsNull() } : {}),
 				});
 
 				// リクエストされた通りに並べ替え
@@ -155,11 +157,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			} else {
 				// Lookup user
 				if (typeof ps.host === 'string' && 'username' in ps) {
-					if (this.serverSettings.ugcVisibilityForVisitor === 'local' && me == null) {
+					if (localVisitor) {
 						throw new ApiError(meta.errors.noSuchUser);
 					}
 
-					user = await this.remoteUserResolveService.resolveUser(ps.username, ps.host).catch(err => {
+					user = await this.remoteUserResolveService.resolveUser(ps.username, ps.host, this.serverSettings.federation === 'none').catch(err => {
+						if (err instanceof UserNotCachedError) throw new ApiError(meta.errors.noSuchUser);
 						this.apiLoggerService.logger.warn(`failed to resolve remote user: ${err}`);
 						throw new ApiError(meta.errors.failedToResolveRemoteUser);
 					});
@@ -175,7 +178,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.noSuchUser);
 				}
 
-				if (this.serverSettings.ugcVisibilityForVisitor === 'local' && user.host != null && me == null) {
+				if (localVisitor && user.host != null) {
 					throw new ApiError(meta.errors.noSuchUser);
 				}
 

@@ -10,13 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div
 			ref="gallery"
 			:data-media-count="count"
+			:style="singleRatio ? { '--single-ratio': singleRatio } : undefined"
 			:data-media-layout="count === 1 ? 'single' : count <= 4 ? `n${count}` : 'grid'"
 			:data-visible-media-count="visibleMediaList.length"
 			:data-overflow-count="overflowCount"
 			:class="[
 				$style.medias,
+				singleRatio && $style.natural,
 
-				useCover ? $style.cover : count === 1 ? [$style.n1, {
+				count === 1 ? [$style.n1, {
 					[$style.n116_9]: prefer.s.mediaListWithOneImageAppearance === '16_9',
 					[$style.n11_1]: prefer.s.mediaListWithOneImageAppearance === '1_1',
 					[$style.n12_3]: prefer.s.mediaListWithOneImageAppearance === '2_3',
@@ -49,8 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:disableImageLink="true"
 					:cover="count > 1"
 					:priority="prioritizeCover && index === 0"
-					:coverBadge="useCover"
-					:showControls="count === 1"
+					:showControls="false"
 					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:image="media"
@@ -75,13 +76,13 @@ import XVideo from '@/components/MkMediaVideo.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { isTallImage } from '@/utility/community-content.js';
 import { genId } from '@/utility/id.js';
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
-	previewCover?: boolean;
 	prioritizeCover?: boolean;
 }>();
 
@@ -104,11 +105,16 @@ const medias = computed(() => {
 });
 const mediaComponents = new Map<string, MediaComponentExposes | null>();
 const count = computed(() => medias.value.previewable.length);
-// Preserve the full gallery and the normal treatment of sensitive or mixed media.
-const useCover = computed(() => props.previewCover && count.value > 1 && medias.value.previewable.every(file => file.type.startsWith('image/') && !file.isSensitive));
-const visibleMediaList = computed(() => medias.value.previewable.slice(0, useCover.value ? 1 : 9));
+const visibleMediaList = computed(() => medias.value.previewable.slice(0, 9));
 const overflowCount = computed(() => Math.max(0, count.value - visibleMediaList.value.length));
 const markerId = genId();
+const singleRatio = computed(() => {
+	const file = medias.value.previewable[0];
+	if (count.value !== 1 || !file.type.startsWith('image/') || prefer.s.mediaListWithOneImageAppearance !== 'expand') return null;
+	const { width, height } = file.properties;
+	if (!width || !height || width <= 0 || height <= 0 || isTallImage(file.properties)) return null;
+	return width / height;
+});
 
 async function calcAspectRatio() {
 	if (!gallery.value) return;
@@ -217,21 +223,6 @@ defineExpose({
 }
 
 .medias {
-	&.cover {
-		aspect-ratio: var(--detail-cover, 1.89);
-		border-radius: 12px;
-		overflow: clip;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-
-		@container (max-width: 380px) {
-			aspect-ratio: var(--detail-cover, 1.5);
-		}
-
-		@media (max-width: 600px) {
-			aspect-ratio: var(--detail-cover, 1.5);
-		}
-	}
-
 	display: grid;
 	grid-gap: 8px;
 
@@ -268,24 +259,22 @@ defineExpose({
 		}
 	}
 
-	&.n2 {
-		aspect-ratio: 16/9;
-		grid-template-columns: 1fr 1fr;
-		grid-template-rows: 1fr;
+	&.n1.natural {
+		// Size the controls and rounded corners to the image, including height-limited portraits.
+		width: min(100%, calc(var(--single-ratio) * min(450px, 55vh)));
+		height: auto;
+		margin-inline: auto;
+		aspect-ratio: var(--single-ratio);
+		max-height: none;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	}
 
-	&.n3 {
-		grid-template-columns: repeat(3, 1fr);
+	&.n2, &.n4 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		> .media { aspect-ratio: 1; }
 	}
 
-	&.n4 {
-		aspect-ratio: 1;
-		grid-template-columns: 1fr 1fr;
-		grid-template-rows: 1fr 1fr;
-	}
-
-	&.nMany {
+	&.n3, &.nMany {
 		grid-template-columns: repeat(3, 1fr);
 
 		> .media {

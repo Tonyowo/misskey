@@ -80,3 +80,42 @@ export function mediaLine(text: string) {
 	const { summary, subtitle, rows } = mediaProfile(text);
 	return [...summary, subtitle, ...rows.map(row => row.value)].filter(Boolean).join(' · ');
 }
+
+const jobs = new Map([
+	['director', kp.mediaDirector], ['actor', kp.creditActor], ['writer', kp.mediaWriter],
+	['author', kp.mediaAuthor], ['original', kp.mediaOriginal], ['art', kp.mediaArt],
+	['illustrator', kp.mediaIllustrator], ['voice', kp.voiceCast],
+	['characterDesign', kp.creditCharacterDesign], ['seriesComposition', kp.creditSeriesComposition],
+	['music', kp.creditMusic], ['artDirector', kp.creditArtDirector],
+	['chiefAnimationDirector', kp.creditChiefAnimationDirector], ['animationDirector', kp.creditAnimationDirector],
+	['storyboard', kp.creditStoryboard], ['episodeDirector', kp.creditEpisodeDirector],
+	['producer', kp.creditProducer], ['soundDirector', kp.creditSoundDirector],
+	['colorDesign', kp.creditColorDesign], ['photographyDirector', kp.creditPhotographyDirector],
+	['editing', kp.creditEditing], ['keyAnimation', kp.creditKeyAnimation],
+	['design', kp.creditDesign], ['themeSong', kp.creditThemeSong],
+]);
+
+export function creditLabel(job: string) {
+	return jobs.get(job) ?? job;
+}
+
+const relations = new Map([
+	['prequel', kp.relationPrequel], ['sequel', kp.relationSequel], ['sideStory', kp.relationSideStory],
+	['theatrical', kp.relationTheatrical], ['original', kp.relationOriginal], ['adaptation', kp.relationAdaptation],
+	['series', kp.relationSeries], ['compilation', kp.relationCompilation], ['alternative', kp.relationAlternative],
+	['sameWorld', kp.relationSameWorld], ['differentWorld', kp.relationDifferentWorld],
+]);
+
+export function relationLabel(relation: string) {
+	return relations.get(relation) ?? relation;
+}
+
+export type RelationGroup = 'series' | 'crossMedia';
+
+// Bangumi uses these explicit relations for source works and adaptations.
+// Keep every other relation in the series group instead of guessing from titles.
+const crossMediaRelations = new Set(['original', 'adaptation']);
+
+export function relationGroup(relation: string): RelationGroup {
+	return crossMediaRelations.has(relation) ? 'crossMedia' : 'series';
+}

@@ -146,6 +146,7 @@ import type {
 	AdminSystemWebhookTestRequest,
 	AdminSystemWebhookUpdateRequest,
 	AdminSystemWebhookUpdateResponse,
+	AdminTopicRequest,
 	AdminUnsetMfaRequest,
 	AdminUnsetUserAvatarRequest,
 	AdminUnsetUserBannerRequest,
@@ -163,6 +164,8 @@ import type {
 	AdminWorkScoresRequest,
 	AdminWorkScoresResponse,
 	AdminWorkSyncResponse,
+	AdminWorkVoiceHistoryRequest,
+	AdminWorkVoiceHistoryResponse,
 	AnnouncementsRequest,
 	AnnouncementsResponse,
 	AnnouncementsAlbumRequest,
@@ -463,8 +466,12 @@ import type {
 	GalleryPostsUpdateResponse,
 	GetAvatarDecorationsResponse,
 	GetOnlineUsersCountResponse,
+	HashtagsDiscoverRequest,
+	HashtagsDiscoverResponse,
 	HashtagsListRequest,
 	HashtagsListResponse,
+	HashtagsOverviewRequest,
+	HashtagsOverviewResponse,
 	HashtagsSearchRequest,
 	HashtagsSearchResponse,
 	HashtagsShowRequest,
@@ -762,6 +769,8 @@ import type {
 	WorksAwardsResponse,
 	WorksCalendarRequest,
 	WorksCalendarResponse,
+	WorksCreditsRequest,
+	WorksCreditsResponse,
 	WorksDiscoverRequest,
 	WorksDiscoverResponse,
 	WorksImportRequest,
@@ -772,6 +781,10 @@ import type {
 	WorksLookupRequest,
 	WorksLookupResponse,
 	WorksPeersResponse,
+	WorksPeopleRequest,
+	WorksPeopleResponse,
+	WorksPersonRequest,
+	WorksPersonResponse,
 	WorksPreferenceRequest,
 	WorksRankingRequest,
 	WorksRankingResponse,
@@ -793,6 +806,8 @@ import type {
 	WorksShowcaseResponse,
 	WorksSourcesResponse,
 	WorksUpdateLibraryRequest,
+	WorksVolumeRequest,
+	WorksVolumeResponse,
 } from './entities.js';
 
 export type Endpoints = {
@@ -901,6 +916,7 @@ export type Endpoints = {
 	'admin/system-webhook/show': { req: AdminSystemWebhookShowRequest; res: AdminSystemWebhookShowResponse };
 	'admin/system-webhook/test': { req: AdminSystemWebhookTestRequest; res: EmptyResponse };
 	'admin/system-webhook/update': { req: AdminSystemWebhookUpdateRequest; res: AdminSystemWebhookUpdateResponse };
+	'admin/topic': { req: AdminTopicRequest; res: EmptyResponse };
 	'admin/unset-mfa': { req: AdminUnsetMfaRequest; res: EmptyResponse };
 	'admin/unset-user-avatar': { req: AdminUnsetUserAvatarRequest; res: EmptyResponse };
 	'admin/unset-user-banner': { req: AdminUnsetUserBannerRequest; res: EmptyResponse };
@@ -915,6 +931,7 @@ export type Endpoints = {
 	'admin/work-links': { req: AdminWorkLinksRequest; res: AdminWorkLinksResponse };
 	'admin/work-scores': { req: AdminWorkScoresRequest; res: AdminWorkScoresResponse };
 	'admin/work-sync': { req: EmptyRequest; res: AdminWorkSyncResponse };
+	'admin/work-voice-history': { req: AdminWorkVoiceHistoryRequest; res: AdminWorkVoiceHistoryResponse };
 	'announcements': { req: AnnouncementsRequest; res: AnnouncementsResponse };
 	'announcements/album': { req: AnnouncementsAlbumRequest; res: AnnouncementsAlbumResponse };
 	'announcements/album-update': { req: AnnouncementsAlbumUpdateRequest; res: EmptyResponse };
@@ -1098,7 +1115,9 @@ export type Endpoints = {
 	'gallery/posts/update': { req: GalleryPostsUpdateRequest; res: GalleryPostsUpdateResponse };
 	'get-avatar-decorations': { req: EmptyRequest; res: GetAvatarDecorationsResponse };
 	'get-online-users-count': { req: EmptyRequest; res: GetOnlineUsersCountResponse };
+	'hashtags/discover': { req: HashtagsDiscoverRequest; res: HashtagsDiscoverResponse };
 	'hashtags/list': { req: HashtagsListRequest; res: HashtagsListResponse };
+	'hashtags/overview': { req: HashtagsOverviewRequest; res: HashtagsOverviewResponse };
 	'hashtags/search': { req: HashtagsSearchRequest; res: HashtagsSearchResponse };
 	'hashtags/show': { req: HashtagsShowRequest; res: HashtagsShowResponse };
 	'hashtags/trend': { req: EmptyRequest; res: HashtagsTrendResponse };
@@ -1297,12 +1316,15 @@ export type Endpoints = {
 	'works/award-vote': { req: WorksAwardVoteRequest; res: EmptyResponse };
 	'works/awards': { req: WorksAwardsRequest; res: WorksAwardsResponse };
 	'works/calendar': { req: WorksCalendarRequest; res: WorksCalendarResponse };
+	'works/credits': { req: WorksCreditsRequest; res: WorksCreditsResponse };
 	'works/discover': { req: WorksDiscoverRequest; res: WorksDiscoverResponse };
 	'works/import': { req: WorksImportRequest; res: WorksImportResponse };
 	'works/interact': { req: WorksInteractRequest; res: EmptyResponse };
 	'works/library': { req: WorksLibraryRequest; res: WorksLibraryResponse };
 	'works/lookup': { req: WorksLookupRequest; res: WorksLookupResponse };
 	'works/peers': { req: EmptyRequest; res: WorksPeersResponse };
+	'works/people': { req: WorksPeopleRequest; res: WorksPeopleResponse };
+	'works/person': { req: WorksPersonRequest; res: WorksPersonResponse };
 	'works/preference': { req: WorksPreferenceRequest; res: EmptyResponse };
 	'works/ranking': { req: WorksRankingRequest; res: WorksRankingResponse };
 	'works/rate': { req: WorksRateRequest; res: WorksRateResponse };
@@ -1315,6 +1337,7 @@ export type Endpoints = {
 	'works/showcase': { req: WorksShowcaseRequest; res: WorksShowcaseResponse };
 	'works/sources': { req: EmptyRequest; res: WorksSourcesResponse };
 	'works/update-library': { req: WorksUpdateLibraryRequest; res: EmptyResponse };
+	'works/volume': { req: WorksVolumeRequest; res: WorksVolumeResponse };
 };
 
 /**

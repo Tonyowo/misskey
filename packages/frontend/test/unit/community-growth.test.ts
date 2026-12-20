@@ -5,7 +5,7 @@
 
 import { expect, test } from 'vitest';
 import { categoryHash, categoryIcon, categoryTopics, findWork, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
-import { balanceRecommendations, canTune, hasHotSample, recentDiscussions, discoveryTopics, eventTopic, isCommunityEvent, rankPosts, reportStatus, seasonHighlights, startOfPeriod } from '@/utility/community-growth.js';
+import { topicMix, balanceRecommendations, canTune, hasHotSample, recentDiscussions, discoveryTopics, eventTopic, isCommunityEvent, rankPosts, reportStatus, seasonHighlights, startOfPeriod } from '@/utility/community-growth.js';
 
 test('activity discussion uses the first real hashtag, not a URL fragment', () => {
 	expect(eventTopic('https://example.org/#test ＃城市漫步＃ #出游')).toBe('城市漫步');
@@ -61,7 +61,7 @@ test('season picks keep category order, one newest title, internal links and no 
 	expect(result.eventTitle).toBe('周末');
 	expect(result.cards.map(({ title, to }) => [title, to])).toEqual([
 		['新番', '/tags/' + encodeURIComponent('星河')],
-		['画室', '/channels/abc123'],
+		['画室', '/announcements/4'],
 		['游戏', '/announcements/5'],
 	]);
 	expect(JSON.stringify(result)).not.toContain('剧情');
@@ -145,7 +145,7 @@ test('explicit event destinations override both legacy channels and unrelated ha
 	const episode = { ...card, eventTarget: 'episode:summer_ep6' };
 	expect(seasonHighlights([episode]).cards[0].to).toBe('/tags/summer_ep6');
 	expect(discoveryTopics([episode]).anime).toEqual(['summer_ep6']);
-	expect(seasonHighlights([{ ...card, eventTarget: 'channel:AZ01' }]).cards[0].to).toBe('/channels/AZ01');
+	expect(seasonHighlights([{ ...card, eventTarget: 'channel:AZ01' }]).cards[0].to).toBe('/announcements/id');
 	expect(seasonHighlights([{ ...card, eventTarget: 'album:summer' }]).cards[0].to).toBe('/announcements/id');
 	expect(seasonHighlights([{ ...card, eventTarget: 'unavailable' }]).cards[0].to).toBe('/announcements/id');
 	for (const category of ['影视', '绘画']) {
@@ -191,4 +191,17 @@ test('each batch balances across the cursor and opt-in interests never remove ex
 	expect(second[0].userId).not.toBe(tuned.at(-1)?.userId);
 	expect(new Set(second.slice(0, 10).map(n => n.userId)).size).toBe(5);
 	expect(new Set([...tuned, ...second])).toEqual(new Set(notes));
+});
+
+test('topic picks lead with interests, deduplicate overlapping posts and exclude hidden co-tags', () => {
+	const first = { id: 'a', userId: 'one', tags: ['music'] };
+	const second = { id: 'b', userId: 'two', tags: ['film'] };
+	const hidden = { id: 'c', userId: 'three', tags: ['film', 'Game'] };
+	expect(topicMix([first, hidden], [first, second, hidden], ['game'])).toEqual([first, second]);
+	expect(topicMix([], [second], [])).toEqual([second]);
+});
+
+test('empty category configuration still finds its namesake topic', () => {
+	const music = { ...starterCategories()[0], name: '音乐', topics: [], keywords: [] };
+	expect(categoryTopics([music], music, {}, ['动漫音乐', '电影'])).toEqual(['动漫音乐', '音乐']);
 });

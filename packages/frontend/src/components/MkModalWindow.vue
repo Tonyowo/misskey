@@ -4,17 +4,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :origami="branded" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
+<MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
+	<div v-if="branded" :class="$style.poweredBy" aria-hidden="true">
+		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
+		<img src="/client-assets/misskey.svg" alt=""/>
+	</div>
 	<div
 		ref="rootEl"
 		:class="[$style.root, !branded ? $style.sheet : null, branded ? $style.branded : null, type === 'drawer' ? $style.asDrawer : null, height == null ? $style.autoHeight : null]"
 		:style="{ width: type === 'drawer' ? '' : `${width}px`, height: type === 'drawer' ? '' : height == null ? 'auto' : `min(${height}px, 100%)` }"
 		@keydown.esc="onEscape"
 	>
-		<div v-if="branded" :class="$style.poweredBy" aria-hidden="true">
-			<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
-			<img src="/client-assets/misskey.svg" alt=""/>
-		</div>
 		<div :class="$style.header">
 			<button v-if="withCloseButton && closeButtonPosition === 'left'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
 			<span :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
@@ -329,15 +329,16 @@ defineExpose({
 }
 
 .poweredBy {
-	position: absolute;
-	top: 12px;
-	left: 20px;
+	position: fixed;
+	top: max(32px, env(safe-area-inset-top));
+	left: max(36px, env(safe-area-inset-left));
 	display: grid;
 	gap: 2px;
 	font: 600 16px/1.15 system-ui, sans-serif;
 	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 	filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent));
 	z-index: 1;
+	pointer-events: none;
 
 	img {
 		width: 100px;
@@ -346,8 +347,8 @@ defineExpose({
 	}
 
 	@media (max-width: 500px) {
-		top: 10px;
-		left: 14px;
+		top: calc(6px + env(safe-area-inset-top));
+		left: max(18px, env(safe-area-inset-left));
 		font-size: 13px;
 
 		img { width: 88px; }

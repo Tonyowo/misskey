@@ -6,29 +6,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" class="_spacer _gaps" :class="{ [$style.feed]: communityHome && ['featured', 'hot', 'polls'].includes(section ?? '') }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '740px' }">
 	<template v-if="section === 'featured'">
-		<XSeason showEvent :trends="trends" @topics="groups = $event"/>
-		<div :class="$style.links">
-			<MkA to="/works"><i class="ti ti-star" aria-hidden="true"></i>{{ i18n.ts._kuping.name }}</MkA>
-			<MkA to="/explore#hot"><i class="ti ti-flame" aria-hidden="true"></i>{{ i18n.ts._communitySearch.popular }}</MkA>
-			<MkA to="/channels"><i class="ti ti-device-tv" aria-hidden="true"></i>{{ i18n.ts.channel }}</MkA>
-			<MkA v-if="$i" to="/explore#subscriptions"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._communityLayout.mySubscriptions }}</MkA>
-		</div>
-		<h2 :class="$style.heading">{{ i18n.ts._communityLayout.discussions }}</h2>
+		<XSeason showEvent topicsOnly @topics="groups = $event"/>
 		<div class="_panel" :class="$style.filters">
-			<div :class="[feed.tabs, $style.tabs]" role="group" :aria-label="i18n.ts._communityLayout.discussions">
-				<button type="button" class="_button" :aria-pressed="!interest" @click="choose()">{{ i18n.ts.all }}</button>
-				<button v-for="item in shortcuts" :key="item.id" type="button" class="_button _nowrap" :aria-pressed="root?.id === item.id" :title="item.name" @click="choose(item)">
-					{{ item.name }}
-				</button>
-				<button v-if="roots.length > shortcuts.length" class="_button" type="button" :aria-expanded="expanded" :aria-label="i18n.ts._interestDirectory.all" @click="expanded = !expanded">
-					{{ i18n.ts.more }} <i :class="expanded ? 'ti ti-chevron-up' : 'ti ti-chevron-down'" aria-hidden="true"></i>
-				</button>
-			</div>
-			<div v-if="expanded" :class="$style.directory" role="group" :aria-label="i18n.ts._interestDirectory.all">
-				<button v-for="item in roots" :key="item.id" class="_button" type="button" :aria-pressed="root?.id === item.id" :title="item.name" @click="choose(item)">
+			<div :class="$style.directory" role="group" :aria-label="i18n.ts._interestDirectory.all">
+				<button type="button" class="_button" :aria-pressed="!interest" @click="choose()"><i class="ti ti-category" aria-hidden="true"></i>{{ i18n.ts.all }}</button>
+				<button v-for="item in expanded ? roots : shortcuts" :key="item.id" class="_button" type="button" :aria-pressed="root?.id === item.id" :title="item.name" @click="choose(item)">
 					<img v-if="item.cover && !failedCovers.has(item.cover)" :src="item.cover" alt="" referrerpolicy="no-referrer" loading="lazy" @error="failedCovers.add(item.cover)"/>
-					<i v-else :class="categoryIcon(item.icon)" aria-hidden="true"></i>
+					<i v-else :class="directoryIcon(item)" aria-hidden="true"></i>
 					<span class="_nowrap">{{ item.name }}</span>
+				</button>
+				<button v-if="roots.length > shortcuts.length" class="_button" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i :class="expanded ? 'ti ti-chevron-up' : 'ti ti-chevron-down'" aria-hidden="true"></i>{{ expanded ? i18n.ts.close : i18n.ts.more }}
 				</button>
 			</div>
 			<div v-if="root && children.length" :class="$style.children" role="group" :aria-label="root.name">
@@ -37,10 +25,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ item.name }}
 				</button>
 			</div>
-			<div v-if="works.length" :class="$style.works">
-				<strong>{{ i18n.ts._communityWorks.works }}</strong>
-				<MkA v-for="work in works" :key="work.tag" :to="topicPath(work.tag)" class="_nowrap"><i class="ti ti-books" aria-hidden="true"></i> {{ work.tag }}</MkA>
-			</div>
+			<section v-if="works.length" :class="$style.works">
+				<strong>{{ i18n.ts._community.workTopics }}</strong>
+				<div>
+					<MkA v-for="work in works" :key="work.tag" :to="topicPath(work.tag)" :title="work.title || work.tag">
+						<XCover :work="{ cover: work.cover ?? '' }"/>
+						<span class="_nowrap">{{ work.title || work.tag }}</span>
+					</MkA>
+				</div>
+			</section>
 			<div v-if="interest && related.length" :class="$style.tags">
 				<MkA v-for="tag in related.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)" :title="tag">#{{ tag }}</MkA>
 			</div>
@@ -57,7 +50,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</MkNotesTimeline>
 	</template>
-	<XHot v-else-if="section === 'hot'" :homeCard="communityHome" :week="initialSection === 'week'" @change="selectSection($event ? 'week' : 'hot')"/>
+	<template v-else-if="section === 'hot'">
+		<XSeason showEvent/>
+		<XHotWorks v-if="!sidebarSearch" compact/>
+		<XHot :homeCard="communityHome" :week="initialSection === 'week'" @change="selectSection($event ? 'week' : 'hot')"/>
+	</template>
 	<MkNotesTimeline v-else-if="section === 'polls'" key="polls" :homeCard="communityHome" :paginator="polls" :withControl="false"/>
 	<template v-else-if="section === 'groups' && canBrowseGroups">
 		<div :class="$style.search">
@@ -80,7 +77,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, markRaw, ref, useTemplateRef, watch } from 'vue';
-import feed from './community-feed.module.scss';
+import XCover from './kuping-cover.vue';
+import XHotWorks from './explore.hot-works.vue';
 import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import XSeason from './explore.season.vue';
 import XRoom from './chat/XRoom.vue';
@@ -100,6 +98,7 @@ import { instance } from '@/instance.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { Paginator } from '@/utility/paginator.js';
 
+const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const communityHome = inject('communityHome', ref(false));
 const XHot = defineAsyncComponent(() => import('./explore.hot.vue'));
 provideDiscovery(() => 'explore');
@@ -107,7 +106,7 @@ const props = defineProps<{ initialSection?: string; interest?: string }>();
 const router = useRouter();
 
 function selectSection(key: string) {
-	if (router.currentRoute.value.path === '/explore') router.replace('/explore', { hash: key === 'featured' ? undefined : key });
+	if (router.currentRoute.value.path === '/explore') router.replace('/explore', { hash: key === 'hot' ? undefined : key });
 }
 
 const section = computed(() => props.initialSection === 'week' ? 'hot' : props.initialSection);
@@ -120,15 +119,24 @@ const root = computed(() => roots.value.find(item => item.id === (interest.value
 const children = computed(() => root.value ? directory.value.filter(item => item.parent === root.value?.id) : []);
 const expanded = ref(false);
 const failedCovers = ref(new Set<string>());
+const defaults = starterCategories();
+
+function directoryIcon(item: Category) {
+	const duplicate = roots.value.some(other => other !== item && other.icon === item.icon);
+	if (duplicate && item.id === 'anime') return 'ti ti-sparkles';
+	return categoryIcon((duplicate && defaults.find(row => row.id === item.id)?.icon) || item.icon);
+}
+
 const shortcuts = computed(() => {
-	const items = roots.value.filter(item => item.featured).slice(0, 4);
-	if (root.value && !items.includes(root.value)) return [...items.slice(0, 3), root.value];
+	if (roots.value.length <= 7) return roots.value;
+	const items = [...roots.value].sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 6);
+	if (root.value && !items.includes(root.value)) return [...items.slice(0, 5), root.value];
 	return items;
 });
 
 function choose(item?: Category) {
 	expanded.value = false;
-	selectSection(item ? categoryHash(item.id) : 'featured');
+	selectSection(item ? categoryHash(item.id) : 'categories');
 }
 
 const trends = ref<string[]>([]);
@@ -146,15 +154,14 @@ const tags = computed<string[]>((previous) => {
 	// Keep the initialized paginator when reactivating an unchanged discovery feed.
 	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
 });
-const works = computed(() => interest.value ? directory.value.filter(row => row.id === interest.value?.id || row.parent === interest.value?.id).flatMap(row => row.works ?? []) : []);
+const works = computed(() => interest.value ? directory.value.filter(row => row.id === interest.value?.id || row.parent === interest.value?.id).flatMap(row => row.works ?? []) : directory.value.flatMap(row => row.works?.slice(0, 1) ?? []).slice(0, 8));
 const related = computed(() => {
 	const hidden = new Set(works.value.flatMap(workTags));
 	return tags.value.filter(tag => !hidden.has(tag));
 });
 const recent = computed(() => tags.value.length && !loadingTrends.value ? new Paginator('notes/search-by-tag', {
-	limit: 6,
-	noPaging: true,
-	params: { query: topicQuery(tags.value), publicOnly: true, reply: false, renote: false },
+	limit: 15,
+	params: { query: topicQuery(tags.value), discovery: true },
 }) : null);
 
 const polls = markRaw(new Paginator('notes/polls/recommendation', {
@@ -192,22 +199,12 @@ watch(input, value => {
 	box-shadow: var(--home-shadow);
 }
 
-.filters .tabs {
-	min-height: 46px;
-
-	button {
-		max-width: 25%;
-		padding-inline: clamp(6px, 1.8vw, 16px);
-		font-size: .94rem;
-	}
-}
-
 .directory {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
 	gap: 6px;
 	padding: 12px;
-	border-top: 1px solid var(--MI_THEME-divider);
+	@media (max-width: 600px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 	button {
 		display: grid;
@@ -248,18 +245,20 @@ watch(input, value => {
 }
 
 .works {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	overflow-x: auto;
-	padding-inline: 14px;
+	padding: 14px;
 	border-top: 1px solid var(--MI_THEME-divider);
-	> * { flex: none; }
-	a {
-		max-width: 80%;
-		line-height: 44px;
-		color: var(--MI_THEME-link);
+	> div {
+		display: flex;
+		gap: 12px;
+		overflow-x: auto;
+		padding-block: 12px 2px;
 	}
+	a {
+		flex: 0 0 clamp(76px, 21%, 118px);
+		min-width: 0;
+		font-size: .92em;
+	}
+	span { display: block; margin-top: 6px; }
 }
 
 .tags {
@@ -279,73 +278,14 @@ watch(input, value => {
 	--MI_SPACER-max: 0px;
 	--MI_SPACER-min: 0px;
 	--home-gap: 16px;
-	padding-block: 30px;
+	padding-block: var(--home-gap);
 	gap: var(--home-gap);
-
-	.heading {
-		margin: 0 5px -10px;
-		min-height: 36px;
-	}
 
 	@media (max-width: 600px) {
 		--MI_SPACER-max: 10px;
 		--MI_SPACER-min: 10px;
 		--home-gap: 12px;
-		padding-block: 26px;
-
-		.heading {
-			font-size: 1.07rem;
-			margin-bottom: -10px;
-		}
-	}
-}
-
-.links {
-	display: flex;
-	border-radius: var(--MI-radius);
-	box-shadow: var(--home-shadow);
-	background: var(--MI_THEME-panel);
-	overflow: hidden;
-
-	a {
-		flex: 1;
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		min-height: 60px;
-		font-size: .93rem;
-
-		&:hover { background: var(--MI_THEME-accentedBg); }
-		i { font-size: 18px; color: var(--MI_THEME-accent); }
-
-		& + a::before {
-			content: '';
-			position: absolute;
-			left: 0;
-			height: 20px;
-			border-left: 1px solid var(--MI_THEME-divider);
-		}
-
-		@media (max-width: 600px) {
-			min-height: 53px;
-		}
-	}
-}
-
-.heading {
-	margin: 0;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	min-height: 44px;
-	font-size: 1.14rem;
-
-	span {
-		font-size: .88em;
-		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		padding-block: var(--home-gap);
 	}
 }
 

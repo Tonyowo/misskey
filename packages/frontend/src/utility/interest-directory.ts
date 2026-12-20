@@ -87,9 +87,16 @@ export function starterCategories(): Category[] {
 }
 
 // Keep the complete ti-* names above so the production icon subset includes every choice.
+const catalogueIds = ['film', 'tv', 'anime', 'game'] as const;
+
+export function catalogueName(id: string, fallback: string, parent?: string) {
+	const key = catalogueIds.find(category => category === id) ?? catalogueIds.find(category => category === parent);
+	return key ? i18n.ts._starterInterest[key] : fallback;
+}
+
 export const workCategories: Record<'bangumi' | 'neodb', string[]> = {
-	bangumi: ['anime', 'manga', 'novel', 'music'],
-	neodb: ['anime', 'game', 'film', 'tv', 'book', 'music'],
+	bangumi: ['anime'],
+	neodb: [...catalogueIds],
 };
 
 export const categoryIcons = [...new Set(['category', ...starterCategories().map(item => item.icon)])];
@@ -104,7 +111,7 @@ export function categoryHash(id: string) {
 
 export function categoryTopics(rows: Category[], selected: Category | undefined, picks: Record<string, string[]>, trends: string[]) {
 	const included = selected ? rows.filter(row => row.id === selected.id || row.parent === selected.id) : rows;
-	const words = topicNames(included.flatMap(row => row.keywords));
+	const words = topicNames(included.flatMap(row => row.keywords.length || row.topics.length ? row.keywords : [row.name]));
 	return topicNames([
 		...included.flatMap(row => Object.hasOwn(picks, row.id) ? picks[row.id] : []),
 		...(selected ? trends.filter(tag => words.some(word => tag.includes(word))) : trends.slice(0, 6)),
@@ -124,7 +131,8 @@ export function mergeCategories(rows: Category[], from: Category, into: Category
 }
 
 export function catalogueCategories(rows: Category[]) {
-	const supported = (row: typeof rows[number]) => row.works?.length || Object.values(workCategories).some(ids => ids.includes(row.id));
-	const parents = new Set(rows.filter(supported).map(row => row.parent));
-	return rows.filter(row => supported(row) || parents.has(row.id));
+	return catalogueIds.flatMap(id => {
+		const row = rows.find(item => item.id === id && !item.hidden);
+		return row ? [{ ...row, name: catalogueName(id, row.name) }] : [];
+	});
 }

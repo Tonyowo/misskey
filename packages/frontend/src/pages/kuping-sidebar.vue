@@ -10,12 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<input v-model="query" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 	</form>
 	<section v-if="score && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
-		<div :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
+		<div :class="$style.heading"><i class="ti ti-chart-bar" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
 		<XDistribution v-if="score.count" :ratings="score"/>
-		<small v-else>{{ kp.noScore }}</small>
+		<div v-else :class="$style.emptyScore">
+			<i class="ti ti-chart-bar" aria-hidden="true"></i>
+			<small>{{ kp.noScore }}</small>
+		</div>
 	</section>
 	<section v-if="path === '/works/ranking'" class="_panel" :class="$style.panel">
-		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></MkA>
+		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></MkA>
 		<MkA v-for="row in boards" :key="row.id" :to="'/works/ranking?board=' + row.id" :class="$style.heading">
 			<i class="ti" :class="row.icon" aria-hidden="true"></i>{{ row.label }}
 		</MkA>
@@ -27,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 		<MkA to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA to="/explore#subscriptions" :class="$style.heading">
-			<i class="ti ti-books" aria-hidden="true"></i>
+			<i class="ti ti-rss" aria-hidden="true"></i>
 			<strong>{{ kp.track }}</strong>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
@@ -46,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</section>
 	<section v-if="ranked.length" class="_panel" :class="$style.panel">
-		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i><strong>{{ kp.topRated }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.topRated }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-for="({ work }, index) in ranked" :key="work.id" :to="'/works/' + work.id" :class="$style.ranked">
 			<b>{{ index + 1 }}</b>
 			<XCover :work="work"/>
@@ -74,7 +77,7 @@ import { instance } from '@/instance.js';
 import { useRouter } from '@/router.js';
 import { watchlist, watchFailed, refreshProgress } from '@/composables/use-watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
-import { workTags } from '@/utility/interest-directory.js';
+import { catalogueCategories, workTags } from '@/utility/interest-directory.js';
 import { sidebarScoreKey } from '@/composables/work-score.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XDistribution from './kuping-distribution.vue';
@@ -87,7 +90,7 @@ const score = inject(sidebarScoreKey, null);
 const path = computed(() => router.currentRoute.value.path);
 const boards = [
 	{ id: 'hot', label: kp.hotRank, icon: 'ti-flame' },
-	{ id: 'month', label: kp.monthRank, icon: 'ti-calendar-event' },
+	{ id: 'month', label: kp.monthRank, icon: 'ti-calendar-month' },
 	{ id: 'year', label: kp.yearRank, icon: 'ti-award' },
 ];
 const labels = { want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated };
@@ -116,7 +119,7 @@ watch(path, (page, _, onCleanup) => {
 	}
 }, { immediate: true });
 
-const works = computed(() => instance.interestCategories?.flatMap(row => (row.works ?? []).map(work => ({ ...work, categoryName: row.name }))) ?? []);
+const works = computed(() => catalogueCategories(instance.interestCategories ?? []).flatMap(row => (row.works ?? []).map(work => ({ ...work, categoryName: row.name }))));
 const featured = computed(() => works.value.some(work => work.featured));
 const tracking = computed(() => works.value.flatMap(work => {
 	const progress = watchlist.value?.get(workTags(work)[0]);
@@ -168,6 +171,14 @@ if ($i) refreshProgress();
 	flex-direction: column;
 	padding: 20px;
 	gap: 16px;
+}
+.emptyScore {
+	display: grid;
+	justify-items: center;
+	gap: 8px;
+	padding: 8px 0 4px;
+	color: var(--MI_THEME-fgTransparent);
+	i { font-size: 28px; color: var(--MI_THEME-accent); opacity: .72; }
 }
 .heading, .item {
 	display: flex;

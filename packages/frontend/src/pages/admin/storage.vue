@@ -116,7 +116,7 @@ async function keep(id: string) {
 }
 
 void load();
-definePage(() => ({ title: t.storage, icon: 'ti ti-database' }));
+definePage(() => ({ title: t.storage, icon: 'ti ti-server' }));
 </script>
 
 <style lang="scss" module>

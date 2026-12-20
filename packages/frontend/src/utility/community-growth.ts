@@ -13,13 +13,14 @@ export function reportStatus(report: { resolved: boolean; resolvedAs: string | n
 	return 'resolved';
 }
 
-export function eventChannel(text: string, target?: string | null) {
+function eventChannel(text: string, target?: string | null) {
 	const channel = target == null ? /^\/channels\/([a-z0-9]+)$/i.exec(text.split('\n', 1)[0].trim())?.[1]
 		: /^channel:([a-z0-9]+)$/i.exec(target)?.[1];
 	return channel && channel !== 'new' ? channel : null;
 }
 
 export function eventTopic(text: string, target?: string | null) {
+	if (eventChannel(text, target)) return null;
 	if (target != null) return /^(?:episode|topic|album):/.test(target) ? topicName(target.split(':')[1]) : null;
 	for (const node of parse(text.replaceAll('＃', '#'))) {
 		if (node.type === 'hashtag') return topicName(node.props.hashtag);
@@ -81,10 +82,8 @@ export function seasonHighlights(events: readonly CommunityEvent[]) {
 	const cards = seasonCategories.flatMap(({ key, prefix, icon }) => {
 		const event = visible.find(item => item.title.startsWith(prefix) && item.title.slice(prefix.length).trim());
 		if (!event) return [];
-		const channel = eventChannel(event.text, event.eventTarget);
 		const tag = eventTopic(event.text, event.eventTarget);
-		const to = channel ? '/channels/' + channel :
-			tag && !event.eventTarget?.startsWith('album:') ? topicPath(tag) : '/announcements/' + event.id;
+		const to = tag && !event.eventTarget?.startsWith('album:') ? topicPath(tag) : '/announcements/' + event.id;
 		return [{ key, icon, tag, imageUrl: event.imageUrl, title: event.title.slice(prefix.length).trim(), to }];
 	});
 	const ordinary = visible.find(isCommunityEvent);
@@ -128,4 +127,21 @@ export function balanceRecommendations<T extends Candidate>(notes: readonly T[],
 		if (recent.length > 10) recent.shift();
 	}
 	return result;
+}
+
+// Keep a discovery slot even when several subscriptions have new posts.
+export function topicMix<T extends Candidate>(preferred: readonly T[], recent: readonly T[], hidden: readonly string[]) {
+	const excluded = new Set(hidden);
+	const seen = new Set<T['id']>();
+	const result: T[] = [];
+	const take = (post?: T) => {
+		if (!post || seen.has(post.id) || post.tags?.some(tag => excluded.has(tag.normalize('NFKC').toLowerCase()))) return;
+		seen.add(post.id);
+		result.push(post);
+	};
+	for (let i = 0; i < Math.max(preferred.length, recent.length); i++) {
+		take(preferred[i]);
+		take(recent[i]);
+	}
+	return balanceRecommendations(result);
 }

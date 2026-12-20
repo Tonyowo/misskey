@@ -23,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="editing" class="_gaps_s" :class="$style.settings">
 			<strong>{{ kp.tune }}</strong>
 			<small>{{ kp.pickHint }}</small>
-			<div v-for="row in result.categories" :key="row.id" role="group" :aria-label="row.name" :class="$style.choice">
-				<span>{{ row.name }}</span>
+			<div v-for="row in result.categories" :key="row.id" role="group" :aria-label="catalogueName(row.id, row.name)" :class="$style.choice">
+				<span>{{ catalogueName(row.id, row.name) }}</span>
 				<button v-for="option in options" :key="option.value" class="_button" :aria-pressed="row.preference === option.value" :disabled="busy" @click="setCategory(row, option.value)">{{ option.label }}</button>
 			</div>
 			<details v-if="result.hidden.length">
@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small>{{ kp.chooseKinds }}</small>
 			<div :class="$style.chips">
 				<button v-for="row in result.categories" :key="row.id" class="_button" :disabled="busy" :aria-pressed="row.preference === 'prefer'" @click="setCategory(row, row.preference === 'prefer' ? 'normal' : 'prefer')">
-					<i class="ti" :class="row.preference === 'prefer' ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i> {{ row.name }}
+					<i class="ti" :class="row.preference === 'prefer' ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i> {{ catalogueName(row.id, row.name) }}
 				</button>
 			</div>
 		</template>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="item" :class="$style.cover"/>
 					<div>
 						<strong :title="item.title">{{ item.title }}</strong>
-						<small><b v-if="item.count">★ {{ item.average.toFixed(1) }}</b> {{ item.categoryName }}</small>
+						<small><b v-if="item.count">★ {{ item.average.toFixed(1) }}</b> {{ catalogueName(item.category, item.categoryName) }}</small>
 						<small :class="$style.reason" :title="reason(item)">{{ reason(item) }}</small>
 					</div>
 				</MkA>
@@ -63,6 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import { catalogueName } from '@/utility/interest-directory.js';
 import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
@@ -176,7 +177,7 @@ function menu(event: MouseEvent, item: Item) {
 		action: () => save({ action: 'hide', workId: item.id }, { action: 'restore', workId: item.id }),
 	}, row && row.preference !== 'less' ? {
 		icon: 'ti ti-minus',
-		text: fmt.lessKind({ name: row.name }),
+		text: fmt.lessKind({ name: catalogueName(row.id, row.name) }),
 		action: () => setCategory(row, 'less'),
 	} : null], event.currentTarget, { menuTitle: item.title });
 }

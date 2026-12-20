@@ -35,14 +35,16 @@ describe('Inbox LD signature verification', () => {
 		}, keyPair.privateKey, `${actor}#main-key`);
 	});
 
-	function createInbox() {
+	function createInbox(limited = false) {
 		vi.spyOn(httpSignature, 'verifySignature').mockReturnValue(true);
 		const performActivity = vi.fn();
 		const inbox = new InboxProcessorService(...[
-			{ enableStatsForFederatedInstances: false },
+			{ enableStatsForFederatedInstances: false, federation: limited ? 'none' : 'all' },
 			{
 				toPuny: (host: string) => host,
-				isFederationAllowedHost: () => true,
+				isFederationAllowedHost: () => !limited,
+				isSelfHost: () => false,
+				isBlockedHost: () => false,
 				extractDbHost: (uri: string) => new URL(uri).hostname,
 			},
 			{ performActivity },
@@ -53,13 +55,15 @@ describe('Inbox LD signature verification', () => {
 			{
 				getAuthUserFromKeyId: async (keyId: string) => {
 					const uri = keyId.split('#')[0];
-					return { user: { uri, host: new URL(uri).hostname }, key: { keyPem: publicKey } };
+					return { user: { id: 'remote', uri, host: new URL(uri).hostname }, key: { keyPem: publicKey } };
 				},
 			},
 			{},
 			{ inbox: vi.fn() },
 			{ inbox: vi.fn() },
 			{ logger: { createSubLogger: () => ({ debug: vi.fn(), isLevelEnabled: () => false }) } },
+			{ manager: { query: async () => [{ localId: 'alice', uri: actor, subscribed: true }] } },
+			{ url: 'https://local.example' },
 		] as unknown as ConstructorParameters<typeof InboxProcessorService>);
 		return { inbox, performActivity };
 	}
@@ -72,6 +76,29 @@ describe('Inbox LD signature verification', () => {
 			},
 		} as Job<InboxJobData>;
 	}
+
+	test('limited federation requires a direct signature and an authorized local audience', async () => {
+		vi.stubEnv('WOWCOOL_LIMITED_FEDERATION', '1');
+		try {
+			const { inbox, performActivity } = createInbox(true);
+			const job = createJob();
+			job.data.activity = {
+				type: 'Create', actor, id: actor + '/activities/1',
+				object: { type: 'Note', attributedTo: actor, id: actor + '/notes/1', to: ['https://local.example/users/alice'] },
+			};
+			await expect(inbox.process(job)).resolves.toContain('skip');
+			job.data.signature.keyId = actor + '#main-key';
+			vi.mocked(httpSignature.verifySignature).mockReturnValueOnce(false);
+			await expect(inbox.process(job)).resolves.toContain('skip');
+			job.data.activity.cc = ['https://local.example/users/stranger'];
+			await expect(inbox.process(job)).resolves.toContain('skip');
+			delete job.data.activity.cc;
+			await expect(inbox.process(job)).resolves.toBe('ok');
+			expect(performActivity).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 
 	test.each([
 		['signature options', 1],

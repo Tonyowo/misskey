@@ -9,6 +9,19 @@ import type { MiUser } from './User.js';
 
 @Entity('hashtag')
 export class MiHashtag {
+	@Index('IDX_topic_target', { where: '"topicTarget" IS NOT NULL' })
+	@Column('varchar', { length: 128, nullable: true })
+	public topicTarget: string | null;
+
+	@Column('jsonb', { nullable: true })
+	public topicProfile: {
+		cover?: string;
+		description?: string;
+		pin?: string;
+		featured?: string[];
+		version: number;
+	} | null;
+
 	@PrimaryColumn(id())
 	public id: string;
 

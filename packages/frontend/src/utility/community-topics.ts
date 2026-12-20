@@ -31,3 +31,21 @@ export function topicPath(tag: string) {
 export function topicQuery(tags: readonly string[]) {
 	return tags.map(tag => [tag]);
 }
+
+export type TopicActivity = {
+	tag: string;
+	authors: number;
+	posts: number;
+	latest: number;
+	created: number | null;
+	participated: boolean;
+};
+
+export function topicBoards(rows: readonly TopicActivity[], hidden: readonly string[]) {
+	const excluded = new Set(hidden);
+	const visible = rows.filter(row => !excluded.has(row.tag));
+	const hot = [...visible].sort((a, b) => b.authors - a.authors || b.posts - a.posts || b.latest - a.latest);
+	const active = [...visible].sort((a, b) => b.latest - a.latest);
+	const fresh = visible.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+	return { hot, active, fresh };
+}

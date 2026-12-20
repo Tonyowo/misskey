@@ -14,9 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XNavbarH v-if="!isMobile && prefer.r['deck.navbarPosition'].value === 'top'" :acrylic="withWallpaper"/>
 
 			<XReloadSuggestion v-if="shouldSuggestReload"/>
-			<XPreferenceRestore v-if="shouldSuggestRestoreBackup"/>
 			<XThemePreviewing v-if="isThemePreviewMode"/>
-			<XAnnouncements v-if="$i"/>
+			<XAnnouncements v-if="$i" deck/>
 			<XStatusBars/>
 			<div :class="$style.columnsWrapper">
 				<!-- passive: https://bugs.webkit.org/show_bug.cgi?id=281300 -->
@@ -86,14 +85,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue';
 import XCommon from './_common_/common.vue';
 import { genId } from '@/utility/id.js';
 import XSidebar from '@/ui/_common_/navbar.vue';
 import XNavbarH from '@/ui/_common_/navbar-h.vue';
 import XMobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
 import XTitlebar from '@/ui/_common_/titlebar.vue';
-import XPreferenceRestore from '@/ui/_common_/PreferenceRestore.vue';
 import XReloadSuggestion from '@/ui/_common_/ReloadSuggestion.vue';
 import XThemePreviewing from '@/ui/_common_/ThemePreviewing.vue';
 import * as os from '@/os.js';
@@ -107,7 +105,6 @@ import XMainColumn from '@/ui/deck/main-column.vue';
 import XTlColumn from '@/ui/deck/tl-column.vue';
 import XAntennaColumn from '@/ui/deck/antenna-column.vue';
 import XListColumn from '@/ui/deck/list-column.vue';
-import XChannelColumn from '@/ui/deck/channel-column.vue';
 import XClipColumn from '@/ui/deck/clip-column.vue';
 import XNotificationsColumn from '@/ui/deck/notifications-column.vue';
 import XWidgetsColumn from '@/ui/deck/widgets-column.vue';
@@ -117,8 +114,7 @@ import XRoleTimelineColumn from '@/ui/deck/role-timeline-column.vue';
 import XChatColumn from '@/ui/deck/chat-column.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { mainRouter } from '@/router.js';
-import { columns, layout, columnTypes, switchProfileMenu, addColumn as addColumnToStore, deleteProfile as deleteProfile_ } from '@/deck.js';
-import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
+import { columns, layout as storedLayout, columnTypes, switchProfileMenu, addColumn as addColumnToStore, deleteProfile as deleteProfile_ } from '@/deck.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
@@ -126,13 +122,19 @@ import { closeTip } from '@/tips.js';
 const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.vue'));
 const XAnnouncements = defineAsyncComponent(() => import('@/ui/_common_/announcements.vue'));
 
+// Filter only the rendered layout. Preserve the user's stored columns.
+const layout = computed(() => {
+	const visible = new Set(columns.value.filter(column => column.type !== 'channel').map(column => column.id));
+	return storedLayout.value.map(ids => ids.filter(id => visible.has(id))).filter(ids => ids.length > 0);
+});
+
 const columnComponents = {
 	main: XMainColumn,
 	widgets: XWidgetsColumn,
 	notifications: XNotificationsColumn,
 	tl: XTlColumn,
 	list: XListColumn,
-	channel: XChannelColumn,
+	channel: null,
 	clip: XClipColumn,
 	antenna: XAntennaColumn,
 	mentions: XMentionsColumn,
@@ -182,7 +184,7 @@ const swicthProfileButtonEl = useTemplateRef('swicthProfileButtonEl');
 async function addColumn(ev: PointerEvent) {
 	const { canceled, result: column } = await os.select({
 		title: i18n.ts._deck.addColumn,
-		items: columnTypes.filter(column => column !== 'chat' || $i == null || $i.policies.chatAvailability !== 'unavailable').map(column => ({
+		items: columnTypes.filter(column => column !== 'channel' && (column !== 'chat' || $i == null || $i.policies.chatAvailability !== 'unavailable')).map(column => ({
 			value: column, label: i18n.ts._deck._columns[column],
 		})),
 	});

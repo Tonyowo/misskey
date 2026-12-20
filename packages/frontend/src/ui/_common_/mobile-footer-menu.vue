@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
 		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
-			<i v-if="(item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification)) || (item.key === 'profile' && $i?.hasUnreadAnnouncement)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
+			<i v-if="item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification || $i?.hasUnreadAnnouncement)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
 		</span>
 		<span class="_nowrap" :class="$style.label">{{ item.label }}</span>
 	</button>
@@ -80,9 +80,10 @@ const primaryItems = [
 const section = computed(() => {
 	const route = mainRouter.currentRef.value;
 	const path = mainRouter.currentRoute.value.path;
+	if (path.startsWith('/announcements') || (path === '/explore' && route.props.get('initialTab') === 'groups')) return 'messages';
 	const key = navigationSection(path, ['messages'], !!$i && route.props.get('acct') === $i.username, false);
 	if (key === 'explore' || key === 'kuping' || key === 'search' || /^\/(?:pages|gallery|play|about)(?:\/|$)/u.test(path)) return 'discover';
-	if (/^\/(?:settings|contact|invite|announcements|games|admin)(?:\/|$)/u.test(path)) return 'profile';
+	if (/^\/(?:settings|contact|invite|games|admin)(?:\/|$)/u.test(path)) return 'profile';
 	return key;
 });
 

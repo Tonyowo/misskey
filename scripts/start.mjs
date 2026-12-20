@@ -9,10 +9,16 @@
  * 本体のエントリポイントの場所は内部仕様なので、起動手順はここに集約する
  */
 
+import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// Deployment opt-in lives outside Git. Never enable federation for other installations.
+if (existsSync(resolve(import.meta.dirname, '../.config/wowcool-limited-federation'))) {
+	process.env.WOWCOOL_LIMITED_FEDERATION ??= '1';
+}
 
 const originalCwd = process.cwd();
 const backendDir = resolve(import.meta.dirname, '../packages/backend');

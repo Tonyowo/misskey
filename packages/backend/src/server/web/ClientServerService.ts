@@ -19,10 +19,8 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { PageEntityService } from '@/core/entities/PageEntityService.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
 import { ClipEntityService } from '@/core/entities/ClipEntityService.js';
-import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import type {
 	AnnouncementsRepository,
-	ChannelsRepository,
 	ClipsRepository,
 	FlashsRepository,
 	GalleryPostsRepository,
@@ -53,7 +51,6 @@ import { PagePage } from './views/page.js';
 import { ClipPage } from './views/clip.js';
 import { FlashPage } from './views/flash.js';
 import { GalleryPostPage } from './views/gallery-post.js';
-import { ChannelPage } from './views/channel.js';
 import { ReversiGamePage } from './views/reversi-game.js';
 import { AnnouncementPage } from './views/announcement.js';
 import { BaseEmbed } from './views/base-embed.js';
@@ -96,9 +93,6 @@ export class ClientServerService {
 		@Inject(DI.galleryPostsRepository)
 		private galleryPostsRepository: GalleryPostsRepository,
 
-		@Inject(DI.channelsRepository)
-		private channelsRepository: ChannelsRepository,
-
 		@Inject(DI.clipsRepository)
 		private clipsRepository: ClipsRepository,
 
@@ -120,7 +114,6 @@ export class ClientServerService {
 		private pageEntityService: PageEntityService,
 		private galleryPostEntityService: GalleryPostEntityService,
 		private clipEntityService: ClipEntityService,
-		private channelEntityService: ChannelEntityService,
 		private reversiGameEntityService: ReversiGameEntityService,
 		private announcementEntityService: AnnouncementEntityService,
 		private urlPreviewService: UrlPreviewService,
@@ -719,23 +712,10 @@ export class ClientServerService {
 			}
 		});
 
-		// Channel
-		fastify.get<{ Params: { channel: string; } }>('/channels/:channel', async (request, reply) => {
-			const channel = await this.channelsRepository.findOneBy({
-				id: request.params.channel,
-			});
-
-			if (channel) {
-				const _channel = await this.channelEntityService.pack(channel);
-				reply.header('Cache-Control', 'public, max-age=15');
-				return await HtmlTemplateService.replyHtml(reply, ChannelPage({
-					channel: _channel,
-					...(await this.htmlTemplateService.getCommonData()),
-				}));
-			} else {
-				return await renderBase(reply);
-			}
-		});
+		// Keep old community links usable without exposing retired channel pages.
+		for (const path of ['/channels', '/channels/:channel', '/channels/:channel/edit']) {
+			fastify.get(path, (_request, reply) => reply.redirect('/explore#topics'));
+		}
 
 		// Reversi game
 		fastify.get<{ Params: { game: string; } }>('/reversi/g/:game', async (request, reply) => {

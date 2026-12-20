@@ -123,6 +123,7 @@ export async function inspectLegacyMedia(manager: EntityManager, untilId?: strin
 		const query = tx.createQueryBuilder(MiDriveFile, 'f')
 			.where('f.mediaCleanupAt IS NULL AND f.mediaStorage IS NULL AND f.userHost IS NULL AND f.userId IS NOT NULL')
 			.andWhere("NOT f.isLink AND f.uri IS NULL AND f.type ~ '^(image|video)/' AND f.accessKey IS NOT NULL")
+			.andWhere(`NOT EXISTS (SELECT 1 FROM hashtag h WHERE h."topicProfile"->>'cover' = f.id)`)
 			.andWhere('NOT EXISTS (SELECT 1 FROM meta WHERE "rootUserId" = f."userId")')
 			.andWhere('NOT EXISTS (SELECT 1 FROM role_assignment a JOIN role r ON r.id = a."roleId" WHERE a."userId" = f."userId" AND (r."isModerator" OR r."isAdministrator"))');
 		if (untilId) query.andWhere('f.id < :untilId', { untilId });
@@ -153,6 +154,7 @@ export async function claimMedia(manager: EntityManager, ids: string[], storage:
 			.andWhere('f.mediaCleanupAt <= now() AND f.mediaStorage = :storage', { storage })
 			.andWhere('f.userHost IS NULL AND f.userId IS NOT NULL AND f.folderId IS NULL AND NOT f.isLink AND f.uri IS NULL AND f.src IS NULL')
 			.andWhere("f.type ~ '^(image|video)/' AND f.accessKey IS NOT NULL")
+			.andWhere(`NOT EXISTS (SELECT 1 FROM hashtag h WHERE h."topicProfile"->>'cover' = f.id)`)
 			.andWhere('NOT EXISTS (SELECT 1 FROM meta WHERE "rootUserId" = f."userId")')
 			.andWhere('NOT EXISTS (SELECT 1 FROM role_assignment a JOIN role r ON r.id = a."roleId" WHERE a."userId" = f."userId" AND (a."expiresAt" IS NULL OR a."expiresAt" > now()) AND (r."isModerator" OR r."isAdministrator"))')
 			.andWhere('f.storedInternal = :local', { local: storage === 'local' });

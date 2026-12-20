@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { acceptsActivity, limitedFederation } from '@/misc/limited-federation.js';
+import type { DataSource } from 'typeorm';
+import type { Config } from '@/config.js';
 import { URL } from 'node:url';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import httpSignature from '@peertube/http-signature';
@@ -57,6 +60,8 @@ export class InboxProcessorService implements OnApplicationShutdown {
 		private apRequestChart: ApRequestChart,
 		private federationChart: FederationChart,
 		private queueLoggerService: QueueLoggerService,
+		@Inject(DI.db) private db: DataSource,
+		@Inject(DI.config) private config: Config,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('inbox');
 		this.updateInstanceQueue = new CollapsedQueue(process.env.NODE_ENV !== 'test' ? 60 * 1000 * 5 : 0, this.collapseUpdateInstanceJobs, this.performUpdateInstance);
@@ -75,7 +80,8 @@ export class InboxProcessorService implements OnApplicationShutdown {
 
 		const host = this.utilityService.toPuny(new URL(signature.keyId).hostname);
 
-		if (!this.utilityService.isFederationAllowedHost(host)) {
+		const limited = limitedFederation(this.meta);
+		if (limited ? this.utilityService.isBlockedHost(this.meta.blockedHosts, host) : !this.utilityService.isFederationAllowedHost(host)) {
 			return `Blocked request: ${host}`;
 		}
 
@@ -107,6 +113,8 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			key: MiUserPublickey | null;
 		} | null = await this.apDbResolverService.getAuthUserFromKeyId(signature.keyId);
 
+		if (limited && !authUser) return 'skip: unknown signing key';
+
 		// keyIdでわからなければ、activity.actorを元にDBから取得 || activity.actorを元にリモートから取得
 		if (authUser == null) {
 			try {
@@ -137,6 +145,7 @@ export class InboxProcessorService implements OnApplicationShutdown {
 
 		// また、signatureのsignerは、activity.actorと一致する必要がある
 		if (!httpSignatureValidated || authUser.user.uri !== getApId(activity.actor)) {
+			if (limited) return 'skip: invalid direct signature';
 			// 一致しなくても、でもLD-Signatureがありそうならそっちも見る
 			const ldSignature = activity.signature;
 			if (ldSignature) {
@@ -225,6 +234,11 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			throw new Bull.UnrecoverableError('skip: activity id is not a string');
 		}
 
+		if (limited && (host !== authUser.user.host || this.utilityService.isSelfHost(host) ||
+			!await acceptsActivity(this.db.manager, this.config.url, authUser.user.id, authUser.user.uri, activity))) {
+			return 'skip: outside historical contacts';
+		}
+
 		this.apRequestChart.inbox();
 		this.federationChart.inbox(authUser.user.host);
 
@@ -245,7 +259,7 @@ export class InboxProcessorService implements OnApplicationShutdown {
 				this.instanceChart.requestReceived(i.host);
 			}
 
-			this.fetchInstanceMetadataService.fetchInstanceMetadata(i);
+			if (!limited) this.fetchInstanceMetadataService.fetchInstanceMetadata(i);
 		});
 
 		// アクティビティを処理

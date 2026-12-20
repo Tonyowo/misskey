@@ -5,8 +5,8 @@
 
 import { i18n } from '@/i18n.js';
 
-export function isArchived(host: string | null | undefined, federation: string): boolean {
-	return host != null && federation === 'none';
+export function isArchived(host: string | null | undefined, federation: string, canFederate = false): boolean {
+	return !canFederate && host != null && federation === 'none';
 }
 
 export function remoteSource(href?: string | null): string | null {

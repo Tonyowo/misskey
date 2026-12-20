@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ i18n.ts._viewFeedback.partial }}
 		<button type="button" class="_textButton" @click="retryFailures">{{ i18n.ts.retry }}</button>
 	</div>
-	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' ? ['_panel', $style.panel] : $style.list">
+	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' || section.key === 'works' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
 			<strong>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
 			<button class="_textButton" @click="emit('select', section.key)">{{ section.key === 'notes' ? i18n.ts.filter : labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
@@ -60,11 +60,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else-if="section.key === 'notes'">
 			<MkNote v-for="note in notes.items" :key="note.id" :homeCard="communityHome" :data-scroll-anchor="note.id" class="_panel" :note="note" withHardMute/>
 		</template>
-		<template v-else-if="section.key === 'channels'">
-			<MkChannelPreview v-for="channel in channels.items" :key="channel.id" :data-scroll-anchor="channel.id" :channel="channel"/>
-		</template>
-		<template v-else-if="section.key === 'groups'">
-			<XRoom v-for="room in groups.items" :key="room.id" :data-scroll-anchor="room.id" :room="room"/>
+		<template v-else-if="section.key === 'works'">
+			<MkA v-for="work in works.items" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id" :class="[$style.item, $style.topic]">
+				<XCover :work="work" :class="feed.cover"/>
+				<span class="_nowrap"><strong>{{ work.title }}</strong><small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small></span>
+			</MkA>
 		</template>
 		<MkError v-if="section.error" @retry="section.load"/>
 		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
@@ -80,11 +80,11 @@ import type { entities } from 'misskey-js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { userPage } from '@@/js/user.js';
-import XRoom from './chat/XRoom.vue';
+import XCover from './kuping-cover.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkNote from '@/components/MkNote.vue';
-import MkChannelPreview from '@/components/MkChannelPreview.vue';
+import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { topicName, topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
@@ -142,7 +142,12 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 const users = section('users', offset => misskeyApi('users/search', {
 	query, limit, offset, detail: true, origin: instance.federation === 'none' ? 'local' : 'combined',
 }));
-const tags = section('topics', offset => tag ? misskeyApi('hashtags/search', { query: tag, limit, offset }) : Promise.resolve([] as string[]));
+const tags = section('topics', async offset => {
+	if (!tag) return [] as string[];
+	if (!$i) return misskeyApi('hashtags/search', { query: tag, limit, offset });
+	const rows = await misskeyApi('hashtags/discover', { query: tag, offset, limit });
+	return rows.map(row => row.tag);
+});
 const notes = section<entities.Note>('notes', (_, last) => {
 	const searchMode = mixed ? 'latest' : props.filter;
 	const params = {
@@ -155,9 +160,8 @@ const notes = section<entities.Note>('notes', (_, last) => {
 			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
 		});
 });
-const channels = section<entities.Channel>('channels', (_, last) => misskeyApi('channels/search', { query, limit, untilId: last?.id, type: 'nameAndDescription' }));
-const groups = section<entities.ChatRoom>('groups', (_, last) => misskeyApi('chat/rooms/discover', { query, limit, untilId: last?.id }));
-const results = [tags, users, notes, channels, groups];
+const works = section('works', offset => misskeyApi('works/search', { query, limit, offset }));
+const results = [tags, users, works, notes];
 const sections = computed(() => results.filter(s => s.items.length));
 const failures = computed(() => results.filter(s => s.error));
 
@@ -242,6 +246,7 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 
 .topic {
 	display: flex;
+	justify-content: flex-start;
 	align-items: center;
 	gap: 12px;
 	min-width: 0;

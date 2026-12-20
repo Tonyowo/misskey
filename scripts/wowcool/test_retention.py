@@ -23,7 +23,7 @@ class Retention(unittest.TestCase):
         self.state = self.p / 'retention'
         self.state.mkdir()
         (self.v / 'scripts').mkdir(parents=True)
-        self.now = time.time()
+        self.now = time.time() + 8 * r.DAY
         self.releases = []
         self.shared = 'scripts/shared.js'
         self.old = 'scripts/v0.js'
@@ -64,8 +64,8 @@ class Retention(unittest.TestCase):
         return r.run(self.p, self.v, live, self.anchor, apply, self.now + days * r.DAY)
 
     def test_boundary_shared_and_idempotent(self):
-        self.assertEqual(self.collect(days=26), 0)
-        self.assertEqual(self.collect(apply=False), 1)
+        self.assertEqual(self.collect(days=3.99), 0)
+        self.assertEqual(self.collect(days=4, apply=False), 1)
         self.assertTrue((self.v / self.old).exists())
         self.assertEqual(self.collect(), 1)
         self.assertEqual(self.collect(), 0)
@@ -128,6 +128,37 @@ class Retention(unittest.TestCase):
             self.collect()
         self.assertEqual(target.read_bytes(), b'data')
 
+    def test_sharing_and_expiry(self):
+        import compact
+        d = self.releases[0]
+        c = d / 'candidate'
+        extra = 'scripts/alias.js'
+        data = json.loads((c / 'new.json').read_bytes())
+        for k in (extra, extra + '.gz'):
+            data[k] = data[self.old + k[len(extra):]]
+        (c / 'new.json').write_text(json.dumps(data))
+        (c / extra).write_bytes((c / self.old).read_bytes())
+        os.link(c / extra, self.v / extra)
+        (self.v / (extra + '.gz')).write_bytes(b'gz')
+        with tarfile.open(d / 'new.xz', 'w:xz') as tar:
+            for name in (self.old, self.shared, extra):
+                tar.add(c / name, name)
+        (self.state / 'catalog.json').unlink()
+        self.assertEqual(self.collect(days=1), 0)
+        args = (d, self.v, self.state, lambda: None)
+        self.assertEqual(compact.compact(*args), 2)
+        self.assertFalse(os.path.samefile(self.v / self.old, self.v / extra))
+        self.assertEqual(compact.compact(*args, apply=True), 2)
+        self.assertEqual(compact.compact(*args, apply=True), 0)
+        self.assertEqual((self.v / extra).stat().st_nlink, 4)
+        self.assertEqual(self.collect(), 2)
+        self.assertFalse((self.v / extra).exists())
+        self.assertTrue((self.v / self.shared).exists())
+
+    def test_unknown_link(self):
+        os.link(self.v / self.old, self.p / 'unknown')
+        self.assertEqual(self.collect(), 0)
+
     def test_pause(self):
         (self.state / 'PAUSE').touch()
         with self.assertRaises(RuntimeError):
@@ -140,7 +171,7 @@ class Retention(unittest.TestCase):
                 part = d / f'part{n}'
                 part.write_bytes(data[n*10:(n+1)*10] if n < 3 else data[30:])
         (self.p / '1/part2').write_bytes(b'wrong')
-        self.assertEqual(self.collect(days=4), 1)
+        self.assertEqual(self.collect(days=3), 1)
         self.assertTrue((self.p / '1/part2').exists())
         self.assertFalse((self.p / '2/part2').exists())
         self.assertTrue((self.p / '2/new.xz').exists())

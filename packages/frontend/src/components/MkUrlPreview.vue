@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<footer v-if="fetching || sourceLabel" :class="$style.footer">
 				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
 				<p v-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
-				<p v-else :class="$style.siteName" :title="sourceLabel">{{ sourceLabel }}</p>
+				<p v-else :class="$style.siteName" :title="sourceLabel ?? undefined">{{ sourceLabel }}</p>
 			</footer>
 		</article>
 	</component>

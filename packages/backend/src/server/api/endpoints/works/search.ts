@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -36,7 +37,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps) => {
 			const query = this.db.getRepository(MiCommunityWork).createQueryBuilder('work')
-				.where("work.visible = true AND work.matchState IN ('single', 'separate')");
+				.where("work.visible = true AND work.matchState IN ('single', 'separate')")
+				.andWhere(`${catalogueCategory('work')} IS NOT NULL`);
 			const term = ps.query?.trim().normalize('NFKC').toLowerCase();
 			if (term) {
 				const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')
@@ -44,7 +46,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					.andWhere('(alt.searchText LIKE :term OR alt.castSearch LIKE :term)').getQuery();
 				query.andWhere('(work.searchText LIKE :term OR work.castSearch LIKE :term OR EXISTS ' + linked + ')', { term: '%' + sqlLikeEscape(term) + '%' });
 			}
-			if (ps.category) query.andWhere('(work.category = :category OR work.parent = :category)', { category: ps.category });
+			if (ps.category) query.andWhere(`${catalogueCategory('work')} = :category`, { category: ps.category });
 			if (ps.featured != null) query.andWhere('work.featured = :featured', { featured: ps.featured });
 
 			const works = await query.orderBy('work.position', 'ASC').addOrderBy('work.id', 'ASC')

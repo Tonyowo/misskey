@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i v-if="!isEditing" class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 			<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
-			<button v-if="instance.federation !== 'none' && (visibility !== 'specified' || effectiveLocalOnly)" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || inheritedLocalOnly || isEditing" @click="toggleLocalOnly">
+			<button v-if="(instance.federation !== 'none' || replyTargetNote?.canFederate) && (visibility !== 'specified' || effectiveLocalOnly)" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || inheritedLocalOnly || isEditing" @click="toggleLocalOnly">
 				<i class="ti" :class="effectiveLocalOnly ? 'ti-rocket-off' : 'ti-world'" aria-hidden="true"></i>
 				{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}
 			</button>
@@ -97,6 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="!dialogMode && !quick && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 			<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 		</MkInfo>
+		<MkInfo v-if="retiredDestination">{{ i18n.ts._community.retiredDestination }}</MkInfo>
 		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 			<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
 				<template #x>
@@ -157,6 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 		<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
+		<MkInfo v-if="limitedRecipient || replyTargetNote?.canFederate">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._communityViewing.limited }}</MkInfo>
 		<MkInfo v-if="hasReplyVisibleContentInText">{{ !canAddReplyVisible ? i18n.ts._reviewUi.editLimit : instance.federation === 'none' ? i18n.ts._reviewUi.replyHint : i18n.ts.replyVisibleLocalOnly }}</MkInfo>
 		<MkInfo v-if="publishUnknown" warn>{{ i18n.ts._community.publishUnknown }} <MkA class="_link" :to="`/@${$i.username}`">{{ i18n.ts._community.myProfile }}</MkA><MkButton small @click="confirmPublishChecked">{{ i18n.ts.retry }}</MkButton></MkInfo>
 	</div>
@@ -176,9 +178,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
 			<button v-if="!quick" class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
-			<button v-if="!isEditing && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
+			<button v-if="!isEditing && !retiredDestination && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
 			<button class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
-			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-books" aria-hidden="true"></i> {{ i18n.ts._kuping.insertWork }}</button>
+			<button class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-library-plus" aria-hidden="true"></i> {{ i18n.ts._kuping.insertWork }}</button>
 			<button v-if="canAddReplyVisible" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
@@ -394,9 +396,11 @@ const isEditing = computed(() => props.editNote != null);
 // The live note may change while the editor is open.
 const editRevision = props.editNote?.revision ?? 0;
 
+const limitedRecipient = computed(() => props.specified && 'canFederate' in props.specified && props.specified.canFederate === true ? props.specified : null);
 const draftKey = computed((): string => {
 	if (serverDraftId.value) return `cloud:${serverDraftId.value}:${$i.id}`;
 	if (props.localDraftKey) return props.localDraftKey;
+	if (limitedRecipient.value) return 'contact:' + $i.id + ':' + limitedRecipient.value.id;
 	if (props.editNote) {
 		return `edit:${props.editNote.id}`;
 	}
@@ -486,7 +490,10 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
+// Preserve the original audience when reopening old drafts. Never silently publish them to the square.
+const retiredDestination = computed(() => targetChannel.value != null && !isEditing.value && !replyTargetNote.value);
 const canPost = computed((): boolean => {
+	if (retiredDestination.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
 	return !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
@@ -980,7 +987,7 @@ function showOtherSettings() {
 			},
 		});
 
-		if ($i.policies.scheduledNoteLimit > 0) {
+		if (!retiredDestination.value && $i.policies.scheduledNoteLimit > 0) {
 			menuItems.push({
 				icon: 'ti ti-calendar-time',
 				text: i18n.ts.schedulePost + '...',
@@ -1014,7 +1021,7 @@ function showOtherSettings() {
 		if (showAddMfmFunction.value) advanced.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
 		if (postFormActions.length) advanced.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
 		if (!targetChannel.value) advanced.push({ icon: 'ti ti-help-circle', text: i18n.ts._postForm.showHowToUse, action: showTour });
-		menuItems.unshift({ icon: 'ti ti-books', text: i18n.ts._kuping.insertWork, action: insertWork });
+		menuItems.unshift({ icon: 'ti ti-library-plus', text: i18n.ts._kuping.insertWork, action: insertWork });
 		if (!isEditing.value) menuItems.unshift({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
 		menuItems.unshift({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
 		menuItems.push({ type: 'parent', icon: 'ti ti-adjustments', text: i18n.ts._community.advanced, children: advanced });
@@ -1980,7 +1987,7 @@ async function initializeDraft() {
 			return;
 		}
 
-		if (!props.instant && !props.mention && !props.specified && !props.mock) {
+		if (!props.instant && !props.mention && (!props.specified || limitedRecipient.value) && !props.mock) {
 			const saved = readDrafts()[draftKey.value];
 			if (saved && (!saved.ownerId || saved.ownerId === $i.id)) {
 				const stale = isEditing.value && saved.data.editRevision !== editRevision;

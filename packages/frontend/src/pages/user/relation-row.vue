@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user"/></strong>
-			<small class="_nowrap">@{{ acct(user) }}</small>
+			<small dir="ltr">@{{ acct(user) }}</small>
 		</span>
 	</MkA>
 	<slot/>
@@ -43,10 +43,11 @@ defineProps<{ user: entities.UserLite }>();
 .avatar { width: 44px; height: 44px; flex-shrink: 0; }
 .identity {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
 	gap: 6px;
 
 	strong { font-weight: 600; }
-	small { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .93rem; }
+	small { overflow-wrap: anywhere; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .93rem; }
 }
 </style>

@@ -131,8 +131,6 @@ function importProfile() {
 		const profile = JSON.parse(txt) as PreferencesProfile;
 
 		miLocalStorage.setItem('preferences', JSON.stringify(profile));
-		miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
-		shouldSuggestRestoreBackup.value = false;
 		unisonReload();
 	};
 
@@ -227,9 +225,7 @@ export async function restoreFromCloudBackup() {
 	if (_DEV_) console.log(profile);
 
 	miLocalStorage.setItem('preferences', JSON.stringify(profile));
-	miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
 	store.set('enablePreferencesAutoCloudBackup', true);
-	shouldSuggestRestoreBackup.value = false;
 	unisonReload();
 }
 
@@ -243,29 +239,4 @@ export async function enableAutoBackup() {
 	}
 
 	store.set('enablePreferencesAutoCloudBackup', true);
-}
-
-export const shouldSuggestRestoreBackup = ref(false);
-
-if ($i != null) {
-	if (new Date($i.createdAt).getTime() > (Date.now() - 1000 * 60 * 30)) { // アカウント作成直後は意味ないので除外
-		miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
-	} else {
-		if (miLocalStorage.getItem('hidePreferencesRestoreSuggestion') !== 'true') {
-			misskeyApi('i/registry/keys', {
-				scope: ['client', 'preferences', 'backups'],
-			}).then(keys => {
-				if (keys.length === 0) {
-					miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
-				} else {
-					shouldSuggestRestoreBackup.value = true;
-				}
-			});
-		}
-	}
-}
-
-export function hideRestoreBackupSuggestion() {
-	miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
-	shouldSuggestRestoreBackup.value = false;
 }

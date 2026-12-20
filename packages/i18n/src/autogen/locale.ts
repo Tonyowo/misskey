@@ -11974,6 +11974,14 @@ export interface Locale extends ILocale {
     };
     "_communityGuide": {
         /**
+         * 既読にする
+         */
+        "markRead": string;
+        /**
+         * 作品検索
+         */
+        "findWork": string;
+        /**
          * ヘルプとお問い合わせ
          */
         "help": string;
@@ -14345,7 +14353,7 @@ export interface Locale extends ILocale {
          */
         "game": string;
         /**
-         * タイトルの接頭辞を残して作品名を入力してください。参加先が未指定の場合は本文の最初の #タグ にリンクします。チャンネルは先頭行に /channels/ID を指定してください。どちらもない場合はイベント詳細を開きます。
+         * タイトルの接頭辞を残して作品名を入力してください。参加先が未指定の場合は本文の最初の #タグ にリンクします。タグがない場合はイベント詳細を開きます。
          */
         "hint": string;
         /**
@@ -15021,6 +15029,286 @@ export interface Locale extends ILocale {
          */
         "mediaDirector": string;
         /**
+         * 参加者
+         */
+        "peopleTitle": string;
+        /**
+         * 演職員をすべて表示
+         */
+        "creditsAll": string;
+        /**
+         * 職種で絞り込む
+         */
+        "creditsFilterJob": string;
+        /**
+         * すべての職種
+         */
+        "creditsAllJobs": string;
+        /**
+         * 職種グループ
+         */
+        "creditsFilterGroup": string;
+        /**
+         * 名前で検索
+         */
+        "creditsSearch": string;
+        /**
+         * 該当する参加者は見つかりません
+         */
+        "creditsNoMatch": string;
+        /**
+         * すべて
+         */
+        "creditsGroupAll": string;
+        /**
+         * 主要スタッフ
+         */
+        "creditsGroupCreative": string;
+        /**
+         * 声優・出演
+         */
+        "creditsGroupVoice": string;
+        /**
+         * 制作
+         */
+        "creditsGroupProduction": string;
+        /**
+         * 音楽
+         */
+        "creditsGroupMusic": string;
+        /**
+         * その他
+         */
+        "creditsGroupOther": string;
+        /**
+         * {total}人中{shown}人を表示
+         */
+        "creditsProgress": ParameterizedString<"total" | "shown">;
+        /**
+         * 演職員情報はまだありません
+         */
+        "creditsEmpty": string;
+        /**
+         * 完全な演職員情報を取得しています…
+         */
+        "creditsRefreshing": string;
+        /**
+         * 人物詳細
+         */
+        "personTitle": string;
+        /**
+         * この人物は現在表示できません
+         */
+        "personMissing": string;
+        /**
+         * 本名
+         */
+        "personOriginalName": string;
+        /**
+         * 別名
+         */
+        "personAliases": string;
+        /**
+         * 生年月日
+         */
+        "personBirthDate": string;
+        /**
+         * プロフィール
+         */
+        "personSummary": string;
+        /**
+         * 参加作品
+         */
+        "personWorks": string;
+        /**
+         * 職種
+         */
+        "personFilterJob": string;
+        /**
+         * 分類
+         */
+        "personFilterCategory": string;
+        /**
+         * 年
+         */
+        "personFilterYear": string;
+        /**
+         * すべての職種
+         */
+        "personAllJobs": string;
+        /**
+         * すべての分類
+         */
+        "personAllCategories": string;
+        /**
+         * すべての年
+         */
+        "personAllYears": string;
+        /**
+         * 参加作品が多いため一部のみ表示しています
+         */
+        "personTruncated": string;
+        /**
+         * この作品での担当
+         */
+        "personCurrentWork": string;
+        /**
+         * 人物
+         */
+        "peopleSearch": string;
+        /**
+         * 単行本
+         */
+        "volumeShelf": string;
+        /**
+         * 巻数・タイトル・ISBNで検索
+         */
+        "volumeSearch": string;
+        /**
+         * {total}冊中{shown}冊を表示
+         */
+        "volumeShown": ParameterizedString<"total" | "shown">;
+        /**
+         * 該当する巻はありません
+         */
+        "volumeNoMatch": string;
+        /**
+         * 巻の資料
+         */
+        "volumeDetails": string;
+        /**
+         * 発売日
+         */
+        "volumeReleaseDate": string;
+        /**
+         * あらすじ
+         */
+        "volumeSummary": string;
+        /**
+         * 追加資料はまだありません
+         */
+        "volumeNoInfo": string;
+        /**
+         * シリーズ・関連作品
+         */
+        "seriesTitle": string;
+        /**
+         * 他メディア作品
+         */
+        "crossMediaTitle": string;
+        /**
+         * 前作
+         */
+        "relationPrequel": string;
+        /**
+         * 続編
+         */
+        "relationSequel": string;
+        /**
+         * 番外編
+         */
+        "relationSideStory": string;
+        /**
+         * 劇場版
+         */
+        "relationTheatrical": string;
+        /**
+         * 原作
+         */
+        "relationOriginal": string;
+        /**
+         * メディア化
+         */
+        "relationAdaptation": string;
+        /**
+         * シリーズ
+         */
+        "relationSeries": string;
+        /**
+         * 総集編
+         */
+        "relationCompilation": string;
+        /**
+         * 別バージョン
+         */
+        "relationAlternative": string;
+        /**
+         * 同じ世界観
+         */
+        "relationSameWorld": string;
+        /**
+         * 異なる世界観
+         */
+        "relationDifferentWorld": string;
+        /**
+         * 出演者
+         */
+        "creditActor": string;
+        /**
+         * キャラクターデザイン
+         */
+        "creditCharacterDesign": string;
+        /**
+         * シリーズ構成
+         */
+        "creditSeriesComposition": string;
+        /**
+         * 音楽
+         */
+        "creditMusic": string;
+        /**
+         * 美術監督
+         */
+        "creditArtDirector": string;
+        /**
+         * 総作画監督
+         */
+        "creditChiefAnimationDirector": string;
+        /**
+         * 作画監督
+         */
+        "creditAnimationDirector": string;
+        /**
+         * 絵コンテ
+         */
+        "creditStoryboard": string;
+        /**
+         * 演出
+         */
+        "creditEpisodeDirector": string;
+        /**
+         * プロデューサー
+         */
+        "creditProducer": string;
+        /**
+         * 音響監督
+         */
+        "creditSoundDirector": string;
+        /**
+         * 色彩設計
+         */
+        "creditColorDesign": string;
+        /**
+         * 撮影監督
+         */
+        "creditPhotographyDirector": string;
+        /**
+         * 編集
+         */
+        "creditEditing": string;
+        /**
+         * 原画
+         */
+        "creditKeyAnimation": string;
+        /**
+         * デザイン
+         */
+        "creditDesign": string;
+        /**
+         * 主題歌
+         */
+        "creditThemeSong": string;
+        /**
          * 原作
          */
         "mediaOriginal": string;
@@ -15105,6 +15393,10 @@ export interface Locale extends ILocale {
          */
         "leadRole": string;
         /**
+         * その他のキャラクター
+         */
+        "otherRole": string;
+        /**
          * 紹介を表示（ネタバレ注意）
          */
         "castBio": string;
@@ -15120,6 +15412,242 @@ export interface Locale extends ILocale {
          * 同じ声優
          */
         "voiceSame": string;
+        /**
+         * {count}人の声優
+         */
+        "voiceActorCount": ParameterizedString<"count">;
+        /**
+         * 音声区分の出典
+         */
+        "voiceSourceLabel": string;
+        /**
+         * Bangumi キャラクターページ
+         */
+        "voiceSourceLink": string;
+        /**
+         * {date}に取得
+         */
+        "voiceSourceRead": ParameterizedString<"date">;
+        /**
+         * 出典ページの原文と取得日時のみを記録しています。地域や言語版を確認済みという意味ではありません。
+         */
+        "voiceSourceHint": string;
+        /**
+         * 音声区分は出典の表記をそのまま示しています。「中配」などは地域を区別しないため、名前や並び順から版を推測しません。
+         */
+        "voiceTypeHint": string;
+        /**
+         * 出典では、この声優たちの声の版が区別されていません。
+         */
+        "voiceVersionUnknown": string;
+        /**
+         * 配音の要確認一覧
+         */
+        "voiceQueue": string;
+        /**
+         * 版が不明
+         */
+        "voiceAmbiguous": string;
+        /**
+         * 表記の矛盾
+         */
+        "voiceConflict": string;
+        /**
+         * 読み込んだ作品の要確認件数です。作品、役名、声優名で検索できます。
+         */
+        "voiceQueueHelp": string;
+        /**
+         * 読み込んだ作品に該当する項目はありません。
+         */
+        "voiceQueueEmpty": string;
+        /**
+         * 次の作品を確認
+         */
+        "voiceQueueMore": string;
+        /**
+         * 校正履歴
+         */
+        "voiceHistory": string;
+        /**
+         * この役と声優の校正履歴はまだありません。
+         */
+        "voiceNoHistory": string;
+        /**
+         * 変更前
+         */
+        "voiceBefore": string;
+        /**
+         * 変更後
+         */
+        "voiceAfter": string;
+        /**
+         * 内蔵資料
+         */
+        "voiceBuiltin": string;
+        /**
+         * この変更の直前に戻す
+         */
+        "voiceUndo": string;
+        /**
+         * 復元元の変更
+         */
+        "voiceUndone": string;
+        /**
+         * この役と声優の現在の校正を置き換えます。復元も履歴に残ります。
+         */
+        "voiceConfirm": string;
+        /**
+         * 復元する前に編集内容を保存するか、キャンセルしてください。
+         */
+        "voiceUnsaved": string;
+        /**
+         * 配音の校正
+         */
+        "voiceReview": string;
+        /**
+         * 役名・声優
+         */
+        "voicePair": string;
+        /**
+         * 出典 URL
+         */
+        "voiceProof": string;
+        /**
+         * 手動校正
+         */
+        "voiceManual": string;
+        /**
+         * 内蔵資料に戻す
+         */
+        "voiceReset": string;
+        /**
+         * 元の表記のみ表示
+         */
+        "voiceRaw": string;
+        /**
+         * 出典を追加
+         */
+        "voiceAdd": string;
+        /**
+         * この提供元に声優情報はありません。
+         */
+        "voiceNoActors": string;
+        /**
+         * この作品の出典を再利用
+         */
+        "voiceReuse": string;
+        /**
+         * 出典を開く
+         */
+        "voiceOpen": string;
+        /**
+         * 所属事務所
+         */
+        "voiceAgency": string;
+        /**
+         * 報道記事
+         */
+        "voiceReport": string;
+        /**
+         * 配給元
+         */
+        "voiceDistributor": string;
+        /**
+         * 制作会社
+         */
+        "voiceStudio": string;
+        /**
+         * 公式キャスト表
+         */
+        "voiceOfficialCast": string;
+        /**
+         * 対応サイト
+         */
+        "voiceSupportedSites": string;
+        /**
+         * リンク先で作品・版・役名・声優が一致することを確認しましたか？
+         */
+        "voiceCheckCast": string;
+        /**
+         * 選択した役と声優の出典をまとめて保存します。配給元・制作会社・公式サイトは出演者の記載があるページを指定してください。
+         */
+        "voiceReviewHelp": string;
+        /**
+         * 出典の種類を表示しています。出典補完待ちの情報だけでは版を確定せず、Bangumi の原文を残します。
+         */
+        "voiceEditionHint": string;
+        /**
+         * 版と出典 URL の組み合わせ、重複を確認してください。
+         */
+        "voiceBadLink": string;
+        /**
+         * 版の根拠
+         */
+        "voiceEditionEvidence": string;
+        /**
+         * {date}に照合
+         */
+        "voiceEvidenceChecked": ParameterizedString<"date">;
+        /**
+         * 中国語版 Wikipedia の記事
+         */
+        "voiceEvidenceWikipedia": string;
+        /**
+         * bilibili の中国語吹替版
+         */
+        "voiceEvidenceBilibili": string;
+        /**
+         * プラットフォーム出演者表
+         */
+        "voiceEvidencePlatformCast": string;
+        /**
+         * 二次整理
+         */
+        "voiceEvidenceSecondaryCompilation": string;
+        /**
+         * 出典補完待ち
+         */
+        "voiceEvidenceSourceNeeded": string;
+        /**
+         * 日本語版
+         */
+        "voiceEditionJapaneseShort": string;
+        /**
+         * 日本語吹替
+         */
+        "voiceEditionJapaneseFull": string;
+        /**
+         * 中国大陸普通話
+         */
+        "voiceEditionMainlandMandarinShort": string;
+        /**
+         * 中国大陸の標準中国語
+         */
+        "voiceEditionMainlandMandarinFull": string;
+        /**
+         * 台湾国語
+         */
+        "voiceEditionTaiwanMandarinShort": string;
+        /**
+         * 台湾の国語
+         */
+        "voiceEditionTaiwanMandarinFull": string;
+        /**
+         * 台湾語
+         */
+        "voiceEditionTaiwanHokkienShort": string;
+        /**
+         * 台湾語
+         */
+        "voiceEditionTaiwanHokkienFull": string;
+        /**
+         * 香港広東語
+         */
+        "voiceEditionHongKongCantoneseShort": string;
+        /**
+         * 香港広東語
+         */
+        "voiceEditionHongKongCantoneseFull": string;
         /**
          * 全{n}話
          */
@@ -16073,7 +16601,7 @@ export interface Locale extends ILocale {
          */
         "all": string;
         /**
-         * 作品名・別名・キャラクター・作者を検索
+         * 作品名・別名を検索
          */
         "search": string;
         /**
@@ -17729,6 +18257,10 @@ export interface Locale extends ILocale {
          */
         "tagline": string;
         /**
+         * 現在は公開テスト中です。一部の機能は開発中のため、ぜひ登録してお試しいただき、ご意見をお寄せください。
+         */
+        "publicTestingNotice": string;
+        /**
          * コミュニティについて
          */
         "about": string;
@@ -17898,6 +18430,14 @@ export interface Locale extends ILocale {
         "sidebarHint": string;
     };
     "_communityViewing": {
+        /**
+         * 相手を指定して投稿
+         */
+        "contact": string;
+        /**
+         * 返信とリアクションは相手のサーバーに送信されます。指名投稿も相手のサーバーで処理され、エンドツーエンド暗号化されません。
+         */
+        "limited": string;
         /**
          * 外部の記録
          */
@@ -18881,9 +19421,37 @@ export interface Locale extends ILocale {
          */
         "week": string;
         /**
-         * 話題のトピックの直近50件の公開投稿を返信・リアクション・リノートの合計順で表示します。返信限定の投稿の返信数は除外します。
+         * 公開投稿を反応・返信・リノート・集計したお気に入り・新しさで並べます。同じ人の反応は最高点のみを採用します。
          */
         "rank": string;
+        /**
+         * おすすめのトピック
+         */
+        "topicPicks": string;
+        /**
+         * おすすめ設定
+         */
+        "topicPreferences": string;
+        /**
+         * 購読と視聴記録を優先
+         */
+        "topicPersonal": string;
+        /**
+         * おすすめで非表示
+         */
+        "topicHide": string;
+        /**
+         * 再表示
+         */
+        "topicRestore": string;
+        /**
+         * この端末のおすすめにのみ反映されます。
+         */
+        "topicHelp": string;
+        /**
+         * 他のトピック
+         */
+        "topicMore": string;
         /**
          * この期間の話題の投稿はまだありません
          */
@@ -19277,7 +19845,7 @@ export interface Locale extends ILocale {
          */
         "storageError": string;
         /**
-         * 投稿、ユーザー、トピック、チャンネル、グループを検索
+         * 投稿、ユーザー、トピック、グループを検索
          */
         "placeholder": string;
         /**
@@ -19337,7 +19905,7 @@ export interface Locale extends ILocale {
          */
         "clearInput": string;
         /**
-         * トピック、ユーザー、チャンネルを検索
+         * 投稿、トピック、ユーザーを検索
          */
         "shortHint": string;
     };
@@ -19439,6 +20007,186 @@ export interface Locale extends ILocale {
          */
         "topicPost": string;
         /**
+         * 公開投稿 {n} 件
+         */
+        "publicPosts": ParameterizedString<"n">;
+        /**
+         * 購読者 {n} 人
+         */
+        "subscribers": ParameterizedString<"n">;
+        /**
+         * 作品とレビューを見る
+         */
+        "topicWork": string;
+        /**
+         * トピック
+         */
+        "topicTitle": string;
+        /**
+         * カテゴリー
+         */
+        "interestTab": string;
+        /**
+         * 今週の注目作品
+         */
+        "hotWorks": string;
+        /**
+         * 話題のトピック
+         */
+        "hotTopics": string;
+        /**
+         * 作品の話題
+         */
+        "workTopics": string;
+        /**
+         * 最初の投稿をしてみませんか？
+         */
+        "topicStart": string;
+        /**
+         * 注目
+         */
+        "boardHot": string;
+        /**
+         * 話題の管理
+         */
+        "govManage": string;
+        /**
+         * 話題の情報
+         */
+        "govProfile": string;
+        /**
+         * 話題の説明
+         */
+        "govIntro": string;
+        /**
+         * カバーを選択
+         */
+        "govChoose": string;
+        /**
+         * カバーを解除
+         */
+        "govClear": string;
+        /**
+         * 固定する
+         */
+        "govPin": string;
+        /**
+         * 固定を解除
+         */
+        "govUnpin": string;
+        /**
+         * 注目の投稿
+         */
+        "govFeatured": string;
+        /**
+         * 注目に追加
+         */
+        "govFeature": string;
+        /**
+         * 注目から外す
+         */
+        "govRemove": string;
+        /**
+         * 話題を統合
+         */
+        "govMerge": string;
+        /**
+         * 統合先の話題
+         */
+        "govTarget": string;
+        /**
+         * 古いリンクと購読は統合先に移り、本文は変わりません。元に戻せません。
+         */
+        "govWarning": string;
+        /**
+         * 統合を確認
+         */
+        "govConfirm": string;
+        /**
+         * 話題、画像、投稿を確認し、再読み込みしてください。
+         */
+        "govInvalid": string;
+        /**
+         * この話題の公開投稿のリンクまたはID
+         */
+        "govHint": string;
+        /**
+         * 固定は1件、注目は12件まで
+         */
+        "govLimit": string;
+        /**
+         * 探す
+         */
+        "boardBrowse": string;
+        /**
+         * 最近の投稿
+         */
+        "boardActive": string;
+        /**
+         * 新着
+         */
+        "boardNew": string;
+        /**
+         * おすすめ
+         */
+        "boardForYou": string;
+        /**
+         * この期間の話題はありません
+         */
+        "boardEmpty": string;
+        /**
+         * 過去7日間の公開投稿を対象に、投稿者数、最新の投稿、新規登録の順で各リストを表示します。
+         */
+        "boardHelp": string;
+        /**
+         * 関連する話題
+         */
+        "topicMatch": string;
+        /**
+         * 7日間に{n}件
+         */
+        "weekActivity": ParameterizedString<"n">;
+        /**
+         * 購読、視聴記録、最近の公開投稿を参考にします。
+         */
+        "topicPersonalHint": string;
+        /**
+         * メディア
+         */
+        "topicPictures": string;
+        /**
+         * 話題を始める
+         */
+        "topicLaunch": string;
+        /**
+         * 話題の名前
+         */
+        "topicInput": string;
+        /**
+         * 最初の投稿で話題が始まります。
+         */
+        "topicCreateHint": string;
+        /**
+         * この話題の投稿を見る
+         */
+        "topicExisting": string;
+        /**
+         * 投稿を書く
+         */
+        "topicWrite": string;
+        /**
+         * 自分の投稿
+         */
+        "topicMine": string;
+        /**
+         * この話題の購読を解除しますか？
+         */
+        "topicRemove": string;
+        /**
+         * 購読を管理
+         */
+        "topicManagement": string;
+        /**
          * 購読したトピックの投稿を時系列で表示
          */
         "topicLinks": string;
@@ -19539,7 +20287,11 @@ export interface Locale extends ILocale {
          */
         "cloudDrafts": string;
         /**
-         * 元の投稿、チャンネルまたは宛先を取得できません。もう一度お試しください。
+         * この投稿先は終了しました。下書きの内容はコピーできます。
+         */
+        "retiredDestination": string;
+        /**
+         * 元の投稿または宛先を取得できません。もう一度お試しください。
          */
         "draftUnavailable": string;
         /**

@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
+<PageWithHeader tab="kuping" :tabs="mobile && !featured && !query ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<div :class="[feed.bar, $style.header]">
+		<MkPageHeader v-if="mobile && !featured && !query" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: () => router.push('/search') }]" @update:tab="navigate"/>
+		<div v-else :class="[feed.bar, $style.header]">
 			<MkA v-if="featured || query || category" to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
 			<strong>{{ featured ? kp.featured : kp.name }}</strong>
@@ -15,6 +16,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="$i" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
 				<button class="_button" :aria-label="i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
+		</div>
+		<div v-if="mobile && !featured && !query" :class="$style.shortcuts">
+			<MkA v-if="$i" to="/works/calendar"><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.calendarTitle }}</MkA>
+			<MkA v-if="$i" to="/works/library"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }}</MkA>
+			<button class="_button" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}</button>
 		</div>
 		<div v-if="searchOpen" :class="$style.search">
 			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
@@ -36,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<span v-if="isHot" :class="$style.rank">{{ index + 1 }}</span>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ work.categoryName }}<template v-if="work.year"> · {{ work.year }}</template></small>
+					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<template v-if="work.year"> · {{ work.year }}</template></small>
 					<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
 					<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 				</MkA>
@@ -45,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
-				<h2><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
+				<h2><i class="ti ti-new-section" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
 				<small class="_nowrap" :class="$style.rule">{{ kp.freshRule }}</small>
 			</div>
 			<div :class="$style.fresh">
@@ -53,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<div>
 						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-						<small>{{ work.categoryName }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate }}</time></small>
+						<small>{{ catalogueName(work.category, work.categoryName, work.parent) }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate }}</time></small>
 						<p v-if="discovery.fresh.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 					</div>
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -116,7 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ kp.awardLead }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 		</MkA>
 		<MkA v-if="$i && !featured && !category && !text.trim()" to="/works/peers" class="_panel" :class="$style.peers">
-			<i class="ti ti-users" aria-hidden="true"></i>
+			<i class="ti ti-user-heart" aria-hidden="true"></i>
 			<div><strong>{{ kp.peersTitle }}</strong><small>{{ kp.peersLead }}</small></div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
@@ -131,7 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<div>
 						<strong>{{ work.title }}</strong>
-						<small><b v-if="work.count">★ {{ work.average.toFixed(1) }}</b> {{ [work.categoryName, work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
+						<small><b v-if="work.count">★ {{ work.average.toFixed(1) }}</b> {{ [catalogueName(work.category, work.categoryName, work.parent), work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
 						<p v-if="work.description">{{ work.description }}</p>
 						<span class="_link">{{ hub.work }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 					</div>
@@ -141,7 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-for="work in works" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id" :class="$style.tile">
 					<XCover :work="work"/>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ work.categoryName }}<template v-if="work.year"> · {{ work.year }}</template></small>
+					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<template v-if="work.year"> · {{ work.year }}</template></small>
 					<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
 					<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 				</MkA>
@@ -160,11 +166,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { prefer } from '@/preferences.js';
+import MkPageHeader from '@/components/global/MkPageHeader.vue';
 import { mediaLine } from './kuping-media.js';
 import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
-import { catalogueCategories } from '@/utility/interest-directory.js';
-import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
+import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { changedWorkScore } from '@/composables/work-score.js';
@@ -185,10 +193,25 @@ const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;
 const router = useRouter();
+const mobile = inject('communityMobileLayout', ref(false));
+const discoveryTabs = [
+	{ key: 'hot', title: i18n.ts._communitySearch.popular },
+	{ key: 'topics', title: i18n.ts._community.topic },
+	{ key: 'kuping', title: i18n.ts._kuping.name },
+];
+
+function navigate(tab?: string) {
+	if (tab && tab !== 'kuping') router.push('/explore', { hash: tab });
+}
+
 const counts = shallowRef(new Map<string, number>());
-const categories = computed(() => catalogueCategories(instance.interestCategories ?? [])
-	.filter(row => !counts.value.size || counts.value.has(row.id) || row.id === category.value || searchOpen.value || props.featured));
-const category = ref(props.initialCategory ?? '');
+const categories = computed(() => catalogueCategories(instance.interestCategories ?? []));
+
+function selectedCategory(id?: string) {
+	return categories.value.find(row => row.id === id)?.id ?? '';
+}
+
+const category = ref(selectedCategory(props.initialCategory));
 const rankingPath = computed(() => '/works/ranking' + (category.value ? '?category=' + encodeURIComponent(category.value) : ''));
 const hotPath = computed(() => rankingPath.value + (category.value ? '&' : '?') + 'board=hot');
 const text = ref(props.query?.slice(0, 120) ?? '');
@@ -290,7 +313,7 @@ async function load(append = false) {
 	}
 }
 
-watch(() => props.initialCategory, value => category.value = value ?? '');
+watch(() => props.initialCategory, value => category.value = selectedCategory(value));
 watch(() => props.query, q => {
 	text.value = q?.slice(0, 120) ?? '';
 	searchOpen.value = !!text.value;
@@ -395,6 +418,14 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 }
 .author { margin-bottom: 3px; }
 .avatar { width: 38px; height: 38px; }
+.shortcuts {
+	display: flex;
+	justify-content: space-evenly;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	> * { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-size: .9rem; }
+	i { color: var(--MI_THEME-accent); }
+}
 .tools {
 	display: flex;
 	justify-content: flex-end;

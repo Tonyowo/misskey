@@ -19,8 +19,8 @@ vi.mock('@/components/MkNote.vue', () => ({ default: { props: ['note'], template
 vi.mock('@/components/MkInfo.vue', () => ({ default: { template: '<div><slot/></div>' } }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
 vi.mock('@/components/MkFollowButton.vue', () => ({ default: {} }));
-vi.mock('@/components/MkChannelPreview.vue', () => ({ default: {} }));
-vi.mock('@/pages/chat/XRoom.vue', () => ({ default: {} }));
+vi.mock('@/pages/kuping-cover.vue', () => ({ default: {} }));
+vi.mock('@/utility/interest-directory.js', () => ({ catalogueName: (id: string) => id }));
 
 afterEach(() => {
 	cleanup();
@@ -87,7 +87,7 @@ test('combines mixed failures and retries only failed sections without losing su
 	const view = render(SearchResults, {
 		props: {
 			query: '画展', filter: 'latest', tab: 'all',
-			tabs: ['users', 'notes', 'groups'].map(key => ({ key, title: key })),
+			tabs: ['users', 'works', 'notes'].map(key => ({ key, title: key })),
 		},
 		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
 	});

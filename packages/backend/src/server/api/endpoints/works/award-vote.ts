@@ -9,6 +9,7 @@ import { DI } from '@/di-symbols.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { lockWorkLinks } from '@/core/WorkSyncService.js';
+import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { MiWorkAwardVote } from '@/models/WorkAwardVote.js';
 import { awardWindow, nominees } from '@/misc/work-awards.js';
 import { workIdParam } from '@/misc/work-ratings.js';
@@ -43,9 +44,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const window = awardWindow(Date.now());
 			if (me.isBot || window.year !== ps.year || window.phase !== 'vote') throw new ApiError(meta.errors.invalid);
 			const key = { year: ps.year, category: ps.category, userId: me.id };
-			const old = await manager.findOneBy(MiWorkAwardVote, key);
+			const legacyKey = { ...key, category: 'screen' };
+			const legacy = ps.category === 'film' || ps.category === 'tv'
+				? await manager.findOneBy(MiWorkAwardVote, legacyKey) : null;
+			const mapped = legacy && await manager.existsBy(MiCommunityWork, { id: legacy.workId, category: ps.category });
+			const old = await manager.findOneBy(MiWorkAwardVote, key) ?? (mapped ? legacy : null);
 			if ((old?.workId ?? null) === ps.workId) return;
 			if ((old?.workId ?? null) !== ps.previous) throw new ApiError(meta.errors.invalid);
+			if (mapped) await manager.delete(MiWorkAwardVote, legacyKey);
 			if (ps.workId === null) {
 				await manager.delete(MiWorkAwardVote, key);
 				return;

@@ -123,11 +123,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0">
-						<MkMediaList ref="galleryEl" :previewCover="standalone" :prioritizeCover="standalone" :class="$style.gallery" :mediaList="appearNote.files" :user="appearNote.user"/>
+						<MkMediaList ref="galleryEl" :prioritizeCover="standalone" :class="$style.gallery" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
-						:readOnly="archived"
+						:readOnly="archived || appearNote.canFederate"
 						:noteId="appearNote.id"
 						:multiple="appearNote.poll.multiple"
 						:expiresAt="appearNote.poll.expiresAt"
@@ -144,7 +144,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote"><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
 				</div>
-				<MkA v-if="appearNote.channel && !inChannel" :class="$style.channel" :to="`/channels/${appearNote.channel.id}`"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</MkA>
+				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
 			</div>
 			<footer>
 				<div v-if="!standalone" :class="$style.noteFooterInfo">
@@ -411,7 +411,6 @@ const {
 	reactButton: likeButton,
 	clipButton,
 }, {
-	inChannel,
 	forceCapture: true,
 });
 const { hidden, reveal } = useTemporaryHide(() => note);
@@ -1038,7 +1037,6 @@ const keymap = {
 	.noteContent { line-height: 1.7; color: var(--home-ink, var(--MI_THEME-fg)); }
 	.gallery {
 		margin-top: 12px;
-		--detail-cover: 2.08;
 	}
 	@container (min-width: 541px) {
 		.chips { margin-top: 13px; }
@@ -1109,7 +1107,7 @@ const keymap = {
 		.note { font-size: 1.06rem; padding-bottom: 6px; }
 		.noteHeaderBody { padding-left: 10px; }
 		.footer { margin-top: 2px; }
-		.gallery { --detail-cover: 1.65; margin-top: 9px; }
+		.gallery { margin-top: 9px; }
 		.tab { min-height: 54px; padding-inline: 12px; }
 		.footerButton { font-size: 1rem; }
 		.commentFilters button { min-width: 46px; padding-inline: 10px; }

@@ -32,6 +32,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 		<MkA v-if="!trends.length" to="/explore#topics" class="_link">{{ i18n.ts._community.findTopics }}</MkA>
 	</section>
+	<XHotWorks v-if="hotPage && !embedded"/>
+	<section v-if="discovering && !embedded && topics.length" class="_panel" :class="$style.panel">
+		<header>
+			<i class="ti ti-hash" aria-hidden="true"></i>
+			<strong>{{ i18n.ts._community.myTopics }}</strong>
+			<MkA to="/explore#subscriptions">{{ i18n.ts.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		</header>
+		<MkA v-for="tag in topics.slice(0, 4)" :key="tag" :to="topicPath(tag)" :class="$style.topic">
+			<span class="_nowrap">#{{ tag }}</span>
+		</MkA>
+	</section>
 	<section v-show="!reading" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-users" aria-hidden="true"></i>
@@ -76,6 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XHotWorks from '@/pages/explore.hot-works.vue';
 import { computed, inject, ref, shallowRef, watch } from 'vue';
 import { userPage } from '@@/js/user.js';
 import { version } from '@@/js/config.js';
@@ -89,6 +101,7 @@ import { i18n } from '@/i18n.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
+import { topicPath } from '@/utility/community-topics.js';
 import { fetchTopicTrends } from '@/utility/topic-trends.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -107,6 +120,7 @@ function roomStatus(room: entities.ChatRoomsDiscoverResponse[number]) {
 }
 
 const source = computed(() => instance.repositoryUrl || (instance.providesTarball ? '/tarball/misskey-' + version + '.tar.gz' : null));
+const hotPage = inject('communityHotPage', ref(false));
 const trends = shallowRef<entities.HashtagsTrendResponse>([]);
 const offset = ref(0);
 

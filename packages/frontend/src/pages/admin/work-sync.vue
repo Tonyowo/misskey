@@ -66,7 +66,7 @@ const busy = ref(false);
 const failed = ref(false);
 
 function valid(row: Row) {
-	const supported = row.provider === 'bangumi' && row.enabled ? ['anime'] : workCategories[row.provider];
+	const supported = workCategories[row.provider];
 	if (!props.categories.some(c => supported.includes(c.id) && !c.hidden && (!c.parent || props.categories.some(root => root.id === c.parent && !root.hidden)))) return false;
 	return !row.enabled || Number.isInteger(row.hours) && row.hours >= 1 && row.hours <= 168 && (row.provider !== 'neodb' || /[^,，\s]/.test(row.keywords));
 }

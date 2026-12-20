@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -59,10 +60,10 @@ export const paramDef = {
 } as const;
 
 const latest = `WITH latest AS (
-	SELECT DISTINCT ON (w.id) r.*, w.id AS primary_id, w.category, w."categoryName", w."searchText" FROM work_rating r
+	SELECT DISTINCT ON (w.id) r.*, w.id AS primary_id, ${catalogueCategory('w')} AS category, w."categoryName", w."searchText" FROM work_rating r
 	JOIN community_work s ON s.id = r."workId" AND s.visible AND s."matchState" <> 'pending'
 	JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
-		AND w.visible AND w."matchState" IN ('single', 'separate')
+		AND w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
 	WHERE r."userId" = $1 ORDER BY w.id, r."updatedAt" DESC, r."workId"
 )`;
 

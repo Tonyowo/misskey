@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="showEvent && (deck.eventTitle || rows.length)" :class="$style.discovery">
+<div v-if="showEvent && !topicsOnly && (deck.eventTitle || rows.length)" :class="$style.discovery">
 	<MkA v-if="deck.eventTitle" to="/explore#events" class="_panel" :class="$style.event">
 		<img v-if="deck.eventImage" :src="deck.eventImage" alt="" referrerpolicy="no-referrer"/>
 		<i v-else class="ti ti-calendar" aria-hidden="true"></i>
@@ -20,7 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ layout.nowDiscussing }}</strong>
 			<MkA to="/explore#topics">{{ layout.allTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
-		<MkA v-for="row in rows" :key="row.to" :to="row.to" :class="$style.row">
+		<div v-if="rows.every(row => !row.subtitle)" :class="$style.tags">
+			<MkA v-for="row in rows" :key="row.to" :to="row.to" class="_nowrap">#{{ row.tag }}</MkA>
+		</div>
+		<MkA v-for="row in rows" v-else :key="row.to" :to="row.to" :class="$style.row">
 			<img v-if="row.imageUrl" :src="row.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
 			<i v-else :class="row.icon" aria-hidden="true"></i>
 			<div>
@@ -54,7 +57,7 @@ import { topicPath } from '@/utility/community-topics.js';
 import { discoveryTopics, seasonHighlights } from '@/utility/community-growth.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const props = defineProps<{ showEvent?: boolean; trends?: string[] }>();
+const props = defineProps<{ showEvent?: boolean; topicsOnly?: boolean; trends?: string[] }>();
 const emit = defineEmits<{ topics: [groups: ReturnType<typeof discoveryTopics>] }>();
 const description = ref('');
 const layout = i18n.ts._communityLayout;
@@ -138,8 +141,24 @@ html[data-color-scheme=dark] .event {
 	background: var(--MI_THEME-panel);
 }
 
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	a {
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 0 14px;
+		line-height: 36px;
+		border-radius: 20px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		&:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
+	}
+}
+
 .discussions {
-	padding: 12px 22px 22px;
+	padding: 8px 22px 16px;
 
 	header {
 		display: flex;

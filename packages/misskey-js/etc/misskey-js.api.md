@@ -478,6 +478,9 @@ type AdminSystemWebhookUpdateRequest = operations['admin___system-webhook___upda
 type AdminSystemWebhookUpdateResponse = operations['admin___system-webhook___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminTopicRequest = operations['admin___topic']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type AdminUnsetMfaRequest = operations['admin___unset-mfa']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -527,6 +530,12 @@ type AdminWorkScoresResponse = operations['admin___work-scores']['responses']['2
 
 // @public (undocumented)
 type AdminWorkSyncResponse = operations['admin___work-sync']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkVoiceHistoryRequest = operations['admin___work-voice-history']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminWorkVoiceHistoryResponse = operations['admin___work-voice-history']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type Announcement = components['schemas']['Announcement'];
@@ -1936,6 +1945,7 @@ declare namespace entities {
         AdminSystemWebhookTestRequest,
         AdminSystemWebhookUpdateRequest,
         AdminSystemWebhookUpdateResponse,
+        AdminTopicRequest,
         AdminUnsetMfaRequest,
         AdminUnsetUserAvatarRequest,
         AdminUnsetUserBannerRequest,
@@ -1953,6 +1963,8 @@ declare namespace entities {
         AdminWorkScoresRequest,
         AdminWorkScoresResponse,
         AdminWorkSyncResponse,
+        AdminWorkVoiceHistoryRequest,
+        AdminWorkVoiceHistoryResponse,
         AnnouncementsRequest,
         AnnouncementsResponse,
         AnnouncementsAlbumRequest,
@@ -2253,8 +2265,12 @@ declare namespace entities {
         GalleryPostsUpdateResponse,
         GetAvatarDecorationsResponse,
         GetOnlineUsersCountResponse,
+        HashtagsDiscoverRequest,
+        HashtagsDiscoverResponse,
         HashtagsListRequest,
         HashtagsListResponse,
+        HashtagsOverviewRequest,
+        HashtagsOverviewResponse,
         HashtagsSearchRequest,
         HashtagsSearchResponse,
         HashtagsShowRequest,
@@ -2550,6 +2566,8 @@ declare namespace entities {
         WorksAwardsResponse,
         WorksCalendarRequest,
         WorksCalendarResponse,
+        WorksCreditsRequest,
+        WorksCreditsResponse,
         WorksDiscoverRequest,
         WorksDiscoverResponse,
         WorksImportRequest,
@@ -2560,6 +2578,10 @@ declare namespace entities {
         WorksLookupRequest,
         WorksLookupResponse,
         WorksPeersResponse,
+        WorksPeopleRequest,
+        WorksPeopleResponse,
+        WorksPersonRequest,
+        WorksPersonResponse,
         WorksPreferenceRequest,
         WorksRankingRequest,
         WorksRankingResponse,
@@ -2581,6 +2603,8 @@ declare namespace entities {
         WorksShowcaseResponse,
         WorksSourcesResponse,
         WorksUpdateLibraryRequest,
+        WorksVolumeRequest,
+        WorksVolumeResponse,
         Error_2 as Error,
         UserLite,
         UserDetailedNotMeOnly,
@@ -2901,10 +2925,22 @@ type GetOnlineUsersCountResponse = operations['get-online-users-count']['respons
 type Hashtag = components['schemas']['Hashtag'];
 
 // @public (undocumented)
+type HashtagsDiscoverRequest = operations['hashtags___discover']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type HashtagsDiscoverResponse = operations['hashtags___discover']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type HashtagsListRequest = operations['hashtags___list']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type HashtagsListResponse = operations['hashtags___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type HashtagsOverviewRequest = operations['hashtags___overview']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type HashtagsOverviewResponse = operations['hashtags___overview']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type HashtagsSearchRequest = operations['hashtags___search']['requestBody']['content']['application/json'];
@@ -4244,6 +4280,12 @@ type WorksCalendarRequest = operations['works___calendar']['requestBody']['conte
 type WorksCalendarResponse = operations['works___calendar']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type WorksCreditsRequest = operations['works___credits']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksCreditsResponse = operations['works___credits']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type WorksDiscoverRequest = operations['works___discover']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -4272,6 +4314,18 @@ type WorksLookupResponse = operations['works___lookup']['responses']['200']['con
 
 // @public (undocumented)
 type WorksPeersResponse = operations['works___peers']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPeopleRequest = operations['works___people']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPeopleResponse = operations['works___people']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPersonRequest = operations['works___person']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksPersonResponse = operations['works___person']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type WorksPreferenceRequest = operations['works___preference']['requestBody']['content']['application/json'];
@@ -4335,6 +4389,12 @@ type WorksSourcesResponse = operations['works___sources']['responses']['200']['c
 
 // @public (undocumented)
 type WorksUpdateLibraryRequest = operations['works___update-library']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksVolumeRequest = operations['works___volume']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksVolumeResponse = operations['works___volume']['responses']['200']['content']['application/json'];
 
 // Warnings were encountered during analysis:
 //

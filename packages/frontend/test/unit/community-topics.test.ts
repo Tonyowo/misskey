@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { cleanup, render, waitFor } from '@testing-library/vue';
-import { topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -60,4 +60,19 @@ describe('topic discovery', () => {
 		expect(api).toHaveBeenLastCalledWith('i/registry/remove', { scope, key: 'tag:摄影' }, undefined, expect.any(AbortSignal));
 		expect(state.topics.value).toEqual(['读书']);
 	});
+});
+
+test('topic boards separate author count, new activity and creation, and respect hidden topics', () => {
+	const row = { authors: 1, posts: 2, participated: false, created: null };
+	const rows = [
+		{ ...row, tag: '音乐', latest: 30 },
+		{ ...row, tag: '动漫', latest: 10, authors: 2 },
+		{ ...row, tag: '电影', latest: 20, created: 15 },
+		{ ...row, tag: '隐藏', latest: 40, created: 40, authors: 8 },
+	];
+	const boards = topicBoards(rows, ['隐藏']);
+	expect(boards.hot.map(item => item.tag)).toEqual(['动漫', '音乐', '电影']);
+	expect(boards.active[0].tag).toBe('音乐');
+	expect(boards.fresh.map(item => item.tag)).toEqual(['电影']);
+	expect(rows[0].tag).toBe('音乐');
 });

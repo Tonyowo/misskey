@@ -13,7 +13,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.contents, !isMobile && prefer.r.showTitlebar.value ? $style.withSidebarAndTitlebar : null]" @contextmenu.stop="onContextmenu">
 			<div>
 				<XReloadSuggestion v-if="shouldSuggestReload"/>
-				<XPreferenceRestore v-if="shouldSuggestRestoreBackup"/>
 				<XThemePreviewing v-if="isThemePreviewMode"/>
 				<XAnnouncements v-if="$i"/>
 				<XStatusBars :class="$style.statusbars"/>
@@ -25,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-if="widgetsAllowed" :class="$style.widgets" :data-testid="wide ? 'desktop-widgets' : undefined">
 			<XKupingSidebar v-if="wide && isKuping && prefer.r.communitySidebar.value"/>
-			<XWidgets v-else-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value" :searching="mainRouter.currentRoute.value.path === '/search'" :hideRooms="isTopic" :discovering="isTopic || mainRouter.currentRoute.value.path === '/explore'"/>
+			<XWidgets v-else-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value" :searching="mainRouter.currentRoute.value.path === '/search'" :hideRooms="isTopic" :discovering="isTopic || (mainRouter.currentRoute.value.path === '/explore' && !hotPage)"/>
 		</div>
 	</div>
 
@@ -40,7 +39,6 @@ import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
 import XMobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
-import XPreferenceRestore from '@/ui/_common_/PreferenceRestore.vue';
 import XReloadSuggestion from '@/ui/_common_/ReloadSuggestion.vue';
 import XThemePreviewing from '@/ui/_common_/ThemePreviewing.vue';
 import XTitlebar from '@/ui/_common_/titlebar.vue';
@@ -56,7 +54,6 @@ import { isChatDetail, viewportBounds } from '@/pages/chat/mobile-layout.js';
 import { sidebarScoreKey } from '@/composables/work-score.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
-import { shouldSuggestRestoreBackup } from '@/preferences/utility.js';
 import { DI } from '@/di.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
 
@@ -80,6 +77,10 @@ const narrow = useMedia('(max-width: 500px)');
 const wide = useMedia('(min-width: 1100px)');
 const tablet = useMedia('(max-width: 960px)');
 const isKuping = computed(() => mainRouter.currentRoute.value.path === '/works' || mainRouter.currentRoute.value.path.startsWith('/works/'));
+const hotPage = computed(() => {
+	const tab = mainRouter.currentRef.value.props.get('initialTab');
+	return !tab || tab === 'hot' || tab === 'week';
+});
 const isTopic = computed(() => mainRouter.currentRoute.value.path.startsWith('/tags/'));
 const reading = computed(() => mainRouter.currentRoute.value.path.startsWith('/notes/'));
 provide(sidebarScoreKey, shallowRef());
@@ -88,12 +89,11 @@ provide('readingAuthor', ref<string | null>(null));
 const pageMetadata = ref<null | PageMetadata>(null);
 const discoveryDetail = computed(() => {
 	const route = mainRouter.currentRef.value;
-	return route.route.path === '/channels' || route.route.path === '/channels/:channelId'
-		|| (route.route.path === '/explore' && route.props.get('initialTab') === 'events')
+	return (route.route.path === '/explore' && route.props.get('initialTab') === 'events')
 		|| (route.route.path === '/announcements/:announcementId' && pageMetadata.value?.needWideArea);
 });
 const secondaryPaths = new Set([
-	'/my/lists/:listId', '/my/antennas/create', '/my/antennas/:antennaId', '/channels/new', '/channels/:channelId/edit',
+	'/my/lists/:listId', '/my/antennas/create', '/my/antennas/:antennaId',
 	'/chat/messages/:messageId', '/my/favorites', '/share', '/invite', '/ads', '/about', '/about-misskey', '/:(*)', '/announcements/:announcementId',
 ]);
 const toolPaths = new Set([
@@ -135,7 +135,8 @@ watch(mobileChat, (active, _, onCleanup) => {
 const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value && !isMobile.value && !pageMetadata.value?.needWideArea &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
-provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value));
+provide('communityHotPage', computed(() => mainRouter.currentRoute.value.path === '/explore' && hotPage.value));
+provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value && mainRouter.currentRoute.value.path !== '/search'));
 const widgetsShowing = ref(false);
 watch(showWidgetsSide, visible => {
 	if (visible) widgetsShowing.value = false;

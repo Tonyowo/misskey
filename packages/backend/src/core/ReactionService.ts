@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, NoteReactionsRepository, UsersRepository, NotesRepository, MiMeta } from '@/models/_.js';
@@ -110,6 +111,11 @@ export class ReactionService {
 			if (blocked) {
 				throw new IdentifiableError('e70412a4-7197-4726-8e74-f3e0deb92aa7');
 			}
+		}
+
+		if (limitedFederation(this.meta) && user.host == null && note.userHost != null &&
+			!(await contacts(this.usersRepository.manager, user.id, note.userId)).length) {
+			throw new IdentifiableError('68e9d2d1-48bf-42c2-b90a-b20e09fd3d48', 'Note not accessible for you.');
 		}
 
 		// check visibility
@@ -272,7 +278,7 @@ export class ReactionService {
 		//#region 配信
 		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
 			const content = this.apRendererService.addContext(await this.apRendererService.renderLike(record, note));
-			const dm = this.apDeliverManagerService.createDeliverManager(user, content);
+			const dm = this.apDeliverManagerService.createDeliverManager(user, content, limitedFederation(this.meta));
 			if (note.userHost !== null) {
 				const reactee = await this.usersRepository.findOneBy({ id: note.userId });
 				dm.addDirectRecipe(reactee as MiRemoteUser);
@@ -280,7 +286,7 @@ export class ReactionService {
 
 			if (['public', 'home', 'followers'].includes(note.visibility)) {
 				dm.addFollowersRecipe();
-			} else if (note.visibility === 'specified') {
+			} else if (note.visibility === 'specified' && !limitedFederation(this.meta)) {
 				const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
 				for (const u of visibleUsers.filter(u => u && this.userEntityService.isRemoteUser(u))) {
 					dm.addDirectRecipe(u as MiRemoteUser);
@@ -333,7 +339,7 @@ export class ReactionService {
 		//#region 配信
 		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
 			const content = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(exist, note), user));
-			const dm = this.apDeliverManagerService.createDeliverManager(user, content);
+			const dm = this.apDeliverManagerService.createDeliverManager(user, content, limitedFederation(this.meta));
 			if (note.userHost !== null) {
 				const reactee = await this.usersRepository.findOneBy({ id: note.userId });
 				dm.addDirectRecipe(reactee as MiRemoteUser);

@@ -5,12 +5,16 @@
 
 import { Entity, Column, PrimaryColumn, Index } from 'typeorm';
 
+import type { Credit, Volume, WorkRelation } from '@/misc/work-relations.js';
+import type { VoiceReviews } from '@/misc/work-voice-verifications.js';
 import type { WorkRole } from '@/misc/work-cast.js';
 
 export const workFields = ['title', 'aliases', 'mediaInfo', 'cover', 'description', 'year', 'total'] as const;
 export type WorkField = typeof workFields[number];
 
 @Entity('community_work')
+@Index('IDX_work_staff_credit', { synchronize: false })
+@Index('IDX_work_cast_credit', { synchronize: false })
 export class MiCommunityWork {
 	@PrimaryColumn('uuid')
 	public id: string;
@@ -98,7 +102,22 @@ export class MiCommunityWork {
 	public characters: string[];
 
 	@Column('jsonb', { nullable: true, select: false })
+	public staffData: Credit[] | null;
+
+	@Column('jsonb', { nullable: true, select: false })
+	public volumeData: Volume[] | null;
+
+	@Column('jsonb', { nullable: true, select: false })
+	public relatedData: WorkRelation[] | null;
+
+	@Column('jsonb', { nullable: true, select: false })
 	public castData: WorkRole[] | null;
+
+	@Column('jsonb', { nullable: true, select: false })
+	public voiceReviews: VoiceReviews | null;
+
+	@Column('integer', { default: 0, select: false })
+	public voiceVersion: number;
 
 	@Column('text', { nullable: true, select: false })
 	public castSearch: string | null;

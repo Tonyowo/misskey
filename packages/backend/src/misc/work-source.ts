@@ -162,7 +162,7 @@ export function readWork(provider: Provider, input: unknown) {
 // Supplemental feeds never provide trusted metadata. Only the canonical detail
 // endpoint can confirm an identity, its visibility and its current fields.
 const trends = [
-	['movie', 'film'], ['game', 'game'], ['book', 'book'], ['music', 'music'], ['tv', 'tv'],
+	['movie', 'film'], ['game', 'game'], ['tv', 'tv'],
 ] as const;
 
 export function discoveryFeed(provider: Provider, cursor: number, now = Date.now()) {

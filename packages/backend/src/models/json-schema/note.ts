@@ -214,6 +214,7 @@ export const packedNoteSchema = {
 				},
 			},
 		},
+		canFederate: { type: 'boolean', nullable: false, optional: true },
 		localOnly: {
 			type: 'boolean',
 			optional: true, nullable: false,

@@ -10,7 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="main _gaps">
 				<div class="profile _gaps">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
-					<MkRemoteCaution v-if="user.host != null" :href="user.url ?? user.uri!"/>
+					<MkRemoteCaution v-if="user.host != null" :limited="user.canFederate" :href="user.url ?? user.uri!"/>
+					<button v-if="user.canFederate" class="_textButton" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
+						<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityViewing.contact }}
+					</button>
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
 
 					<div :key="user.id" class="main _panel" :class="card.card">

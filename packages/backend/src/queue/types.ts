@@ -26,6 +26,7 @@ export type DeliverJobData = {
 	to: string;
 	/** whether it is sharedInbox */
 	isSharedInbox: boolean;
+	limitedPeerId?: string;
 };
 
 export type InboxJobData = {

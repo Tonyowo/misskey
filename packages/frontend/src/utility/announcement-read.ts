@@ -19,6 +19,13 @@ export function isAnnouncementRead(target: entities.Announcement): boolean {
 	return !!target.isRead || acknowledged.has(`${$i?.id}:${target.id}`);
 }
 
+export function noticePlacement(item: entities.Announcement) {
+	if (item.silence || item.display === 'dialog' || isAnnouncementRead(item)) return null;
+	if (item.display === 'banner' && (item.icon === 'warning' || item.icon === 'error')) return 'global';
+	if (!item.forYou && item.title.startsWith('【活动】')) return null;
+	return 'home';
+}
+
 export async function acknowledgeAnnouncement(target: entities.Announcement): Promise<boolean> {
 	const user = $i;
 	if (!user || pendingAnnouncementReads.has(target.id)) return false;

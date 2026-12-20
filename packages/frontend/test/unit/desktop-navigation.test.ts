@@ -9,8 +9,14 @@ import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-
 describe('desktop community navigation', () => {
 	test('compact mode shows the same destinations for legacy and community accounts', () => {
 		const menu = Object.freeze(['notifications', 'drive', 'channels']);
-		expect(getDesktopNavigationItems(menu, true)).toEqual(['explore', 'kuping', 'search', 'messages', 'profile']);
-		expect(getDesktopNavigationItems(menu, false)).toEqual(menu);
+		expect(getDesktopNavigationItems(menu, true)).toEqual(['hot', 'topics', 'kuping', 'search', '-', 'messages', 'favorites', 'profile']);
+		expect(getDesktopNavigationItems(menu, false)).toEqual(['notifications', 'drive']);
+		expect(menu).toContain('channels');
+	});
+
+	test('hides duplicate search only when a community sidebar provides it', () => {
+		expect(getDesktopNavigationItems([], true, true)).toEqual(['hot', 'topics', 'kuping', '-', 'messages', 'favorites', 'profile']);
+		expect(getDesktopNavigationItems(['search'], false, true)).toEqual(['search']);
 	});
 
 	test('combines inbox shortcuts without changing saved preferences', () => {
@@ -37,12 +43,19 @@ test('navigation follows details without double-selecting parent and pinned item
 	const section = (path: string, pins: string[] = []) => navigationSection(path, [...menu, ...pins], false, true);
 	expect(section('/notes/:noteId/:initialTab?')).toBe('home');
 	expect(section('/timeline')).toBe('home');
+	expect(navigationSection('/explore', menu, false, false)).toBe('hot');
+	for (const tab of ['topics', 'subscriptions', 'categories', 'anime']) {
+		expect(navigationSection('/explore', menu, false, false, tab)).toBe('topics');
+	}
+	expect(section('/tags/:tag')).toBe('topics');
+	expect(section('/my/favorites')).toBe('favorites');
+	expect(section('/announcements')).toBe('messages');
 	expect(section('/works/library')).toBe('kuping');
 	expect(section('/my/notifications')).toBe('messages');
 	expect(section('/chat/room/:roomId')).toBe('messages');
 	expect(section('/my/notifications', ['notifications'])).toBe('notifications');
-	expect(section('/channels/:channelId')).toBe('explore');
-	expect(section('/channels/:channelId', ['channels'])).toBe('channels');
+	expect(section('/channels/:channelId')).toBe('topics');
+	expect(section('/channels/:channelId', ['channels'])).toBe('topics');
 	expect(section('/my/drive/folder/:folder')).toBe('profile');
 	expect(section('/my/drive/folder/:folder', ['drive'])).toBe('drive');
 	expect(section('/explore', ['events'])).toBe('events');

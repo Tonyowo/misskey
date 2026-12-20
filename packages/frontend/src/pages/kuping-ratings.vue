@@ -9,11 +9,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XCover :work="work"/>
 		<div>
 			<slot name="intro"/>
-			<div v-if="summary" :class="$style.scores">
-				<button v-if="summary.count" class="_button" :aria-expanded="expanded" :aria-label="kp.histogram + ' · ' + summary.average.toFixed(1) + ' · ' + i18n.tsx._kuping.voters({ n: summary.count })" @click="expanded = !expanded">
-					<strong>{{ summary.average.toFixed(1) }}</strong>
-					<span :class="$style.stars" aria-hidden="true"><span :style="{ width: summary.average * 10 + '%' }">★★★★★</span>★★★★★</span>
-					<small>{{ i18n.tsx._kuping.voters({ n: summary.count }) }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
+			<div :class="$style.scores">
+				<button v-if="score.count" :disabled="!summary || failed" class="_button" :aria-expanded="expanded" :aria-label="kp.histogram + ' · ' + score.average.toFixed(1) + ' · ' + i18n.tsx._kuping.voters({ n: score.count })" @click="expanded = !expanded">
+					<strong>{{ score.average.toFixed(1) }}</strong>
+					<span :class="$style.stars" aria-hidden="true"><span :style="{ width: score.average * 10 + '%' }">★★★★★</span>★★★★★</span>
+					<small>{{ i18n.tsx._kuping.voters({ n: score.count }) }} <i v-if="summary && !failed" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
 				</button>
 				<small v-else :class="$style.unrated"><span aria-hidden="true">☆☆☆☆☆</span> {{ kp.noScore }}</small>
 			</div>
@@ -122,7 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onActivated, onDeactivated, ref, shallowRef, watchEffect } from 'vue';
+import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { $i } from '@/i.js';
@@ -177,7 +177,12 @@ const hasMemo = ref(false);
 const draft = ref({ ...empty });
 const length = computed(() => Array.from(draft.value.review).length);
 const summary = shallowRef<entities.WorksRatingsResponse>();
+// works/show already includes the public score. Distribution and personal
+// actions still require the separate reviews and library requests.
+const score = computed(() => summary.value ?? props.work);
 const loading = ref(false);
+let request: AbortController | undefined;
+let scoreChanged = false;
 const busy = ref(false);
 const failed = ref(false);
 const stale = ref(false);
@@ -205,10 +210,22 @@ async function loadHistory() {
 }
 
 async function load() {
+	request?.abort();
+	const current = new AbortController();
+	request = current;
+	const timeout = window.setTimeout(() => current.abort(), 15000);
 	loading.value = true;
 	try {
-		const [ratings, library] = await Promise.all([misskeyApi('works/ratings', { workId, sort: sort.value, ...location }), $i ? misskeyApi('works/library', { workId }) : null]);
+		const [ratings, library] = await Promise.all([
+			misskeyApi('works/ratings', { workId, sort: sort.value, ...location }, undefined, current.signal),
+			$i ? misskeyApi('works/library', { workId }, undefined, current.signal) : null,
+		]);
+		if (current !== request) return;
 		summary.value = ratings;
+		if (scoreChanged) {
+			changedWorkScore.value = { id: workId, count: ratings.count, average: ratings.average };
+			scoreChanged = false;
+		}
 		const mine = library?.items[0];
 		hasMemo.value = !!mine?.memo;
 		entry.value = mine ? { workId, status: mine.status, version: mine.version, score: mine.score, review: mine.review, spoiler: mine.spoiler, showcase: mine.showcase } : empty;
@@ -219,9 +236,14 @@ async function load() {
 			located = true;
 		}
 	} catch {
-		failed.value = true;
+		current.abort();
+		if (request === current) failed.value = true;
 	} finally {
-		loading.value = false;
+		window.clearTimeout(timeout);
+		if (request === current) {
+			request = undefined;
+			loading.value = false;
+		}
 	}
 }
 
@@ -240,8 +262,8 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 				const initialText = ['《' + props.work.title + '》' + (data.score ? ' ★ ' + data.score.toFixed(1) : ''), data.review, '[' + (savedReview ? kp.readReview : kp.name) + '](' + link + ')'].filter(Boolean).join('\n');
 				void os.post({ localDraftKey: `kuping:${workId}:${version}:${$i.id}`, initialText, initialCw: data.review && data.spoiler ? kp.spoiler : undefined });
 			}
+			scoreChanged = true;
 			await load();
-			if (summary.value) changedWorkScore.value = { id: workId, count: summary.value.count, average: summary.value.average };
 		}
 	} catch (err) {
 		if (err && typeof err === 'object' && 'code' in err && err.code === 'RATING_CHANGED') stale.value = true;
@@ -299,14 +321,24 @@ if (sidebar && useRouter() === mainRouter) {
 		});
 	});
 }
+
+function cancelLoad() {
+	request?.abort();
+	request = undefined;
+}
+
+onUnmounted(cancelLoad);
 let returning = false;
 onDeactivated(() => {
 	active.value = false;
+	cancelLoad();
 	returning = true;
 });
 onActivated(() => {
 	active.value = true;
-	if ($i && returning) {
+	if (returning && loading.value) {
+		void load();
+	} else if ($i && returning) {
 		if (returnToFriends.value && sort.value === 'following') void showFriends();
 		else void changeSort(sort.value, true);
 	}

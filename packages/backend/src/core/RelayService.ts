@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { MiMeta } from '@/models/Meta.js';
+import { limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiUser } from '@/models/User.js';
 import type { RelaysRepository } from '@/models/_.js';
@@ -47,6 +49,7 @@ export class RelayService {
 		private queueService: QueueService,
 		private systemAccountService: SystemAccountService,
 		private apRendererService: ApRendererService,
+		@Inject(DI.meta) private meta: MiMeta,
 	) {
 		this.relaysCache = new MemorySingleCache<MiRelay[]>(1000 * 60 * 10); // 10m
 	}
@@ -131,7 +134,7 @@ export class RelayService {
 
 	@bindThis
 	public async deliverToRelays(user: { id: MiUser['id']; host: null; }, activity: any): Promise<void> {
-		if (activity == null) return;
+		if (activity == null || limitedFederation(this.meta)) return;
 
 		const relays = await this.getAcceptedRelays();
 		if (relays.length === 0) return;

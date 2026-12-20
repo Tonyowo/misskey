@@ -527,7 +527,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	column-gap: 12px;
 	row-gap: 14px;
 
-	.avatar { width: 44px; height: 44px; position: static !important; }
+	.avatar { width: 44px; height: 44px; position: relative; top: auto; }
 	.body { display: contents; }
 	.body > * { grid-column: 1 / -1; min-width: 0; }
 	.body > .header {

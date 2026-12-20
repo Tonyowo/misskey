@@ -8,7 +8,7 @@ import { Brackets, ObjectLiteral } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, MiMeta } from '@/models/_.js';
-import { keepProfileNote } from '@/misc/community-profile.js';
+import { keepProfileNote, localPeersOnly } from '@/misc/community-profile.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { SelectQueryBuilder } from 'typeorm';
@@ -89,10 +89,16 @@ export class QueryService {
 		if (this.meta.federation === 'none') query.andWhere(keepProfileNote);
 	}
 
-	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser): void {
-		if (this.meta.federation !== 'none' || user.host != null) return;
+	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser, viewer: MiUser | null): void {
+		if (this.meta.federation !== 'none') return;
+		const localOnly = localPeersOnly(this.meta.ugcVisibilityForVisitor, viewer);
+		if (user.host != null) {
+			if (localOnly) query.andWhere('1=0');
+			return;
+		}
 		if (user.movedToUri != null) query.andWhere('1=0');
-		query.andWhere(`${peer}.host IS NULL AND ${peer}.movedToUri IS NULL`);
+		query.andWhere(`${peer}.movedToUri IS NULL`);
+		if (localOnly) query.andWhere(`${peer}.host IS NULL`);
 	}
 
 	/**

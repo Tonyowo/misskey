@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -68,14 +69,14 @@ const calendar = `WITH shelf AS (
 	WHERE s."matchState" IN ('single','separate','linked') AND jsonb_typeof(p.value) = 'boolean'
 	ORDER BY CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END, (s."matchState" = 'linked'), s.id
 )
-SELECT w.id, w.tag, w.title, w.category, w."categoryName", w.cover, w.episodes, w.total,
+SELECT w.id, w.tag, w.title, ${catalogueCategory('w')} AS category, w."categoryName", w.cover, w.episodes, w.total,
 	w."releaseDate", w."episodeDay", w."nextEpisodeDate", COALESCE(t.watched, 0) AS watched,
 	t.key IS NOT NULL AS tracking, COALESCE(b.value::boolean, t.key IS NOT NULL AND COALESCE(shelf.status, 'none') NOT IN ('paused', 'dropped')) AS enabled,
 	seen.value AS seen, (SELECT value FROM prefs WHERE key = '*')->w.id::text AS batch
 FROM community_work w LEFT JOIN shelf ON shelf.id = w.id
 LEFT JOIN tracking t ON t.key = w.tag LEFT JOIN bells b ON b.id = w.id
 LEFT JOIN prefs seen ON seen.key = 'seen:' || w.id
-WHERE w.visible AND w."matchState" IN ('single','separate')
+WHERE w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single','separate')
 	AND CASE WHEN $2::uuid IS NOT NULL THEN w.id = (
 			SELECT CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END FROM community_work s
 			WHERE s.id = $2 AND s.visible AND s."matchState" <> 'pending'

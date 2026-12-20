@@ -15,10 +15,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.body, { [$style.conversations]: tab === 'conversation' }]">
 			<div v-if="tab === 'groups'" :class="$style.shortcuts">
 				<button type="button" class="_button" @click="tab = 'conversation'"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ i18n.ts._messageCenter.backToChats }}</button>
+				<MkA to="/explore#groups"><i class="ti ti-users-group" aria-hidden="true"></i> {{ i18n.ts._community.publicRooms }}</MkA>
 				<button v-if="groupsFocusTarget" type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._community.groups }}</button>
 			</div>
 			<div v-else-if="tab === 'notifications'" :class="$style.shortcuts">
-				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts.announcements }}</MkA>
+				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" class="_indicatorCircle" role="img" :aria-label="i18n.ts.youHaveUnreadAnnouncements"></span></MkA>
 				<MkA to="/my/reports"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
 			</div>
 			<template v-else-if="primaryTab === 'interactions'">
@@ -231,7 +232,7 @@ const headerTabs = computed<{ key: ChatHomeTab; title: string }[]>(() => [
 		title: withCount(labels.chat, summary.value.unreadConversations),
 	}] : []),
 	{ key: 'interactions', title: i18n.ts._community.interactions },
-	{ key: 'notifications', title: withCount(i18n.ts.notifications, seriesCount.value + workCount.value) },
+	{ key: 'notifications', title: withCount(i18n.ts.notifications, seriesCount.value + workCount.value + ($i?.unreadAnnouncements.length ?? 0)) },
 ]);
 
 let syncingRoute = false;

@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<input v-model="query" type="search" maxlength="120" :aria-label="kp.journalSearch" :placeholder="kp.journalSearch"/>
 				<select v-model="category" :aria-label="i18n.ts.category">
 					<option value="">{{ kp.journalCategory }}</option>
-					<option v-for="c in result?.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+					<option v-for="c in result?.categories" :key="c.id" :value="c.id">{{ catalogueName(c.id, c.name) }}</option>
 				</select>
 				<select v-model="sort" :aria-label="i18n.ts.sort">
 					<option v-for="(label, value) in sorts" :key="value" :value="value">{{ label }}</option>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="item.work"/>
 						<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
 					</MkA>
-					<small class="_nowrap">{{ item.work.categoryName }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
+					<small class="_nowrap">{{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
 					<small v-else-if="item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
 					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
@@ -108,6 +108,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { catalogueName } from '@/utility/interest-directory.js';
 import * as os from '@/os.js';
 import { shelfStates } from '@/utility/work-journal.js';
 import { refreshProgress, watchlist, savingProgress, progressLoading, saveProgress, watchFailed } from '@/composables/use-watchlist.js';

@@ -34,7 +34,7 @@ function createClient(html: string | null) {
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
-		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+		mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		htmlTemplateService,
 		clientLoggerService,
 	);

@@ -84,6 +84,114 @@ describe('community upgrade', () => {
 		expect((await api('notes/search-by-tag', { tag: '夏夜', publicOnly: true }, reader)).body).toEqual([]);
 	});
 
+	test('topic management limits results to the signed-in author across pages', async () => {
+		const tag = 'topicmine';
+		const older = await post(alice, { text: '#' + tag });
+		await post(bob, { text: '#' + tag });
+		const newer = await post(alice, { text: '#' + tag });
+		const params = { query: [[tag]], mine: true, limit: 1 };
+		expect((await api('notes/search-by-tag', params)).body).toEqual([]);
+		expect((await api('notes/search-by-tag', params, alice)).body.map(n => n.id)).toEqual([newer.id]);
+		expect((await api('notes/search-by-tag', { ...params, untilId: newer.id }, alice)).body.map(n => n.id)).toEqual([older.id]);
+	});
+
+	test('topic boards only include discoverable public originals and respect blocks', async () => {
+		const author = await signup();
+		const reader = await signup();
+		await post(author, { text: '#winterguitar #guitar' });
+		await post(author, { text: '#privateguitar', visibility: 'followers' });
+		await post(reader, { text: '#guitar' });
+		const read = async (query?: string) => (await api('hashtags/discover', { query }, reader)).body;
+		const rows = await read();
+		expect(rows.find(r => r.tag === 'guitar')).toMatchObject({ authors: 2, posts: 2, participated: true });
+		expect(rows.some(r => r.tag === 'privateguitar')).toBe(false);
+		await vi.waitFor(async () => expect((await read('Ｇuitar')).map(r => r.tag)).toEqual(['guitar', 'winterguitar']));
+		expect((await api('hashtags/discover', { query: 'guitar', limit: 1, offset: 1 }, reader)).body.map(row => row.tag)).toEqual(['winterguitar']);
+		await api('blocking/create', { userId: author.id }, reader);
+		await vi.waitFor(async () => expect((await read('guitar')).map(r => r.tag)).toEqual(['guitar']));
+	});
+
+	test('topic governance checks authority, visibility, revisions and merged subscriptions', async () => {
+		const reader = await signup();
+		const tag = 'sketches';
+		const original = await post(alice, { text: '#sketches walk' });
+		const other = await post(bob, { text: '#drawing' });
+		const hidden = await post(alice, { text: '#sketches', visibility: 'followers' });
+		const read = async () => (await api('hashtags/overview', { tag }, reader)).body;
+		const edit = { tag, version: 0, action: 'edit', description: 'Gallery' } as const;
+		await vi.waitFor(async () => expect((await api('hashtags/discover', { query: 'drawing' }, reader)).body.length).toBe(1));
+		expect((await api('admin/topic', edit, reader)).status).not.toBe(204);
+		expect((await api('admin/topic', edit, rootUser)).status).toBe(204);
+		expect((await api('admin/topic', edit, rootUser)).status).toBe(400);
+		for (const noteId of [hidden.id, other.id]) {
+			expect((await api('admin/topic', { tag, version: 1, action: 'pin', noteId }, rootUser)).status).toBe(400);
+		}
+		expect((await api('admin/topic', { tag, version: 1, action: 'pin', noteId: original.id }, rootUser)).status).toBe(204);
+		expect((await api('admin/topic', { tag, version: 2, action: 'feature', noteId: original.id }, rootUser)).status).toBe(204);
+		expect(await read()).toMatchObject({ description: 'Gallery', pinned: { id: original.id }, featured: [{ id: original.id }] });
+		const scope = ['client', 'community', 'topics'];
+		for (const value of [tag, 'drawing']) await api('i/registry/set', { scope, key: 'tag:' + value, value }, reader);
+		expect((await api('admin/topic', { tag, version: 3, action: 'merge', target: 'drawing' }, rootUser)).status).toBe(204);
+		expect((await api('admin/topic', { tag: 'drawing', version: 1, action: 'merge', target: tag }, rootUser)).status).toBe(400);
+		expect(await read()).toMatchObject({ canonical: 'drawing', posts: 2, pinned: { id: original.id } });
+		expect((await api('i/registry/get-all', { scope }, reader)).body).toEqual({ 'tag:drawing': 'drawing' });
+		for (const name of [tag, 'drawing']) expect((await api('notes/search-by-tag', { tag: name }, reader)).body.map(n => n.id)).toEqual([other.id, original.id]);
+		await api('blocking/create', { userId: alice.id }, reader);
+		await vi.waitFor(async () => expect(await read()).toMatchObject({ pinned: null, featured: [] }));
+	});
+
+	test('topic overview counts visible originals and hides small subscriber totals', async () => {
+		const viewer = await signup();
+		const author = await signup();
+		const tag = 'nightwalk2';
+		const read = async () => (await api('hashtags/overview', { tag }, viewer)).body;
+		expect((await api('hashtags/overview', { tag })).status).toBe(400);
+		const original = await post(author, { text: '#' + tag });
+		await post(author, { text: '#' + tag, visibility: 'followers' });
+		await post(viewer, { text: '#' + tag, replyId: original.id });
+		await post(viewer, { text: '#' + tag, renoteId: original.id });
+		const subscription = { scope: ['client', 'community', 'topics'], key: 'tag:' + tag, value: tag };
+		await api('i/registry/set', subscription, viewer);
+		await api('i/registry/set', subscription, author);
+		expect(await read()).toMatchObject({ posts: 1, weekPosts: 1, subscribers: null, work: null });
+		await api('i/registry/set', subscription, await signup());
+		expect((await read()).subscribers).toBe(3);
+		await api('blocking/create', { userId: author.id }, viewer);
+		await vi.waitFor(async () => expect((await read()).posts).toBe(0));
+	});
+
+	test('public discovery ranks untagged posts, keeps private saves out and rechecks cached results', async () => {
+		const viewer = await signup();
+		const author = await signup();
+		const second = await signup();
+		const untagged = await post(author, { text: 'plain post' });
+		const tagged = await post(second, { text: '#nightwalk' });
+		const saved = await post(second, { text: 'only saved' });
+		await post(second, { text: '#nightwalk private', visibility: 'followers' });
+		await post(viewer, { text: '#nightwalk reply', replyId: untagged.id });
+		await post(viewer, { text: 'again', replyId: untagged.id });
+		await post(viewer, { text: 'reply', replyId: tagged.id });
+		await api('notes/reactions/create', { noteId: tagged.id, reaction: '❤️' }, author);
+		await api('notes/favorites/create', { noteId: saved.id }, viewer);
+		const hot = async (untilId?: string) => {
+			const response = await api('notes/featured', { period: 'day', untilId }, viewer);
+			expect(response.status).toBe(200);
+			return response.body.map(n => n.id);
+		};
+		const topics = async () => (await api('notes/search-by-tag', { tag: 'nightwalk', discovery: true }, viewer)).body.map(n => n.id);
+		const ranked = await hot();
+		expect(ranked).toContain(untagged.id);
+		expect(ranked).not.toContain(saved.id);
+		expect(ranked.indexOf(tagged.id)).toBeGreaterThanOrEqual(0);
+		expect(ranked.indexOf(tagged.id)).toBeLessThan(ranked.indexOf(untagged.id));
+		expect(await hot(tagged.id)).toContain(untagged.id);
+		expect(await topics()).toEqual([tagged.id]);
+		await api('blocking/create', { userId: second.id }, viewer);
+		await api('mute/create', { userId: author.id }, viewer);
+		expect(await topics()).toEqual([]);
+		expect((await hot()).filter(id => id === tagged.id || id === untagged.id)).toEqual([]);
+	});
+
 	test('album requires author grant, independent moderation and withdrawal wins over stale approvals', async () => {
 		const artist = await signup();
 		const reader = await signup();
@@ -647,7 +755,7 @@ describe('community upgrade', () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		expect((await api('admin/update-meta', {
 			interestRevision,
-			interestCategories: [{ ...category, id: 'screen', name: '影视', works: [{ ...work, tag: '海港剧场', title: '海港剧场' }] }],
+			interestCategories: [{ ...category, id: 'tv', name: '电视剧', works: [{ ...work, tag: '海港剧场', title: '海港剧场' }] }],
 		}, rootUser)).status).toBe(204);
 		const drama = (await api('works/search', { query: '海港剧场' })).body[0];
 		const second = await api('admin/announcements/create', { ...event, title: '【活动】海港剧场', eventTarget: 'work:' + drama.id + ':1' }, rootUser);
@@ -665,6 +773,7 @@ describe('community upgrade', () => {
 		expect((await api('admin/work-sync', {}, rootUser)).body[0]).toMatchObject({ enabled: false, nextRun: null });
 	});
 
+	// Multiple sync rounds include the real inter-request delays for schedules.
 	test('sync rotates, refreshes by source, respects pauses and hides sensitive titles', async () => {
 		const category = { id: 'anime', parent: '', name: '动画', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
 		const save = async (hidden: boolean) => {
@@ -709,6 +818,10 @@ describe('community upgrade', () => {
 			await api('i/registry/set', { scope, key: work.id, value: true }, alice);
 			const calendar = async () => (await api('works/calendar', { workId: work.id }, alice)).body.items[0];
 			const detail = async () => (await api('works/show', { workId: work.id })).body;
+			expect((await detail()).cast).toEqual([]);
+			// Existing character links stay readable even though sync no longer fetches cast.
+			const legacy = [{ id: 88, name: '若葉', original: '', summary: '', image: '', main: true, actors: [{ key: 'bgm-12', name: '青空声优', image: '' }] }];
+			await db.query('UPDATE community_work SET "castData" = $2, "castIds" = $3, "castSearch" = $4 WHERE id = $1', [work.id, JSON.stringify(legacy), [88], '青空声优']);
 			expect((await detail()).cast).toMatchObject([{ id: 88, name: '若葉', actors: [{ name: '青空声优' }] }]);
 			expect((await api('works/search', { query: '青空声优' })).body.map(x => x.id)).toContain(work.id);
 			const sequel = randomUUID();
@@ -773,7 +886,7 @@ describe('community upgrade', () => {
 		} finally {
 			await repo.delete({ provider: 'bangumi' });
 		}
-	}, 20000);
+	}, 45000);
 
 	test('supplements keyword results with verified trending details and survives a feed outage', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
@@ -830,11 +943,11 @@ describe('community upgrade', () => {
 			},
 		} as unknown as HttpRequestService, redis);
 		try {
-			await repo.insert({ provider: 'neodb', cursor: 4, enabled: true, hours: 2, keywords: '海风', nextRun: new Date(0), revision: randomUUID() });
+			await repo.insert({ provider: 'neodb', cursor: 2, enabled: true, hours: 2, keywords: '海风', nextRun: new Date(0), revision: randomUUID() });
 			await service.run();
 			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
 			const row = await repo.findOneByOrFail({ provider: 'neodb' });
-			expect(row.cursor).toBe(5);
+			expect(row.cursor).toBe(3);
 			expect(row.history[0]).toMatchObject({ added: 1, failed: 1, skipped: 1 });
 		} finally {
 			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [seasons.map(id => 'https://neodb.social/tv/season/' + id)]);
@@ -891,6 +1004,9 @@ describe('community upgrade', () => {
 			expect((await report()).phase).toBe('vote');
 			await expect(cast(works[3].id)).rejects.toMatchObject({ code: 'INVALID_AWARD_VOTE' });
 			await expect(cast(works[0].id, 'anime')).rejects.toMatchObject({ code: 'INVALID_AWARD_VOTE' });
+			await db.query('INSERT INTO work_award_vote (year, category, "userId", "workId") VALUES ($1, $2, $3, $4)', [year, 'screen', voter.id, works[0].id]);
+			expect((await report()).ballots).toEqual([{ category: 'film', workId: works[0].id }]);
+			await cast(null, 'film', works[0].id);
 			await Promise.all([cast(works[0].id), cast(works[0].id)]);
 			await cast(works[1].id, 'film', works[0].id);
 			await expect(cast(null, 'film', works[0].id)).rejects.toMatchObject({ code: 'INVALID_AWARD_VOTE' });
@@ -1283,16 +1399,16 @@ describe('community upgrade', () => {
 		const [{ today, future, old }] = await db.query(`SELECT to_char(day, 'YYYY-MM-DD') today,
 			to_char(day + 1, 'YYYY-MM-DD') future, to_char(day - 100, 'YYYY-MM-DD') old
 			FROM (SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS day) d`);
-		const category = { id: 'shelf', parent: '', name: '书架', icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
+		const category = { id: 'screen', parent: '', name: '影视', icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
 		const works = [old, today, today, future, old].map((releaseDate, index) => ({
 			tag: '书架作品' + index, characters: [], episodes: 0, description: '', releaseDate, featured: index === 0,
 		}));
-		const child = { ...category, id: 'edition', parent: category.id, name: '版本', works };
+		const child = { ...category, id: 'film', parent: category.id, name: '电影', works };
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category, child] }, rootUser)).status).toBe(204);
-		const get = async () => (await api('works/discover', { category: category.id })).body;
+		const get = async () => (await api('works/discover', { category: child.id })).body;
 		const shelves = await get();
 		expect(shelves.hot).toEqual([]);
-		expect(shelves.categories).toEqual(expect.arrayContaining([{ id: category.id, count: 5 }, { id: child.id, count: 5 }]));
+		expect(shelves.categories).toEqual([{ id: child.id, count: 5 }]);
 		expect(shelves.season).toMatchObject([{ tag: works[0].tag }]);
 		expect(shelves.fresh).toMatchObject([{ releaseDate: today }, { releaseDate: today }]);
 		expect(shelves.daily).toHaveLength(2);
@@ -1421,14 +1537,44 @@ describe('community upgrade', () => {
 		}
 	});
 
-	test('catalogue separates editions and albums, indexes creators and rechecks the import category', async () => {
+	test('manga and novels stay out of catalogue lookup', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const interestCategories = ['manga', 'novel'].map(id => ({
+			id, parent: '', name: id, icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false,
+		}));
+		expect((await api('admin/update-meta', { interestRevision, interestCategories }, rootUser)).status).toBe(204);
+		const repo = db.getRepository(MiWorkSync);
+		await repo.upsert({ provider: 'bangumi', enabled: false, onDemand: true, hours: 6, keywords: '', nextRun: new Date(), revision: randomUUID() }, ['provider']);
+		const subjects = ['漫画', '小说'].map((platform, i) => ({ type: 1, platform, name: '云图' + platform, id: 11110 + i, nsfw: false }));
+		const service = new WorkSyncService(db, {
+			async send(url: string) {
+				if (url.includes('/search/')) return { json: async () => ({ data: subjects }) };
+				if (url.endsWith('/persons')) return { json: async () => [{ id: 111, name: '晴', type: 1, relation: '作者' }] };
+				if (url.endsWith('/subjects')) return { json: async () => [{ type: 1, id: 22111, relation: '单行本', name: '云图 01' }] };
+				return { json: async () => subjects.find(s => url.endsWith('/' + s.id)) };
+			},
+		} as unknown as HttpRequestService, redis);
+		try {
+			expect(await service.lookup(alice.id, 'bangumi', '云图')).toEqual([]);
+			for (const category of ['manga', 'novel']) {
+				expect(await service.lookup(alice.id, 'bangumi', '云图', category)).toBeNull();
+			}
+		} finally {
+			await repo.delete({ provider: 'bangumi' });
+			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [subjects.map(s => 'https://bgm.tv/subject/' + s.id)]);
+		}
+	});
+
+	test('books and music stay out of catalogue lookup', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const interestCategories = ['book', 'music'].map(id => ({
 			id, parent: '', name: id, icon: 'books', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false,
 		}));
 		expect((await api('admin/update-meta', { interestRevision, interestCategories }, rootUser)).status).toBe(204);
 		const config = { provider: 'neodb', enabled: false, hours: 6, keywords: '', onDemand: true } as const;
-		expect((await api('admin/update-work-sync', config, rootUser)).status).toBe(204);
+		expect((await api('admin/update-work-sync', config, rootUser)).status).toBe(400);
+		// A previously enabled source must still filter its results.
+		await db.getRepository(MiWorkSync).upsert({ ...config, nextRun: new Date(), revision: randomUUID() }, ['provider']);
 		expect((await api('admin/update-work-sync', { ...config, provider: 'bangumi', enabled: true }, rootUser)).status).toBe(400);
 		const edition = { type: 'Edition', title: '风之声', uuid: 'a'.repeat(22), author: ['风铃作者'], isbn: '1234567890' };
 		const album = { type: 'Album', title: edition.title, uuid: 'b'.repeat(22), artist: ['风铃乐团'] };
@@ -1438,18 +1584,10 @@ describe('community upgrade', () => {
 			},
 		} as unknown as HttpRequestService, redis);
 		try {
-			const books = await service.lookup(alice.id, 'neodb', '风铃', 'book');
-			expect(books).toHaveLength(1);
-			const ticket = books![0].ticket;
-			edition.type = 'Album';
-			expect(await service.importWork(alice.id, ticket)).toBeNull();
-			edition.type = 'Edition';
-			const id = await service.importWork(alice.id, ticket);
-			expect(id).toBeTruthy();
-			const music = await service.lookup(alice.id, 'neodb', '风铃', 'music');
-			expect(await service.importWork(alice.id, music![0].ticket)).toBeTruthy();
-			expect((await api('works/search', { query: '风铃' })).body).toHaveLength(2);
-			expect((await api('works/search', { query: '1234567890' })).body).toMatchObject([{ id, category: 'book', episodes: 0 }]);
+			expect(await service.lookup(alice.id, 'neodb', '风铃')).toEqual([]);
+			for (const category of ['book', 'music']) {
+				expect(await service.lookup(alice.id, 'neodb', '风铃', category)).toBeNull();
+			}
 		} finally {
 			await db.getRepository(MiWorkSync).delete({ provider: 'neodb' });
 		}
@@ -1460,7 +1598,7 @@ describe('community upgrade', () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const category = { id: 'anime', parent: '', name: '动画', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
-		const bgm = { id: 83432, name_cn: '星辰之旅', type: 2, nsfw: false, date: '2025-02-03', eps: 12 };
+		const bgm = { id: 83432, name_cn: '星辰之旅', infobox: [{ key: '动画制作', value: '星空' }], type: 2, nsfw: false, date: '2025-02-03', eps: 12 };
 		const neo = {
 			uuid: '5pbd4BxJ5TYmRhqDaWMYoD', title: '星辰旅途', type: 'TVSeason', genre: ['animation'], year: '2025', episode_count: 12,
 			external_resources: [{ url: 'https://bgm.tv/subject/83432' }],
@@ -1492,6 +1630,7 @@ describe('community upgrade', () => {
 			const detail = (await api('works/show', { workId })).body;
 			expect(detail.id).toBe(primary);
 			expect(detail.linkedSources).toEqual(['https://neodb.social/tv/season/' + neo.uuid]);
+			expect(detail.mediaInfo).toBe('制作：星空 · 类型：animation');
 			const vote = { workId, version: null, score: 8, status: 'want', review: '', spoiler: false } as const;
 			expect((await api('works/rate', vote, alice)).status).toBe(200);
 			expect((await api('works/rate', { ...vote, workId: detail.id }, alice)).status).toBe(400);
@@ -1503,6 +1642,7 @@ describe('community upgrade', () => {
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(400);
 			expect(await search('星辰')).toHaveLength(2);
 			expect((await api('works/show', { workId })).body.id).toBe(workId);
+			expect((await api('works/show', { workId: detail.id })).body).toMatchObject({ mediaInfo: '制作：星空', fieldSources: [] });
 			expect((await api('works/ratings', { workId })).body.count).toBe(0);
 			expect((await api('works/ratings', { workId: detail.id })).body.count).toBe(1);
 			const original = (await api('works/rate', vote, bob)).body;
@@ -1564,6 +1704,39 @@ describe('community upgrade', () => {
 			neo.episode_count = 12;
 			const second = await add('neodb');
 			expect(await add('bangumi')).toBe(second);
+			const sourceUrl = 'https://bgm.tv/subject/' + bgm.id;
+			const [source] = await db.query<{ id: string }[]>('SELECT id FROM community_work WHERE "sourceUrl" = $1', [sourceUrl]);
+			const role = { id: 47, name: '星月', original: '月', main: true, actors: [], summary: '', image: '' };
+			const schedule = { checkedAt: new Date().toISOString(), dates: [{ n: 1, day: '2025-02-03' }] };
+			await db.query('UPDATE community_work SET "castData" = $2, "episodeSchedule" = $3 WHERE id = $1', [source.id, JSON.stringify([role]), schedule]);
+			await db.query('UPDATE community_work SET "castData" = $2 WHERE id = $1', [second, '[]']);
+			const show = async (id: string) => (await api('works/show', { workId: id, characterId: role.id })).body;
+			const combined = await show(source.id);
+			expect(combined).toEqual(await show(second!));
+			expect(combined).toMatchObject({ id: second, cast: [role], mediaInfo: '类型：animation · 制作：星空' });
+			expect(combined.schedule).toEqual(schedule.dates);
+			expect(combined.fieldSources).toEqual(expect.arrayContaining([
+				{ field: 'episodeSchedule', sourceUrl },
+				{ field: 'cast', sourceUrl }, { field: 'mediaInfo.制作', sourceUrl },
+			]));
+			for (const key of ['castData', 'lockedFields', 'matchState', 'episodeSchedule']) expect(combined).not.toHaveProperty(key);
+			await db.query('UPDATE community_work SET "lockedFields" = $2, "mediaInfo" = $3 WHERE id = $1', [second, ['mediaInfo'], '']);
+			expect((await show(second!)).mediaInfo).toBe('');
+			await db.query('UPDATE community_work SET "lockedFields" = $2 WHERE id = $1', [second, []]);
+			await db.query('UPDATE community_work SET visible = false WHERE id = $1', [source.id]);
+			expect(await show(second!)).toMatchObject({ mediaInfo: '', linkedSources: [], fieldSources: [], cast: [], schedule: [] });
+			expect((await api('works/show', { workId: source.id })).status).toBe(400);
+			await db.query('UPDATE community_work SET visible = true WHERE id = $1', [source.id]);
+			expect((await show(second!)).mediaInfo).toBe('制作：星空');
+			bgm.infobox = [{ key: '导演', value: '星河' }];
+			await repo.update({ provider: 'neodb' }, { nextRun: new Date(Date.now() + 60000) });
+			for (let i = 0; i < 2; i++) {
+				await db.query('UPDATE community_work SET "syncedAt" = $2 WHERE id = $1', [source.id, new Date(0)]);
+				await repo.update({ provider: 'bangumi' }, { enabled: true, nextRun: new Date(0) });
+				await service.run();
+				expect(await show(second!)).toMatchObject({ mediaInfo: '导演：星河 · 制作：星空', cast: [role], count: 0 });
+			}
+			await db.query('UPDATE community_work SET "syncedAt" = $2 WHERE id = $1', [source.id, new Date(0)]);
 			bgm.eps = 18;
 			await repo.update({ provider: 'bangumi' }, { enabled: true, nextRun: new Date(0) });
 			await repo.update({ provider: 'neodb' }, { nextRun: new Date(Date.now() + 60000) });
@@ -1571,6 +1744,7 @@ describe('community upgrade', () => {
 			const flagged = (await api('admin/work-links', { state: 'pending', query: '星辰月光' }, rootUser)).body;
 			expect(flagged).toHaveLength(1);
 			expect(flagged[0].target?.id).toBe(second);
+			expect(await show(second!)).toMatchObject({ mediaInfo: '', linkedSources: [], cast: [], fieldSources: [] });
 		} finally {
 			await repo.delete({ provider: 'bangumi' });
 			await repo.delete({ provider: 'neodb' });

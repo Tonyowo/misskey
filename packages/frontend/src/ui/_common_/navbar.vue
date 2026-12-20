@@ -38,8 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</component>
 			</template>
-			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts.more" type="button" :aria-label="i18n.ts.more" class="_button" :class="$style.item" data-testid="navigation-more" @click="more">
-				<i class="ti ti-fw" :class="[$style.itemIcon, community ? 'ti-layout-grid' : 'ti-grid-dots']" aria-hidden="true"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
+			<button v-if="!withFooter && !prefer.r.communityDesktopNavigation.value" v-tooltip.noDelay.right="i18n.ts.more" type="button" :aria-label="i18n.ts.more" class="_button" :class="$style.item" data-testid="navigation-more" @click="more">
+				<i class="ti ti-fw ti-grid-dots" :class="$style.itemIcon" aria-hidden="true"></i><span :class="$style.itemText">{{ i18n.ts.more }}</span>
 				<span v-if="$i?.hasUnreadAnnouncement && !menu.includes('announcements')" :class="$style.itemIndicator" aria-hidden="true"><i class="_indicatorCircle"></i></span>
 			</button>
 			<div :class="$style.divider"></div>
@@ -135,10 +135,11 @@ const props = defineProps<{
 
 const community = computed(() => !props.asDrawer && prefer.r.communityDesktopNavigation.value);
 const modeLabel = computed(() => store.r.darkMode.value ? i18n.ts._communityLayout.lightMode : i18n.ts._communityLayout.darkMode);
+const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const mobileLayout = inject('communityMobileLayout', ref(false));
 const withFooter = computed(() => Boolean(props.asDrawer && mobileLayout.value));
 const menu = computed(() => {
-	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value);
+	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value, sidebarSearch.value);
 	// The vertical navigation already has a dedicated composer.
 	if (withFooter.value || !items.includes('publish')) return items;
 	return items.filter(item => item !== 'publish')
@@ -173,7 +174,8 @@ function toggleIconOnly() {
 
 const section = computed(() => {
 	const route = router.currentRef.value;
-	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, route.props.get('initialTab') === 'events');
+	const tab = route.props.get('initialTab');
+	return navigationSection(route.route.path, menu.value, !!$i && route.props.get('acct') === $i.username, tab === 'events', typeof tab === 'string' ? tab : undefined);
 });
 
 async function openAccountMenu(ev: MouseEvent) {

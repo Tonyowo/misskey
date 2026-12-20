@@ -55,6 +55,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</details>
 		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
 		<template v-else>
+			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
+				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<strong :class="$style.grow">{{ labels.recent }}</strong>
@@ -123,8 +126,7 @@ const tabs = computed(() => [
 	...notesSearchAvailable.value ? [{ key: 'notes', title: i18n.ts.notes }] : [],
 	...usersSearchAvailable.value ? [{ key: 'users', title: i18n.ts.users }] : [],
 	{ key: 'topics', title: i18n.ts._community.topic },
-	{ key: 'channels', title: i18n.ts.channel },
-	...$i?.policies.chatAvailability === 'available' ? [{ key: 'groups', title: labels.groups }] : [],
+	{ key: 'works', title: i18n.ts._communityWorks.works },
 ]);
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
 const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');

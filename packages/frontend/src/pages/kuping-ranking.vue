@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XCover :work="work"/>
 				<div :class="$style.copy">
 					<strong>{{ work.title }}</strong>
-					<small>{{ [work.categoryName, work.year || ''].filter(Boolean).join(' · ') }}</small>
+					<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
 					<span v-if="mediaLine(work.mediaInfo) || work.aliases || work.description" class="_nowrap">{{ mediaLine(work.mediaInfo) || work.aliases || work.description }}</span>
 				</div>
 				<div :class="$style.value">
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-for="work in suggestions" :key="work.id" :to="'/works/' + work.id">
 					<XCover :work="work"/>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-					<small>{{ [work.categoryName, work.year || ''].filter(Boolean).join(' · ') }}</small>
+					<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
 				</MkA>
 			</div>
 		</section>
@@ -92,7 +92,7 @@ import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
-import { catalogueCategories } from '@/utility/interest-directory.js';
+import { catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';

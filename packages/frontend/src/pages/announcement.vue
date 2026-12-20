@@ -32,9 +32,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<h2 :class="[frame.heading, ui.heading]">{{ active ? labels.joinInstructions : i18n.ts._communityGrowth.details }}</h2>
 			<div :class="ui.description"><Mfm :text="instructions" class="_selectable"/></div>
 		</template>
-		<MkButton v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)">{{ i18n.ts.gotIt }}</MkButton>
-		<MkA v-if="!active || (!topic && !channel)" class="_link" to="/explore#events">{{ i18n.ts._communityGrowth.unavailable }}</MkA>
-		<MkA v-if="active && channel" :class="ui.primary" :to="'/channels/' + channel">{{ i18n.ts.channel }}</MkA>
+		<MkButton v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)">{{ i18n.ts._communityGuide.markRead }}</MkButton>
+		<MkA v-if="!active || !topic" class="_link" to="/explore#events">{{ i18n.ts._communityGrowth.unavailable }}</MkA>
 		<template v-if="topic && works">
 			<button v-if="active" :disabled="joining" class="_button" :class="ui.primary" @click="join">{{ labels.joinWithTopic }}</button>
 			<XEventEpisode v-if="episode && active" :key="topic" :tag="topic" :episode="episode"/>
@@ -59,44 +58,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</div>
 </PageWithHeader>
-<PageWithHeader v-else :actions="headerActions" :tabs="headerTabs">
-	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<Transition
-			:enterActiveClass="prefer.s.animation ? $style.fadeEnterActive : ''"
-			:leaveActiveClass="prefer.s.animation ? $style.fadeLeaveActive : ''"
-			:enterFromClass="prefer.s.animation ? $style.fadeEnterFrom : ''"
-			:leaveToClass="prefer.s.animation ? $style.fadeLeaveTo : ''"
-			mode="out-in"
-		>
-			<div v-if="announcement" :key="announcement.id" class="_panel" :class="$style.announcement">
-				<div v-if="announcement.forYou" :class="$style.forYou"><i class="ti ti-pin"></i> {{ i18n.ts.forYou }}</div>
-				<div :class="$style.header">
-					<span v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" style="margin-right: 0.5em;">🆕</span>
-					<span style="margin-right: 0.5em;">
-						<i v-if="announcement.icon === 'info'" class="ti ti-info-circle"></i>
-						<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warnText, var(--MI_THEME-warn));"></i>
-						<i v-else-if="announcement.icon === 'error'" class="ti ti-circle-x" style="color: var(--MI_THEME-error);"></i>
-						<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);"></i>
-					</span>
-					<Mfm :text="announcement.title" class="_selectable"/>
+<PageWithHeader v-else>
+	<template #header>
+		<MkProfileHeader :title="i18n.ts._communityGuide.news" fallback="/announcements">
+			<MkA to="/announcements" :aria-label="i18n.ts.announcements" :title="i18n.ts.announcements"><i class="ti ti-list-details" aria-hidden="true"></i></MkA>
+		</MkProfileHeader>
+	</template>
+	<div :class="feed.feed">
+		<article v-if="announcement" :key="announcement.id" class="_panel" :class="$style.article">
+			<header>
+				<div :class="$style.meta">
+					<span v-if="announcement.forYou"><i class="ti ti-pin" aria-hidden="true"></i> {{ i18n.ts.forYou }}</span>
+					<span v-else-if="announcement.icon === 'warning' || announcement.icon === 'error'" :class="$style.warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ i18n.ts.announcements }}</span>
+					<span v-else><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts.announcements }}</span>
+					<MkTime :time="announcement.createdAt" mode="absolute"/>
 				</div>
-				<div :class="$style.content">
-					<Mfm :text="announcement.text" class="_selectable"/>
-					<img v-if="announcement.imageUrl" :src="announcement.imageUrl"/>
-					<div style="margin-top: 8px; opacity: 0.7; font-size: 85%;">
-						{{ i18n.ts.createdAt }}: <MkTime :time="announcement.createdAt" mode="detail"/>
-					</div>
-					<div v-if="announcement.updatedAt" style="opacity: 0.7; font-size: 85%;">
-						{{ i18n.ts.updatedAt }}: <MkTime :time="announcement.updatedAt" mode="detail"/>
-					</div>
-				</div>
-				<div v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" :class="$style.footer">
-					<MkButton primary :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check"></i> {{ i18n.ts.gotIt }}</MkButton>
-				</div>
-			</div>
-			<MkError v-else-if="error" @retry="_fetch_()"/>
-			<MkLoading v-else/>
-		</Transition>
+				<h1 class="_selectable"><Mfm :text="announcement.title" plain/></h1>
+			</header>
+			<img v-if="announcement.imageUrl && !prefer.s.dataSaver.media" :src="announcement.imageUrl" alt="" referrerpolicy="no-referrer"/>
+			<div class="_selectable" :class="$style.copy"><Mfm :text="announcement.text"/></div>
+			<small v-if="announcement.updatedAt">{{ i18n.ts.updatedAt }} · <MkTime :time="announcement.updatedAt" mode="absolute"/></small>
+			<footer>
+				<MkA to="/announcements#past"><i class="ti ti-archive" aria-hidden="true"></i> {{ i18n.ts.pastAnnouncements }}</MkA>
+				<MkButton v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" primary rounded :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._communityGuide.markRead }}</MkButton>
+			</footer>
+		</article>
+		<MkError v-else-if="error" @retry="_fetch_()"/>
+		<MkLoading v-else/>
 	</div>
 </PageWithHeader>
 </template>
@@ -107,6 +95,7 @@ import * as Misskey from 'misskey-js';
 import XAlbum from './event-album.vue';
 import XEventEpisode from './event-episode.vue';
 import ui from './discovery.module.scss';
+import feed from './community-feed.module.scss';
 import frame from './library/library.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import MkNoteMediaGrid from '@/components/MkNoteMediaGrid.vue';
@@ -115,7 +104,7 @@ import { Paginator } from '@/utility/paginator.js';
 import MkNote from '@/components/MkNote.vue';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { parseEpisode } from '@/utility/watchlist.js';
-import { eventChannel, eventTopic, isCommunityEvent } from '@/utility/community-growth.js';
+import { eventTopic, isCommunityEvent } from '@/utility/community-growth.js';
 import { topicPath } from '@/utility/community-topics.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
@@ -138,8 +127,7 @@ const path = computed(() => props.announcementId);
 
 const labels = i18n.ts._communityDiscovery;
 const event = computed(() => announcement.value && (isCommunityEvent(announcement.value) || announcement.value.eventTarget != null) ? announcement.value : null);
-const channel = computed(() => event.value && eventChannel(event.value.text, event.value.eventTarget));
-const topic = computed(() => event.value && !channel.value ? eventTopic(event.value.text, event.value.eventTarget) : null);
+const topic = computed(() => event.value ? eventTopic(event.value.text, event.value.eventTarget) : null);
 const album = computed(() => event.value?.eventTarget?.startsWith('album:'));
 const albumRefresh = ref(0);
 watch(path, () => { albumRefresh.value = 0; });
@@ -226,10 +214,6 @@ async function read(target: Misskey.entities.Announcement) {
 
 watch(() => path.value, _fetch_, { immediate: true });
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	needWideArea: !!event.value,
 	title: announcement.value ? announcement.value.title : i18n.ts.announcements,
@@ -246,43 +230,66 @@ definePage(() => ({
 	flex-wrap: wrap;
 	a { font-size: 13px; font-weight: normal; overflow-wrap: anywhere; }
 }
-.fadeEnterActive,
-.fadeLeaveActive {
-	transition: opacity 0.125s ease;
-}
-.fadeEnterFrom,
-.fadeLeaveTo {
-	opacity: 0;
-}
+.article {
+	--inset: clamp(18px, 4vw, 36px);
+	padding: var(--inset);
+	box-shadow: var(--home-shadow);
+	overflow-wrap: anywhere;
 
-.announcement {
-	padding: 16px;
-}
+	h1 {
+		font-size: clamp(1.35rem, 3vw, 1.75rem);
+		letter-spacing: .01em;
+		line-height: 1.42;
+		margin: 16px 0 0;
+		color: var(--home-ink, var(--MI_THEME-fg));
+	}
 
-.forYou {
-	display: flex;
-	align-items: center;
-	line-height: 24px;
-	font-size: 90%;
-	white-space: pre;
-	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
-}
-
-.header {
-	margin-bottom: 16px;
-	font-weight: bold;
-	font-size: 120%;
-}
-
-.content {
 	> img {
 		display: block;
-		max-height: 300px;
 		max-width: 100%;
+		max-height: 40dvh;
+		margin: 24px auto 0;
+		border-radius: var(--MI-radius);
+	}
+
+	> small { display: block; margin-top: 20px; opacity: .75; }
+
+	footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 20px;
+		padding-top: 18px;
+		border-top: 1px solid var(--MI_THEME-divider);
+		a { display: inline-flex; gap: 7px; align-items: center; min-height: 44px; font-size: .93rem; }
+		a:hover { color: var(--MI_THEME-accent); }
 	}
 }
 
-.footer {
-	margin-top: 16px;
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	font-size: .86rem;
+	color: var(--home-muted, var(--MI_THEME-fg));
+	> span {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+		padding: 5px 10px;
+		border-radius: 999px;
+	}
+	> .warning { color: var(--MI_THEME-warnText, var(--MI_THEME-warn)); background: var(--MI_THEME-warnBg); }
+}
+
+.copy {
+	margin-top: 22px;
+	line-height: 1.8;
+	font-size: 1.02rem;
 }
 </style>

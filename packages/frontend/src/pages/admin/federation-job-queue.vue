@@ -68,6 +68,6 @@ const headerTabs = computed(() => [{
 
 definePage(() => ({
 	title: i18n.ts.federationJobs,
-	icon: 'ti ti-clock-play',
+	icon: 'ti ti-list-check',
 }));
 </script>

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section class="_panel" :class="$style.card">
 	<div :class="$style.row">
-		<h2><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ labels.discuss }}</h2>
+		<h2><i class="ti ti-playlist" aria-hidden="true"></i> {{ labels.discuss }}</h2>
 		<button type="button" class="_button" :class="$style.more" :aria-expanded="expanded" @click="toggle">
 			{{ work.total ? fmt.expandEpisodes({ n: count }) : i18n.ts.all }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>

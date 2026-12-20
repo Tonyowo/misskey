@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			decoding="async"
 			:alt="image.comment || image.name"
 			:title="image.comment || image.name"
-			:class="$style.image"
+			:class="[$style.image, cover && $style.fill]"
 			:data-marker="marker"
 			@error="failed = true"
 		/>
@@ -74,12 +74,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.indicators">
 			<div v-if="['image/gif', 'image/apng'].includes(image.type)" :class="$style.indicator">GIF</div>
 			<div v-if="tall" :class="$style.indicator">{{ i18n.ts._communityContent.tall }}</div>
-			<div v-if="showControls && image.comment" :class="$style.indicator">ALT</div>
+			<div v-if="!cover && image.comment" :class="$style.indicator">ALT</div>
 			<div v-if="image.isSensitive" :class="$style.indicator" style="color: var(--MI_THEME-warn);" :title="i18n.ts.sensitive"><i class="ti ti-eye-exclamation"></i></div>
 		</div>
-		<span v-if="positionLabel" :class="[$style.indicator, $style.position, { [$style.coverBadge]: coverBadge }]"><i v-if="coverBadge" class="ti ti-photo" aria-hidden="true"></i>{{ positionLabel }}</span>
+		<span v-if="positionLabel" :class="[$style.indicator, $style.position]">{{ positionLabel }}</span>
 		<button v-if="showControls" data-timeline-menu :aria-label="i18n.ts.more" :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="openFileMenu($event, false)"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
-		<button v-if="showControls" :aria-label="i18n.ts.hide" :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
+		<button v-if="showControls || (controls && image.isSensitive)" :aria-label="i18n.ts.hide" :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</template>
 </div>
 </template>
@@ -108,7 +108,6 @@ const props = withDefaults(defineProps<{
 	controls?: boolean;
 	showControls?: boolean;
 	positionLabel?: string;
-	coverBadge?: boolean;
 	marker?: string;
 }>(), {
 	cover: false,
@@ -257,19 +256,7 @@ defineExpose<MediaComponentExposes>({
 
 .visible {
 	position: relative;
-	//box-shadow: 0 0 0 1px var(--MI_THEME-divider) inset;
 	background: var(--MI_THEME-bg);
-	background-size: 16px 16px;
-}
-
-html[data-color-scheme=dark] .visible {
-	--c: rgb(255 255 255 / 2%);
-	background-image: linear-gradient(45deg, var(--c) 16.67%, var(--MI_THEME-bg) 16.67%, var(--MI_THEME-bg) 50%, var(--c) 50%, var(--c) 66.67%, var(--MI_THEME-bg) 66.67%, var(--MI_THEME-bg) 100%);
-}
-
-html[data-color-scheme=light] .visible {
-	--c: rgb(0 0 0 / 2%);
-	background-image: linear-gradient(45deg, var(--c) 16.67%, var(--MI_THEME-bg) 16.67%, var(--MI_THEME-bg) 50%, var(--c) 50%, var(--c) 66.67%, var(--MI_THEME-bg) 66.67%, var(--MI_THEME-bg) 100%);
 }
 
 .menu {
@@ -385,17 +372,7 @@ html[data-color-scheme=light] .visible {
 	object-position: center;
 }
 
-.position.coverBadge {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 3px 7px;
-	inset: auto 10px 10px auto;
-	font-size: .86rem;
-	font-weight: 400;
-	background: rgb(12 31 48 / 75%);
-	color: white;
-
-	i { font-size: 14px; }
+.image.fill {
+	object-fit: cover;
 }
 </style>

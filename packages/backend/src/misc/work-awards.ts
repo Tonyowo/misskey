@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import type { EntityManager } from 'typeorm';
 import { scoreDecisions } from '@/misc/work-ratings.js';
 
@@ -18,8 +19,8 @@ export const periodVotes = `WITH ${scoreDecisions}, sources AS (
 	JOIN "user" u ON u.id = e."userId" AND NOT u."isDeleted" AND NOT u."isSuspended" AND NOT u."isBot"
 	JOIN community_work s ON s.id = e."workId" AND s.visible AND s."matchState" <> 'pending'
 	JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
-		AND w.visible AND w."matchState" IN ('single', 'separate')
-	WHERE ($1::varchar IS NULL OR w.category = $1 OR w.parent = $1)
+		AND w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
+	WHERE ($1::varchar IS NULL OR ${catalogueCategory('w')} = $1)
 		AND NOT e.baseline AND e."createdAt" >= $2 AND e."createdAt" < $3
 	ORDER BY s.id, e."userId", e."createdAt" DESC, e.id
 ), latest AS (
@@ -43,7 +44,7 @@ export function awardWindow(now: number, year = new Date(now + beijing).getUTCFu
 export async function nominees(manager: EntityManager, window: ReturnType<typeof awardWindow>, category: string | null = null) {
 	return manager.query<{ id: string; category: string; average: number; count: number }[]>(periodVotes + `
 		, pool AS (
-			SELECT primary_id AS id, COALESCE(NULLIF(w.parent, ''), w.category) AS category,
+			SELECT primary_id AS id, ${catalogueCategory('w')} AS category,
 				COUNT(*)::int AS count, SUM(score) AS total
 			FROM latest JOIN community_work w ON w.id = primary_id
 			WHERE score > 0 GROUP BY primary_id, w.id
@@ -52,3 +53,15 @@ export async function nominees(manager: EntityManager, window: ReturnType<typeof
 		FROM pool WHERE count >= ${minimum}
 		ORDER BY category, count DESC, total DESC, id`, [category, window.start, window.end]);
 }
+
+// Older ballots used the shared screen category. Prefer an explicit ballot
+// when both formats exist, without changing records during a read.
+export const awardBallots = `WITH mapped AS (
+	SELECT v.*, CASE WHEN v.category = 'screen' AND w.category IN ('film', 'tv')
+		THEN w.category ELSE v.category END AS kind
+	FROM work_award_vote v JOIN community_work w ON w.id = v."workId"
+	WHERE v.year = $1 AND ($2::varchar IS NULL OR v."userId" = $2)
+), ballots AS (
+	SELECT DISTINCT ON ("userId", kind) "userId", "workId", kind AS category
+	FROM mapped ORDER BY "userId", kind, (category = kind) DESC
+)`;

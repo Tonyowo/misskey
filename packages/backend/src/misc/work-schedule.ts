@@ -5,6 +5,7 @@
 
 import type { DataSource } from 'typeorm';
 import type { MiCommunityWork } from '@/models/CommunityWork.js';
+import { compatibleEdition, type Edition } from './work-details.js';
 import { record, releaseDay } from './work-source.js';
 
 export const scheduleSchema = {
@@ -83,25 +84,31 @@ export async function bangumiSchedule(subject: string, request: (url: string) =>
 export async function workSchedules(db: DataSource, works: Pick<MiCommunityWork, 'id' | 'episodes' | 'nextEpisodeDate' | 'total'>[]) {
 	const result = new Map<string, Snapshot & { guide: { n: number; day: string; title: string }[] }>();
 	if (!works.length) return result;
-	const sources = await db.query<{ id: string; snapshot: Snapshot }[]>(`
-		SELECT w.id, s."episodeSchedule" AS snapshot
+	const sources = await db.query<{ id: string; own: boolean; snapshot: Snapshot; main: Edition; source: Edition }[]>(`
+		SELECT w.id, s.id = w.id AS own, s."episodeSchedule" AS snapshot,
+			json_build_object('title', w.title, 'category', w.category, 'year', w.year, 'total', w.total, 'mediaInfo', w."mediaInfo") AS main,
+			json_build_object('title', s.title, 'category', s.category, 'year', s.year, 'total', s.total, 'mediaInfo', s."mediaInfo") AS source
 		FROM community_work w JOIN community_work s ON (s.id = w.id OR (s."matchState" = 'linked' AND s."matchId" = w.id))
 		WHERE w.id = ANY($1::uuid[]) AND w.visible AND w."matchState" IN ('single', 'separate')
 			AND w.category = 'anime' AND s.visible AND s.category = 'anime'
 			AND s."sourceUrl" LIKE 'https://bgm.tv/subject/%' AND s."episodeSchedule" IS NOT NULL
 		ORDER BY w.id, (s.id = w.id) DESC, s.id`, [works.map(w => w.id)]);
 	const byId = new Map(works.map(w => [w.id, w]));
-	for (const { id, snapshot } of sources) {
+	for (const { id, own, snapshot, main, source } of sources) {
 		const work = byId.get(id)!;
-		if (result.has(id)) continue;
-		const dates = snapshot.dates.filter(({ n, day }) => n > work.episodes && (!work.total || n <= work.total) &&
-			(!work.nextEpisodeDate || (n > work.episodes + 1 && day >= work.nextEpisodeDate)));
-		const days = new Map(snapshot.dates.map(ep => [ep.n, ep.day]));
-		const numbers = new Set([...days.keys(), ...Object.keys(snapshot.titles ?? {}).map(Number)]);
-		const guide = [...numbers].filter(n => Number.isInteger(n) && n > 0 && n <= (work.total || 9999))
-			.sort((a, b) => a - b)
-			.map(n => ({ n, day: days.get(n) ?? '', title: snapshot.titles?.[n] ?? '' }));
-		result.set(id, { checkedAt: snapshot.checkedAt, dates, guide });
+		if (result.has(id) || (!own && !compatibleEdition(main, source))) continue;
+		result.set(id, scheduleDetails(work, snapshot));
 	}
 	return result;
+}
+
+export function scheduleDetails(work: Pick<MiCommunityWork, 'episodes' | 'nextEpisodeDate' | 'total'>, snapshot: Snapshot) {
+	const dates = snapshot.dates.filter(({ n, day }) => n > work.episodes && (!work.total || n <= work.total) &&
+		(!work.nextEpisodeDate || (n > work.episodes + 1 && day >= work.nextEpisodeDate)));
+	const days = new Map(snapshot.dates.map(ep => [ep.n, ep.day]));
+	const numbers = new Set([...days.keys(), ...Object.keys(snapshot.titles ?? {}).map(Number)]);
+	const guide = [...numbers].filter(n => Number.isInteger(n) && n > 0 && n <= (work.total || 9999))
+		.sort((a, b) => a - b)
+		.map(n => ({ n, day: days.get(n) ?? '', title: snapshot.titles?.[n] ?? '' }));
+	return { checkedAt: snapshot.checkedAt, dates, guide };
 }

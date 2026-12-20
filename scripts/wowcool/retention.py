@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 DAY = 86400
+GRACE = 7 * DAY
 ANCHOR = '74018e7e0a306f2c20a06e32e40a24be15b6bb805b0352d6bbe4b03995903893'
 P = Path.home() / 'wowcool-prep/rc2'
 V = Path.home() / 'wowcool-releases/341f6c47d662/built/_frontend_vite_'
@@ -114,8 +115,13 @@ def archive_hashes(directory):
     # Stream only. Never extract a path supplied by a tar header.
     with tarfile.open(archive, 'r|xz') as t:
         for item in t:
-            if item.isfile() and item.name.endswith(('.css', '.js')):
-                hashes[item.name] = digest(t.extractfile(item).read())
+            if item.name.endswith(('.css', '.js')):
+                require(item.name not in hashes, 'duplicate archive path')
+                if item.isfile():
+                    hashes[item.name] = digest(t.extractfile(item).read())
+                elif item.islnk():
+                    require(item.linkname in hashes, 'unknown archive link')
+                    hashes[item.name] = hashes[item.linkname]
     return hashes
 
 
@@ -172,7 +178,7 @@ def run(root, vite, live, anchor, apply=False, now=None):
         d, _, activated, _ = records[key]
         replaced = records[order[i - 1]][2] if i else now
         require(activated <= replaced <= now, 'invalid activation order')
-        if i < 3 or replaced > now - 30 * DAY or d.name not in known:
+        if i < 3 or replaced > now - GRACE or d.name not in known:
             keep.append(d)
             files, _, _ = inventory(d)
             protected.update(map(base, files))
@@ -203,6 +209,32 @@ def run(root, vite, live, anchor, apply=False, now=None):
     for d in reversed(expired):
         files, _, _ = inventory(d)
         backup = None
+        # Count only paths in this exact release, never assume extra links are ours.
+        siblings = {}
+        checked = {}
+        for k, sha in files.items():
+            if k.endswith(('.js', '.css')):
+                siblings.setdefault(sha, []).append(k)
+
+        def accounted(st, sha, ext):
+            if st[4] == (1 if ext else 2):
+                return True
+            key = (sha, ext)
+            if key not in checked:
+                counts = {}
+                for sibling in siblings[sha]:
+                    if sibling + ext not in files:
+                        continue
+                    candidate = d / 'candidate' / sibling
+                    public = vite / (sibling + ext)
+                    if not candidate.exists() or not public.exists():
+                        continue
+                    inode = stamp(public)[:2]
+                    if ext or stamp(candidate)[:2] == inode:
+                        counts[inode] = counts.get(inode, 0) + (1 if ext else 2)
+                checked[key] = counts
+            return checked[key].get(st[:2]) == st[4]
+
         for name, expected in files.items():
             if len(plans) >= BATCH:
                 break
@@ -212,7 +244,7 @@ def run(root, vite, live, anchor, apply=False, now=None):
             if not src.exists() or not copy.exists():
                 continue
             pair = stamp(src)
-            if pair[4] != 2 or pair != stamp(copy) or src.stat().st_mtime > now - 30 * DAY:
+            if pair != stamp(copy) or not accounted(pair, expected, '') or src.stat().st_mtime > now - GRACE:
                 continue
             if backup is None:
                 backup = archive_hashes(d)
@@ -223,7 +255,7 @@ def run(root, vite, live, anchor, apply=False, now=None):
                 side = vite / (name + ext)
                 if side.exists():
                     st = stamp(side)
-                    if name + ext not in files or st[4] != 1 or side.stat().st_mtime > now - 30 * DAY:
+                    if name + ext not in files or not accounted(st, expected, ext) or side.stat().st_mtime > now - GRACE:
                         break
                     group.append((side, st))
             else:
@@ -256,17 +288,20 @@ def run(root, vite, live, anchor, apply=False, now=None):
     if not apply:
         return len(plans)
     deleted = 0
+    removed_links = {}
     for start in range(0, len(plans), 250):
         guard()
         busy = open_files()
         guard()
         for name, group in plans[start:start + 250]:
-            if any(str(p) in busy or stamp(p) != st for p, st in group):
+            if any(str(p) in busy or stamp(p) != (*st[:4], st[4] - removed_links.get(st[:2], 0))
+                   for p, st in group):
                 continue
             if name is not None:
                 require(name not in protected, 'protected asset')
-            for p, _ in group:
+            for p, st in group:
                 p.unlink()
+                removed_links[st[:2]] = removed_links.get(st[:2], 0) + 1
             deleted += 1
         time.sleep(0.1)
     guard()

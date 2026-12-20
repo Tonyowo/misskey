@@ -92,6 +92,9 @@ import { MiWorkScoreDecision } from '@/models/WorkScoreDecision.js';
 import { MiWorkInteraction } from '@/models/WorkInteraction.js';
 import { MiWorkRating } from '@/models/WorkRating.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
+import { MiCommunityPerson } from '@/models/CommunityPerson.js';
+import { MiCommunityWorkVoiceHistory } from '@/models/CommunityWorkVoiceHistory.js';
+import { MiCommunityWorkCredit } from '@/models/CommunityWorkCredit.js';
 import { MiChatMessageReceipt } from '@/models/ChatMessageReceipt.js';
 import { MiChatMessage } from '@/models/ChatMessage.js';
 import { MiChatRoomBan } from '@/models/ChatRoomBan.js';
@@ -278,6 +281,9 @@ export const entities = [
 	MiWorkInteraction,
 	MiWorkRating,
 	MiCommunityWork,
+	MiCommunityPerson,
+	MiCommunityWorkCredit,
+	MiCommunityWorkVoiceHistory,
 	MiChatMessageReceipt,
 	MiChatRoomBan,
 	MiChatRoom,

@@ -94,6 +94,6 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.files,
-	icon: 'ti ti-cloud',
+	icon: 'ti ti-file-stack',
 }));
 </script>

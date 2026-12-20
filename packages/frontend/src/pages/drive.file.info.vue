@@ -240,6 +240,7 @@ onMounted(_fetch_);
 }
 
 .image [data-media-layout="single"] {
+	width: 100% !important;
 	height: auto;
 	grid-template-rows: minmax(0, 1fr) !important;
 	aspect-ratio: 1.96 !important;

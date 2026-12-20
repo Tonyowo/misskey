@@ -131,7 +131,7 @@ export class ApInboxService {
 
 		// ついでにリモートユーザーの情報が古かったら更新しておく
 		const actorUri = actor.uri;
-		if (actorUri && !this.staleActorRefreshes.has(actorUri)
+		if (actorUri && this.utilityService.isFederationAllowedUri(actorUri) && !this.staleActorRefreshes.has(actorUri)
 			&& (actor.lastFetchedAt == null || Date.now() - actor.lastFetchedAt.getTime() > 1000 * 60 * 60 * 24)) {
 			this.staleActorRefreshes.add(actorUri);
 			setImmediate(async () => {

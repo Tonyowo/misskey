@@ -4,6 +4,7 @@
  */
 
 import { Brackets, In, IsNull, Not } from 'typeorm';
+import { limitedFederation } from '@/misc/limited-federation.js';
 import { Injectable, Inject } from '@nestjs/common';
 import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import type { MiNote, IMentionedRemoteUsers } from '@/models/Note.js';
@@ -192,6 +193,14 @@ export class NoteDeleteService {
 
 	@bindThis
 	private async deliverToConcerned(user: { id: MiLocalUser['id']; host: null; }, note: MiNote, content: any, remoteUsers: MiRemoteUser[]) {
+		if (limitedFederation(this.meta)) {
+			const manager = this.apDeliverManagerService.createDeliverManager(user, content, true);
+			for (const peer of await this.getMentionedRemoteUsers(note)) {
+				if (peer.host != null && note.mentions.includes(peer.id)) manager.addDirectRecipe(peer);
+			}
+			await manager.execute();
+			return;
+		}
 		this.apDeliverManagerService.deliverToFollowers(user, content);
 		this.relayService.deliverToRelays(user, content);
 		this.apDeliverManagerService.deliverToUsers(user, content, [

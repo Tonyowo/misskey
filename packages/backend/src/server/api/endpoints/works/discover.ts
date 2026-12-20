@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { MiMeta } from '@/models/Meta.js';
@@ -72,16 +73,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				recent AS (
 					${hotWorks} LIMIT 5
 				), catalogue AS (
-					SELECT id, category, parent, featured, position, "releaseDate" AS day, cover <> '' AS illustrated
-					FROM community_work WHERE visible AND "matchState" IN ('single', 'separate')
+					SELECT id, ${catalogueCategory('w')} AS category, featured, position, "releaseDate" AS day, cover <> '' AS illustrated
+					FROM community_work w WHERE ${catalogueCategory('w')} IS NOT NULL AND visible AND "matchState" IN ('single', 'separate')
 				), counts AS (
-					SELECT id, count(*)::int AS count FROM (
-						SELECT category AS id FROM catalogue UNION ALL
-						SELECT parent FROM catalogue WHERE parent <> '' AND parent <> category
-					) groups GROUP BY id
+					SELECT category AS id, count(*)::int AS count FROM catalogue GROUP BY category
 				), pool AS (
 					SELECT *, (now() AT TIME ZONE 'Asia/Shanghai')::date AS today FROM catalogue
-					WHERE ($1::varchar IS NULL OR category = $1 OR parent = $1)
+					WHERE ($1::varchar IS NULL OR category = $1)
 						AND id NOT IN (SELECT primary_id FROM recent)
 				), seasonal AS (
 					SELECT *, row_number() OVER (PARTITION BY category ORDER BY featured DESC, position, illustrated DESC, day DESC, id) AS slot

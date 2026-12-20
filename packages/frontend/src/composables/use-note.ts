@@ -11,8 +11,6 @@ import { shouldCollapsed } from '@@/js/collapsed.js';
 import { host } from '@@/js/config.js';
 import type { Ref } from 'vue';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
-import type { DI as DIType } from '@/di.js';
-import type { ExtractInjectedType } from '@/types/misc.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { WordMuteResult } from '@/utility/check-word-mute.js';
 import { pleaseLogin } from '@/utility/please-login.js';
@@ -65,7 +63,6 @@ export interface UseNoteElements {
 export interface UseNoteOptions {
 	inTimeline?: boolean;
 	tl_withSensitive?: Ref<boolean>;
-	inChannel?: ExtractInjectedType<typeof DIType['inChannel']>;
 	currentClip?: Ref<Misskey.entities.Clip | null> | null;
 	currentAntenna?: Ref<Misskey.entities.Antenna | null> | null;
 	forceCapture?: boolean;
@@ -109,7 +106,6 @@ export function useNote(
 ) {
 	const inTimeline = options.inTimeline ?? false;
 	const tl_withSensitive = options.tl_withSensitive ?? ref(true);
-	const inChannel = options.inChannel ?? null;
 	const currentClip = options.currentClip ?? null;
 	const currentAntenna = options.currentAntenna ?? null;
 
@@ -143,7 +139,7 @@ export function useNote(
 	// 基本状態
 	const isRenote = Misskey.note.isPureRenote(rawNote);
 	const appearNote = getAppearNote(rawNote) ?? rawNote;
-	const archived = computed(() => isArchived(appearNote.user.host, instance.federation));
+	const archived = computed(() => isArchived(appearNote.user.host, instance.federation, appearNote.canFederate));
 
 	// キャプチャ（ストリーム購読）
 	const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
@@ -177,7 +173,7 @@ export function useNote(
 	const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
 	const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? [], false));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
-	const canRenote = ['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id);
+	const canRenote = (!appearNote.channel || appearNote.channel.allowRenoteToExternal) && (['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id));
 	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	const renoteCollapsed = ref(prefer.s.collapseRenotes && isRenote && (($i && ($i.id === rawNote.userId || $i.id === appearNote.userId)) || ($appearNote.myReaction != null)));
 
@@ -249,7 +245,7 @@ export function useNote(
 
 	// 共通アクション関数群
 	async function renote() {
-		if (archived.value) return;
+		if (!canRenote || archived.value) return;
 		if (props.mock) return;
 		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
@@ -448,15 +444,6 @@ export function useNote(
 			icon: 'ti ti-info-circle',
 			to: notePage(rawNote),
 		}];
-
-		if (props.note.channelId != null && (inChannel == null || props.note.channelId !== inChannel.value)) {
-			menuItems.push({
-				type: 'link',
-				text: i18n.ts.viewRenotedChannel,
-				icon: 'ti ti-device-tv',
-				to: `/channels/${props.note.channelId}`,
-			});
-		}
 
 		menuItems.push(getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote));
 		menuItems.push({ type: 'divider' });

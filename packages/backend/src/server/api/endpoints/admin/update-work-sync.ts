@@ -8,6 +8,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
+import { catalogueIds } from '@/misc/work-catalogue.js';
 import { MiMeta } from '@/models/Meta.js';
 import { MiWorkSync, providers } from '@/models/WorkSync.js';
 import { ApiError } from '@/server/api/error.js';
@@ -54,7 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (ps.enabled && ps.provider === 'neodb' && !keywords) throw new ApiError(meta.errors.missingKeywords);
 			if (ps.enabled || ps.onDemand) {
 				const categories = (await this.db.manager.findOneOrFail(MiMeta, { where: {}, order: { id: 'DESC' } })).interestCategories ?? [];
-				const supported = ps.provider === 'bangumi' ? (ps.enabled ? ['anime'] : ['anime', 'manga', 'novel', 'music']) : ['anime', 'game', 'film', 'tv', 'book', 'music'];
+				const supported: readonly string[] = ps.provider === 'bangumi' ? ['anime'] : catalogueIds;
 				if (!categories.some(c => supported.includes(c.id) && !c.hidden && (!c.parent || categories.some(root => root.id === c.parent && !root.hidden)))) {
 					throw new ApiError(meta.errors.missingCategory);
 				}

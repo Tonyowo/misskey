@@ -7,10 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_gaps_s" :class="$style.panel">
 	<strong>{{ labels.target }}</strong>
 	<div class="_buttons">
-		<MkButton v-for="(label, key) in modes" :key="key" small rounded :primary="mode === key" @click="change(key)">{{ label }}</MkButton>
+		<MkButton v-for="(label, key) in modes" :key="key" small rounded :primary="mode === key && !legacyChannel" @click="change(key)">{{ label }}</MkButton>
 	</div>
 	<MkInput v-if="mode === 'topic' || mode === 'album'" v-model="input"><template #label>{{ i18n.ts._community.topic }}</template></MkInput>
-	<template v-if="mode === 'work' || mode === 'channel'">
+	<template v-if="mode === 'work'">
 		<MkInput v-model="query" @keydown.enter.prevent="search()">
 			<template #label>{{ i18n.ts.search }} · {{ modes[mode] }}</template>
 		</MkInput>
@@ -27,7 +27,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps_s" :class="$style.preview">
 		<small>{{ i18n.ts.preview }} · {{ existing ? i18n.ts._announcement.forExistingUsers : i18n.ts.public }} · {{ ends.replace('T', ' ') || labels.noDeadline }}</small>
 		<span v-if="target === '' && !busy" role="alert">{{ labels.invalid }}</span>
-		<MkA v-else-if="channel" class="_link" :to="'/channels/' + channel">/channels/{{ channel }}</MkA>
 		<template v-else-if="tag">
 			<MkA class="_link" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
 			<span v-if="preview?.initialCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ preview.initialCw }}</span>
@@ -49,16 +48,17 @@ import MkInput from '@/components/MkInput.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionLabel, discussionPost } from '@/utility/discussion-post.js';
-import { eventTopic, eventChannel } from '@/utility/community-growth.js';
+import { eventTopic } from '@/utility/community-growth.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
 import { episodeTag, parseEpisode } from '@/utility/watchlist.js';
 
 const props = defineProps<{ text: string; existing: boolean; ends: string }>();
 const value = defineModel<string | null>({ required: true });
 const labels = i18n.ts._communityGrowth;
-const modes = { legacy: labels.legacy, album: i18n.ts._communityEvent.call, topic: i18n.ts._community.topic, work: i18n.ts._communityWorks.work, channel: i18n.ts.channel };
+const modes = { legacy: labels.legacy, album: i18n.ts._communityEvent.call, topic: i18n.ts._community.topic, work: i18n.ts._communityWorks.work };
 const [kind, id, part] = value.value?.split(':') ?? [];
-const mode = ref<keyof typeof modes>(kind === 'topic' || kind === 'album' || kind === 'work' || kind === 'channel' ? kind : 'legacy');
+const mode = ref<keyof typeof modes>(kind === 'topic' || kind === 'album' || kind === 'work' ? kind : 'legacy');
+const legacyChannel = computed(() => value.value?.startsWith('channel:'));
 const input = ref(kind === 'topic' || kind === 'album' ? id : '');
 const number = ref(part ?? '');
 const query = ref('');
@@ -71,7 +71,7 @@ const busy = ref(false);
 let request = 0;
 
 function change(key: keyof typeof modes) {
-	if (key === mode.value) return;
+	if (key === mode.value && !legacyChannel.value) return;
 	request++;
 	value.value = key === 'legacy' ? null : '';
 	mode.value = key;
@@ -98,13 +98,11 @@ async function search(initial = false) {
 	rows.value = undefined;
 	try {
 		if (initial) {
-			const row = mode.value === 'work' ? workRow(await misskeyApi('works/show', { workId: id }))
-				: await misskeyApi('channels/show', { channelId: id });
-			if (request === current && !('isArchived' in row && row.isArchived)) selected.value = row;
+			const row = workRow(await misskeyApi('works/show', { workId: id }));
+			if (request === current) selected.value = row;
 		} else {
 			const params = { query: query.value.trim(), limit: 10 };
-			const results = mode.value === 'work' ? (await misskeyApi('works/search', params)).map(workRow)
-				: await misskeyApi('channels/search', { ...params, type: 'nameAndDescription' });
+			const results = (await misskeyApi('works/search', params)).map(workRow);
 			if (request === current) rows.value = results;
 		}
 	} catch {
@@ -114,20 +112,18 @@ async function search(initial = false) {
 	}
 }
 
-if (kind === 'work' || kind === 'channel') void search(true);
+if (kind === 'work') void search(true);
 const target = computed(() => {
-	if (mode.value === 'legacy') return null;
+	if (mode.value === 'legacy') return legacyChannel.value ? value.value : null;
 	if (mode.value === 'topic' || mode.value === 'album') {
 		const topic = topicName(input.value);
 		return topic && !/_ep[0-9]+$/.test(topic) ? mode.value + ':' + topic : '';
 	}
 	if (!selected.value) return '';
-	if (mode.value === 'channel') return 'channel:' + selected.value.id;
 	if (number.value && (!/^[1-9][0-9]{0,3}$/.test(number.value) || Number(number.value) > (selected.value.work?.episodes ?? 0))) return '';
 	return 'work:' + selected.value.id + (number.value ? ':' + number.value : '');
 });
 watch(target, next => { value.value = next; });
-const channel = computed(() => eventChannel(props.text, target.value));
 const tag = computed(() => {
 	const work = selected.value?.work;
 	if (work) return number.value ? episodeTag(work.tag, Number(number.value)) : work.tag;

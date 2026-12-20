@@ -336,6 +336,8 @@ watch(() => props.user.avatarBlurhash, () => {
 	top: -50%;
 	left: -50%;
 	width: 200%;
+	height: 200%;
+	object-fit: contain;
 	pointer-events: none;
 }
 

@@ -415,6 +415,7 @@ export const packedUserDetailedNotMeOnlySchema = {
 			nullable: false, optional: true,
 		},
 		//#region relations
+		canFederate: { type: 'boolean', nullable: false, optional: true },
 		isFollowing: {
 			type: 'boolean',
 			nullable: false, optional: true,

@@ -128,7 +128,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/announcements',
 		active: currentPage.value?.route.name === 'announcements',
 	}, {
-		icon: 'ti ti-cloud',
+		icon: 'ti ti-file-stack',
 		text: i18n.ts.files,
 		to: '/admin/files',
 		active: currentPage.value?.route.name === 'files',
@@ -192,7 +192,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/interests',
 		active: currentPage.value?.route.name === 'interests',
 	}, {
-		icon: 'ti ti-books',
+		icon: 'ti ti-file-settings',
 		text: i18n.ts._kuping.links,
 		to: '/admin/work-links',
 		active: currentPage.value?.route.name === 'work-links',
@@ -250,7 +250,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/email-settings',
 		active: currentPage.value?.route.name === 'email-settings',
 	}, {
-		icon: 'ti ti-database',
+		icon: 'ti ti-server',
 		text: i18n.ts._mediaManager.storage,
 		to: '/admin/storage',
 		active: currentPage.value?.route.name === 'storage',
@@ -283,7 +283,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/database',
 		active: currentPage.value?.route.name === 'database',
 	}, {
-		icon: 'ti ti-clock-play',
+		icon: 'ti ti-list-check',
 		text: i18n.ts.jobQueue,
 		to: '/admin/job-queue',
 		active: currentPage.value?.route.name === 'jobQueue',
@@ -367,19 +367,19 @@ function invite() {
 function adminLookup(ev: PointerEvent) {
 	os.popupMenu([{
 		text: i18n.ts.user,
-		icon: 'ti ti-user',
+		icon: 'ti ti-user-search',
 		action: () => {
 			lookupUser();
 		},
 	}, {
 		text: `${i18n.ts.user} (${i18n.ts.email})`,
-		icon: 'ti ti-user',
+		icon: 'ti ti-mail-search',
 		action: () => {
 			lookupUserByEmail();
 		},
 	}, {
 		text: i18n.ts.file,
-		icon: 'ti ti-cloud',
+		icon: 'ti ti-file-search',
 		action: () => {
 			lookupFile();
 		},

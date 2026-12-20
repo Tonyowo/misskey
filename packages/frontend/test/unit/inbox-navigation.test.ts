@@ -23,7 +23,7 @@ describe('unified conversation and notification navigation', () => {
 	test('the overflow cannot reintroduce notifications or a second conversation shortcut', () => {
 		const excluded = getOverflowExcludedItems(['messages']);
 		for (const item of ['messages', 'notifications', 'chat']) expect(excluded.has(item)).toBe(true);
-		expect(excluded.has('channels')).toBe(false);
+		expect(excluded.has('channels')).toBe(true);
 	});
 	test('a legacy chat shortcut excludes the message alias without hiding notifications', () => {
 		const excluded = getOverflowExcludedItems(['chat']);

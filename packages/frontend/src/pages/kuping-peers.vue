@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div ref="rootEl" :class="feed.feed">
 		<section class="_panel" :class="$style.banner">
-			<strong><i class="ti ti-users" aria-hidden="true"></i> {{ kp.peersLead }}</strong>
+			<strong><i class="ti ti-user-heart" aria-hidden="true"></i> {{ kp.peersLead }}</strong>
 			<p>{{ kp.peerRule }}</p>
 		</section>
 		<MkLoading v-if="loading && !peers.length"/>
@@ -132,7 +132,7 @@ onUnmounted(() => {
 	stop();
 	window.document.removeEventListener('visibilitychange', resume);
 });
-definePage(() => ({ title: kp.peersTitle, icon: 'ti ti-users' }));
+definePage(() => ({ title: kp.peersTitle, icon: 'ti ti-user-heart' }));
 </script>
 
 <style lang="scss" module>

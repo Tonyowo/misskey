@@ -5,7 +5,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { entities } from 'misskey-js';
-import { acknowledgeAnnouncement, pendingAnnouncementReads } from '@/utility/announcement-read.js';
+import { acknowledgeAnnouncement, noticePlacement, pendingAnnouncementReads } from '@/utility/announcement-read.js';
 
 const { user, request, confirm, toast } = vi.hoisted(() => ({
 	user: { id: 'viewer', unreadAnnouncements: [{ id: 'a' }, { id: 'b' }], hasUnreadAnnouncement: true },
@@ -54,4 +54,16 @@ test('a newly received announcement survives an in-flight acknowledgement', asyn
 	expect(await result).toBe(true);
 	expect(request).toHaveBeenCalledOnce();
 	expect(user.unreadAnnouncements).toEqual([{ id: 'b' }, { id: 'c' }]);
+});
+
+test('ordinary notices stay on home, urgent banners remain global and other surfaces keep their own notices', () => {
+	const notice = { ...a, id: 'home', display: 'banner' as const };
+	expect(noticePlacement(notice)).toBe('home');
+	expect(noticePlacement({ ...notice, icon: 'error' })).toBe('global');
+	expect(noticePlacement({ ...notice, icon: 'warning' })).toBe('global');
+	expect(noticePlacement({ ...notice, display: 'dialog' })).toBeNull();
+	expect(noticePlacement({ ...notice, silence: true })).toBeNull();
+	expect(noticePlacement({ ...notice, isRead: true })).toBeNull();
+	expect(noticePlacement({ ...notice, title: '【活动】摄影' })).toBeNull();
+	expect(noticePlacement({ ...notice, title: '【活动】摄影', forYou: true })).toBe('home');
 });

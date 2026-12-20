@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_panel" :class="$style.panel">
 	<div :class="$style.heading">
 		<button class="_button" :aria-expanded="open" @click="toggle">
-			<i class="ti ti-books" aria-hidden="true"></i> {{ kp.essays }}
+			<i class="ti ti-file-description" aria-hidden="true"></i> {{ kp.essays }}
 			<i class="ti" :class="open ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 		<button v-if="work" class="_button" :class="feed.pill" :disabled="writing" @click="write"><i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.writeEssay }}</button>

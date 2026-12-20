@@ -114,7 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0" data-note-click-ignore :class="$style.media">
-						<MkMediaList ref="galleryEl" :previewCover="styledCard" :mediaList="appearNote.files" :user="appearNote.user"/>
+						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
 					<MkPoll
 						v-if="appearNote.poll"
@@ -142,7 +142,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
 					</button>
 				</div>
-				<MkA v-if="appearNote.channel && !inChannel" :class="$style.channel" :to="`/channels/${appearNote.channel.id}`"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</MkA>
+				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
 			</div>
 			<MkReactionsViewer
 				v-if="!archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
@@ -400,7 +400,6 @@ const {
 }, {
 	inTimeline,
 	tl_withSensitive,
-	inChannel,
 	currentClip,
 	currentAntenna,
 	forceCapture: props.compact,
@@ -923,7 +922,8 @@ const keymap = {
 	}
 
 	.avatar.useSticky {
-		position: static !important;
+		position: relative !important;
+		top: auto;
 	}
 
 	.main {
@@ -969,10 +969,6 @@ const keymap = {
 		margin: 0 10px 0 0;
 		width: 46px;
 		height: 46px;
-
-		&.useSticky {
-			top: calc(14px + var(--MI-stickyTop, 0px));
-		}
 	}
 }
 

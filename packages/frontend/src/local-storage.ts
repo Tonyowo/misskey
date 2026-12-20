@@ -34,9 +34,9 @@ export type Keys = (
 	'debug' |
 	'preferences' |
 	'latestPreferencesUpdate' |
-	'hidePreferencesRestoreSuggestion' |
 	'isSafeMode' |
 	`chatPins:${string}` |
+	`topicPicks:${string}` |
 	`communityHistory:${string}` |
 	`temporaryHide:${string}` |
 	`miux:${string}` |

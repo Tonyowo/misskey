@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XCover :work="item.work" :class="$style.cover"/>
 				<div>
 					<strong>{{ item.work.title }}</strong>
-					<small>{{ item.work.categoryName }} <b v-if="item.score"> · ★ {{ item.score.toFixed(1) }}</b></small>
+					<small>{{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score"> · ★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="progress && item.work.episodes">{{ i18n.tsx._kuping.progress({ n: progress.watched }) }} / {{ item.work.episodes }}</small>
 				</div>
 			</div>
@@ -61,6 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
+import { catalogueName } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { watchlist, refreshProgress } from '@/composables/use-watchlist.js';

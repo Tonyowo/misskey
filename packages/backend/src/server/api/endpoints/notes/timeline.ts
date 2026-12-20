@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { keepHomeNote } from '@/misc/community-profile.js';
+import { isRenote, isQuote } from '@/misc/is-renote.js';
+import { limitedFederation } from '@/misc/limited-federation.js';
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository, MiMeta } from '@/models/_.js';
@@ -108,12 +111,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				limit: ps.limit,
 				allowPartial: ps.allowPartial,
 				me,
-				discovery: true,
+				discovery: !limitedFederation(this.serverSettings),
 				useDbFallback: this.serverSettings.enableFanoutTimelineDbFallback,
 				redisTimelines: ps.withFiles ? [`homeTimelineWithFiles:${me.id}`] : [`homeTimeline:${me.id}`],
-				alwaysIncludeMyNotes: true,
+				alwaysIncludeMyNotes: !limitedFederation(this.serverSettings),
 				excludePureRenotes: !ps.withRenotes,
 				noteFilter: note => {
+					if (limitedFederation(this.serverSettings)) {
+						if (note.userHost != null && !Object.hasOwn(followings, note.userId)) return false;
+						if (note.renoteUserHost != null && isRenote(note) && !isQuote(note)) return false;
+						if (note.userId === me.id) return true;
+					}
 					if (note.reply && note.reply.visibility === 'followers') {
 						if (!Object.hasOwn(followings, note.reply.userId) && note.reply.userId !== me.id) return false;
 					}
@@ -214,7 +222,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}));
 		}));
 
-		this.queryService.restrictDiscoveryNotes(query);
+		if (limitedFederation(this.serverSettings)) {
+			query.andWhere(keepHomeNote);
+		} else {
+			this.queryService.restrictDiscoveryNotes(query);
+		}
 		this.queryService.generateVisibilityQuery(query, me);
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
 		this.queryService.generateMutedUserRenotesQueryForNotes(query, me);

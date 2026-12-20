@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, directActivity, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Bull from 'bullmq';
 import { Not } from 'typeorm';
@@ -52,7 +53,21 @@ export class DeliverProcessorService {
 	public async process(job: Bull.Job<DeliverJobData>): Promise<string> {
 		const { host } = new URL(job.data.to);
 
-		if (!this.utilityService.isFederationAllowedUri(job.data.to)) {
+		if (job.data.limitedPeerId) {
+			if (!limitedFederation(this.meta) || job.data.isSharedInbox || this.utilityService.isBlockedHost(this.meta.blockedHosts, host)) return 'skip (blocked)';
+			const [peer] = await contacts(this.instancesRepository.manager, job.data.user.id, job.data.limitedPeerId);
+			const activity = JSON.parse(job.data.content);
+			if (!peer || peer.inbox !== job.data.to || !peer.uri.startsWith('https://') ||
+				new URL(peer.uri).origin !== new URL(peer.inbox).origin ||
+				!directActivity(activity, peer.uri)) return 'skip (outside historical contacts)';
+			if (activity.type === 'Create') {
+				const id = activity.object.id.split('/').pop();
+				const rows = await this.instancesRepository.manager.query(`SELECT 1 FROM note
+					WHERE id = $1 AND "userId" = $2 AND NOT "localOnly" AND $3 = ANY(mentions)
+					AND (visibility <> 'specified' OR $3 = ANY("visibleUserIds"))`, [id, job.data.user.id, peer.remoteId]);
+				if (!rows.length) return 'skip (note removed or audience changed)';
+			}
+		} else if (limitedFederation(this.meta) || !this.utilityService.isFederationAllowedUri(job.data.to)) {
 			return 'skip (blocked)';
 		}
 
@@ -85,7 +100,7 @@ export class DeliverProcessorService {
 		}
 
 		try {
-			await this.apRequestService.signedPost(job.data.user, job.data.to, job.data.content, job.data.digest);
+			await this.apRequestService.signedPost(job.data.user, job.data.to, job.data.content, job.data.digest, !!job.data.limitedPeerId);
 
 			this.apRequestChart.deliverSucc();
 			this.federationChart.deliverd(host, true);
@@ -102,7 +117,7 @@ export class DeliverProcessorService {
 				}
 
 				if (this.meta.enableStatsForFederatedInstances) {
-					this.fetchInstanceMetadataService.fetchInstanceMetadata(i);
+					if (!job.data.limitedPeerId) this.fetchInstanceMetadataService.fetchInstanceMetadata(i);
 				}
 
 				if (this.meta.enableChartsForFederatedInstances) {

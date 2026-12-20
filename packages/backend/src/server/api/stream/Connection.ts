@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { limitedFederation } from '@/misc/limited-federation.js';
 import * as WebSocket from 'ws';
 import promiseLimit from 'promise-limit';
 import { ContextIdFactory, ModuleRef, REQUEST } from '@nestjs/core';
@@ -55,6 +56,10 @@ const MAX_BUFFERED_AMOUNT_PER_CONNECTION = 1024 * 1024 * 8; // 8MiB
 
 @Injectable({ scope: Scope.TRANSIENT })
 export default class Connection {
+	public get limitedContacts(): boolean {
+		return limitedFederation(this.meta);
+	}
+
 	public get localDiscoveryOnly(): boolean {
 		return this.meta.federation === 'none';
 	}

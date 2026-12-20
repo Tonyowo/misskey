@@ -32,7 +32,7 @@ describe('catalogue source normalization', () => {
 
 	test('rotates feeds, deduplicates identities and accepts yearless summaries for detail validation', () => {
 		const entry = { ...movie, cover_image_url: 'https://neodb.social/cover.jpg' };
-		expect([0, 1, 2, 3, 4, 5].map(cursor => discoveryFeed('neodb', cursor).category)).toEqual(['film', 'game', 'book', 'music', 'tv', 'film']);
+		expect([0, 1, 2, 3, 4, 5].map(cursor => discoveryFeed('neodb', cursor).category)).toEqual(['film', 'game', 'tv', 'film', 'game', 'tv']);
 		expect(feedCandidates('neodb', 0, [{ ...entry, year: undefined }, entry, movie, { ...entry, uuid: 'X'.repeat(22), sensitive: true }]))
 			.toEqual(['https://neodb.social/movie/' + movie.uuid]);
 		expect(feedCandidates('neodb', 1, [entry])).toEqual([]);
@@ -53,8 +53,8 @@ describe('catalogue source normalization', () => {
 		const show = { type: 'TVShow', uuid: movie.uuid };
 		const ids = ['A', 'B', 'C', 'D', 'E'].map(x => x.repeat(22));
 		const data = ids.map(uuid => ({ ...show, uuid }));
-		expect(trendingShows([...data, show], 4)).toEqual(ids.slice(0, 4));
-		expect(trendingShows(data, 9)[0]).toBe(ids[4]);
+		expect(trendingShows([...data, show], 2)).toEqual(ids.slice(0, 4));
+		expect(trendingShows(data, 5)[0]).toBe(ids[4]);
 		expect(trendingShows([{ ...show, sensitive: true }, movie, { ...show, uuid: '../' }], 4)).toEqual([]);
 		const detail = { ...show, season_uuids: [...ids, '../../'] };
 		expect(trendingSeasons(show.uuid, detail)).toEqual(ids.slice(-3).reverse().map(x => 'https://neodb.social/tv/season/' + x));

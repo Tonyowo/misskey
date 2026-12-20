@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import _Ajv from 'ajv';
@@ -53,7 +54,7 @@ import type { OnModuleInit } from '@nestjs/common';
 import type { NoteEntityService } from './NoteEntityService.js';
 import type { PageEntityService } from './PageEntityService.js';
 import { toArray } from '@/misc/prelude/array.js';
-import { profileCountsSql } from '@/misc/community-profile.js';
+import { localPeersOnly, profileCountsSql } from '@/misc/community-profile.js';
 import type { ProfileCounts } from '@/misc/community-profile.js';
 import { isRenote, isQuote } from '@/misc/is-renote.js';
 
@@ -386,11 +387,11 @@ export class UserEntityService implements OnModuleInit {
 		return `${this.config.url}/users/${userId}`;
 	}
 
-	public async profileCounts(users: MiUser[]): Promise<Map<string, ProfileCounts>> {
+	public async profileCounts(users: MiUser[], viewerId: string | null = null): Promise<Map<string, ProfileCounts>> {
 		if (this.meta.federation !== 'none') return new Map();
 		const ids = users.filter(u => u.host == null).map(u => u.id);
 		if (!ids.length) return new Map();
-		const rows: ProfileCounts[] = await this.usersRepository.query(profileCountsSql, [ids]);
+		const rows: ProfileCounts[] = await this.usersRepository.query(profileCountsSql(localPeersOnly(this.meta.ugcVisibilityForVisitor, viewerId)), [ids]);
 		return new Map(rows.map(row => [row.id, row]));
 	}
 
@@ -455,7 +456,7 @@ export class UserEntityService implements OnModuleInit {
 			}
 		}
 
-		const counts = isDetailed ? (opts.profileCounts ?? await this.profileCounts([user])).get(user.id) ?? user : user;
+		const counts = isDetailed ? (opts.profileCounts ?? await this.profileCounts([user], meId)).get(user.id) ?? user : user;
 		if (isDetailed && user.host == null && this.meta.federation === 'none') {
 			pins = pins.filter(({ note }) => note && !note.replyId && (note.renoteUserHost == null || !isRenote(note) || isQuote(note)));
 		}
@@ -525,7 +526,9 @@ export class UserEntityService implements OnModuleInit {
 					: [],
 				url: profile!.url,
 				uri: user.uri,
-				movedTo: user.movedToUri ? this.apPersonService.resolvePerson(user.movedToUri).then(user => user.id).catch(() => null) : null,
+				movedTo: user.movedToUri ? (this.meta.federation === 'none'
+					? this.apPersonService.fetchPerson(user.movedToUri)
+					: this.apPersonService.resolvePerson(user.movedToUri)).then(target => target?.id ?? null).catch(() => null) : null,
 				alsoKnownAs: user.alsoKnownAs ?
 					Promise.all(toArray(user.alsoKnownAs).map(uri => this.apPersonService.fetchPerson(uri).then(user => user?.id).catch(() => null)))
 				.then(xs => xs.length === 0 ? null : xs.filter(x => x != null))
@@ -646,6 +649,8 @@ export class UserEntityService implements OnModuleInit {
 			} : {}),
 
 			...(relation ? {
+				canFederate: limitedFederation(this.meta) && user.host != null && meId && (relation.isFollowing || relation.isFollowed)
+					? (await contacts(this.usersRepository.manager, meId, user.id)).length > 0 : undefined,
 				isFollowing: relation.isFollowing,
 				isFollowed: relation.isFollowed,
 				hasPendingFollowRequestFromYou: relation.hasPendingFollowRequestFromYou,
@@ -693,7 +698,7 @@ export class UserEntityService implements OnModuleInit {
 
 		const schema = (options?.schema ?? 'UserLite') as S;
 		if (schema !== 'UserLite') {
-			profileCounts = await this.profileCounts(_users);
+			profileCounts = await this.profileCounts(_users, me?.id);
 			profilesMap = await this.userProfilesRepository.findBy({ userId: In(_userIds) })
 				.then(profiles => new Map(profiles.map(p => [p.userId, p])));
 

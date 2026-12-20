@@ -22,10 +22,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<MkLoading v-if="loading"/>
 		<template v-else-if="!failed">
-			<XUpdates v-if="$i && updateTags.length" :tags="updateTags"/>
 			<section v-if="topics.length" class="_panel" :class="$style.panel">
-				<h2 :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
-				<div :class="$style.chips">
+				<header :class="$style.manage">
+					<h2 :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
+					<button type="button" class="_textButton" :aria-expanded="managing" @click="managing = !managing">{{ managing ? i18n.ts.done : i18n.ts._community.topicManagement }}</button>
+				</header>
+				<template v-if="managing">
+					<div v-for="tag in topics" :key="tag" :class="$style.row">
+						<MkA class="_nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
+						<button class="_button" :class="styles.pill" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" :disabled="saving" @click="remove(tag)">{{ i18n.ts._community.stopFollowingTopic }}</button>
+					</div>
+				</template>
+				<div v-else :class="$style.chips">
 					<MkA v-for="tag in topics" :key="tag" :to="topicPath(tag)" class="_nowrap">#{{ discussionLabel(tag) }}</MkA>
 					<button type="button" class="_button" @click="emit('browse')"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._community.findTopics }}</button>
 				</div>
@@ -33,12 +41,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkResult v-else-if="!tracking.length" type="empty" :text="i18n.ts._community.topicsHint">
 				<MkButton primary rounded @click="emit('browse')">{{ i18n.ts._community.findTopics }}</MkButton>
 			</MkResult>
-			<template v-if="feed">
+			<XUpdates v-if="$i && updateTags.length && !managing" :tags="updateTags"/>
+			<template v-if="feed && !managing">
 				<h2 :class="$style.title">{{ i18n.ts._community.topicFeed }}</h2>
 				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed"/>
 			</template>
 		</template>
 	</template>
+	<XPicks v-else-if="discover" :activity="activity" :trends="results" :searching="searching" :searchFailed="searchFailed" :preferred="[...topics, ...tracking.map(row => row.tag)]" @retry="search">
+		<slot></slot>
+	</XPicks>
 	<template v-else>
 		<MkInput v-model="input" type="search" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
@@ -81,6 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { discussionLabel } from '@/utility/discussion-post.js';
+import XPicks from './explore.picks.vue';
 import XUpdates from './discussion-updates.vue';
 import { episodeTag } from '@/utility/watchlist.js';
 import styles from './community-feed.module.scss';
@@ -98,22 +111,33 @@ import { confirm } from '@/os.js';
 import { saveProgress, savingProgress, progressLoading, watchlist, refreshProgress, watchFailed } from '@/composables/use-watchlist.js';
 import { instance } from '@/instance.js';
 import { workTags } from '@/utility/interest-directory.js';
+import type { TopicActivity } from '@/utility/community-topics.js';
 import { topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const covers = useTopicCovers();
 const communityHome = inject('communityHome', ref(false));
-const props = defineProps<{ subscriptions: boolean; initialQuery?: string }>();
+const props = defineProps<{ subscriptions: boolean; discover?: boolean; initialQuery?: string }>();
 const emit = defineEmits<{ browse: [] }>();
 const router = useRouter();
 const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
+const managing = ref(false);
+watch(() => props.subscriptions, () => { managing.value = false; });
+
+async function remove(tag: string) {
+	const result = await confirm({ type: 'question', title: i18n.ts._community.topicRemove, text: '#' + tag, plainText: true, okText: i18n.ts._community.stopFollowingTopic });
+	if (!result.canceled && topics.value.includes(tag)) await toggle(tag);
+	if (!topics.value.length) managing.value = false;
+}
+
 const input = ref(props.initialQuery ?? '');
 watch(() => props.initialQuery, value => { input.value = value ?? ''; });
 const term = computed(() => topicName(input.value));
 const searching = ref(false);
 const searchFailed = ref(false);
 const results = ref<string[]>([]);
+const activity = ref<TopicActivity[]>([]);
 const workIndex = computed(() => {
 	const index = new Map<string, string[]>();
 	for (const row of instance.interestCategories ?? []) {
@@ -124,8 +148,8 @@ const workIndex = computed(() => {
 	}
 	return index;
 });
-onActivated(() => { if (props.subscriptions) refreshProgress(); });
-watch(() => props.subscriptions, enabled => { if (enabled) refreshProgress(); }, { immediate: true });
+onActivated(() => { if (props.subscriptions || props.discover) refreshProgress(); });
+watch(() => props.subscriptions || props.discover, enabled => { if (enabled) refreshProgress(); }, { immediate: true });
 const knownWorks = computed(() => (instance.interestCategories ?? []).flatMap(row => (row.works ?? []).flatMap(work => {
 	const tag = workTags(work)[0];
 	const current = watchlist.value?.get(tag);
@@ -170,10 +194,22 @@ async function search() {
 	searching.value = true;
 	searchFailed.value = false;
 	try {
+		if ($i) {
+			const rows = await misskeyApi('hashtags/discover', tag ? { query: tag } : {});
+			if (generation !== id) return;
+			activity.value = rows;
+			const visible = tag || props.discover ? rows : [...rows].sort((a, b) => b.latest - a.latest).slice(0, 15);
+			results.value = topicNames(visible.map(row => row.tag));
+			return;
+		}
 		const items = tag
 			? await misskeyApi('hashtags/search', { query: tag, limit: 15 })
 			: (await misskeyApiGet('hashtags/trend')).map(item => item.tag);
-		if (generation === id) results.value = topicNames(tag ? [tag, ...items] : items);
+		if (props.discover && !tag && !items.length) {
+			const popular = await misskeyApi('hashtags/list', { sort: '+mentionedLocalUsers', limit: 12 });
+			items.push(...popular.filter(t => t.mentionedLocalUsersCount > 0).map(t => t.tag));
+		}
+		if (generation === id) results.value = topicNames(items);
 	} catch {
 		if (generation === id) searchFailed.value = true;
 	} finally {
@@ -185,7 +221,7 @@ watch([input, () => props.subscriptions], () => {
 	window.clearTimeout(timer);
 	generation++;
 	searchFailed.value = false;
-	results.value = term.value ? [term.value] : [];
+	results.value = [];
 	searching.value = false;
 	if (props.subscriptions || (input.value.trim() && !term.value)) return;
 	if (term.value) {
@@ -203,6 +239,14 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.manage {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+	button { min-height: 36px; }
+}
+.panel .manage h2 { margin: 0; }
 .tracked {
 	display: flex;
 	align-items: center;

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { EntityNotFoundError, In } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
@@ -317,6 +318,9 @@ export class NoteEntityService implements OnModuleInit {
 	@bindThis
 	public async withMyRenoteReaction(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'>> {
 		if (meId == null) return note;
+		if (limitedFederation(this.meta) && note.user.host != null) {
+			return { ...note, canFederate: (await contacts(this.usersRepository.manager, meId, note.userId)).length > 0 };
+		}
 		if (!isRenotePacked(note) || isQuotePacked(note)) return note;
 		if (note.renote == null || Object.keys(note.renote.reactions).length === 0) return note;
 
@@ -460,6 +464,8 @@ export class NoteEntityService implements OnModuleInit {
 		const packed: Packed<'Note'> = await awaitAll({
 			id: note.id,
 			createdAt: this.idService.parse(note.id).date.toISOString(),
+			canFederate: limitedFederation(this.meta) && meId && note.userHost != null
+				? contacts(this.usersRepository.manager, meId, note.userId).then(rows => rows.length > 0) : undefined,
 			revision: note.revision ?? 0,
 			updatedAt: note.updatedAt ? note.updatedAt.toISOString() : null,
 			userId: note.userId,

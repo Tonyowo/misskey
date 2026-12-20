@@ -21,5 +21,6 @@ export function getOverflowExcludedItems(items: readonly string[]): Set<string> 
 	if (excluded.has('messages')) excluded.add('notifications');
 	if (excluded.has('chat')) excluded.add('messages');
 	excluded.add('chat');
+	excluded.add('channels');
 	return excluded;
 }

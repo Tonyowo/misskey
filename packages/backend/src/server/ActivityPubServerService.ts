@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { contacts, limitedFederation } from '@/misc/limited-federation.js';
 import * as crypto from 'node:crypto';
 import { IncomingMessage } from 'node:http';
 import { Inject, Injectable } from '@nestjs/common';
@@ -107,7 +108,7 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private inbox(request: FastifyRequest, reply: FastifyReply) {
-		if (this.meta.federation === 'none') {
+		if (this.meta.federation === 'none' && !limitedFederation(this.meta)) {
 			reply.code(403);
 			return;
 		}
@@ -564,7 +565,8 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private async userInfo(request: FastifyRequest, reply: FastifyReply, user: MiUser | null) {
-		if (this.meta.federation === 'none') {
+		if (this.meta.federation === 'none' && (!limitedFederation(this.meta) || !user || user.host != null ||
+			!(await contacts(this.usersRepository.manager, user.id, null)).length)) {
 			reply.code(403);
 			return;
 		}
@@ -735,12 +737,16 @@ export class ActivityPubServerService {
 
 		// publickey
 		fastify.get<{ Params: { user: string; } }>('/users/:user/publickey', async (request, reply) => {
-			if (this.meta.federation === 'none') {
+			if (this.meta.federation === 'none' && !limitedFederation(this.meta)) {
 				reply.code(403);
 				return;
 			}
 
 			const userId = request.params.user;
+			if (limitedFederation(this.meta) && !(await contacts(this.usersRepository.manager, userId, null)).length) {
+				reply.code(403);
+				return;
+			}
 
 			const user = await this.usersRepository.findOneBy({
 				id: userId,
@@ -767,7 +773,7 @@ export class ActivityPubServerService {
 		fastify.get<{ Params: { user: string; } }>('/users/:user', { constraints: { apOrHtml: 'ap' } }, async (request, reply) => {
 			vary(reply.raw, 'Accept');
 
-			if (this.meta.federation === 'none') {
+			if (this.meta.federation === 'none' && !limitedFederation(this.meta)) {
 				reply.code(403);
 				return;
 			}

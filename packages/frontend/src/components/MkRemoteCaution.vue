@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ i18n.ts._communityViewing.archive }}</strong>
 			{{ post ? i18n.ts._communityViewing.archivePost : i18n.ts._communityViewing.archiveUser }}
 		</template>
+		<template v-else-if="limited">{{ i18n.ts._communityViewing.limited }}</template>
 		<template v-else>{{ i18n.ts.remoteUserCaution }}</template>
 		<a v-if="source" :class="$style.link" :href="source" rel="nofollow noopener noreferrer" target="_blank">{{ archived ? i18n.ts._communityViewing.openSourcePage : i18n.ts.showOnRemote }}</a>
 	</div>
@@ -26,9 +27,10 @@ import { remoteSource } from '@/utility/archived-content.js';
 const props = defineProps<{
 	href?: string | null;
 	post?: boolean;
+	limited?: boolean;
 }>();
 
-const archived = computed(() => instance.federation === 'none');
+const archived = computed(() => !props.limited && instance.federation === 'none');
 const source = computed(() => remoteSource(props.href));
 </script>
 

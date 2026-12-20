@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -62,7 +63,7 @@ type Pick = {
 // Shelf entries suppress repeats, but only public high scores influence affinity.
 const recommendations = latestVotes('member') + `,
 	mine AS (
-		SELECT r.primary_id, w.category, w.title, r.score, r."reviewedAt", r.review <> '' AND r.score >= 8 AS favorite
+		SELECT r.primary_id, ${catalogueCategory('w')} AS category, w.title, r.score, r."reviewedAt", r.review <> '' AND r.score >= 8 AS favorite
 		FROM latest r JOIN community_work w ON w.id = r.primary_id WHERE r."userId" = $2
 	), seeds AS (
 		SELECT DISTINCT ON (category) category, title FROM mine WHERE favorite
@@ -86,16 +87,16 @@ const recommendations = latestVotes('member') + `,
 		FROM work_preference p JOIN community_work s ON p.key = 'work:' || s.id
 		WHERE p."userId" = $2 AND p.value = 'hide'
 	), available AS (
-		SELECT w.id, w.category, w.featured, seeds.title AS seed, signals.followed, signals.matches,
+		SELECT w.id, ${catalogueCategory('w')} AS category, w.featured, seeds.title AS seed, signals.followed, signals.matches,
 			COALESCE(pref.value, 'normal') AS preference,
 			(w.category = ANY($4::varchar[]) OR w.parent = ANY($4::varchar[]) OR lower(w.tag) = ANY($5::varchar[])) AS interest,
-			row_number() OVER (PARTITION BY w.category ORDER BY (lower(w.tag) = ANY($5::varchar[])) DESC,
+			row_number() OVER (PARTITION BY ${catalogueCategory('w')} ORDER BY (lower(w.tag) = ANY($5::varchar[])) DESC,
 				signals.followed DESC NULLS LAST, signals.matches DESC NULLS LAST, w.featured DESC, md5(w.id::text || $6)) AS sample
 		FROM community_work w
-		LEFT JOIN work_preference pref ON pref."userId" = $2 AND pref.key = 'category:' || w.category
-		LEFT JOIN seeds ON seeds.category = w.category
+		LEFT JOIN work_preference pref ON pref."userId" = $2 AND pref.key = 'category:' || ${catalogueCategory('w')}
+		LEFT JOIN seeds ON seeds.category = ${catalogueCategory('w')}
 		LEFT JOIN signals ON signals.primary_id = w.id
-		WHERE w.visible AND w."matchState" IN ('single', 'separate')
+		WHERE w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
 			AND NOT EXISTS (SELECT 1 FROM mine WHERE primary_id = w.id)
 			AND NOT EXISTS (SELECT 1 FROM hidden WHERE hidden.id = w.id)
 	), pool AS (
@@ -121,7 +122,7 @@ const recommendations = latestVotes('member') + `,
 		SELECT *, row_number() OVER (PARTITION BY category ORDER BY weight DESC, md5(id::text || $6)) AS slot
 		FROM ranked
 	)
-	SELECT v.id, w.title, w.cover, w.category, w."categoryName", v.count, v.average, v.reason,
+	SELECT v.id, w.title, w.cover, ${catalogueCategory('w')} AS category, w."categoryName", v.count, v.average, v.reason,
 		CASE WHEN v.reason = 'similar' THEN v.seed ELSE '' END AS because
 	FROM varied v JOIN community_work w ON w.id = v.id
 	ORDER BY v.weight - (v.slot - 1) * 24 DESC, md5(v.id::text || $6) LIMIT 24`;
@@ -133,14 +134,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [keys, categories, hidden] = await Promise.all([
 				registry.getAllKeysOfScope(me.id, null, ['client', 'community', 'topics']),
 				db.query<{ id: string; name: string; preference: typeof preferences[number] }[]>(`
-					SELECT w.category AS id, MIN(w."categoryName") AS name, COALESCE(p.value, 'normal') AS preference
-					FROM community_work w LEFT JOIN work_preference p ON p."userId" = $1 AND p.key = 'category:' || w.category
-					WHERE w.visible AND w."matchState" IN ('single', 'separate')
-					GROUP BY w.category, p.value ORDER BY MIN(w.position), w.category`, [me.id]),
+					SELECT ${catalogueCategory('w')} AS id, MIN(w."categoryName") AS name, COALESCE(p.value, 'normal') AS preference
+					FROM community_work w LEFT JOIN work_preference p ON p."userId" = $1 AND p.key = 'category:' || ${catalogueCategory('w')}
+					WHERE w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
+					GROUP BY 1, p.value ORDER BY MIN(w.position), 1`, [me.id]),
 				db.query<{ id: string; title: string }[]>(`
 					SELECT w.id, w.title FROM work_preference p JOIN community_work s ON p.key = 'work:' || s.id
 					JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
-					WHERE p."userId" = $1 AND p.value = 'hide' AND w.visible AND w."matchState" IN ('single', 'separate')
+					WHERE p."userId" = $1 AND p.value = 'hide' AND w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
 					GROUP BY w.id ORDER BY MAX(p."updatedAt") DESC, w.id LIMIT 51 OFFSET $2`, [me.id, ps.hiddenOffset]),
 			]);
 			const topics = new Set(keys.filter(key => key.startsWith('tag:')).slice(0, 200).map(key => key.slice(4)));

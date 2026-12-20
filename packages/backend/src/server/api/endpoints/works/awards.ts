@@ -7,9 +7,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MiWorkAwardVote } from '@/models/WorkAwardVote.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
-import { awardWindow, minimum, nominees } from '@/misc/work-awards.js';
+import { awardBallots, awardWindow, minimum, nominees } from '@/misc/work-awards.js';
 import { scoredWorkSchema } from '@/misc/work-ratings.js';
 
 const number = { type: 'number', optional: false, nullable: false } as const;
@@ -62,19 +61,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const now = Date.now();
 			const currentYear = awardWindow(now).year;
 			const window = awardWindow(now, Math.min(ps.year ?? currentYear, currentYear));
-			const ballots = me && !token ? await manager.find(MiWorkAwardVote, {
-				where: { year: window.year, userId: me.id }, select: { category: true, workId: true },
-			}) : [];
+			const ballots = me && !token ? await manager.query<{ category: string; workId: string }[]>(awardBallots +
+				' SELECT category, "workId" FROM ballots', [window.year, me.id]) : [];
 			const rows = await nominees(manager, window);
 			const works = new Map((await manager.findBy(MiCommunityWork, { id: In(rows.map(row => row.id)) })).map(work => [work.id, work]));
-			const votes = await manager.query<{ id: string; category: string; mine: boolean; votes: number }[]>(`
+			const votes = await manager.query<{ id: string; category: string; mine: boolean; votes: number }[]>(awardBallots + `
 				SELECT CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END AS id, v.category,
-					COALESCE(bool_or(v."userId" = $2), false) AS mine, COUNT(*)::int AS votes
-				FROM work_award_vote v JOIN "user" u ON u.id = v."userId"
+					COALESCE(bool_or(v."userId" = $3), false) AS mine, COUNT(*)::int AS votes
+				FROM ballots v JOIN "user" u ON u.id = v."userId"
 				JOIN community_work s ON s.id = v."workId" AND s.visible AND s."matchState" <> 'pending'
-				WHERE v.year = $1 AND NOT u."isDeleted" AND NOT u."isSuspended" AND NOT u."isBot"
-					AND ($3 OR v."userId" = $2)
-				GROUP BY 1, 2`, [window.year, token ? null : me?.id ?? null, window.phase === 'result']);
+				WHERE NOT u."isDeleted" AND NOT u."isSuspended" AND NOT u."isBot"
+					AND ($4 OR v."userId" = $3)
+				GROUP BY 1, 2`, [window.year, window.phase === 'result' ? null : me?.id ?? '', token ? null : me?.id ?? null, window.phase === 'result']);
 			const tally = new Map(votes.map(row => [row.id + row.category, row]));
 			const items = rows.map(row => {
 				const valid = tally.get(row.id + row.category);

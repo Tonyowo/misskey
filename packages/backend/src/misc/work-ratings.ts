@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { In } from 'typeorm';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { communityWorkSchema } from '@/models/json-schema/community-work.js';
@@ -63,18 +64,18 @@ const publicRating = `r."userId", r."workId", r."reviewId", r."reviewedAt", r.re
 
 // Resolve aliases first, then take the member's latest record across all visible sources.
 export function latestVotes(scope: 'category' | 'page' | 'member') {
-	const filter = scope === 'member' ? 'r."userId" = $1' : scope === 'category' ? '($1::varchar IS NULL OR w.category = $1 OR w.parent = $1)' : 'w.id = ANY($1::uuid[])';
-	return `${currentVotes}${resolvedVotes(filter)})`;
+	const filter = scope === 'member' ? 'r."userId" = $1' : scope === 'category' ? `($1::varchar IS NULL OR ${catalogueCategory('w')} = $1)` : 'w.id = ANY($1::uuid[])';
+	return `${currentVotes}${resolvedVotes(filter, scope !== 'page')})`;
 }
 
 // Filter by canonical work or member before sorting, never by score or review.
-function resolvedVotes(filter: string) {
+function resolvedVotes(filter: string, catalogueOnly = true) {
 	return `SELECT DISTINCT ON (w.id, r."userId") w.id AS primary_id, ${publicRating}, u."requireSigninToViewContents", u.host
 	FROM work_rating r
 	JOIN "user" u ON u.id = r."userId" AND NOT u."isDeleted" AND NOT u."isSuspended" AND NOT u."isBot"
 	JOIN community_work s ON s.id = r."workId" AND s.visible AND s."matchState" <> 'pending'
 	JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
-		AND w.visible AND w."matchState" IN ('single', 'separate')
+		AND w.visible ${catalogueOnly ? `AND ${catalogueCategory('w')} IS NOT NULL` : ''} AND w."matchState" IN ('single', 'separate')
 	WHERE ${filter}
 	ORDER BY w.id, r."userId", r."updatedAt" DESC, r."workId"`;
 }

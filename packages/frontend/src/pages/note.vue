@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA class="_link" :to="'/notes/' + resume.commentId">{{ i18n.ts._communityContent.findComment }}</MkA>
 				</MkInfo>
 				<div class="_gaps_s">
-					<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :href="original.url ?? original.uri"/>
+					<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :limited="original.canFederate" :href="original.url ?? original.uri"/>
 					<MkNoteDetailed ref="post" :key="note.id" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
 				</div>
 				<div v-if="clips && clips.length > 0" class="_margin">

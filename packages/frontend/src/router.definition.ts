@@ -230,6 +230,7 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/announcements',
 	component: page(() => import('@/pages/announcements.vue')),
+	hash: 'initialTab',
 }, {
 	path: '/announcements/:announcementId',
 	component: page(() => import('@/pages/announcement.vue')),
@@ -289,6 +290,9 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/kuping-library.vue')),
 	loginRequired: true,
 }, {
+	path: '/works/:workId/people/:personKey',
+	component: page(() => import('@/pages/kuping-person.vue')),
+}, {
 	path: '/works/:workId/characters/:characterId',
 	component: page(() => import('@/pages/kuping-character.vue')),
 }, {
@@ -307,7 +311,6 @@ export const ROUTE_DEF = [{
 		userId: 'userId',
 		username: 'username',
 		host: 'host',
-		channel: 'channel',
 		type: 'type',
 		origin: 'origin',
 	},
@@ -401,19 +404,13 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/gallery/index.vue')),
 }, {
 	path: '/channels/:channelId/edit',
-	component: page(() => import('@/pages/channel-editor.vue')),
-	loginRequired: true,
-}, {
-	path: '/channels/new',
-	component: page(() => import('@/pages/channel-editor.vue')),
-	loginRequired: true,
+	redirect: () => '/explore#topics',
 }, {
 	path: '/channels/:channelId',
-	component: page(() => import('@/pages/channel.vue')),
+	redirect: () => '/explore#topics',
 }, {
 	path: '/channels',
-	query: { query: 'query', type: 'type' },
-	component: page(() => import('@/pages/channels.vue')),
+	redirect: () => '/explore#topics',
 }, {
 	path: '/custom-emojis-manager',
 	loginRequired: true,

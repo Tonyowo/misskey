@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
 	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
+		<XAnnouncements v-if="$i" home/>
 		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
 		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
@@ -103,6 +104,7 @@ import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
+import XAnnouncements from '@/ui/_common_/announcements.vue';
 import XSeason from './explore.season.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
@@ -138,6 +140,7 @@ const src = computed<TimelinePageSrc>({
 	get: () => {
 		const feed = props.initialFeed;
 		if ((feed === 'home' || feed === 'local') && isAvailableBasicTimeline(feed)) return feed;
+		if (communityHome.value) return isAvailableBasicTimeline('local') ? 'local' : 'home';
 		const saved = $i ? store.r.tl.value.src : srcWhenNotSignin.value;
 		return resolveTimelineSource(saved);
 	},
@@ -380,7 +383,7 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		handler: ev => os.popupMenu(timelineOptions(), ev.currentTarget ?? ev.target),
 	};
 	if (!communityHome.value) return [search, options];
-	return mobileLayout.value ? [search] : [options];
+	return mobileLayout.value ? [search, options] : [options];
 });
 
 function timelineOptions(): MenuItem[] {
@@ -467,24 +470,10 @@ const headerTabsForMenu = computed(() => [...(prefer.r.pinnedUserLists.value.map
 
 const communityTabs = computed(() => {
 	const tabs: Tab[] = [];
-	if (isAvailableBasicTimeline('home')) tabs.push({ key: 'home', title: i18n.ts._community.following });
-	tabs.push({ key: 'featured', title: i18n.ts._community.recommended });
 	if (isAvailableBasicTimeline('local')) tabs.push({ key: 'local', title: i18n.ts._community.local });
-	const extra = headerTabsForMenu.value.find(t => t.key === src.value);
-	if (extra && !tabs.some(t => t.key === extra.key)) tabs.push({ key: extra.key, title: extra.title });
-	return [...tabs, { title: i18n.ts.more, dropdown: true, onClick: openTimelineMenu }] as Tab[];
+	if (isAvailableBasicTimeline('home')) tabs.push({ key: 'home', title: i18n.ts._community.following });
+	return tabs;
 });
-
-function openTimelineMenu(ev: PointerEvent) {
-	const items = headerTabsForMenu.value.filter(t => !['home', 'local'].includes(t.key)).map((t): MenuItem => ({
-		text: t.title,
-		icon: t.icon,
-		active: t.key === selected.value,
-		action: t.onClick ?? (() => { selected.value = t.key as TimelinePageSrc; }),
-	}));
-	if (mobileLayout.value) items.push({ type: 'divider' }, ...timelineOptions());
-	os.popupMenu(items, ev.currentTarget ?? ev.target);
-}
 
 const headerTabsWhenNotLogin = computed(() => [...availableBasicTimelines().map(tl => ({
 	key: tl,

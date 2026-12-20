@@ -33,6 +33,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
+import { accountSessionChanged } from '@/utility/account-session.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
 	console.info(`Misskey v${version}`);
@@ -110,6 +111,14 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	reloadChannel.addEventListener('message', path => {
 		if (path.data !== null) window.location.href = path.data;
 		else window.location.reload();
+	});
+
+	// BroadcastChannel covers normal account switches. The storage event also
+	// protects sleeping or restored tabs when that message was not delivered.
+	const accountSnapshot = miLocalStorage.getItem('account');
+	window.addEventListener('storage', event => {
+		if ((event.key !== 'account' && event.key !== null) || !accountSessionChanged(accountSnapshot, event.key === null ? null : event.newValue)) return;
+		window.location.reload();
 	});
 
 	//#region Set lang attr
