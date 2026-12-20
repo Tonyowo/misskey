@@ -174,12 +174,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<div :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
-		<div v-if="photo" :class="$style.photoBar">
-			<button class="_button" :disabled="position <= 1" @click="emit('prev')">{{ i18n.ts._communityViewing.previous }}</button>
-			<a v-if="!hide && remoteImage" :href="content.url" target="_blank" rel="noopener noreferrer">{{ i18n.ts._communityViewing.originalImage }}</a>
-			<button class="_button" :disabled="position >= total" @click="emit('next')">{{ i18n.ts._communityViewing.next }}</button>
-		</div>
+	<div v-if="photo && !isZooming && infoShowing" :class="$style.photoNavigation">
+		<button v-if="total > 1" type="button" class="_button" :disabled="position <= 1" :aria-label="i18n.ts._communityViewing.previous" @click="emit('prev')">
+			<i class="ti ti-chevron-left" aria-hidden="true"></i>
+		</button>
+		<a v-if="!hide && remoteImage" :href="content.url" target="_blank" rel="noopener noreferrer">{{ i18n.ts._communityViewing.originalImage }}</a>
+		<button v-if="total > 1" type="button" class="_button" :disabled="position >= total" :aria-label="i18n.ts._communityViewing.next" @click="emit('next')">
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</button>
+	</div>
+	<div v-if="!photo" :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
 		<div v-if="isMediaControlledByMisskey && !hide" :class="$style.mediaControl">
 			<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :externalVolumeControl="isVolumeHandledByVisualizer"/>
 		</div>
@@ -644,7 +648,7 @@ const MIN_RATIO_TO_CLOSE = 0.4;
 /** 等倍からのピンチで閉じる表示倍率 */
 const PINCH_CLOSE_SCALE = 0.6;
 /** 横スワイプで前後のコンテンツに移動するのに必要な移動量 (px) */
-const HORIZONTAL_SWIPE_DISTANCE_THRESHOLD = 150;
+const MAX_SWIPE_DISTANCE = 150;
 /** 速度を平均する時間窓 (ms) */
 const VELOCITY_WINDOW = 100;
 
@@ -889,8 +893,9 @@ function onPointerup(ev: PointerEvent) {
 
 			resetToNeutral();
 		} else if (isHorizontalSwiping) {
-			const shouldNext = totalSwipeX < -HORIZONTAL_SWIPE_DISTANCE_THRESHOLD || (totalSwipeX < 0 && pointerVec.x < -MIN_VELOCITY_TO_SWIPE); // 左の方で離された、または左に向かって強めに弾かれた
-			const shouldPrev = totalSwipeX > HORIZONTAL_SWIPE_DISTANCE_THRESHOLD || (totalSwipeX > 0 && pointerVec.x > MIN_VELOCITY_TO_SWIPE); // 右の方で離された、または右に向かって強めに弾かれた
+			const distance = photo ? Math.min(MAX_SWIPE_DISTANCE, Math.max(48, window.innerWidth * 0.18)) : MAX_SWIPE_DISTANCE;
+			const shouldNext = totalSwipeX < -distance || (totalSwipeX < 0 && pointerVec.x < -MIN_VELOCITY_TO_SWIPE); // 左の方で離された、または左に向かって強めに弾かれた
+			const shouldPrev = totalSwipeX > distance || (totalSwipeX > 0 && pointerVec.x > MIN_VELOCITY_TO_SWIPE); // 右の方で離された、または右に向かって強めに弾かれた
 			if (shouldNext) {
 				emit('next');
 			} else if (shouldPrev) {
@@ -1530,6 +1535,63 @@ defineExpose({
 @container (max-width: 500px) {
 	.mediaControl {
 		padding: 8px 12px;
+	}
+}
+
+.photoNavigation {
+	position: absolute;
+	inset: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	pointer-events: none;
+	color: white;
+
+	> button, > a {
+		grid-row: 1;
+		display: grid;
+		place-items: center;
+		border-radius: 999px;
+		background: rgb(30 43 54 / 82%);
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
+		pointer-events: auto;
+		touch-action: manipulation;
+
+		&:focus-visible { outline: 2px solid var(--MI_THEME-accent); }
+		@media (hover: hover) {
+			&:hover:not(:disabled) {
+				background: var(--MI_THEME-accent);
+				color: var(--MI_THEME-fgOnAccent);
+				text-decoration: none;
+			}
+		}
+	}
+
+	> button {
+		width: 52px;
+		height: 52px;
+		font-size: 24px;
+		&:first-child { grid-column: 1; justify-self: start; }
+		&:last-child { grid-column: 3; justify-self: end; }
+		&:disabled { opacity: .35; cursor: default; }
+	}
+
+	> a {
+		grid-column: 2;
+		align-self: end;
+		margin-bottom: 10px;
+		padding-inline: 20px;
+		min-height: 44px;
+		font-size: 14px;
+		color: inherit;
+	}
+
+	@container (max-width: 760px) or (max-height: 500px) {
+		height: 64px;
+		top: auto;
+		max-width: 320px;
+		margin-inline: auto;
+		> button { width: 48px; height: 48px; }
 	}
 }
 

@@ -96,6 +96,7 @@ test('shows the current position instead of the raw upload name', () => {
 test('offers the original and both navigation controls for a gallery image', async () => {
 	const url = 'https://example.com/art.png';
 	const view = setup({ url });
+	await nextTick();
 	const original = view.getByRole('link', { name: i18n.ts._communityViewing.originalImage });
 	expect(original.getAttribute('href')).toBe(url);
 	expect(original.getAttribute('rel')).toContain('noreferrer');
@@ -105,9 +106,24 @@ test('offers the original and both navigation controls for a gallery image', asy
 	expect(view.emitted('prev')).toHaveLength(1);
 });
 
-test('does not offer a direct link or share action for hidden images', () => {
+test('shows navigation only for groups and disables the unavailable direction', async () => {
+	const view = setup();
+	const previous = () => view.queryByRole('button', { name: i18n.ts._communityViewing.previous });
+	const next = () => view.queryByRole('button', { name: i18n.ts._communityViewing.next });
+	await view.rerender({ position: 1, total: 2 });
+	expect(previous()?.hasAttribute('disabled')).toBe(true);
+	expect(next()?.hasAttribute('disabled')).toBe(false);
+	await view.rerender({ position: 2, total: 2 });
+	expect(next()?.hasAttribute('disabled')).toBe(true);
+	await view.rerender({ position: 1, total: 1 });
+	expect(previous()).toBeNull();
+	expect(next()).toBeNull();
+});
+
+test('does not offer a direct link or share action for hidden images', async () => {
 	state.hidden = true;
 	const view = setup({ url: 'https://example.com/private.png', file: {} as NonNullable<Content['file']> });
+	await nextTick();
 	expect(view.queryByRole('link')).toBeNull();
 	expect(view.queryByRole('button', { name: i18n.ts.share })).toBeNull();
 });
