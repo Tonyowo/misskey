@@ -59,6 +59,15 @@
 
 ---
 
+## wowcool.moe の上流同期時に保持する変更（custom）
+
+上流を `custom` に取り込むときは、自動マージが成功しても次の URL プレビュー仕様を確認する。競合時は上流版で丸ごと置き換えず、上流の修正と下記の挙動を両立させる。ファイルが移動した場合も移植先で確認する。
+
+- 参照コミット `cbde586211`。実装は `packages/frontend/src/components/MkUrlPreview.vue`、回帰テストは `packages/frontend/test/unit/url-preview.test.ts`。
+- コンパクト表示では短いタイトルや概要の有無にかかわらず高さを揃える。カードの高さと左の正方形の一辺はコンテナ幅 400px 超で 100px、350px 超 400px 以下で 84px、350px 以下で 76px。概要がなければタイトルは最大 2 行。再生ボタンはカードの外に置き、展開したプレイヤーには固定高を適用しない。
+- riin-summaly の `thumbnail` を優先し、欠落・読込失敗・1px 画像の場合はサイトの `icon`、`/favicon.ico`、ローカルのリンク記号の順で代替する。アイコンの重複表示を避け、センシティブ判定とデータセーバー設定を尊重する。
+- 同期後は `pnpm --filter frontend test test/unit/url-preview.test.ts` を実行する。デプロイ前に PC・モバイル幅で、概要ありの記事と概要なしの動画を並べ、等高表示と画像エラー時の代替表示を目視確認する。
+
 ## 変更を出す前の最低チェック
 
 各エージェントは [shipping-misskey-change スキル](.claude/skills/shipping-misskey-change/SKILL.md) を参照すること。スキルが利用できない環境でも、以下のチェックは必ず実施すること:
