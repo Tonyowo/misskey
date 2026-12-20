@@ -190,6 +190,53 @@ class Retention(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.collect()
 
+    def test_transient_and_persistent_read_denial(self):
+        with patch.object(r.time, 'sleep'), patch.object(r, 'scan_open_files', side_effect=[PermissionError, {'busy'}]):
+            self.assertEqual(r.open_files(), {'busy'})
+        with patch.object(r.time, 'sleep'), patch.object(r, 'scan_open_files', side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.collect()
+        self.assertTrue((self.v / self.old).exists())
+
+    def test_source_parts_and_gap(self):
+        for d in self.releases[1:3]:
+            (d / 'source.tar.gz').write_bytes(b'abcdef')
+            for i, char in enumerate(b'abcdef'):
+                (d / f'part{i}').write_bytes(bytes([char]))
+        (self.p / '1/part4').unlink()
+        self.assertEqual(self.collect(days=3), 1)
+        self.assertTrue((self.p / '1/part0').exists())
+        self.assertFalse((self.p / '2/part0').exists())
+        self.assertEqual((self.p / '2/source.tar.gz').read_bytes(), b'abcdef')
+
+    def test_transport_only_after_expiry_and_complete_comparison(self):
+        for d in self.releases[:2]:
+            (d / 'candidate/old.json').write_text('{}')
+            (d / 'runtime.tgz').write_bytes(b'backend')
+            (d / 'CHECKSUMS').write_text(''.join(
+                f'{r.digest((d / k).read_bytes())}  {k}\n' for k in sorted(r.UPLOAD_FILES)))
+            with tarfile.open(d / 'package.tar', 'w') as tar:
+                for k in r.UPLOAD_FILES | {'CHECKSUMS'}:
+                    tar.add(d / k, k)
+        d = self.releases[0]
+        self.assertTrue(r.redundant_upload(d))
+        other = self.releases[1]
+        with (other / 'package.tar').open('ab') as f:
+            f.write(b'unknown')
+        self.assertFalse(r.redundant_upload(other))
+        self.assertEqual(self.collect(days=3), 0)
+        (d / 'runtime.tgz').write_bytes(b'changed')
+        self.assertFalse(r.redundant_upload(d))
+        self.assertEqual(self.collect(), 1)
+        self.assertTrue((d / 'package.tar').exists())
+        (d / 'runtime.tgz').write_bytes(b'backend')
+        with patch.object(r, 'open_files', return_value={str(d / 'package.tar')}):
+            self.assertEqual(self.collect(), 0)
+        self.assertEqual(self.collect(), 1)
+        self.assertFalse((d / 'package.tar').exists())
+        self.assertTrue((self.releases[1] / 'package.tar').exists())
+        self.assertTrue(all((d / k).is_file() for k in r.UPLOAD_FILES))
+
     def test_parts_require_equal_archive(self):
         for d in self.releases[1:3]:
             data = (d / 'new.xz').read_bytes()

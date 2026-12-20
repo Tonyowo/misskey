@@ -67,6 +67,18 @@ def indexes(root):
 
 
 def open_files():
+    # A short-lived process can become unreadable during exec/exit. Always
+    # repeat the full scan, and fail closed if access remains denied.
+    for attempt in range(3):
+        try:
+            return scan_open_files()
+        except PermissionError:
+            if attempt == 2:
+                raise
+            time.sleep(0.2)
+
+
+def scan_open_files():
     result = set()
     for proc in Path('/proc').glob('[0-9]*'):
         try:
@@ -135,6 +147,64 @@ def archive_hashes(directory):
                     require(item.linkname in hashes, 'unknown archive link')
                     hashes[item.name] = hashes[item.linkname]
     return hashes
+
+
+UPLOAD_FILES = frozenset({'candidate/manifest.json', 'candidate/new.json', 'candidate/old.json',
+                          'previous-manifest.json', 'new.xz', 'runtime.tgz'})
+
+
+def parts_match(directory, stamps):
+    for archive in (directory / 'new.xz', directory / 'source.tar.gz'):
+        if not archive.exists() or check(archive).st_size != sum(st[2] for _, st in stamps):
+            continue
+        with archive.open('rb') as full:
+            for path, st in stamps:
+                if stamp(path) != st:
+                    return False
+                with path.open('rb') as part:
+                    if any(full.read(len(chunk)) != chunk for chunk in iter(lambda: part.read(1024 * 1024), b'')):
+                        break
+            else:
+                return not full.read(1)
+    return False
+
+
+def redundant_upload(directory):
+    """Only the transport envelope is disposable. Never extract archive paths."""
+    path = directory / 'package.tar'
+    if not all((directory / k).exists() for k in UPLOAD_FILES | {'CHECKSUMS'}):
+        return False
+    expected = {}
+    for line in read(directory / 'CHECKSUMS').decode().splitlines():
+        sha, sep, name = line.partition('  ')
+        if not sep or name not in UPLOAD_FILES or name in expected or not re.fullmatch('[0-9a-f]{64}', sha):
+            return False
+        expected[name] = sha
+    if expected.keys() != UPLOAD_FILES:
+        return False
+    expected['CHECKSUMS'] = digest(read(directory / 'CHECKSUMS'))
+    check(path)
+    with tarfile.open(path, 'r:') as archive:
+        for member in archive:
+            if member.name not in expected or not member.isfile() or member.issparse():
+                return False
+            local = directory / member.name
+            if check(local).st_size != member.size:
+                return False
+            sha = hashlib.sha256()
+            with local.open('rb') as source, archive.extractfile(member) as copy:
+                while chunk := source.read(1024 * 1024):
+                    if copy.read(len(chunk)) != chunk:
+                        return False
+                    sha.update(chunk)
+            if sha.hexdigest() != expected.pop(member.name):
+                return False
+        # Do not drop a concatenated archive or any unknown trailer.
+        with path.open('rb') as data:
+            data.seek(archive.offset)
+            if any(any(chunk) for chunk in iter(lambda: data.read(65536), b'')):
+                return False
+    return not expected
 
 
 def run(root, vite, live, anchor, apply=False, now=None, *,
@@ -292,7 +362,15 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
         if len(plans) >= BATCH:
             break
 
-    # Only redundant 4-part uploads, with the complete byte-identical package retained.
+    # Retain transport envelopes through the same rollback window as assets.
+    for d in expired:
+        upload = d / 'package.tar'
+        if upload.exists():
+            st = stamp(upload)
+            if st[4] == 1 and st[3] <= (now - GRACE) * 1e9 and redundant_upload(d):
+                plans.append((None, [(upload, st)]))
+
+    # Only redundant sequential parts of a complete byte-identical archive.
     for d, _, activated, _ in records.values():
         probe = d / 'check.asset'
         if activated <= now - 2 * DAY and probe.exists():
@@ -301,16 +379,16 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
                 files, _, _ = inventory(d)
                 if digest(read(probe)) in files.values():
                     plans.append((None, [(probe, st)]))
-        parts = [d / f'part{i}' for i in range(4)]
-        if activated > now - 2 * DAY or not all(p.exists() for p in parts):
+        parts = sorted(d.glob('part[0-9]*'), key=lambda p: (len(p.name), p.name))
+        if activated > now - 2 * DAY or not 2 <= len(parts) <= 64:
             continue
-        archive = d / 'new.xz'
-        if not archive.exists():
+        if any(p.name != f'part{i}' for i, p in enumerate(parts)):
             continue
         stamps = [(p, stamp(p)) for p in parts]
-        if all(st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9 for _, st in stamps):
-            if digest(b''.join(read(p) for p in parts)) == digest(read(archive)):
-                plans.append((None, stamps))
+        if not all(st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9 for _, st in stamps):
+            continue
+        if parts_match(d, stamps):
+            plans.append((None, stamps))
 
     guard()
     print('planned groups:', len(plans), flush=True)
@@ -326,6 +404,12 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
             if any(str(p) in busy or stamp(p) != (*st[:4], st[4] - removed_links.get(st[:2], 0))
                    for p, st in group):
                 continue
+            if name is None:
+                path = group[0][0]
+                if path.name == 'package.tar' and not redundant_upload(path.parent):
+                    continue
+                if path.name == 'part0' and not parts_match(path.parent, group):
+                    continue
             if name is not None:
                 require(name not in protected, 'protected asset')
             for p, st in group:
