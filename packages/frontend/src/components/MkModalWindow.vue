@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
-	<div v-if="branded" :class="$style.poweredBy" aria-hidden="true">
+	<div v-if="branded && !hidePoweredBy" :class="$style.poweredBy" aria-hidden="true">
 		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
 		<img src="/client-assets/misskey.svg" alt=""/>
 	</div>
@@ -48,6 +48,7 @@ import { deviceKind } from '@/utility/device-kind.js';
 withDefaults(defineProps<{
 	editor?: boolean;
 	branded?: boolean;
+	hidePoweredBy?: boolean;
 	withOkButton?: boolean;
 	withCloseButton?: boolean;
 	closeButtonPosition?: 'left' | 'right';

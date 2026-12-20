@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="dialog"
 	:width="424"
 	branded
+	hidePoweredBy
 	:height="null"
 	data-testid="user-setup-dialog"
 	@close="close"
