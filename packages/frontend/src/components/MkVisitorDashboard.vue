@@ -217,6 +217,9 @@ function changeLanguage(event: Event) {
 }
 
 .feed {
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
+	overflow: clip;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
@@ -229,10 +232,10 @@ function changeLanguage(event: Event) {
 }
 
 .timeline {
-	--home-gap: 0px;
-	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	min-height: 0;
-	overflow: auto;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--MI_THEME-divider) transparent;
 	overscroll-behavior: contain;
 	flex: 1;
 }
@@ -247,7 +250,6 @@ function changeLanguage(event: Event) {
 	color: color-mix(in srgb, var(--MI_THEME-fg) 86%, var(--MI_THEME-panel));
 	padding: 0 22px;
 	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 
 	> i {
@@ -277,10 +279,7 @@ function changeLanguage(event: Event) {
 
 		.feed {
 			grid-area: 1 / 2 / 3;
-			max-height: calc(100cqh - 48px);
-		overflow: hidden;
-			overscroll-behavior: contain;
-			padding-bottom: 24px;
+			max-height: calc(100cqh - var(--entrance-top, 98px) - max(24px, env(safe-area-inset-bottom)));
 		}
 	}
 

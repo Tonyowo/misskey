@@ -68,7 +68,7 @@ const props = defineProps<{
 }>();
 
 const settingsWindowed = ref(window.innerWidth >= WINDOW_THRESHOLD);
-const menu = computed(() => getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value));
+const menu = computed(() => getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value, true));
 
 const section = computed(() => {
 	const route = router.currentRef.value;

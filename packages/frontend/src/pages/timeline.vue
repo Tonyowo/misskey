@@ -148,6 +148,7 @@ const src = computed<TimelinePageSrc>({
 });
 // The recommendation tab never replaces the account's stored timeline.
 const mobileLayout = inject('communityMobileLayout', ref(false));
+const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const featured = computed(() => !!$i && selectable.value && props.initialFeed === 'featured');
 const selectable = computed(() => mobileLayout.value || prefer.r.communityDesktopNavigation.value);
 const homeLayout = inject('communityHome', ref(false));
@@ -236,6 +237,8 @@ const withReplies = computed<boolean>({
 });
 const onlyFiles = computed<boolean>({
 	get: () => {
+		// A saved media-only filter must not hide text posts once the menu is gone.
+		if (communityHome.value) return false;
 		if (src.value === 'local') return store.r.plazaFilter.value.onlyFiles;
 		if (src.value === 'social' && localSocialTLFilterSwitchStore.value === 'withReplies') {
 			return false;
@@ -377,13 +380,13 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		text: i18n.ts.search,
 		handler: () => router.push('/search'),
 	};
+	if (communityHome.value) return sidebarSearch.value ? [] : [search];
 	const options: PageHeaderItem = {
-		icon: communityHome.value ? 'ti ti-adjustments-horizontal' : 'ti ti-dots',
+		icon: 'ti ti-dots',
 		text: i18n.ts.options,
 		handler: ev => os.popupMenu(timelineOptions(), ev.currentTarget ?? ev.target),
 	};
-	if (!communityHome.value) return [search, options];
-	return mobileLayout.value ? [search, options] : [options];
+	return [search, options];
 });
 
 function timelineOptions(): MenuItem[] {
@@ -434,14 +437,6 @@ function timelineOptions(): MenuItem[] {
 		disabled: isBasicTimeline(src.value) && hasWithReplies(src.value) ? withReplies : false,
 	});
 	if (fixedOption.length) menuItems.push({ type: 'divider' }, ...fixedOption);
-	const current = src.value;
-	if (communityHome.value && isBasicTimeline(current)) {
-		menuItems.push({
-			icon: 'ti ti-info-circle',
-			text: i18n.ts.tip,
-			action: () => os.alert({ title: i18n.ts._timelines[current], text: i18n.ts._timelineDescription[current] }),
-		});
-	}
 	return menuItems;
 }
 

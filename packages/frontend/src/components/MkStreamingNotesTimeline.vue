@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
-			:class="[$style.notes, { [$style.preview]: visitorPreview || homeCard, [$style.home]: homeCard }]"
+			:class="[$style.notes, { [$style.home]: homeCard }]"
 			:enterActiveClass="$style.transition_x_enterActive"
 			:leaveActiveClass="$style.transition_x_leaveActive"
 			:enterFromClass="$style.transition_x_enterFrom"
@@ -488,7 +488,7 @@ function loadOnAppear() {
 	padding: 20px;
 }
 
-.preview {
+.home {
 	background: transparent;
 
 	> :not(:first-child) {
@@ -500,11 +500,6 @@ function loadOnAppear() {
 		border: 0;
 		border-radius: var(--MI-radius);
 		box-shadow: var(--home-shadow, 0 5px 20px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 12%, transparent));
-	}
-
-	&:not(.home) > .note:first-child, &:not(.home) > :first-child > .note {
-		border-start-start-radius: 0;
-		border-start-end-radius: 0;
 	}
 
 	.date, .ad, & + .more {

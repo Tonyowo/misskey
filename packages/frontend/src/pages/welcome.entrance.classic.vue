@@ -119,7 +119,8 @@ img.wallpaper {
 .contents {
 	position: relative;
 	margin-inline: auto;
-	padding: clamp(44px, 8.3vh, 98px) max(4vw, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
+	--entrance-top: clamp(44px, 8.3vh, 98px);
+	padding: var(--entrance-top) max(4vw, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
 }
 
 @media (max-width: 960px) {
@@ -154,7 +155,8 @@ img.wallpaper {
 
 @media (max-height: 540px) and (orientation: landscape) {
 	.contents {
-		padding-top: calc(84px + env(safe-area-inset-top));
+		--entrance-top: calc(84px + env(safe-area-inset-top));
+		padding-top: var(--entrance-top);
 	}
 }
 </style>

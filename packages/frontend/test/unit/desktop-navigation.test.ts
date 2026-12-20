@@ -9,13 +9,14 @@ import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-
 describe('desktop community navigation', () => {
 	test('compact mode shows the same destinations for legacy and community accounts', () => {
 		const menu = Object.freeze(['notifications', 'drive', 'channels']);
-		expect(getDesktopNavigationItems(menu, true)).toEqual(['hot', 'topics', 'kuping', 'search', '-', 'messages', 'favorites', 'profile']);
+		expect(getDesktopNavigationItems(menu, true)).toEqual(['hot', 'topics', 'kuping', '-', 'messages', 'favorites', 'profile']);
 		expect(getDesktopNavigationItems(menu, false)).toEqual(['notifications', 'drive']);
 		expect(menu).toContain('channels');
 	});
 
-	test('hides duplicate search only when a community sidebar provides it', () => {
-		expect(getDesktopNavigationItems([], true, true)).toEqual(['hot', 'topics', 'kuping', '-', 'messages', 'favorites', 'profile']);
+	test('keeps search out of the community left rail across routes and retains it in the horizontal menu', () => {
+		expect(getDesktopNavigationItems(['search'], true)).not.toContain('search');
+		expect(getDesktopNavigationItems([], true, true)).toContain('search');
 		expect(getDesktopNavigationItems(['search'], false, true)).toEqual(['search']);
 	});
 

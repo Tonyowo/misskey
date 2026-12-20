@@ -135,11 +135,10 @@ const props = defineProps<{
 
 const community = computed(() => !props.asDrawer && prefer.r.communityDesktopNavigation.value);
 const modeLabel = computed(() => store.r.darkMode.value ? i18n.ts._communityLayout.lightMode : i18n.ts._communityLayout.darkMode);
-const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const mobileLayout = inject('communityMobileLayout', ref(false));
 const withFooter = computed(() => Boolean(props.asDrawer && mobileLayout.value));
 const menu = computed(() => {
-	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value, sidebarSearch.value);
+	const items = props.asDrawer ? getMobileNavigationItems(prefer.r.menu.value, withFooter.value) : getDesktopNavigationItems(prefer.r.menu.value, prefer.r.communityDesktopNavigation.value);
 	// The vertical navigation already has a dedicated composer.
 	if (withFooter.value || !items.includes('publish')) return items;
 	return items.filter(item => item !== 'publish')

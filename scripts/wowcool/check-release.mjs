@@ -13,7 +13,9 @@ const tabs = timeline.split('const communityTabs = computed(() => {')[1].split('
 assert.deepEqual([...tabs.matchAll(/key: '([^']+)'/g)].map(m => m[1]), ['local', 'home']);
 assert.equal(tabs.match(/tabs\.push/g)?.length, 2);
 assert(timeline.includes("if (communityHome.value) return isAvailableBasicTimeline('local') ? 'local' : 'home'"));
-assert(timeline.includes('mobileLayout.value ? [search, options] : [options]'));
+assert(timeline.includes('if (communityHome.value) return sidebarSearch.value ? [] : [search];'));
+assert(!timeline.includes('ti-adjustments-horizontal'));
+assert(!read('packages/frontend/src/ui/_common_/navbar.vue').includes('communitySidebarSearch'));
 const row = read('packages/frontend/src/pages/user/relation-row.vue');
 for (const part of ['@{{ acct(user) }}', 'userPage(user)', 'overflow-wrap: anywhere']) assert(row.includes(part), part);
 
