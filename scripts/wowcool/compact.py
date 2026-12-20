@@ -91,7 +91,7 @@ def main():
     os.umask(0o077)
     with (state / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        catalog = json.loads(r.read(state / 'catalog.json'))
+        catalog = json.loads(r.read(state / r.CATALOG))
         snapshot = r.indexes(r.P)
         manifest = r.read(r.V / 'manifest.json')
         entry = json.loads(manifest)['src/_boot_.ts']['file']
@@ -105,7 +105,7 @@ def main():
         for name, identity in sorted(catalog.items(), key=lambda item: -item[1][-1]):
             if left <= 0:
                 break
-            r.require(re.fullmatch(r'[\w.-]+', name) and name not in ('.', '..'), 'bad release')
+            r.require(re.fullmatch(r'[\w.-]+', name) and name not in ('.', '..') and name not in r.LEGACY, 'bad release')
             directory = r.P / name
             marker = state / ('shared-' + identity[0])
             if marker.exists() or identity[3] < (time.time() - r.GRACE) * 1e9:

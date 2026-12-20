@@ -16,10 +16,22 @@ from pathlib import Path
 
 DAY = 86400
 GRACE = 7 * DAY
-ANCHOR = '74018e7e0a306f2c20a06e32e40a24be15b6bb805b0352d6bbe4b03995903893'
+ANCHOR = '73b50769a408aa3ca6981c74f5dba933791896418eaccd2818e708557c61974c'
 P = Path.home() / 'wowcool-prep/rc2'
-V = Path.home() / 'wowcool-releases/341f6c47d662/built/_frontend_vite_'
+V = Path.home() / 'wowcool-releases/home-local-20261219T204318Z/built/_frontend_vite_'
 BATCH = 10000
+BASE_INVENTORY = 'c804ece12df1e238cddd85c7dcf2687d3544d22a83771a7d746541d5baffa188'
+# Fixed snapshot of the previous release root, never collect or compact these.
+LEGACY = frozenset('''
+align-1218 archive-1217 auth-1219b cast-1218 compose-1217 creation-1218 daily-1218
+ep-1218 feed-1218 feedback-1218 fine-1218 gate-1218 genre-1218 genre2-1218 govern-1218
+groups-1218 icons-1218 limited-1218 nav-final-1218 polish-1217 post-tools-1218 prefs-1218
+profile-1218 publictest-1219 quick-icons-1217 rest-1218 review-1218 review2-1218
+sidebar-1218 simple-1218 skin-1218 social-1218 social2-1218 staticnav-1218 theme-1217
+unified-b1061c198d65 welcome-1218
+'''.split())
+LEGACY_HASH = '43a28e4fc912d3f903c98c2d3ce0fb1d1ff780121b29aa71b561b5415d88b9e1'
+CATALOG = 'catalog-' + ANCHOR + '.json'
 
 
 def require(condition, reason):
@@ -49,7 +61,7 @@ def read(path):
 
 
 def indexes(root):
-    files = [*root.glob('*/candidate/new.json'), *root.glob('*/candidate/manifest.json'),
+    files = [*root.glob('*/candidate/old.json'), *root.glob('*/candidate/new.json'), *root.glob('*/candidate/manifest.json'),
              *root.glob('*/previous-manifest.json'), *root.glob('*/activation.log')]
     return {p: stamp(p) for p in files}
 
@@ -90,11 +102,11 @@ def base(k):
     return k[:-3] if k.endswith(('.gz', '.br')) else k
 
 
-def inventory(directory):
+def inventory(directory, previous=False):
     c = directory / 'candidate'
-    data = read(c / 'new.json')
+    data = read(c / ('old.json' if previous else 'new.json'))
     files = json.loads(data)
-    manifest = read(c / 'manifest.json')
+    manifest = read(directory / 'previous-manifest.json' if previous else c / 'manifest.json')
     require(files['manifest.json'] == digest(manifest), 'manifest mismatch')
     entry = json.loads(manifest)['src/_boot_.ts']['file']
     require(entry.startswith('scripts/') and entry in files, 'entry missing')
@@ -125,14 +137,19 @@ def archive_hashes(directory):
     return hashes
 
 
-def run(root, vite, live, anchor, apply=False, now=None):
+def run(root, vite, live, anchor, apply=False, now=None, *,
+        baseline=None, legacy=(), legacy_hash=None, catalog_name='catalog.json'):
     now = time.time() if now is None else now
     state = root / 'retention'
     require(root.resolve() == root and vite.resolve() == vite
             and state.resolve() == state and not (state / 'PAUSE').exists(), 'paused or unsafe root')
     snapshot = indexes(root)
     current = digest(read(vite / 'manifest.json'))
-    catalog = state / 'catalog.json'
+    catalog = state / catalog_name
+    if legacy:
+        listing = ''.join(f'{digest(read(root / name / "candidate/new.json"))}  {name}/candidate/new.json\n'
+                          for name in sorted(legacy))
+        require(digest(listing.encode()) == legacy_hash, 'legacy inventory changed')
     known = json.loads(read(catalog)) if catalog.exists() else {}
     records = {}
     identities = {}
@@ -141,6 +158,8 @@ def run(root, vite, live, anchor, apply=False, now=None):
         if f.name != 'new.json':
             continue
         d = f.parent.parent
+        if d.name in legacy:
+            continue
         files, entry, fingerprint = inventory(d)
         log = d / 'activation.log'
         if log not in snapshot:
@@ -164,7 +183,17 @@ def run(root, vite, live, anchor, apply=False, now=None):
         if key == anchor:
             break
         key = records[key][1]
-    require(len(order) >= 3 and len(order) == len(records), 'unexpected rollback or branch')
+    if baseline is not None:
+        files, _, fingerprint = inventory(records[anchor][0], previous=True)
+        require(fingerprint == baseline and files['manifest.json'] == records[anchor][1]
+                and files['manifest.json'] not in records, 'unexpected baseline')
+        protected.update(map(base, files))
+        for name, expected in files.items():
+            if name != base(name):
+                check(vite / name)
+            elif name != 'manifest.json':
+                require(digest(read(vite / name)) == expected, f'baseline file mismatch: {name}')
+    require(len(order) + int(baseline is not None) >= 3 and len(order) == len(records), 'unexpected rollback or branch')
     entry = records[current][3]
     pid = live(entry)
 
@@ -316,4 +345,5 @@ if __name__ == '__main__':
     os.umask(0o077)
     with (P / 'retention/lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(P, V, online, ANCHOR, args.apply)
+        run(P, V, online, ANCHOR, args.apply, baseline=BASE_INVENTORY,
+            legacy=LEGACY, legacy_hash=LEGACY_HASH, catalog_name=CATALOG)

@@ -77,6 +77,32 @@ class Retention(unittest.TestCase):
             self.assertTrue((self.v / (key + '.gz')).is_file())
         self.assertTrue((self.p / '0/new.xz').is_file())
 
+    def test_new_root_requires_two_activations_and_verified_baseline(self):
+        def prepare(first):
+            source = self.releases[first - 1] / 'candidate/new.json'
+            data = source.read_bytes()
+            (self.releases[first] / 'candidate/old.json').write_bytes(data)
+            legacy = [str(i) for i in range(first)]
+            listing = ''.join(f'{r.digest((self.p / n / "candidate/new.json").read_bytes())}  {n}/candidate/new.json\n'
+                              for n in legacy)
+            anchor = r.digest((self.releases[first] / 'candidate/manifest.json').read_bytes())
+            return lambda: r.run(self.p, self.v, lambda _: 123, anchor, True, self.now,
+                                 baseline=r.digest(data), legacy=legacy, legacy_hash=r.digest(listing.encode()),
+                                 catalog_name='generation.json')
+
+        with self.assertRaisesRegex(RuntimeError, 'rollback'):
+            prepare(3)()
+        collect = prepare(2)
+        self.assertEqual(collect(), 0)
+        self.assertEqual(set(json.loads((self.state / 'generation.json').read_text())), {'2', '3'})
+        self.assertTrue((self.v / self.old).exists())
+        (self.v / 'scripts/v1.js').write_bytes(b'broken')
+        with self.assertRaisesRegex(RuntimeError, 'baseline file'):
+            collect()
+        (self.p / '0/candidate/new.json').write_text('{}')
+        with self.assertRaisesRegex(RuntimeError, 'legacy inventory'):
+            collect()
+
     def test_busy_and_unknown_links(self):
         with patch.object(r, 'open_files', return_value={str(self.v / self.old)}):
             self.assertEqual(self.collect(), 0)
