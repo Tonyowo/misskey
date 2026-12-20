@@ -195,6 +195,7 @@ export const paramDef = {
 	properties: {
 		ifRevision: { type: 'integer', minimum: 1, maximum: 2147483647 },
 		draftId: { type: 'string', nullable: false, format: 'misskey:id' },
+		privateAudience: { type: 'string', enum: ['friends', 'self', null], nullable: true },
 		visibility: { type: 'string', enum: ['public', 'home', 'followers', 'specified'] },
 		visibleUserIds: { type: 'array', uniqueItems: true, items: {
 			type: 'string', format: 'misskey:id',
@@ -263,10 +264,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				renoteId: ps.renoteId,
 				cw: ps.cw,
 				hashtag: ps.hashtag,
-				localOnly: ps.localOnly,
+				localOnly: ps.privateAudience ? true : ps.localOnly,
 				reactionAcceptance: ps.reactionAcceptance,
-				visibility: ps.visibility,
-				visibleUserIds: ps.visibleUserIds,
+				privateAudience: ps.privateAudience,
+				visibility: ps.privateAudience ? 'specified' : ps.visibility,
+				visibleUserIds: ps.privateAudience ? [] : ps.visibleUserIds,
 				channelId: ps.channelId,
 				scheduledAt: ps.scheduledAt ? new Date(ps.scheduledAt) : null,
 				isActuallyScheduled: ps.isActuallyScheduled,

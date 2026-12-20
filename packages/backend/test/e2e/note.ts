@@ -31,6 +31,72 @@ describe('Note', () => {
 		tom = await signup({ username: 'tom', host: 'example.com' });
 	}, 1000 * 60 * 2);
 
+	test('private audiences enforce current local mutual follows and keep replies inside the original circle', async () => {
+		const author = await signup({ username: 'circleowner' });
+		const friend = await signup({ username: 'circlefriend' });
+		const fan = await signup({ username: 'circlefan' });
+		const outsider = await signup({ username: 'circleother' });
+		await api('following/create', { userId: author.id }, friend);
+		await api('following/create', { userId: author.id }, fan);
+		await api('following/create', { userId: friend.id }, author);
+		const create = async (privateAudience: 'friends' | 'self') => {
+			const result = await api('notes/create', {
+				text: 'circlecheck @circleother', visibility: 'public', privateAudience,
+				visibleUserIds: [outsider.id], localOnly: false,
+			}, author);
+			assert.strictEqual(result.status, 200);
+			const note = result.body.createdNote;
+			assert.strictEqual(note.visibility, 'specified');
+			assert.strictEqual(note.privateAudience, privateAudience);
+			assert.strictEqual(note.localOnly, true);
+			assert.deepStrictEqual(note.visibleUserIds, []);
+			assert.strictEqual(note.mentions, undefined);
+			return note.id;
+		};
+		const publicPost = await post(author, { text: 'circleopen' });
+		const followers = await post(author, { text: 'circlecheck @circleother', visibility: 'followers' });
+		const friends = await create('friends');
+		const self = await create('self');
+		for (const viewer of [author, friend, fan, outsider, undefined]) {
+			const own = viewer === author;
+			const mutual = viewer === friend;
+			for (const [id, allowed] of [[self, own], [friends, own || mutual], [followers.id, own || mutual || viewer === fan]] as const) {
+				const res = await api('notes/show', { noteId: id }, viewer);
+				assert.strictEqual(res.status === 200 && !!res.body.text, allowed, id + ' ' + viewer?.username);
+			}
+			const profile = await api('users/notes', { userId: author.id, limit: 1 }, viewer);
+			assert.strictEqual(profile.status, 200);
+			assert.strictEqual(profile.body[0]?.id, own ? self : mutual ? friends : viewer === fan ? followers.id : publicPost.id);
+		}
+		await api('following/create', { userId: fan.id }, outsider);
+		const comment = await post(fan, { text: 'circle comment', replyId: followers.id });
+		assert.strictEqual(comment.localOnly, true);
+		for (const viewer of [author, friend, fan, outsider]) {
+			const result = await api('notes/show', { noteId: comment.id }, viewer);
+			assert.strictEqual(result.status === 200 && !!result.body.text, viewer !== outsider);
+		}
+		assert.strictEqual((await api('notes/create', { renoteId: comment.id }, fan)).status, 400);
+		const reply = await api('notes/create', { text: 'circle reply', replyId: friends, privateAudience: 'friends' }, friend);
+		assert.strictEqual(reply.status, 200);
+		assert.strictEqual(reply.body.createdNote.audienceOwnerId, author.id);
+		assert.strictEqual((await api('notes/replies', { noteId: friends }, author)).body.length, 1);
+		assert.strictEqual((await api('notes/replies', { noteId: friends }, fan)).body.length, 0);
+		assert.strictEqual((await api('notes/create', { replyId: friends, text: 'private', privateAudience: 'self' }, friend)).status, 400);
+		assert.strictEqual((await api('notes/create', { replyId: friends, text: 'private', visibility: 'specified' }, friend)).status, 400);
+		assert.strictEqual((await api('notes/create', { renoteId: friends }, friend)).status, 400);
+		assert.strictEqual((await api('notes/create', { replyId: publicPost.id, text: 'hidden', privateAudience: 'self' }, author)).status, 400);
+		const draft = await api('notes/drafts/create', { text: 'draft', privateAudience: 'self' }, author);
+		assert.strictEqual(draft.status, 200);
+		const update = await api('notes/drafts/update', { draftId: draft.body.createdDraft.id, visibility: 'public', localOnly: false }, author);
+		assert.strictEqual(update.status, 200);
+		assert.strictEqual(update.body.updatedDraft.privateAudience, 'self');
+		assert.strictEqual(update.body.updatedDraft.visibility, 'specified');
+		assert.strictEqual(update.body.updatedDraft.localOnly, true);
+		await api('following/delete', { userId: friend.id }, author);
+		assert.notStrictEqual((await api('notes/show', { noteId: friends }, friend)).status, 200);
+		assert.ok(!(await api('users/notes', { userId: author.id }, friend)).body.some(n => n.id === friends));
+	}, 60000);
+
 	test('投稿できる', async () => {
 		const post = {
 			text: 'test',

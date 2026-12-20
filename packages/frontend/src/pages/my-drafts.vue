@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.meta">
 						<time v-if="Number.isFinite(Date.parse(draft.updatedAt)) && differentDay(draft.updatedAt, Date.now())">{{ dayLabel(draft.updatedAt) }} {{ timeLabel(draft.updatedAt) }}</time>
 						<MkTime v-else :time="draft.updatedAt"/>
-						· {{ draft.visibility === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[draft.visibility] }}
+						· {{ audienceLabel(draft.privateAudience ?? draft.visibility) }}
 						{{ draft.editId ? i18n.ts.edit : draft.replyId ? i18n.ts.reply : draft.renoteId ? i18n.ts.quote : draft.channelId ? i18n.ts.channel : '' }}
 					</span>
 					<strong :class="$style.preview">{{ draft.preview == null ? i18n.ts._community.privateDraft : draft.preview || i18n.ts.draft }}</strong>
@@ -55,6 +55,7 @@ import { shouldHideFileByDefault } from '@/utility/sensitive-file.js';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import MkButton from '@/components/MkButton.vue';
 import { ensureSignin } from '@/i.js';
+import { audienceLabel } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { getDeviceDrafts, isRestorableDraft, readDrafts } from '@/utility/community-drafts.js';

@@ -12,14 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_gaps">
 			<div>{{ i18n.ts._initialTutorial._postNote._visibility.description }}</div>
 			<div><i class="ti ti-world"></i> <b>{{ i18n.ts._visibility.public }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.public }}</div>
-			<div><i class="ti ti-home"></i> <b>{{ i18n.ts._community.publicHomeVisibility }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.home }}</div>
-			<div><i class="ti ti-users"></i> <b>{{ i18n.ts._visibility.followers }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.followers }}</div>
-			<div class="_gaps_s">
-				<div><i class="ti ti-mail"></i> <b>{{ i18n.ts._visibility.specified }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.direct }}</div>
-				<MkInfo :warn="true">
-					<b>{{ i18n.ts._initialTutorial._postNote._visibility.doNotSendConfidencialOnDirect1 }}</b> {{ i18n.ts._initialTutorial._postNote._visibility.doNotSendConfidencialOnDirect2 }}
-				</MkInfo>
-			</div>
+			<div><i class="ti ti-users"></i> <b>{{ i18n.ts._visibility.followers }}</b> … {{ i18n.ts._visibility.followersDescription }}</div>
+			<div><i class="ti ti-user-heart"></i> <b>{{ i18n.ts._community.friendsAudience }}</b> … {{ i18n.ts._community.friendsHint }}</div>
+			<div><i class="ti ti-lock"></i> <b>{{ i18n.ts._community.selfAudience }}</b> … {{ i18n.ts._community.selfHint }}</div>
 			<div v-if="instance.federation !== 'none'"><i class="ti ti-rocket-off"></i> <b>{{ i18n.ts._visibility.disableFederation }}</b> … {{ i18n.ts._initialTutorial._postNote._visibility.localOnly }}</div>
 		</div>
 	</MkFormSection>
@@ -42,7 +37,6 @@ import { instance } from '@/instance.js';
 import MkNote from '@/components/MkNote.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 import MkFormSection from '@/components/form/section.vue';
-import MkInfo from '@/components/MkInfo.vue';
 
 const exampleCWNote = reactive<Misskey.entities.Note>({
 	id: '0000000000',

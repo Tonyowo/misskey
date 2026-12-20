@@ -99,6 +99,9 @@ export class MiNoteDraft {
 	@Column('enum', { enum: noteVisibilities })
 	public visibility: typeof noteVisibilities[number];
 
+	@Column('varchar', { length: 16, nullable: true })
+	public privateAudience?: 'friends' | 'self' | null;
+
 	@Index('IDX_NOTE_DRAFT_FILE_IDS', { synchronize: false })
 	@Column({
 		...id(),

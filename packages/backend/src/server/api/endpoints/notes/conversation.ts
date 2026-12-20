@@ -66,13 +66,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
+			if (!await this.noteEntityService.isVisibleForMe(note, me?.id ?? null)) throw new ApiError(meta.errors.noSuchNote);
+
 			const conversation: MiNote[] = [];
 			let i = 0;
 
 			const get = async (id: any) => {
 				i++;
 				const p = await this.notesRepository.findOneBy({ id });
-				if (p == null) return;
+				if (p == null || !await this.noteEntityService.isVisibleForMe(p, me?.id ?? null)) return;
 
 				if (i > ps.offset!) {
 					conversation.push(p);

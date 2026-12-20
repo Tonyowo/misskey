@@ -23,6 +23,7 @@ export type StoredDrafts = {
 			localOnly: boolean;
 			files: Misskey.entities.DriveFile[];
 			poll: PollEditorModelValue | null;
+			privateAudience?: Misskey.entities.Note['privateAudience'];
 			visibleUserIds?: string[];
 			quoteId: string | null;
 			reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
@@ -58,6 +59,7 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 			channelId: draft.channelId ?? match?.[1],
 			preview: hidden ? null : data.text.trim(),
 			visibility: data.visibility,
+			privateAudience: data.privateAudience,
 			hashtags: hidden ? undefined : data.hashtags,
 			cover: !hidden && first?.type?.startsWith('image/') && !first.isSensitive ? first : undefined,
 		}];

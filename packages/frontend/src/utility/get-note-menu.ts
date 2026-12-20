@@ -5,6 +5,8 @@
 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
+import { splitAudience } from './post-audience.js';
+import { audienceLabel } from './audience-label.js';
 import { getHideMenu, hideTemporarily } from '@/utility/hide-actions.js';
 import { changeFavorite } from '@/composables/use-note-favorite.js';
 import { claimAchievement } from './achievements.js';
@@ -604,12 +606,13 @@ export function getRenoteMenu(props: {
 
 	if (!appearNote.channel || appearNote.channel.allowRenoteToExternal) {
 		const configured = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
-		const scope = smallerVisibility(appearNote.visibility, configured);
+		const selected = splitAudience(configured);
+		const scope = smallerVisibility(appearNote.visibility, selected.visibility);
 		const visibility = appearNote.channel?.isSensitive ? smallerVisibility(scope, 'home') : scope;
 		const directRepost = i18n.ts._communityViewing.directRepost;
 
 		normalRenoteItems.push(...[{
-			text: visibility === 'public' ? directRepost : `${directRepost} · ${i18n.ts._visibility[visibility]}`,
+			text: visibility === 'public' ? directRepost : `${directRepost} · ${audienceLabel(selected.privateAudience ?? visibility)}`,
 			icon: 'ti ti-repeat',
 			action: () => {
 				const el = props.renoteButton.value;
@@ -626,7 +629,8 @@ export function getRenoteMenu(props: {
 
 				if (!props.mock) {
 					misskeyApi('notes/create', {
-						localOnly,
+						localOnly: !!selected.privateAudience || localOnly,
+						privateAudience: selected.privateAudience,
 						visibility,
 						renoteId: appearNote.id,
 					}).then((res) => {

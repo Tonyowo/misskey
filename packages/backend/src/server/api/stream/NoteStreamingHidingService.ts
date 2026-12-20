@@ -55,6 +55,8 @@ export class NoteStreamingHidingService {
 		const shouldHide = await Promise.all(renoteChain.map(n => this.noteEntityService.shouldHideNote(n, meId)));
 		const shouldHideReply = await Promise.all(renoteChain.map(n => n.reply ? this.noteEntityService.shouldHideNote(n.reply, meId) : false));
 
+		if (note.audienceOwnerId && shouldHide[0]) return null;
+
 		if (!shouldHide.some(h => h) && !shouldHideReply.some(h => h)) {
 			// 隠す必要がない場合は元のノートをそのまま返す
 			return note;

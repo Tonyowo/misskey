@@ -173,7 +173,7 @@ export function useNote(
 	const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
 	const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? [], false));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
-	const canRenote = (!appearNote.channel || appearNote.channel.allowRenoteToExternal) && (['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id));
+	const canRenote = (!appearNote.channel || appearNote.channel.allowRenoteToExternal) && (['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && !appearNote.audienceOwnerId && appearNote.userId === $i?.id));
 	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	const renoteCollapsed = ref(prefer.s.collapseRenotes && isRenote && (($i && ($i.id === rawNote.userId || $i.id === appearNote.userId)) || ($appearNote.myReaction != null)));
 

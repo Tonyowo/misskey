@@ -343,10 +343,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkDisableSection :disabled="rememberNoteVisibility">
 									<MkFolder>
 										<template #label><SearchLabel>{{ i18n.ts.defaultNoteVisibility }}</SearchLabel></template>
-										<template v-if="defaultNoteVisibility === 'public'" #suffix>{{ i18n.ts._visibility.public }}</template>
-										<template v-else-if="defaultNoteVisibility === 'home'" #suffix>{{ i18n.ts._visibility.home }}</template>
-										<template v-else-if="defaultNoteVisibility === 'followers'" #suffix>{{ i18n.ts._visibility.followers }}</template>
-										<template v-else-if="defaultNoteVisibility === 'specified'" #suffix>{{ i18n.ts._visibility.specified }}</template>
+										<template #suffix>{{ audienceLabel(defaultNoteVisibility) }}</template>
 
 										<div class="_gaps_m">
 											<MkPreferenceContainer k="defaultNoteVisibility">
@@ -354,9 +351,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 													v-model="defaultNoteVisibility"
 													:items="[
 														{ label: i18n.ts._visibility.public, value: 'public' },
-														{ label: i18n.ts._visibility.home, value: 'home' },
 														{ label: i18n.ts._visibility.followers, value: 'followers' },
-														{ label: i18n.ts._visibility.specified, value: 'specified' },
+														{ label: audienceLabel('friends'), value: 'friends' },
+														{ label: audienceLabel('self'), value: 'self' },
 													]"
 												>
 												</MkSelect>
@@ -819,6 +816,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { audienceLabel } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { miLocalStorage } from '@/local-storage.js';

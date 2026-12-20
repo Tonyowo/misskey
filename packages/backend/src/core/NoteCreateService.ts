@@ -74,7 +74,7 @@ class NotificationManager {
 	constructor(
 		private mutingsRepository: MutingsRepository,
 		private notificationService: NotificationService,
-		private followingsRepository: FollowingsRepository,
+		private noteEntityService: NoteEntityService,
 		notifier: { id: MiUser['id']; },
 		note: MiNote,
 	) {
@@ -109,45 +109,8 @@ class NotificationManager {
 			return;
 		}
 
-		let visibleUserIds: Set<MiUser['id']> | null;
-
-		switch (this.note.visibility) {
-			case 'public':
-			case 'home':
-				visibleUserIds = null;
-				break;
-
-			case 'specified':
-				visibleUserIds = new Set(this.note.visibleUserIds);
-				break;
-
-			case 'followers': {
-			// TODO: フォロワー限定ノートにフォロワーではない人がメンションされた場合通知されるのが正しい挙動なのか確認（一部に挙動の不一致がありそう）。現状は通知されるためフィルタしない
-			// 	const targetUserIds = this.queue.map(x => x.target);
-			// 	const followers = await this.followingsRepository.find({
-			// 		where: {
-			// 			followeeId: this.note.userId,
-			// 			followerId: In(targetUserIds),
-			// 			isFollowerHibernated: false,
-			// 		},
-			// 		select: ['followerId'],
-			// 	});
-			// 	visibleUserIds = new Set(followers.map(f => f.followerId));
-				visibleUserIds = null;
-				break;
-			}
-
-			default:
-				visibleUserIds = new Set();
-				break;
-		}
-
 		for (const x of this.queue.values()) {
-			const isVisibleToTarget = visibleUserIds === null || visibleUserIds.has(x.target);
-
-			if (!isVisibleToTarget) {
-				continue;
-			}
+			if (!await this.noteEntityService.isVisibleForMe(this.note, x.target)) continue;
 
 			if (x.reason === 'renote') {
 				this.notificationService.createNotification(x.target, 'renote', {
@@ -171,6 +134,8 @@ type MinimumUser = {
 };
 
 type Option = {
+	privateAudience?: MiNote['privateAudience'];
+	audienceOwnerId?: string;
 	createdAt?: Date | null;
 	name?: string | null;
 	text?: string | null;
@@ -292,6 +257,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		text: string | null;
 		replyVisibleContents?: IReplyVisibleContent[] | null;
 		cw: string | null;
+		privateAudience?: MiNote['privateAudience'];
 		visibility: string;
 		visibleUserIds: MiUser['id'][];
 		channelId: MiChannel['id'] | null;
@@ -353,7 +319,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			}
 
-			if (renote.visibility === 'followers' && renote.userId !== user.id) {
+			if (renote.visibility === 'followers' && (renote.userId !== user.id || renote.audienceOwnerId != null)) {
 				// 他人のfollowers noteはreject
 				throw new IdentifiableError('90b9d6f0-893a-4fef-b0f1-e9a33989f71a', 'Renote target visibility');
 			} else if (renote.visibility === 'specified') {
@@ -436,6 +402,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			localOnly: data.localOnly,
 			reactionAcceptance: data.reactionAcceptance,
 			visibility: data.visibility,
+			privateAudience: data.privateAudience,
 			visibleUsers,
 			channel,
 			apMentions: data.apMentions,
@@ -466,6 +433,23 @@ export class NoteCreateService implements OnApplicationShutdown {
 		// (クライアントサイドでやっても良い処理だと思うけどとりあえずサーバーサイドで)
 		if (data.reply && (data.channel == null) && data.reply.channelId) {
 			data.channel = await this.channelsRepository.findOneBy({ id: data.reply.channelId });
+		}
+
+		// Replies stay inside the original author's circle, even across nested replies.
+		if (data.reply && (data.reply.privateAudience ?? null) !== (data.privateAudience ?? null)) {
+			throw new IdentifiableError('ced780a1-2012-4caf-bc7e-a95a291294cb', 'Reply audience must match the original circle');
+		}
+		if (data.reply?.privateAudience) {
+			data.audienceOwnerId = data.reply.audienceOwnerId ?? data.reply.userId;
+		}
+		if (data.privateAudience) {
+			if (data.channel || user.host != null) {
+				throw new IdentifiableError('ced780a1-2012-4caf-bc7e-a95a291294cb', 'Invalid private audience');
+			}
+			data.visibility = 'specified';
+			data.localOnly = true;
+			data.visibleUsers = [];
+			data.audienceOwnerId ??= user.id;
 		}
 
 		if (data.createdAt == null) data.createdAt = new Date();
@@ -514,7 +498,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 					break;
 				case 'followers':
 					// 他人のfollowers noteはreject
-					if (data.renote.userId !== user.id) {
+					if (data.renote.userId !== user.id || data.renote.audienceOwnerId != null) {
 						throw new Error('Renote target is not public or home');
 					}
 
@@ -571,6 +555,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 					break;
 			}
 
+			// A local reply belongs to the original follower thread, not the commenter's audience.
+			if (data.reply.visibility === 'followers' && data.reply.userHost == null && user.host == null && data.visibility === 'followers') {
+				data.audienceOwnerId = data.reply.audienceOwnerId ?? data.reply.userId;
+				data.localOnly = true;
+			}
+
 			// ローカルのみにリプライしたらローカルのみにする
 			if (data.reply.localOnly && data.channel == null) {
 				data.localOnly = true;
@@ -618,7 +608,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 			emojis = data.apEmojis ?? extractCustomEmojisFromMfm(combinedTokens);
 
-			mentionedUsers = data.apMentions ?? (await this.extractMentionedUsers(user, combinedTokens));
+			mentionedUsers = data.privateAudience ? [] : data.apMentions ?? (await this.extractMentionedUsers(user, combinedTokens));
 		}
 
 		// if the host is media-silenced, custom emojis are not allowed
@@ -626,11 +616,11 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 		tags = tags.filter(tag => Array.from(tag).length <= 128).splice(0, 32);
 
-		if (data.reply && (user.id !== data.reply.userId) && !mentionedUsers.some(u => u.id === data.reply!.userId)) {
+		if (!data.privateAudience && data.reply && (user.id !== data.reply.userId) && !mentionedUsers.some(u => u.id === data.reply!.userId)) {
 			mentionedUsers.push(await this.usersRepository.findOneByOrFail({ id: data.reply!.userId }));
 		}
 
-		if (data.visibility === 'specified') {
+		if (!data.privateAudience && data.visibility === 'specified') {
 			if (data.visibleUsers == null) throw new Error('invalid param');
 
 			for (const u of data.visibleUsers) {
@@ -642,6 +632,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 			if (data.reply && !data.visibleUsers.some(x => x.id === data.reply!.userId)) {
 				data.visibleUsers.push(await this.usersRepository.findOneByOrFail({ id: data.reply!.userId }));
 			}
+		}
+
+		if (data.visibility === 'followers' && user.host == null && mentionedUsers.length) {
+			const fans = await this.followingsRepository.findBy({ followeeId: data.audienceOwnerId ?? user.id, followerId: In(mentionedUsers.map(u => u.id)) });
+			const ids = new Set(fans.map(f => f.followerId));
+			mentionedUsers = mentionedUsers.filter(u => ids.has(u.id) || u.id === data.audienceOwnerId);
 		}
 
 		const effectiveMentionCount = Math.max(mentionedUsers.length, data.apMentionRawCount ?? 0);
@@ -696,6 +692,8 @@ export class NoteCreateService implements OnApplicationShutdown {
 			localOnly: data.localOnly!,
 			reactionAcceptance: data.reactionAcceptance ?? null,
 			visibility: data.visibility as any,
+			privateAudience: data.privateAudience,
+			audienceOwnerId: data.audienceOwnerId,
 			visibleUserIds: data.visibility === 'specified'
 				? data.visibleUsers
 					? data.visibleUsers.map(u => u.id)
@@ -846,7 +844,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			});
 		}
 
-		if (data.renote && data.renote.userId !== user.id && !user.isBot) {
+		if (!note.privateAudience && data.renote && data.renote.userId !== user.id && !user.isBot) {
 			this.incRenoteCount(data.renote);
 		}
 
@@ -883,9 +881,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}
 			});
 
-			this.webhookService.enqueueUserWebhook(user.id, 'note', { note: noteObj });
+			if (!note.privateAudience) this.webhookService.enqueueUserWebhook(user.id, 'note', { note: noteObj });
 
-			const nm = new NotificationManager(this.mutingsRepository, this.notificationService, this.followingsRepository, user, note);
+			const nm = new NotificationManager(this.mutingsRepository, this.notificationService, this.noteEntityService, user, note);
 
 			await this.createMentionedEvents(mentionedUsers, note, nm);
 
@@ -907,14 +905,14 @@ export class NoteCreateService implements OnApplicationShutdown {
 						const packedForReplyUser = await this.noteEntityService.pack(note, { id: data.reply.userId }, { detail: true });
 						if (!packedForReplyUser.isHidden) {
 							this.globalEventService.publishMainStream(data.reply.userId, 'reply', packedForReplyUser);
-							this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: packedForReplyUser });
+							if (!note.privateAudience) this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: packedForReplyUser });
 						}
 					}
 				}
 			}
 
 			// If it is renote
-			if (this.isRenote(data)) {
+			if (!note.privateAudience && this.isRenote(data)) {
 				const type = this.isQuote(data) ? 'quote' : 'renote';
 
 				// Notify
@@ -947,13 +945,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 					}
 
 					// 投稿がリプライかつ投稿者がローカルユーザーかつリプライ先の投稿の投稿者がリモートユーザーなら配送
-					if (data.reply && data.reply.userHost !== null) {
+					if (data.reply && data.reply.userHost !== null && (note.visibility !== 'followers' || note.mentions.includes(data.reply.userId))) {
 						const u = await this.usersRepository.findOneBy({ id: data.reply.userId });
 						if (u && this.userEntityService.isRemoteUser(u)) dm.addDirectRecipe(u);
 					}
 
 					// 投稿がRenoteかつ投稿者がローカルユーザーかつRenote元の投稿の投稿者がリモートユーザーなら配送
-					if (data.renote && data.renote.userHost !== null) {
+					if (data.renote && data.renote.userHost !== null && note.visibility !== 'followers') {
 						const u = await this.usersRepository.findOneBy({ id: data.renote.userId });
 						if (u && this.userEntityService.isRemoteUser(u)) dm.addDirectRecipe(u);
 					}
@@ -1154,7 +1152,22 @@ export class NoteCreateService implements OnApplicationShutdown {
 				}),
 			]);
 
+			if (note.privateAudience === 'self') followings = [];
+			if (note.privateAudience === 'friends') {
+				const friends = await this.noteEntityService.localFriends(note.audienceOwnerId ?? note.userId);
+				followings = followings.filter(f => friends.has(f.followerId));
+				userListMemberships = userListMemberships.filter(m => friends.has(m.userListUserId) || m.userListUserId === user.id);
+			}
 			if (note.visibility === 'followers') {
+				if (note.audienceOwnerId && note.audienceOwnerId !== user.id) {
+					const fans = await this.followingsRepository.find({
+						where: { followeeId: note.audienceOwnerId, followerHost: IsNull() },
+						select: { followerId: true },
+					});
+					const allowed = new Set(fans.map(f => f.followerId));
+					allowed.add(note.audienceOwnerId);
+					followings = followings.filter(f => allowed.has(f.followerId));
+				}
 				// TODO: 重そうだから何とかしたい Set 使う？
 				userListMemberships = userListMemberships.filter(x => x.userListUserId === user.id || followings.some(f => f.followerId === x.userListUserId));
 			}
@@ -1162,7 +1175,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			// TODO: あまりにも数が多いと redisPipeline.exec に失敗する(理由は不明)ため、3万件程度を目安に分割して実行するようにする
 			for (const following of followings) {
 				// 基本的にvisibleUserIdsには自身のidが含まれている前提であること
-				if (note.visibility === 'specified' && !note.visibleUserIds.some(v => v === following.followerId)) continue;
+				if (note.visibility === 'specified' && !note.privateAudience && !note.visibleUserIds.some(v => v === following.followerId)) continue;
 
 				// 「自分自身への返信 or そのフォロワーへの返信」のどちらでもない場合
 				if (isReply(note, following.followerId)) {
@@ -1178,7 +1191,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			for (const userListMembership of userListMemberships) {
 				// ダイレクトのとき、そのリストが対象外のユーザーの場合
 				if (
-					note.visibility === 'specified' &&
+					note.visibility === 'specified' && note.privateAudience !== 'friends' &&
 					note.userId !== userListMembership.userListUserId &&
 					!note.visibleUserIds.some(v => v === userListMembership.userListUserId)
 				) continue;

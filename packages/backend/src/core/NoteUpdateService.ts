@@ -365,6 +365,7 @@ export class NoteUpdateService {
 		note: MiNote,
 		poll: MiPoll | null,
 	): Promise<MiUser[]> {
+		if (note.privateAudience) return [];
 		const mentions = extractMentions(this.parseTokens(content, poll));
 		let mentionedUsers = (await Promise.all(mentions.map(m =>
 			this.remoteUserResolveService.resolveUser(m.username, m.host ?? user.host).catch(() => null),
@@ -386,6 +387,10 @@ export class NoteUpdateService {
 			}
 		}
 
+		if (note.visibility === 'followers' && user.host == null) {
+			const checks = await Promise.all(mentionedUsers.map(u => this.noteEntityService.isVisibleForMe(note, u.id)));
+			return mentionedUsers.filter((_, i) => checks[i]);
+		}
 		return mentionedUsers;
 	}
 

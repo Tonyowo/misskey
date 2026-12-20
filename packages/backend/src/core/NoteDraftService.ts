@@ -120,7 +120,14 @@ export class NoteDraftService {
 		}
 		//#endregion
 
-		await this.validate(me, data);
+		const effective = { ...draft, ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) };
+		if (effective.privateAudience) {
+			data.privateAudience = effective.privateAudience;
+			data.localOnly = effective.localOnly = true;
+			data.visibility = effective.visibility = 'specified';
+			data.visibleUserIds = effective.visibleUserIds = [];
+		}
+		await this.validate(me, effective);
 
 		const updatedDraft = await this.noteDraftsRepository.createQueryBuilder().update()
 			.set({ ...data, revision: () => '"revision" + 1' })
@@ -184,6 +191,10 @@ export class NoteDraftService {
 			}
 		}
 
+		if (data.privateAudience && data.channelId) {
+			throw new IdentifiableError('6815399a-6f13-4069-b60d-ed5156249d12', 'Invalid channel');
+		}
+
 		//#region visibleUsers
 		let _visibleUsers: MiUser[] = [];
 		if (data.visibleUserIds != null && data.visibleUserIds.length > 0) {
@@ -236,7 +247,7 @@ export class NoteDraftService {
 				}
 			}
 
-			if (renote.visibility === 'followers' && renote.userId !== me.id) {
+			if (renote.visibility === 'followers' && (renote.userId !== me.id || renote.audienceOwnerId != null)) {
 				// 他人のfollowers noteはreject
 				throw new IdentifiableError('81eb8188-aea1-4e35-9a8f-3334a3be9855', 'Cannot Renote Due to Visibility');
 			} else if (renote.visibility === 'specified') {
@@ -271,7 +282,7 @@ export class NoteDraftService {
 				throw new IdentifiableError('e6c10b57-2c09-4da3-bd4d-eda05d51d140', 'Cannot reply To Pure Renote');
 			} else if (!await this.noteEntityService.isVisibleForMe(reply, me.id)) {
 				throw new IdentifiableError('593c323c-6b6a-4501-a25c-2f36bd2a93d6', 'Cannot reply To Invisible Note');
-			} else if (reply.visibility === 'specified' && data.visibility !== 'specified') {
+			} else if ((reply.privateAudience ?? null) !== (data.privateAudience ?? null) || (reply.visibility === 'specified' && data.visibility !== 'specified')) {
 				throw new IdentifiableError('215dbc76-336c-4d2a-9605-95766ba7dab0', 'Cannot reply To Specified Note With Extended Visibility');
 			}
 

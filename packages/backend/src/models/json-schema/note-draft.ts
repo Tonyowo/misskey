@@ -59,6 +59,10 @@ export const packedNoteDraftSchema = {
 			optional: true, nullable: true,
 			ref: 'Note',
 		},
+		privateAudience: {
+			type: 'string', optional: true, nullable: false,
+			enum: ['friends', 'self'],
+		},
 		visibility: {
 			type: 'string',
 			optional: false, nullable: false,

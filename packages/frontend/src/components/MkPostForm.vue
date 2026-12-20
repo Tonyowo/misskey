@@ -68,23 +68,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div :class="$style.audience">
-			<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :aria-label="i18n.ts._community.audience + ' · ' + visibilityLabel" :disabled="isEditing" @click="setVisibility">
-				<i v-if="dialogMode" class="ti" :class="visibility === 'specified' ? 'ti-mail' : visibility === 'followers' ? 'ti-users' : visibility === 'home' ? 'ti-home' : 'ti-world'" aria-hidden="true"></i>
+			<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :aria-label="i18n.ts._community.audience + ' · ' + visibilityLabel" :disabled="isEditing || audienceLimit === 'specified' || !!specified" @click="setVisibility">
+				<i v-if="dialogMode" class="ti" :class="audienceIcon[audience]" aria-hidden="true"></i>
 				<span v-else>{{ i18n.ts._community.audience }}</span>
 				<strong>{{ visibilityLabel }}</strong>
-				<i v-if="!isEditing" class="ti ti-chevron-down" aria-hidden="true"></i>
+				<i v-if="!isEditing && audienceLimit !== 'specified' && !specified" class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 			<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
-			<button v-if="(instance.federation !== 'none' || replyTargetNote?.canFederate) && (visibility !== 'specified' || effectiveLocalOnly)" v-tooltip.top="disableFederationTooltip" class="_button" :class="{ [$style.localOnly]: effectiveLocalOnly }" :disabled="targetChannel != null || isLocalOnlyForcedByReplyVisible || inheritedLocalOnly || isEditing" @click="toggleLocalOnly">
-				<i class="ti" :class="effectiveLocalOnly ? 'ti-rocket-off' : 'ti-world'" aria-hidden="true"></i>
-				{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}
-			</button>
+			<span v-if="!privateAudience && (effectiveLocalOnly || replyTargetNote?.canFederate) && (instance.federation !== 'none' || replyTargetNote?.canFederate)" v-tooltip.top="disableFederationTooltip">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}</span>
 		</div>
 		<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
 		<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
 		<div v-if="renoteTargetNote" :class="$style.targetNote"><MkNoteSimple :key="renoteTargetNote.id" :note="renoteTargetNote" quote/></div>
 		<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
-		<div v-if="visibility === 'specified'" :class="$style.toSpecified">
+		<div v-if="visibility === 'specified' && !privateAudience" :class="$style.toSpecified">
 			<span style="margin-right: 8px;">{{ i18n.ts.recipient }}</span>
 			<div :class="$style.visibleUsers">
 				<span v-for="u in visibleUsers" :key="u.id" :class="$style.visibleUser">
@@ -97,6 +94,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="!dialogMode && !quick && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 			<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 		</MkInfo>
+		<MkInfo v-if="replyTargetNote && privateAudience !== replyTargetNote.privateAudience" warn>{{ i18n.ts._community.chooseReplyAudience }}</MkInfo>
+		<MkInfo v-else-if="replyTargetNote?.privateAudience === 'friends'">{{ i18n.ts._community.friendsReply }}</MkInfo>
+		<MkInfo v-else-if="replyTargetNote?.visibility === 'followers' && !replyTargetNote.user.host && visibility === 'followers'">{{ i18n.ts._community.followersReply }}</MkInfo>
 		<MkInfo v-if="retiredDestination">{{ i18n.ts._community.retiredDestination }}</MkInfo>
 		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 			<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
@@ -246,7 +246,8 @@ import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { useRouter } from '@/router.js';
-import { localReactionAcceptance, restrictAudience } from '@/utility/post-audience.js';
+import { audienceIcon, audienceLabel } from '@/utility/audience-label.js';
+import { localReactionAcceptance, restrictAudience, splitAudience } from '@/utility/post-audience.js';
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
@@ -319,8 +320,11 @@ const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const cw = ref<string | null>(props.initialCw ?? null);
 const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
-const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
-const visibilityLabel = computed(() => visibility.value === 'home' ? i18n.ts._community.publicHomeVisibility : i18n.ts._visibility[visibility.value]);
+const initialAudience = splitAudience(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
+const visibility = ref(initialAudience.visibility);
+const privateAudience = ref(props.specified || props.initialVisibleUsers?.length || props.channel ? undefined : props.reply?.visibility === 'specified' ? props.reply.privateAudience : initialAudience.privateAudience);
+const audience = computed(() => privateAudience.value ?? visibility.value);
+const visibilityLabel = computed(() => audienceLabel(audience.value));
 const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
 if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
@@ -342,12 +346,12 @@ const targetChannel = shallowRef(props.channel);
 const canAddReplyVisible = computed(() => !props.editNote || props.editNote.localOnly);
 const hasReplyVisibleContentInText = computed(() => text.value.includes('$[replyVisible'));
 const isLocalOnlyForcedByReplyVisible = computed(() => hasReplyVisibleContentInText.value && !isEditing.value);
-const inheritedLocalOnly = computed(() => replyTargetNote.value?.localOnly || renoteTargetNote.value?.localOnly);
+const inheritedLocalOnly = computed(() => replyTargetNote.value?.localOnly || renoteTargetNote.value?.localOnly || (replyTargetNote.value?.visibility === 'followers' && !replyTargetNote.value.user.host && visibility.value === 'followers'));
 const audienceLimit = computed(() => restrictAudience($i.isSilenced ? 'home' : 'public',
 	replyTargetNote.value?.visibility, renoteTargetNote.value?.visibility));
 const effectiveLocalOnly = computed(() => {
 	if (props.editNote) return props.editNote.localOnly ?? false;
-	if (inheritedLocalOnly.value) return true;
+	if (privateAudience.value || inheritedLocalOnly.value) return true;
 	if (targetChannel.value != null) return true;
 	if (isLocalOnlyForcedByReplyVisible.value) return true;
 	if (visibility.value === 'specified') return false;
@@ -501,7 +505,8 @@ const maxCwTextLength = 100;
 // Preserve the original audience when reopening old drafts. Never silently publish them to the square.
 const retiredDestination = computed(() => targetChannel.value != null && !isEditing.value && !replyTargetNote.value);
 const canPost = computed((): boolean => {
-	if (retiredDestination.value) return false;
+	if (retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
+	if (visibility.value === 'specified' && !privateAudience.value && !visibleUsers.value.length && !replyTargetNote.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
 	return !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
@@ -582,7 +587,7 @@ watch(text, () => {
 	checkMissingMention();
 }, { immediate: true });
 
-watch(visibility, () => {
+watch([visibility, privateAudience], () => {
 	checkMissingMention();
 }, { immediate: true });
 
@@ -631,7 +636,7 @@ function watchForDraft() {
 	watch(poll, () => saveDraft(), { deep: true });
 	watch(visibleUsers, () => saveDraft(), { deep: true });
 	watch(files, () => saveDraft(), { deep: true });
-	watch(visibility, () => saveDraft());
+	watch([visibility, privateAudience], () => saveDraft());
 	watch(localOnly, () => saveDraft());
 	watch(quoteId, () => saveDraft());
 	watch(reactionAcceptance, () => saveDraft());
@@ -639,7 +644,7 @@ function watchForDraft() {
 }
 
 function checkMissingMention() {
-	if (visibility.value === 'specified') {
+	if (visibility.value === 'specified' && !privateAudience.value) {
 		const ast = mfm.parse(text.value);
 
 		for (const x of extractMentions(ast)) {
@@ -807,15 +812,17 @@ function setVisibility() {
 	}
 
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkVisibilityPicker.vue')), {
-		currentVisibility: visibility.value,
-		isSilenced: $i.isSilenced,
+		currentVisibility: audience.value,
 		anchorElement: visibilityButton.value,
 		audienceLimit: audienceLimit.value,
+		reply: !!replyTargetNote.value,
 	}, {
 		changeVisibility: v => {
-			visibility.value = v;
+			const selected = splitAudience(v);
+			privateAudience.value = selected.privateAudience;
+			visibility.value = selected.visibility;
 			if (!props.mock && prefer.s.rememberNoteVisibility) {
-				store.set('visibility', visibility.value);
+				store.set('visibility', v);
 			}
 		},
 		closed: () => dispose(),
@@ -1006,6 +1013,25 @@ function showOtherSettings() {
 		}
 	}
 
+	if (!isEditing.value && !targetChannel.value && audienceLimit.value !== 'specified' && !props.specified) {
+		advanced.push({
+			icon: 'ti ti-mail',
+			text: i18n.ts._visibility.specified,
+			action: () => {
+				privateAudience.value = undefined;
+				visibility.value = 'specified';
+				addVisibleUser();
+			},
+		});
+		if (instance.federation !== 'none' && visibility.value !== 'specified' && !inheritedLocalOnly.value && !isLocalOnlyForcedByReplyVisible.value) {
+			advanced.push({
+				icon: 'ti ti-rocket-off',
+				text: i18n.ts._community.localOnly,
+				caption: effectiveLocalOnly.value ? i18n.ts.enabled : i18n.ts.disabled,
+				action: toggleLocalOnly,
+			});
+		}
+	}
 	advanced.push({ type: 'divider' }, {
 		icon: 'ti ti-trash',
 		text: i18n.ts.reset,
@@ -1246,10 +1272,11 @@ function writeDraft() {
 			useCw: useCw.value,
 			cw: cw.value,
 			visibility: visibility.value,
+			privateAudience: privateAudience.value,
 			localOnly: effectiveLocalOnly.value,
 			files: files.value,
 			poll: poll.value,
-			...( visibleUsers.value.length > 0 ? { visibleUserIds: visibleUsers.value.map(x => x.id) } : {}),
+			...(!privateAudience.value && visibleUsers.value.length > 0 ? { visibleUserIds: visibleUsers.value.map(x => x.id) } : {}),
 			quoteId: quoteId.value,
 			reactionAcceptance: reactionAcceptance.value,
 			scheduledAt: scheduledAt.value,
@@ -1278,23 +1305,26 @@ async function saveServerDraft(options: {
 } = {}) {
 	// A legacy local copy has no proof of the current cloud revision.
 	const update = serverDraftId.value != null && serverRevision.value != null;
-	return await os.apiWithDialog(!update ? 'notes/drafts/create' : 'notes/drafts/update', {
-		...(update ? { draftId: serverDraftId.value!, ifRevision: serverRevision.value } : {}),
+	const payload = {
 		text: options.isActuallyScheduled ? composedText.value : draftText.value,
 		cw: useCw.value ? cw.value || null : null,
 		visibility: visibility.value,
+		privateAudience: privateAudience.value,
 		localOnly: effectiveLocalOnly.value,
 		hashtag: !options.isActuallyScheduled && withHashtags.value ? hashtags.value : '',
 		fileIds: files.value.map(f => f.id),
 		poll: poll.value,
-		visibleUserIds: visibleUsers.value.map(x => x.id),
+		visibleUserIds: privateAudience.value ? [] : visibleUsers.value.map(x => x.id),
 		renoteId: renoteTargetNote.value ? renoteTargetNote.value.id : quoteId.value ? quoteId.value : null,
 		replyId: replyTargetNote.value ? replyTargetNote.value.id : null,
 		channelId: targetChannel.value ? targetChannel.value.id : null,
 		reactionAcceptance: reactionAcceptance.value,
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
-	});
+	};
+	return update
+		? os.apiWithDialog('notes/drafts/update', { ...payload, privateAudience: payload.privateAudience ?? null, draftId: serverDraftId.value!, ifRevision: serverRevision.value })
+		: os.apiWithDialog('notes/drafts/create', payload);
 }
 
 function isAnnoying(text: string): boolean {
@@ -1418,7 +1448,8 @@ async function post(ev?: PointerEvent) {
 			cw: useCw.value ? cw.value || null : null,
 			localOnly: effectiveLocalOnly.value,
 			visibility: visibility.value,
-			visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
+			privateAudience: privateAudience.value,
+			visibleUserIds: visibility.value === 'specified' && !privateAudience.value ? visibleUsers.value.map(u => u.id) : undefined,
 			reactionAcceptance: reactionAcceptance.value,
 		};
 
@@ -1786,6 +1817,7 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	useCw.value = data.useCw;
 	cw.value = data.cw;
 	visibility.value = data.visibility;
+	privateAudience.value = data.privateAudience;
 	localOnly.value = data.localOnly;
 	files.value = (data.files ?? []).filter(Boolean);
 	poll.value = data.poll ?? null;
@@ -1807,6 +1839,7 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 		useCw.value = draft.cw != null;
 		cw.value = draft.cw ?? null;
 		visibility.value = draft.visibility;
+		privateAudience.value = draft.privateAudience;
 		localOnly.value = draft.localOnly;
 		files.value = draft.files ?? [];
 		hashtags.value = draft.hashtag ?? '';
@@ -2018,6 +2051,7 @@ async function initializeDraft() {
 			useCw.value = init.cw != null;
 			cw.value = init.cw ?? null;
 			visibility.value = init.visibility;
+			privateAudience.value = init.privateAudience;
 			localOnly.value = init.localOnly ?? false;
 			files.value = init.files ?? [];
 			if (init.poll) {
@@ -2030,7 +2064,7 @@ async function initializeDraft() {
 			}
 			quoteId.value = renoteTargetNote.value?.id ?? null;
 			reactionAcceptance.value = init.reactionAcceptance;
-		} else if (replyTargetNote.value && visibility.value === 'specified') {
+		} else if (replyTargetNote.value && visibility.value === 'specified' && !privateAudience.value) {
 			const target = replyTargetNote.value;
 			const recipients = await resolveRecipients(target.visibleUserIds?.filter(id => id !== $i.id && id !== target.userId));
 			for (const user of recipients) pushVisibleUser(user);

@@ -63,6 +63,7 @@ export class DeliverProcessorService {
 				const id = activity.object.id.split('/').pop();
 				const rows = await this.instancesRepository.manager.query(`SELECT 1 FROM note
 					WHERE id = $1 AND "userId" = $2 AND NOT "localOnly" AND $3 = ANY(mentions)
+					AND (visibility <> 'followers' OR EXISTS (SELECT 1 FROM following WHERE "followeeId" = $2 AND "followerId" = $3))
 					AND (visibility <> 'specified' OR $3 = ANY("visibleUserIds"))`, [id, job.data.user.id, peer.remoteId]);
 				if (!rows.length) return 'skip (note removed or audience changed)';
 			}

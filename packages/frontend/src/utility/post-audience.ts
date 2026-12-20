@@ -18,3 +18,10 @@ export function localReactionAcceptance(value: entities.Note['reactionAcceptance
 	if (value === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') return 'nonSensitiveOnly';
 	return value;
 }
+
+export type PostAudience = Audience | 'friends' | 'self';
+
+export function splitAudience(choice: PostAudience) {
+	if (choice === 'friends' || choice === 'self') return { visibility: 'specified' as const, privateAudience: choice };
+	return { visibility: choice, privateAudience: undefined };
+}

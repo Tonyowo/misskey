@@ -110,6 +110,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
 			if (ps.mine && me) query.andWhere('note.userId = :topicAuthor', { topicAuthor: me.id });
+			query.andWhere("note.visibility IN ('public', 'home')");
 			this.queryService.restrictDiscoveryNotes(query);
 			this.queryService.generateVisibilityQuery(query, me);
 			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);

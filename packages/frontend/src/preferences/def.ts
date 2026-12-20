@@ -168,7 +168,7 @@ export const PREF_DEF = definePreferences({
 		default: true,
 	},
 	defaultNoteVisibility: {
-		default: 'public' as (typeof Misskey.noteVisibilities)[number],
+		default: 'public' as (typeof Misskey.noteVisibilities)[number] | 'friends' | 'self',
 	},
 	defaultNoteLocalOnly: {
 		default: false,

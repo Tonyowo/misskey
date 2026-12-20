@@ -20403,6 +20403,34 @@ export interface Locale extends ILocale {
          */
         "audience": string;
         /**
+         * 元の投稿者とそのサーバー内の相互フォローに公開されます。
+         */
+        "friendsReply": string;
+        /**
+         * 元の投稿者とそのサーバー内のフォロワーに公開されます。
+         */
+        "followersReply": string;
+        /**
+         * 返信の公開範囲を選んでください。
+         */
+        "chooseReplyAudience": string;
+        /**
+         * 友だち
+         */
+        "friendsAudience": string;
+        /**
+         * このサーバーの相互フォローのみ
+         */
+        "friendsHint": string;
+        /**
+         * 自分のみ
+         */
+        "selfAudience": string;
+        /**
+         * 自分のプロフィールで自分だけが閲覧できます
+         */
+        "selfHint": string;
+        /**
          * このサーバーのみ
          */
         "localOnly": string;

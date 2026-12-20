@@ -132,6 +132,9 @@ type NoteStreamEventTypes = {
 		id: MiNote['id'];
 		userId: MiNote['userId'];
 		visibility: MiNote['visibility'];
+		userHost?: MiNote['userHost'];
+		privateAudience?: MiNote['privateAudience'];
+		audienceOwnerId?: MiNote['audienceOwnerId'];
 		visibleUserIds: MiNote['visibleUserIds'];
 		mentions: MiNote['mentions'];
 		replyUserId: MiNote['replyUserId'];
@@ -402,6 +405,9 @@ export class GlobalEventService {
 			id: note.id,
 			userId: note.userId,
 			visibility: note.visibility,
+			userHost: note.userHost,
+			privateAudience: note.privateAudience,
+			audienceOwnerId: note.audienceOwnerId,
 			visibleUserIds: note.visibleUserIds,
 			mentions: note.mentions,
 			replyUserId: note.replyUserId,

@@ -132,6 +132,27 @@ export class NoteEntityService implements OnModuleInit {
 		return packedNote.visibility;
 	}
 
+	// Do not expose a snapshot of the author's social graph in visibleUserIds.
+	@bindThis
+	public async localFriends(owner: string, viewer?: string): Promise<Set<string>> {
+		const q = this.followingsRepository.createQueryBuilder('fan')
+			.innerJoin('following', 'back', 'back."followerId" = fan."followeeId" AND back."followeeId" = fan."followerId"')
+			.where('fan.followeeId = :owner', { owner })
+			.andWhere('fan.followerHost IS NULL AND fan.followeeHost IS NULL')
+			.select('fan.followerId', 'id');
+		if (viewer) q.andWhere('fan.followerId = :viewer', { viewer });
+		const ids = new Set((await q.getRawMany<{ id: string }>()).map(row => row.id));
+		ids.add(owner);
+		return ids;
+	}
+
+	@bindThis
+	public async canReadCircle(note: { userId: string; privateAudience?: string | null; audienceOwnerId?: string | null }, viewer: string | null) {
+		if (viewer === note.userId) return true;
+		if (!viewer || note.privateAudience !== 'friends' || !note.audienceOwnerId) return false;
+		return viewer === note.audienceOwnerId || (await this.localFriends(note.audienceOwnerId, viewer)).has(viewer);
+	}
+
 	@bindThis
 	public async shouldHideNote(packedNote: Packed<'Note'>, meId: MiUser['id'] | null): Promise<boolean> {
 		if (meId === packedNote.userId) return false;
@@ -150,6 +171,7 @@ export class NoteEntityService implements OnModuleInit {
 		}
 
 		// visibility が specified かつ自分が指定されていなかったら非表示
+		if (packedNote.privateAudience) return !await this.canReadCircle(packedNote, meId);
 		if (packedNote.visibility === 'specified') {
 			if (meId == null) {
 				return true;
@@ -167,16 +189,16 @@ export class NoteEntityService implements OnModuleInit {
 		if (packedNote.visibility === 'followers') {
 			if (meId == null) {
 				return true;
-			} else if (packedNote.reply && (meId === packedNote.reply.userId)) {
+			} else if (packedNote.user.host != null && packedNote.reply && (meId === packedNote.reply.userId)) {
 				// 自分の投稿に対するリプライ
 				return false;
-			} else if (packedNote.mentions && packedNote.mentions.some(id => meId === id)) {
+			} else if (packedNote.user.host != null && packedNote.mentions && packedNote.mentions.some(id => meId === id)) {
 				// 自分へのメンション
 				return false;
 			} else {
 				// フォロワーかどうか
 				const followings = await this.cacheService.userFollowingsCache.fetch(meId);
-				if (!Object.hasOwn(followings, packedNote.userId)) {
+				if (!Object.hasOwn(followings, packedNote.audienceOwnerId ?? packedNote.userId) && meId !== packedNote.audienceOwnerId) {
 					return true;
 				}
 			}
@@ -187,6 +209,13 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	public hideNote(packedNote: Packed<'Note'>): void {
+		if (packedNote.privateAudience || packedNote.visibility === 'followers') {
+			packedNote.audienceOwnerId = undefined;
+			packedNote.reply = undefined;
+			packedNote.renote = undefined;
+			packedNote.tags = undefined;
+			packedNote.emojis = {};
+		}
 		packedNote.visibleUserIds = undefined;
 		packedNote.fileIds = [];
 		packedNote.files = [];
@@ -339,6 +368,7 @@ export class NoteEntityService implements OnModuleInit {
 	public async isVisibleForMe(note: MiNote, meId: MiUser['id'] | null): Promise<boolean> {
 		// This code must always be synchronized with the checks in QueryService.generateVisibilityQuery.
 		// visibility が specified かつ自分が指定されていなかったら非表示
+		if (note.privateAudience) return this.canReadCircle(note, meId);
 		if (note.visibility === 'specified') {
 			if (meId == null) {
 				return false;
@@ -356,10 +386,12 @@ export class NoteEntityService implements OnModuleInit {
 				return false;
 			} else if (meId === note.userId) {
 				return true;
-			} else if (note.replyUserId && (meId === note.replyUserId)) {
+			} else if (meId === note.audienceOwnerId) {
+				return true;
+			} else if (note.userHost != null && note.replyUserId && (meId === note.replyUserId)) {
 				// 自分の投稿に対するリプライ
 				return true;
-			} else if (note.mentions && note.mentions.some(id => meId === id)) {
+			} else if (note.userHost != null && note.mentions && note.mentions.some(id => meId === id)) {
 				// 自分へのメンション
 				return true;
 			} else {
@@ -367,7 +399,7 @@ export class NoteEntityService implements OnModuleInit {
 				const [following, user] = await Promise.all([
 					this.followingsRepository.count({
 						where: {
-							followeeId: note.userId,
+							followeeId: note.audienceOwnerId ?? note.userId,
 							followerId: meId,
 						},
 						take: 1,
@@ -475,6 +507,8 @@ export class NoteEntityService implements OnModuleInit {
 			hasReplyVisibleContent: hasReplyVisibleContent || undefined,
 			canRevealReplyVisibleContent,
 			visibility: note.visibility,
+			privateAudience: note.privateAudience ?? undefined,
+			audienceOwnerId: note.audienceOwnerId ?? undefined,
 			localOnly: note.localOnly,
 			reactionAcceptance: note.reactionAcceptance,
 			visibleUserIds: note.visibility === 'specified' ? note.visibleUserIds : undefined,
@@ -734,6 +768,8 @@ export class NoteEntityService implements OnModuleInit {
 				userHost: true,
 				visibility: true,
 				visibleUserIds: true,
+				privateAudience: true,
+				audienceOwnerId: true,
 				mentions: true,
 				replyUserId: true,
 				reactions: true,

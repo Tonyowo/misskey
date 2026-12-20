@@ -75,6 +75,8 @@ export default abstract class Channel {
 		const meId = this.connection.user?.id ?? null;
 
 		// visibility が specified かつ自分が指定されていなかったら非表示
+		// The async stream filter checks current mutual follows before sending.
+		if (note.privateAudience === 'friends') return meId != null;
 		if (note.visibility === 'specified') {
 			if (meId == null) {
 				return false;
@@ -92,15 +94,15 @@ export default abstract class Channel {
 				return false;
 			} else if (meId === note.userId) {
 				return true;
-			} else if (note.reply && (meId === note.reply.userId)) {
+			} else if (note.user.host != null && note.reply && (meId === note.reply.userId)) {
 				// 自分の投稿に対するリプライ
 				return true;
-			} else if (note.mentions && note.mentions.some(id => meId === id)) {
+			} else if (note.user.host != null && note.mentions && note.mentions.some(id => meId === id)) {
 				// 自分へのメンション
 				return true;
 			} else {
 				// フォロワーかどうか
-				return Object.hasOwn(this.following, note.userId);
+				return meId === note.audienceOwnerId || Object.hasOwn(this.following, note.audienceOwnerId ?? note.userId);
 			}
 		}
 

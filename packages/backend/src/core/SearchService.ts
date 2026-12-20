@@ -255,6 +255,7 @@ export class SearchService {
 			query.andWhere('note.id < :rangeEndAt', { rangeEndAt: date });
 		}
 
+		query.andWhere("note.visibility IN ('public', 'home')");
 		this.queryService.restrictDiscoveryNotes(query);
 		this.queryService.generateVisibilityQuery(query, me);
 		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
@@ -323,6 +324,7 @@ export class SearchService {
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.andWhere('note.id = ANY(:searchIds)');
+			filtered.andWhere("note.visibility IN ('public', 'home')");
 			this.queryService.restrictDiscoveryNotes(filtered);
 			this.queryService.generateVisibilityQuery(filtered, me);
 			if (!me) this.queryService.generateUgcVisibilityQueryForVisitor(filtered);

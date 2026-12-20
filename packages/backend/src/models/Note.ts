@@ -153,6 +153,12 @@ export class MiNote {
 	@Column('enum', { enum: noteVisibilities })
 	public visibility: typeof noteVisibilities[number];
 
+	@Column('varchar', { length: 16, nullable: true })
+	public privateAudience?: 'friends' | 'self' | null;
+
+	@Column('varchar', { length: 32, nullable: true })
+	public audienceOwnerId?: string | null;
+
 	@Index({ unique: true })
 	@Column('varchar', {
 		length: 512, nullable: true,

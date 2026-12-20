@@ -334,7 +334,13 @@ export class QueryService {
 				// または 自分自身
 					.orWhere('note.userId = :meId')
 				// または 自分宛て
-					.orWhere(':meIdAsList <@ note.visibleUserIds')
+					.orWhere(':meIdAsList <@ note.visibleUserIds AND note.privateAudience IS NULL')
+					.orWhere(`(note.privateAudience = 'friends' AND (note.audienceOwnerId = :meId OR EXISTS (
+						SELECT 1 FROM following fan JOIN following back
+						ON back."followerId" = fan."followeeId" AND back."followeeId" = fan."followerId"
+						WHERE fan."followeeId" = note.audienceOwnerId AND fan."followerId" = :meId
+						AND fan."followerHost" IS NULL AND fan."followeeHost" IS NULL
+					)))`)
 					.orWhere(new Brackets(qb => {
 						qb
 						// または フォロワー宛ての投稿であり、
@@ -342,11 +348,12 @@ export class QueryService {
 							.andWhere(new Brackets(qb => {
 								qb
 								// 自分がフォロワーである
-									.where(`note.userId IN (${ followingQuery.getQuery() })`)
+									.where(`COALESCE(note.audienceOwnerId, note.userId) IN (${ followingQuery.getQuery() })`)
+									.orWhere('note.audienceOwnerId = :meId')
 								// または 自分の投稿へのリプライ
-									.orWhere('note.replyUserId = :meId')
+									.orWhere('(note.userHost IS NOT NULL AND note.replyUserId = :meId)')
 								// または 自分へのメンション (specified の場合はメンションされていても visibleUserIds に含まれていなければ見れない)
-									.orWhere(':meIdAsList <@ note.mentions');
+									.orWhere('(note.userHost IS NOT NULL AND :meIdAsList <@ note.mentions)');
 							}));
 					}));
 			}));

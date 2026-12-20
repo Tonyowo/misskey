@@ -103,13 +103,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 								<div :class="$style.draftFooter">
 									<div :class="$style.draftVisibility">
-										<span :title="i18n.ts._visibility[draft.visibility]">
-											<i v-if="draft.visibility === 'public'" class="ti ti-world"></i>
-											<i v-else-if="draft.visibility === 'home'" class="ti ti-home"></i>
-											<i v-else-if="draft.visibility === 'followers'" class="ti ti-lock"></i>
-											<i v-else-if="draft.visibility === 'specified'" class="ti ti-mail"></i>
+										<span :title="audienceLabel(draft.privateAudience ?? draft.visibility)">
+											<i class="ti" :class="audienceIcon[draft.privateAudience ?? draft.visibility]" :aria-label="audienceLabel(draft.privateAudience ?? draft.visibility)"></i>
 										</span>
-										<span v-if="draft.localOnly && instance.federation !== 'none'" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
+										<span v-if="!draft.privateAudience && draft.localOnly && instance.federation !== 'none'" :title="i18n.ts._visibility['disableFederation']"><i class="ti ti-rocket-off"></i></span>
 									</div>
 									<MkTime :time="draft.createdAt" :class="$style.draftCreatedAt" mode="detail" colored/>
 								</div>
@@ -167,6 +164,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';

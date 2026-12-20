@@ -83,6 +83,13 @@ export const packedNoteSchema = {
 			type: 'boolean',
 			optional: true, nullable: false,
 		},
+		privateAudience: {
+			type: 'string', optional: true, nullable: false,
+			enum: ['friends', 'self'],
+		},
+		audienceOwnerId: {
+			type: 'string', optional: true, nullable: false, format: 'id',
+		},
 		visibility: {
 			type: 'string',
 			optional: false, nullable: false,

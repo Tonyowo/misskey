@@ -55,6 +55,7 @@ export class PostScheduledNoteProcessorService {
 				localOnly: draft.localOnly,
 				reactionAcceptance: draft.reactionAcceptance,
 				visibility: draft.visibility,
+				privateAudience: draft.privateAudience,
 				visibleUserIds: draft.visibleUserIds,
 				channelId: draft.channelId,
 			});

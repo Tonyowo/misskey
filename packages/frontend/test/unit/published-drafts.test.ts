@@ -6,9 +6,18 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { cleanPublishedDraft, retryPublishedDrafts } from '@/utility/published-drafts.js';
-import { restrictAudience } from '@/utility/post-audience.js';
+import { restrictAudience, splitAudience } from '@/utility/post-audience.js';
 
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn() }));
+
+test('private audiences stay restricted on clients without audience support', () => {
+	for (const privateAudience of ['friends', 'self'] as const) {
+		expect(splitAudience(privateAudience)).toEqual({ visibility: 'specified', privateAudience });
+	}
+	for (const visibility of ['public', 'home', 'followers', 'specified'] as const) {
+		expect(splitAudience(visibility)).toEqual({ visibility, privateAudience: undefined });
+	}
+});
 
 beforeEach(() => {
 	// The common storage mock is Map-backed and has no enumerable keys.

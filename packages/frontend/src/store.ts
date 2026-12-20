@@ -38,7 +38,7 @@ export const store = markRaw(new Pizzax('base', {
 	},
 	visibility: {
 		where: 'deviceAccount',
-		default: 'public' as (typeof Misskey.noteVisibilities)[number],
+		default: 'public' as (typeof Misskey.noteVisibilities)[number] | 'friends' | 'self',
 	},
 	localOnly: {
 		where: 'deviceAccount',

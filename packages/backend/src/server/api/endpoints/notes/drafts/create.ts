@@ -158,6 +158,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		privateAudience: { type: 'string', enum: ['friends', 'self'] },
 		visibility: { type: 'string', enum: ['public', 'home', 'followers', 'specified'], default: 'public' },
 		visibleUserIds: { type: 'array', uniqueItems: true, items: {
 			type: 'string', format: 'misskey:id',
@@ -227,10 +228,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				cw: ps.cw ?? null,
 				replyVisibleContents: [],
 				hashtag: ps.hashtag ?? null,
-				localOnly: ps.localOnly,
+				localOnly: ps.privateAudience ? true : ps.localOnly,
 				reactionAcceptance: ps.reactionAcceptance,
-				visibility: ps.visibility,
-				visibleUserIds: ps.visibleUserIds ?? [],
+				privateAudience: ps.privateAudience,
+				visibility: ps.privateAudience ? 'specified' : ps.visibility,
+				visibleUserIds: ps.privateAudience ? [] : ps.visibleUserIds ?? [],
 				channelId: ps.channelId ?? null,
 				scheduledAt: ps.scheduledAt ? new Date(ps.scheduledAt) : null,
 				isActuallyScheduled: ps.isActuallyScheduled,

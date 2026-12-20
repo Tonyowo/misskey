@@ -5358,6 +5358,10 @@ export type components = {
             renote?: components['schemas']['Note'] | null;
             isHidden?: boolean;
             /** @enum {string} */
+            privateAudience?: 'friends' | 'self';
+            /** Format: id */
+            audienceOwnerId?: string;
+            /** @enum {string} */
             visibility: 'public' | 'home' | 'followers' | 'specified';
             mentions?: string[];
             visibleUserIds?: string[];
@@ -5432,6 +5436,8 @@ export type components = {
             renoteId: string | null;
             reply?: components['schemas']['Note'] | null;
             renote?: components['schemas']['Note'] | null;
+            /** @enum {string} */
+            privateAudience?: 'friends' | 'self';
             /** @enum {string} */
             visibility: 'public' | 'home' | 'followers' | 'specified';
             visibleUserIds: string[];
@@ -35165,6 +35171,8 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    privateAudience?: 'friends' | 'self';
                     /**
                      * @default public
                      * @enum {string}
@@ -35475,6 +35483,8 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    privateAudience?: 'friends' | 'self';
                     /**
                      * @default public
                      * @enum {string}
@@ -35722,6 +35732,8 @@ export interface operations {
                     ifRevision?: number;
                     /** Format: misskey:id */
                     draftId: string;
+                    /** @enum {string|null} */
+                    privateAudience?: 'friends' | 'self' | null;
                     /** @enum {string} */
                     visibility?: 'public' | 'home' | 'followers' | 'specified';
                     visibleUserIds?: string[];
