@@ -256,7 +256,7 @@ export function useNote(
 			renoteButton: els.renoteButton,
 			mock: props.mock,
 		});
-		os.popupMenu(menu, els.renoteButton.value, { menuTitle: i18n.ts._community.reposts, width: 312 });
+		os.popupMenu(menu, els.renoteButton.value, { width: 232 });
 		subscribeManuallyToNoteCapture();
 	}
 

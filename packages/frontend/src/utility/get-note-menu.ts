@@ -22,7 +22,6 @@ import { clipsCache } from '@/cache.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { shareNote } from '@/utility/share-url.js';
 import { isSupportShare } from '@/utility/navigator.js';
-import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
@@ -611,8 +610,7 @@ export function getRenoteMenu(props: {
 		};
 
 		normalRenoteItems.push(...[{
-			text: i18n.ts._communityViewing.directRepost,
-			caption: i18n.ts._visibility[getVisibility()],
+			text: [i18n.ts._communityViewing.directRepost, i18n.ts._visibility[getVisibility()]].join(' · '),
 			icon: 'ti ti-repeat',
 			action: () => {
 				const el = props.renoteButton.value;
@@ -651,15 +649,5 @@ export function getRenoteMenu(props: {
 		}])]);
 	}
 
-	const renoteItems: MenuItem[] = [{
-		type: 'link',
-		text: appearNote.user.name || appearNote.user.username,
-		avatar: appearNote.user,
-		caption: getNoteSummary(appearNote, { showReply: false, showRenote: false }).slice(0, 100),
-		to: `/notes/${appearNote.id}`,
-	}, ...normalRenoteItems];
-
-	return {
-		menu: renoteItems,
-	};
+	return { menu: normalRenoteItems };
 }
