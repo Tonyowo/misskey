@@ -4,11 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section v-if="items.length || userId === $i?.id" class="_panel" :class="$style.panel">
+<section v-if="items.length" class="_panel" :class="$style.panel">
 	<strong>{{ i18n.ts._kuping.profileReviews }}</strong>
 	<MkA v-if="userId === $i?.id" class="_link" :class="$style.manage" to="/works/library">{{ i18n.ts._kuping.library }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-	<small v-if="!items.length">{{ i18n.ts._kuping.journalProfileHint }}</small>
-	<div v-else :class="$style.list">
+	<div :class="$style.list">
 		<MkA v-for="item in items" :key="item.work.id" :to="'/works/' + item.work.id + '?review=' + item.reviewId">
 			<XCover :work="item.work" :class="$style.cover"/>
 			<div>
@@ -51,7 +50,6 @@ onActivated(load);
 
 <style module lang="scss">
 .manage { margin-left: 12px; font-size: 14px; }
-.panel small { display: block; margin-top: 12px; }
 .panel { padding: 16px; min-width: 0; }
 .list {
 	display: flex;

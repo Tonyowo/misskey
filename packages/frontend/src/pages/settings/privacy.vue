@@ -27,6 +27,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</select>
 				</label>
 			</SearchMarker>
+			<SearchMarker :keywords="['follower', 'visibility', i18n.ts.followersVisibility]">
+				<label :class="ui.field">
+					<SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel>
+					<select v-model="followersVisibility" :disabled="busy">
+						<option v-for="option in followersVisibilityDef" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</label>
+			</SearchMarker>
 			<SearchMarker :keywords="['chat', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
 				<label v-else :class="ui.field">
@@ -42,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="allowSearch" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy">{{ i18n.ts._communityAccount.save }}</button>
+			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy || !Object.keys(mainChanges).length">{{ i18n.ts._communityAccount.save }}</button>
 		</form>
 		<SearchMarker v-slot="{ isParentOfTarget }" :label="i18n.ts.advancedSettings" :keywords="['advanced']">
 			<details :class="ui.details" :open="isParentOfTarget">
@@ -90,12 +98,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #caption><SearchText>{{ i18n.ts.makeReactionsPublicDescription }}</SearchText></template>
 						</MkSwitch>
 					</SearchMarker>
-					<SearchMarker :keywords="['follower', 'visibility']">
-						<MkSelect v-model="followersVisibility" :items="followersVisibilityDef" @update:modelValue="save()">
-							<template #label><SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel></template>
-						</MkSelect>
-					</SearchMarker>
-
 					<SearchMarker :keywords="['online', 'status']">
 						<MkSwitch v-model="hideOnlineStatus" @update:modelValue="save()">
 							<template #label><SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel></template>
@@ -514,16 +516,18 @@ function mainValues() {
 		autoAcceptFollowed: autoAcceptFollowed.value,
 		noCrawle: !allowSearch.value,
 		followingVisibility: followingVisibility.value,
+		followersVisibility: followersVisibility.value,
 		...($i.policies.chatAvailability !== 'unavailable' ? { chatScope: chatScope.value } : {}),
 	};
 }
 
-let savedMain = mainValues();
+const savedMain = ref(mainValues());
+const mainChanges = computed(() => changedSettings(savedMain.value, mainValues()));
 
 async function saveMain() {
 	if (busy.value) return;
 	const next = mainValues();
-	const changes = changedSettings(savedMain, next);
+	const changes = mainChanges.value;
 	if (!Object.keys(changes).length) return;
 	busy.value = true;
 	try {
@@ -532,7 +536,7 @@ async function saveMain() {
 			if (canceled) return;
 		}
 		await os.apiWithDialog('i/update', changes);
-		savedMain = next;
+		savedMain.value = next;
 		Object.assign($i, changes);
 	} finally {
 		busy.value = false;
@@ -542,7 +546,7 @@ async function saveMain() {
 const advanced = reactive({
 	preventAiLearning, isExplorable, requireSigninToViewContents,
 	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
-	hideOnlineStatus, publicReactions, followersVisibility,
+	hideOnlineStatus, publicReactions,
 });
 let savedAdvanced = { ...advanced };
 let saving = false;

@@ -11,13 +11,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
 			<div :class="$style.avatarContainer">
 				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
-					<MkAvatar :class="$style.avatar" :user="$i" forceShowDecoration/>
+					<MkAvatar :class="$style.avatar" :user="$i" :link="false" forceShowDecoration/>
 				</button>
 				<SearchMarker :keywords="['avatar', 'icon', 'change']">
 					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
 				</SearchMarker>
 				<SearchMarker :keywords="['banner', 'change']">
-					<button class="_textButton" :class="$style.changeBanner" @click="changeBanner"><SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
+					<button class="_button" :class="$style.changeBanner" @click="changeBanner"><i class="ti ti-photo" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
 				</SearchMarker>
 			</div>
 			<SearchMarker :keywords="['name']">
@@ -521,14 +521,14 @@ definePage(() => ({
 	height: 66px;
 }
 
-.changeAvatar {
+.changeAvatar, .changeBanner {
 	border-radius: 99px;
 	padding: 10px 18px;
 	background: var(--MI_THEME-bg);
 	font-weight: 600;
 }
 
-.changeBanner { display: none; }
+.changeBanner { margin-inline-start: 8px; }
 
 .details {
 	display: grid;
@@ -545,6 +545,7 @@ definePage(() => ({
 	align-self: flex-end;
 	font-weight: bold;
 
+	&:disabled { opacity: .5; }
 	&:not(:disabled):hover { background: var(--MI_THEME-accentDarken); }
 }
 
@@ -580,8 +581,12 @@ definePage(() => ({
 		border-radius: 50%;
 	}
 
-	.changeAvatar { display: none; }
-	.changeBanner { display: block; padding: 10px; }
+	.changeAvatar, .changeBanner {
+		padding: 10px 8px;
+		font-size: .93rem;
+	}
+	.changeBanner { margin-inline-start: 4px; }
+	.avatarContainer { flex-wrap: wrap; gap: 4px; }
 	.details { grid-template-columns: minmax(0, 1fr); }
 	.save { width: 100%; min-height: 45px; }
 }

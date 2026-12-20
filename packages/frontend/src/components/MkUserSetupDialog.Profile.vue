@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.fields">
 	<button class="_button" type="button" :class="$style.avatarButton" :aria-label="i18n.ts._profile.changeAvatar" :title="i18n.ts._profile.changeAvatar" :disabled="saving" @click="setAvatar">
 		<MkAvatar :class="$style.avatar" :user="$i" :link="false"/>
+		<span :class="$style.camera"><i class="ti ti-camera" aria-hidden="true"></i></span>
 	</button>
 	<MkInput v-model="name" large :maxLength="50" :ariaLabel="i18n.ts._profile.name" :disabled="saving" data-testid="user-setup-user-name">
 		<template #label>{{ i18n.ts._profile.name }}</template>
@@ -117,7 +118,23 @@ async function setAvatar() {
 }
 
 .avatarButton {
+	position: relative;
 	margin: 0 auto 1px;
+	border-radius: 50%;
+}
+
+.camera {
+	z-index: 3;
+	position: absolute;
+	inset-inline-end: -3px;
+	bottom: -2px;
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	border: 2px solid var(--MI_THEME-panel);
 	border-radius: 50%;
 }
 

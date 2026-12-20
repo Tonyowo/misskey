@@ -19,17 +19,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<SearchMarker v-else path="/settings/security" :label="i18n.ts._communityAccount.security" :keywords="['security']" icon="ti ti-shield-check">
 		<SearchMarker markerId="password" :keywords="['password']">
 			<MkA to="/settings/security#password" :class="ui.row">
-				<i class="ti ti-chevron-right" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.changePassword }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<i class="ti ti-password" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.changePassword }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</SearchMarker>
 		<SearchMarker markerId="keys" :keywords="['key', 'passkey', i18n.ts.securityKeyAndPasskey, i18n.ts.passwordLessLogin, i18n.ts.passwordLessLoginDescription]">
 			<MkA to="/settings/security#keys" :class="ui.row">
-				<i class="ti ti-chevron-right" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.keys }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<i class="ti ti-fingerprint" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.keys }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</SearchMarker>
 		<SearchMarker markerId="twofa" :keywords="['2fa', 'totp', i18n.ts.totp, i18n.ts['2fa']]">
 			<MkA to="/settings/security#twofa" :class="ui.row">
-				<i class="ti ti-chevron-right" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.twofa }}</SearchLabel></span>
+				<i class="ti ti-shield-lock" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.twofa }}</SearchLabel></span>
 				<i v-if="$i.twoFactorEnabled" class="ti ti-check" :aria-label="i18n.ts.enabled"></i>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>

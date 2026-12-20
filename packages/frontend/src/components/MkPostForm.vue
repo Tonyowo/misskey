@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<header :class="$style.header">
 		<button v-if="showUploads" class="_button" :class="$style.closeButton" :aria-label="i18n.ts.goBack" @click="uploadsCollapsed = true"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 		<button v-else-if="!fixed && dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
-		<strong v-if="dialogMode" :class="$style.heading">{{ showUploads ? i18n.ts._communityViewing.uploadStatus : workEssay ? i18n.ts._kuping.writeEssay : isEditing || replyTargetNote || renoteTargetNote ? submitText : i18n.ts._communityViewing.composerTitle }}</strong>
+		<strong v-if="dialogMode" :class="$style.heading">{{ dialogTitle }}</strong>
 		<div v-if="!dialogMode" :class="$style.headerLeft">
 			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
@@ -452,10 +452,18 @@ const submitText = computed((): string => {
 		: isEditing.value
 			? i18n.ts.edit
 			: renoteTargetNote.value
-				? i18n.ts.quote
+				? i18n.ts.renote
 				: replyTargetNote.value
 					? i18n.ts.reply
 					: i18n.ts._community.publish;
+});
+
+const dialogTitle = computed(() => {
+	if (showUploads.value) return i18n.ts._communityViewing.uploadStatus;
+	if (props.workEssay) return i18n.ts._kuping.writeEssay;
+	if (isEditing.value || replyTargetNote.value) return submitText.value;
+	if (renoteTargetNote.value) return i18n.ts._communityViewing.quoteRepost;
+	return i18n.ts._communityViewing.composerTitle;
 });
 
 const submitIcon = computed((): string => {

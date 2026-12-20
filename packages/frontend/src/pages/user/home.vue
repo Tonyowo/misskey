@@ -72,10 +72,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="user.isLocked">{{ i18n.ts._honors.approval }}</span>
 							<span v-if="user.isBot">{{ i18n.ts._honors.bot }}</span>
 						</div>
-						<div :class="card.bio">
+						<div v-if="user.description" :class="card.bio">
 							<MkOmit>
-								<Mfm v-if="user.description" :text="user.description" :isNote="false" :author="user" class="_selectable"/>
-								<p v-else class="empty">{{ i18n.ts.noAccountDescription }}</p>
+								<Mfm :text="user.description" :isNote="false" :author="user" class="_selectable"/>
 							</MkOmit>
 						</div>
 						<div v-if="showcase.length" :class="$style.showcase">
@@ -138,7 +137,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
 					</div>
-					<MkInfo v-else-if="$i && $i.id === user.id">{{ i18n.ts.userPagePinTip }}</MkInfo>
 					<template v-if="narrow">
 						<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
 					</template>
