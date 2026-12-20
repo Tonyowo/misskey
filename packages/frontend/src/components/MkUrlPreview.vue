@@ -50,7 +50,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div :class="$style.thumbnail" aria-hidden="true">
 			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="coverFailed = true" @load="checkCover"/>
-			<img v-else-if="siteImage" :key="siteImage" :src="siteImage" :class="$style.siteImage" alt="" loading="lazy" @error="rejectIcon" @load="checkIcon"/>
+			<template v-else-if="siteImage">
+				<img :key="siteImage" :src="siteImage" :class="$style.siteImage" :data-fit="iconFit" alt="" loading="lazy" @error="rejectIcon" @load="fitSiteImage"/>
+				<img v-if="iconFit === 'wide' || iconFit === 'small'" :src="siteImage" :class="$style.iconBackdrop" alt="" loading="lazy"/>
+			</template>
 			<i v-else class="ti ti-link" :class="$style.linkIcon"></i>
 		</div>
 		<article :class="$style.body">
@@ -164,6 +167,7 @@ requestUrl.hash = '';
 
 const coverFailed = ref(false);
 const iconFailed = ref(false);
+const iconFit = ref<'full' | 'wide' | 'small' | null>(null);
 const faviconFailed = ref(false);
 const cover = computed(() => {
 	if (sensitive.value || prefer.s.dataSaver.urlPreviewThumbnail || coverFailed.value || thumbnail.value === icon.value) return null;
@@ -182,7 +186,18 @@ function checkCover(event: Event) {
 	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) coverFailed.value = true;
 }
 
+function fitSiteImage(event: Event) {
+	const { naturalWidth: width, naturalHeight: height } = event.target as HTMLImageElement;
+	if (width <= 1 || height <= 1) return rejectIcon();
+	if (Math.max(width, height) < 64) {
+		iconFit.value = 'small';
+	} else {
+		iconFit.value = width === height ? 'full' : 'wide';
+	}
+}
+
 function rejectIcon() {
+	iconFit.value = null;
 	if (usableIcon.value) iconFailed.value = true;
 	else faviconFailed.value = true;
 }
@@ -353,6 +368,8 @@ onUnmounted(() => {
 
 .thumbnail {
 	position: absolute;
+	overflow: hidden;
+	isolation: isolate;
 	width: var(--preview-size);
 	height: 100%;
 	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-bg));
@@ -373,9 +390,33 @@ onUnmounted(() => {
 }
 
 .siteImage {
-	width: min(50%, 36px);
-	height: min(60%, 36px);
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
+
+	&[data-fit="wide"] {
+		width: 94%;
+		height: 94%;
+		filter: drop-shadow(0 1px 2px var(--MI_THEME-shadow));
+	}
+
+	&[data-fit="small"] {
+		width: 58%;
+		height: 58%;
+		border-radius: 18%;
+	}
+}
+
+.iconBackdrop {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scale(1.45);
+	filter: blur(16px) brightness(0.7);
+	pointer-events: none;
 }
 
 .linkIcon {

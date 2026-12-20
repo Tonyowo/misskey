@@ -98,6 +98,26 @@ describe('MkUrlPreview', () => {
 		assert.exists(container.querySelector('[aria-hidden="true"] img[src="/site.png"]'));
 	});
 
+	test.each([
+		[128, 128, 'full'],
+		[64, 64, 'full'],
+		[200, 39, 'wide'],
+		[32, 32, 'small'],
+	] as const)('fits a %d × %d fallback icon using %s mode', async (width, height, fit) => {
+		const { container } = await renderPreviewBy({ url: 'https://example.local', icon: '/icon.png' });
+		const image = container.querySelector('img')!;
+		Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+		image.dispatchEvent(new Event('load'));
+		await Promise.resolve();
+		assert.equal(image.dataset.fit, fit);
+		assert.lengthOf(container.querySelectorAll('img'), fit === 'full' ? 1 : 2);
+		image.dispatchEvent(new Event('error'));
+		await Promise.resolve();
+		assert.lengthOf(container.querySelectorAll('img'), 1);
+		assert.include(container.querySelector('img')!.src, 'favicon.ico');
+		assert.isUndefined(container.querySelector('img')!.dataset.fit);
+	});
+
 	test('replaces one-pixel covers and never loads sensitive covers', async () => {
 		const { container } = await renderPreviewBy({ url: 'https://example.local', thumbnail: '/pixel', icon: '/site.png' });
 		const pixel = container.querySelector('img[src="/pixel"]')!;
