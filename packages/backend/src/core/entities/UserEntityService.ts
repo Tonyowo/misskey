@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { contacts, limitedFederation } from '@/misc/limited-federation.js';
+import { deliveryContact, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import _Ajv from 'ajv';
@@ -650,7 +650,7 @@ export class UserEntityService implements OnModuleInit {
 
 			...(relation ? {
 				canFederate: limitedFederation(this.meta) && user.host != null && meId && (relation.isFollowing || relation.isFollowed)
-					? (await contacts(this.usersRepository.manager, meId, user.id)).length > 0 : undefined,
+					? !!(await deliveryContact(this.usersRepository.manager, meId, user.id)) : undefined,
 				isFollowing: relation.isFollowing,
 				isFollowed: relation.isFollowed,
 				hasPendingFollowRequestFromYou: relation.hasPendingFollowRequestFromYou,

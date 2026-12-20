@@ -11,12 +11,12 @@ export function limitedFederation(meta: Pick<MiMeta, 'federation'>): boolean {
 	return meta.federation === 'none' && process.env.WOWCOOL_LIMITED_FEDERATION === '1';
 }
 
-type Contact = { localId: string; remoteId: string; uri: string; inbox: string; subscribed: boolean };
+type Contact = { localId: string; remoteId: string; host: string; uri: string; inbox: string; subscribed: boolean };
 
 // Recheck at delivery time, including retries. Neither a shared host nor an old job grants access.
-export async function contacts(db: EntityManager, localId: string | null, remoteId: string | null): Promise<Contact[]> {
+export async function contacts(db: EntityManager, localId: string | null, remoteId: string | null, outbound = false): Promise<Contact[]> {
 	if (!localId && !remoteId) return [];
-	return db.query(`SELECT l.id AS "localId", r.id AS "remoteId", r.uri, r.inbox,
+	return db.query(`SELECT l.id AS "localId", r.id AS "remoteId", r.host, r.uri, r.inbox,
 		bool_or(f."followerId" = l.id) AS subscribed
 		FROM following f
 		JOIN "user" l ON l.id IN (f."followerId", f."followeeId") AND l.host IS NULL
@@ -26,9 +26,19 @@ export async function contacts(db: EntityManager, localId: string | null, remote
 		AND l."movedToUri" IS NULL AND r."movedToUri" IS NULL AND r.uri LIKE 'https://%' AND r.inbox LIKE 'https://%'
 		AND ($1::varchar IS NULL OR f."followerId" = $1 OR f."followeeId" = $1)
 		AND ($2::varchar IS NULL OR f."followerId" = $2 OR f."followeeId" = $2)
+		AND (NOT $3::boolean OR NOT EXISTS (SELECT 1 FROM instance i
+			WHERE i.host = r.host AND i."suspensionState" <> 'none'))
 		AND NOT EXISTS (SELECT 1 FROM blocking b WHERE
 			(b."blockerId" = l.id AND b."blockeeId" = r.id) OR (b."blockerId" = r.id AND b."blockeeId" = l.id))
-		GROUP BY l.id, r.id`, [localId, remoteId]);
+		GROUP BY l.id, r.id`, [localId, remoteId, outbound]);
+}
+
+// Keep inbound contacts available so verified activity can revive an auto-suspended host.
+export async function deliveryContact(db: EntityManager, localId: string, remoteId: string): Promise<Contact | undefined> {
+	const [peer] = await contacts(db, localId, remoteId, true);
+	if (!peer || !URL.canParse(peer.uri) || !URL.canParse(peer.inbox)) return undefined;
+	const inbox = new URL(peer.inbox);
+	return inbox.host === peer.host && new URL(peer.uri).origin === inbox.origin ? peer : undefined;
 }
 
 function list(value: unknown): unknown[] {

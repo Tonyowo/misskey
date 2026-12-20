@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { contacts, limitedFederation } from '@/misc/limited-federation.js';
+import { deliveryContact, limitedFederation } from '@/misc/limited-federation.js';
 import { setImmediate } from 'node:timers/promises';
 import * as mfm from 'mfm-js';
 import { In, DataSource, IsNull, LessThan } from 'typeorm';
@@ -653,7 +653,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			for (const peer of mentionedUsers) {
 				if (peer.host == null) continue;
 				if ((data.visibility === 'specified' && !data.visibleUsers?.some(u => u.id === peer.id)) ||
-					!(await contacts(this.usersRepository.manager, user.id, peer.id)).length) {
+					!await deliveryContact(this.usersRepository.manager, user.id, peer.id)) {
 					throw new IdentifiableError('11cd37b3-a411-4f77-8633-c580ce6a8dce', 'Recipient is unavailable');
 				}
 			}

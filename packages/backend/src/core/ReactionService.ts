@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { contacts, limitedFederation } from '@/misc/limited-federation.js';
+import { deliveryContact, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, NoteReactionsRepository, UsersRepository, NotesRepository, MiMeta } from '@/models/_.js';
@@ -114,7 +114,7 @@ export class ReactionService {
 		}
 
 		if (limitedFederation(this.meta) && user.host == null && note.userHost != null &&
-			!(await contacts(this.usersRepository.manager, user.id, note.userId)).length) {
+			!await deliveryContact(this.usersRepository.manager, user.id, note.userId)) {
 			throw new IdentifiableError('68e9d2d1-48bf-42c2-b90a-b20e09fd3d48', 'Note not accessible for you.');
 		}
 

@@ -121,6 +121,20 @@ test('signed specified replies stay between the historical contacts', async () =
 				return job!;
 			});
 			const deliver = app.get(DeliverProcessorService);
+			// Suspension must affect the UI, stale composers and already queued jobs together.
+			await db.query(`INSERT INTO instance (id, host, "firstRetrievedAt", "suspensionState")
+				VALUES ($1, $2, now(), 'autoSuspendedForNotResponding')
+				ON CONFLICT (host) DO UPDATE SET "suspensionState" = EXCLUDED."suspensionState"`, [remote.id, remoteHost]);
+			const profile = () => api('users/show', { userId: remote.id }, local);
+			expect((await profile()).body.canFederate).toBe(false);
+			expect((await api('notes/show', { noteId }, local)).body.canFederate).toBe(false);
+			expect((await api('notes/create', { text: 'blocked', replyId: noteId, visibility: 'specified', visibleUserIds: [remote.id] }, local)).status).toBe(400);
+			expect(await deliver.process(outbound)).toContain('skip');
+			expect((await api('notes/reactions/create', { noteId, reaction: '❤' }, local)).status).toBe(400);
+			expect((await api('users/following', { userId: local.id }, local)).body.map(f => f.followeeId)).toContain(remote.id);
+			expect(requests).not.toHaveBeenCalled();
+			await db.query(`UPDATE instance SET "suspensionState" = 'none' WHERE host = $1`, [remoteHost]);
+			expect((await profile()).body.canFederate).toBe(true);
 			requests.mockResolvedValueOnce(new Response(null, { status: 202 }));
 			expect(await deliver.process(outbound)).toBe('Success');
 			expect(requests).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { contacts, directActivity, limitedFederation } from '@/misc/limited-federation.js';
+import { deliveryContact, directActivity, limitedFederation } from '@/misc/limited-federation.js';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Bull from 'bullmq';
 import { Not } from 'typeorm';
@@ -55,10 +55,9 @@ export class DeliverProcessorService {
 
 		if (job.data.limitedPeerId) {
 			if (!limitedFederation(this.meta) || job.data.isSharedInbox || this.utilityService.isBlockedHost(this.meta.blockedHosts, host)) return 'skip (blocked)';
-			const [peer] = await contacts(this.instancesRepository.manager, job.data.user.id, job.data.limitedPeerId);
+			const peer = await deliveryContact(this.instancesRepository.manager, job.data.user.id, job.data.limitedPeerId);
 			const activity = JSON.parse(job.data.content);
-			if (!peer || peer.inbox !== job.data.to || !peer.uri.startsWith('https://') ||
-				new URL(peer.uri).origin !== new URL(peer.inbox).origin ||
+			if (!peer || peer.inbox !== job.data.to ||
 				!directActivity(activity, peer.uri)) return 'skip (outside historical contacts)';
 			if (activity.type === 'Create') {
 				const id = activity.object.id.split('/').pop();
@@ -71,23 +70,25 @@ export class DeliverProcessorService {
 			return 'skip (blocked)';
 		}
 
-		// isSuspendedなら中断
-		let suspendedHosts = this.suspendedHostsCache.get();
-		if (suspendedHosts === undefined) {
-			// キャッシュ切れの際に並行するジョブがそれぞれDBへ問い合わせないよう、取得を1回にまとめる
-			this.suspendedHostsRefresh ??= this.suspendedHostsCache.fetch(async () => {
-				const instances = await this.instancesRepository.find({
-					where: { suspensionState: Not('none') },
-					select: { host: true },
+		// Limited delivery already checked the current database state, including resumptions.
+		if (!job.data.limitedPeerId) {
+			let suspendedHosts = this.suspendedHostsCache.get();
+			if (suspendedHosts === undefined) {
+				// キャッシュ切れの際に並行するジョブがそれぞれDBへ問い合わせないよう、取得を1回にまとめる
+				this.suspendedHostsRefresh ??= this.suspendedHostsCache.fetch(async () => {
+					const instances = await this.instancesRepository.find({
+						where: { suspensionState: Not('none') },
+						select: { host: true },
+					});
+					return new Set(instances.map(instance => instance.host));
+				}).finally(() => {
+					this.suspendedHostsRefresh = undefined;
 				});
-				return new Set(instances.map(instance => instance.host));
-			}).finally(() => {
-				this.suspendedHostsRefresh = undefined;
-			});
-			suspendedHosts = await this.suspendedHostsRefresh;
-		}
-		if (suspendedHosts.has(this.utilityService.toPuny(host))) {
-			return 'skip (suspended)';
+				suspendedHosts = await this.suspendedHostsRefresh;
+			}
+			if (suspendedHosts.has(this.utilityService.toPuny(host))) {
+				return 'skip (suspended)';
+			}
 		}
 
 		const i = await (this.meta.enableStatsForFederatedInstances
