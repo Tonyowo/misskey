@@ -706,6 +706,7 @@ const keymap = {
 }
 
 .noteHeaderBody {
+	min-width: 0;
 	flex: 1;
 	display: flex;
 	flex-direction: column;
@@ -738,6 +739,8 @@ const keymap = {
 }
 
 .noteHeaderUsername {
+	font-size: .88em;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	margin-bottom: 2px;
 	margin-right: 0.5em;
 	line-height: 1.3;
@@ -1006,17 +1009,13 @@ const keymap = {
 	.noteHeader { margin-bottom: 12px; }
 	.noteHeaderAvatar { width: var(--avatar); height: var(--avatar); }
 	.noteHeaderBody {
-		min-width: 0;
-		flex-flow: row wrap;
-		justify-content: start;
-		align-items: center;
-		gap: 2px 6px;
+		gap: 2px;
+		line-height: 1.35;
 		padding-left: 12px;
 		font-size: 1rem;
 		overflow-wrap: anywhere;
 		> * { min-width: 0; }
 	}
-	.noteHeaderAccount { flex-wrap: wrap; }
 	.noteHeaderUsername, .noteFooterInfo {
 		margin: 0;
 		font-size: .88rem;

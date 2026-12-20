@@ -1009,7 +1009,7 @@ const keymap = {
 .preview {
 	--note-name-weight: 600;
 	--MI_THEME-buttonBg: var(--MI_THEME-bg);
-	--note-account-size: .92em;
+	--note-account-size: .86em;
 	font-size: 1rem;
 
 	.article {
@@ -1030,7 +1030,7 @@ const keymap = {
 	.main > .cardHeader {
 		color: var(--MI_THEME-communityHeading, var(--MI_THEME-fg));
 		line-height: 22px;
-		margin: 0;
+		margin: 0 0 6px;
 	}
 
 	.text {

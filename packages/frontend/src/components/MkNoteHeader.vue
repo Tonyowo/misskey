@@ -5,16 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <header :class="$style.root">
-	<div v-if="mock" :class="$style.name">
-		<MkUserName :user="note.user"/>
+	<div :class="$style.identity">
+		<div :class="$style.displayName">
+			<div v-if="mock" :class="$style.name">
+				<MkUserName :user="note.user"/>
+			</div>
+			<MkA v-else v-user-preview="note.user.id" :class="$style.name" :to="userPage(note.user)">
+				<MkUserName :user="note.user"/>
+			</MkA>
+			<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
+			<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
+		</div>
+		<div v-if="!comment || note.user.host" :class="$style.username"><MkAcct :user="note.user"/></div>
 	</div>
-	<MkA v-else v-user-preview="note.user.id" :class="$style.name" :to="userPage(note.user)">
-		<MkUserName :user="note.user"/>
-	</MkA>
-	<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
-	<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 	<slot name="replyTarget"/>
-	<div v-if="!comment || note.user.host" :class="$style.username"><MkAcct :user="note.user"/></div>
 	<div :class="$style.info">
 		<div v-if="mock">
 			<MkTime :time="note.createdAt" colored/>
@@ -57,8 +61,19 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 <style lang="scss" module>
 .root {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	white-space: nowrap;
+}
+
+.identity {
+	min-width: 0;
+	margin-inline-end: .5em;
+	line-height: 1.35;
+}
+
+.displayName {
+	display: flex;
+	align-items: center;
 }
 
 .author {
@@ -74,7 +89,6 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 .name {
 	flex-shrink: 1;
 	display: block;
-	margin: 0 .5em 0 0;
 	padding: 0;
 	overflow: hidden;
 	font-size: 1em;
@@ -90,7 +104,7 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 .isBot {
 	flex-shrink: 0;
 	align-self: center;
-	margin: 0 .5em 0 0;
+	margin-inline-start: .4em;
 	padding: 1px 6px;
 	font-size: 80%;
 	border: solid 0.5px var(--MI_THEME-divider);
@@ -102,11 +116,9 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 }
 
 .username {
-	font-size: var(--note-account-size, inherit);
-	flex-shrink: 9999999;
-	margin: 0 .5em 0 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	font-size: var(--note-account-size, .85em);
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .info {
