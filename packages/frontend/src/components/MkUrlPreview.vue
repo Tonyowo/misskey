@@ -46,8 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkButton>
 	</div>
 </template>
-<div v-else :data-preview-url="url">
-	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
+<div v-else-if="showCard || (showActions && tweetId)" :data-preview-url="showCard ? url : undefined">
+	<component :is="self ? 'MkA' : 'a'" v-if="showCard" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div :class="$style.thumbnail" aria-hidden="true">
 			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="coverFailed = true" @load="checkCover"/>
 			<template v-else-if="siteImage">
@@ -58,17 +58,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<article :class="$style.body">
 			<header :class="$style.header">
-				<h1 v-if="unknownUrl" :class="$style.title">{{ url }}</h1>
-				<h1 v-else-if="fetching" :class="$style.title"><MkEllipsis/></h1>
+				<h1 v-if="fetching" :class="$style.title"><MkEllipsis/></h1>
 				<h1 v-else :class="$style.title" :title="title ?? undefined">{{ title }}</h1>
 			</header>
-			<p v-if="unknownUrl" :class="$style.text">{{ i18n.ts.failedToPreviewUrl }}</p>
-			<p v-else-if="fetching" :class="$style.text"><MkEllipsis/></p>
+			<p v-if="fetching" :class="$style.text"><MkEllipsis/></p>
 			<p v-else-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
 			<footer :class="$style.footer">
 				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
-				<p v-if="unknownUrl" :class="$style.siteName">{{ requestUrl.host }}</p>
-				<p v-else-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
+				<p v-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
 				<p v-else :class="$style.siteName" :title="sitename ?? requestUrl.host">{{ sitename ?? requestUrl.host }}</p>
 			</footer>
 		</article>
@@ -139,7 +136,13 @@ const tweetExpanded = ref(false); // 初期値はsummaly取り終わったあと
 let tweetExpandedByUser = false;
 const embedId = `embed${Math.random().toString().replace(/\D/, '')}`;
 const tweetHeight = ref(150);
-const unknownUrl = ref(false);
+// Leave the original inline link and independent X controls available on failure.
+const showCard = computed(() => {
+	if (fetching.value) return true;
+	if (!summalyResult.value) return false;
+	if (!thumbnail.value && !player.value.url && /^未获取到(?:详情[， ]|正文，|该词条的摘要$)/u.test(description.value ?? '')) return false;
+	return !!(thumbnail.value || player.value.url || description.value?.trim() || (title.value?.trim() && title.value !== props.url));
+});
 let isDeactivated = false;
 
 onActivated(() => {
@@ -227,13 +230,11 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 	.then((info: SummalyResult | null) => {
 		if (!info || info.url == null) {
 			fetching.value = false;
-			unknownUrl.value = true;
 			autoExpandTweet();
 			return;
 		}
 
 		fetching.value = false;
-		unknownUrl.value = false;
 
 		summalyResult.value = info;
 

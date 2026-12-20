@@ -24,7 +24,7 @@ describe('MkUrlPreview', () => {
 		assert.isFalse(hasInlinePreview(link, 'https://example.org/a'));
 	});
 
-	const renderPreviewBy = async (summary: Partial<SummalyResult>): Promise<RenderResult> => {
+	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200): Promise<RenderResult> => {
 		if (!summary.player) {
 			summary.player = {
 				url: null,
@@ -39,7 +39,7 @@ describe('MkUrlPreview', () => {
 			return url.pathname === '/url';
 		}, () => {
 			return {
-				status: 200,
+				status,
 				body: JSON.stringify(summary),
 			};
 		});
@@ -75,6 +75,26 @@ describe('MkUrlPreview', () => {
 		cleanup();
 	});
 
+	test('omits failed, empty and path-only cards without hiding real titles', async () => {
+		const url = 'https://example.org/story';
+		for (const preview of [
+			await renderPreviewBy({ url }, 503),
+			await renderPreviewBy({ url, title: url, icon: '/icon' }),
+			await renderPreviewBy({ url, title: 'Example · 新闻', description: '未获取到详情 · 链接路径：story' }),
+		]) {
+			assert.isEmpty(preview.container.textContent);
+			assert.notExists(preview.container.querySelector('[data-preview-url]'));
+		}
+		const preview = await renderPreviewBy({ url, title: 'Story' });
+		assert.include(preview.container.textContent, 'Story');
+	});
+
+	test('keeps X controls when the preview fails', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://x.com/example/status/123' }, 500);
+		assert.notExists(container.querySelector('[data-preview-url]'));
+		assert.exists(container.querySelector('button'));
+	});
+
 	test('shows the original cover, then the site icon and finally a local glyph on errors', async () => {
 		const { container } = await renderPreviewBy({
 			url: 'https://example.local/article', thumbnail: '/cover.webp', icon: '/logo.webp',
@@ -93,7 +113,7 @@ describe('MkUrlPreview', () => {
 	});
 
 	test('uses a site icon once when no cover exists', async () => {
-		const { container } = await renderPreviewBy({ url: 'https://example.local', icon: '/site.png' });
+		const { container } = await renderPreviewBy({ url: 'https://example.local', title: 'Example', icon: '/site.png' });
 		assert.lengthOf(container.querySelectorAll('img'), 1);
 		assert.exists(container.querySelector('[aria-hidden="true"] img[src="/site.png"]'));
 	});
@@ -104,7 +124,7 @@ describe('MkUrlPreview', () => {
 		[200, 39, 'wide'],
 		[32, 32, 'small'],
 	] as const)('fits a %d × %d fallback icon using %s mode', async (width, height, fit) => {
-		const { container } = await renderPreviewBy({ url: 'https://example.local', icon: '/icon.png' });
+		const { container } = await renderPreviewBy({ url: 'https://example.local', title: 'Example', icon: '/icon.png' });
 		const image = container.querySelector('img')!;
 		Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
 		image.dispatchEvent(new Event('load'));
