@@ -6,24 +6,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <time :title="absolute" :class="{ [$style.old1]: colored && (ago > 60 * 60 * 24 * 90), [$style.old2]: colored && (ago > 60 * 60 * 24 * 180) }">
 	<template v-if="invalid">{{ i18n.ts._ago.invalid }}</template>
+	<template v-else-if="mode === 'post'">{{ postTime }}</template>
+	<template v-else-if="mode === 'postDetail'">{{ postFormatter.detail(_time) }}</template>
 	<template v-else-if="mode === 'relative'">{{ relative }}</template>
 	<template v-else-if="mode === 'absolute'">{{ absolute }}</template>
 	<template v-else-if="mode === 'detail'">{{ absolute }} ({{ relative }})</template>
 </time>
 </template>
 
+<script lang="ts">
+import { dateTimeFormat } from '@@/js/intl-const.js';
+import { createPostTimeFormatter } from '@/utility/post-time.js';
+
+const postFormatter = createPostTimeFormatter(dateTimeFormat.resolvedOptions().locale);
+</script>
+
 <script lang="ts" setup>
 import isChromatic from 'chromatic/isChromatic';
 import { computed } from 'vue';
 import { i18n } from '@/i18n.js';
-import { dateTimeFormat } from '@@/js/intl-const.js';
 import { parseTime, formatRelativeTime } from '@@/js/relative-time.js';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 
 const props = withDefaults(defineProps<{
 	time: Date | string | number | null;
 	origin?: Date | null;
-	mode?: 'relative' | 'absolute' | 'detail';
+	mode?: 'relative' | 'absolute' | 'detail' | 'post' | 'postDetail';
 	colored?: boolean;
 }>(), {
 	origin: isChromatic() ? () => new Date('2023-04-01T00:00:00Z') : null,
@@ -53,6 +61,8 @@ const relative = computed<string>(() => {
 
 	return formatRelativeTime(ago.value, relativeTimeLocale);
 });
+
+const postTime = computed(() => postFormatter.list(_time.value, now.value, relativeTimeLocale.justNow, () => relative.value));
 </script>
 
 <style lang="scss" module>

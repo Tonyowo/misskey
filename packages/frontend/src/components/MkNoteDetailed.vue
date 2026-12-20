@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.renoteInfo">
 			<button ref="renoteTime" class="_button" :class="$style.renoteTime" :aria-label="i18n.ts.renoteDetails" @click.stop="showRenoteMenu()">
 				<i v-if="isMyRenote" class="ti ti-dots" style="margin-right: 4px;"></i>
-				<MkTime :time="note.createdAt"/>
+				<MkTime :time="note.createdAt" mode="post"/>
 			</button>
 			<span v-if="note.visibility !== 'public'" style="margin-left: 0.5em;" :title="audienceLabel(note.privateAudience ?? note.visibility)">
 				<i class="ti" :class="audienceIcon[note.privateAudience ?? note.visibility]" :aria-label="audienceLabel(note.privateAudience ?? note.visibility)"></i>
@@ -72,17 +72,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 				</div>
-				<template v-if="standalone">
-					<div :class="$style.noteFooterInfo">
-						<MkA :to="notePage(appearNote)">
-							<MkTime :time="appearNote.createdAt"/>
-						</MkA>
-						<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">{{ i18n.ts.edited }}</span>
-					</div>
-					<button ref="menuButton" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop="showMenu()">
-							<i class="ti ti-dots"></i>
-						</button>
-				</template>
+				<button v-if="standalone" ref="menuButton" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+					<i class="ti ti-dots"></i>
+				</button>
 			</header>
 			<div :class="$style.noteContent" data-note-body :data-visitor-note-body="visitorPage ? note.id : undefined" :tabindex="visitorPage ? -1 : undefined">
 				<div v-if="hasCw" :class="$style.cw">
@@ -143,11 +135,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
 			</div>
 			<footer>
-				<div v-if="!standalone" :class="$style.noteFooterInfo">
+				<div :class="$style.noteFooterInfo">
 					<MkA :to="notePage(appearNote)">
-						<MkTime :time="appearNote.createdAt" mode="detail" colored/>
+						<MkTime :time="appearNote.createdAt" mode="postDetail"/>
 					</MkA>
-					<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">{{ i18n.ts.edited }}</span>
+					<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">· {{ i18n.ts.edited }}</span>
 				</div>
 				<MkReactionsViewer
 					v-if="!archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
@@ -260,9 +252,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
 					<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 						<template #default="{ items }">
-							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
+							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); grid-gap: 12px;">
 								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
-									<MkUserCardMini :user="item.user" :withChart="false"/>
+									<MkUserCardMini :user="item.user" :withChart="false">
+										<template #trailing>
+											<MkTime :class="$style.repostTime" :time="item.createdAt" mode="post"/>
+										</template>
+									</MkUserCardMini>
 								</MkA>
 							</div>
 						</template>
@@ -919,6 +915,13 @@ const keymap = {
 	padding: 16px;
 }
 
+.repostTime {
+	max-width: 45%;
+	text-align: end;
+	font-size: .88rem;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
 .tab_reactions {
 	padding: 16px;
 }
@@ -1022,7 +1025,7 @@ const keymap = {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		opacity: 1;
 	}
-	.noteFooterInfo { margin-inline-start: 5px; max-width: 36%; }
+	.noteFooterInfo { margin-block: 12px 4px; }
 	.menu {
 		flex: none;
 		width: 44px;

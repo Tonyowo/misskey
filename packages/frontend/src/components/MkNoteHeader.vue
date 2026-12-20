@@ -21,10 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<slot name="replyTarget"/>
 	<div :class="$style.info">
 		<div v-if="mock">
-			<MkTime :time="note.createdAt" colored/>
+			<MkTime :time="note.createdAt" mode="post"/>
 		</div>
 		<MkA v-else :to="noteUrl ?? notePage(note)">
-			<MkTime :time="note.createdAt" colored/>
+			<MkTime :time="note.createdAt" mode="post"/>
 		</MkA>
 		<span v-if="isEdited" :class="$style.edited">{{ i18n.ts.edited }}</span>
 		<span v-if="note.visibility !== 'public'" style="margin-left: 0.5em;" :title="audienceLabel(note.privateAudience ?? note.visibility)">
@@ -123,11 +123,16 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 
 .info {
 	flex-shrink: 0;
+	max-width: 55%;
+	white-space: normal;
+	text-align: end;
+	overflow-wrap: anywhere;
 	margin-left: auto;
 	font-size: 0.9em;
 }
 
 .edited {
+	white-space: nowrap;
 	margin-left: 0.5em;
 	opacity: 0.7;
 }
