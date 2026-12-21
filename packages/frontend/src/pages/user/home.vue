@@ -37,9 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkAcct dir="ltr" :class="card.acct" :user="user"/>
 						</div>
 						<div v-if="user.host == null && user.isStaff" :class="$style.verification">
-							<strong>{{ i18n.ts._accountVerification.official }}</strong> · {{ i18n.ts._team.title }}
+							<strong>{{ i18n.ts._team.title }}</strong>
 						</div>
-						<div v-else-if="user.host == null && user.verification" :class="$style.verification">
+						<div v-if="user.host == null && user.verification" :class="$style.verification">
 							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong> · {{ user.verification.description }}
 						</div>
 						<div v-if="user.followedMessage != null" class="followedMessage">

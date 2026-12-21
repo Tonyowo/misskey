@@ -159,7 +159,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 		</div>
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
-		<MkNotePreview v-if="showPreview" :class="$style.preview" :text="composedText" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
 		<MkInfo v-if="limitedRecipient || replyTargetNote?.canFederate">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._communityViewing.limited }}</MkInfo>
 		<MkInfo v-if="hasReplyVisibleContentInText">{{ !canAddReplyVisible ? i18n.ts._reviewUi.editLimit : instance.federation === 'none' ? i18n.ts._reviewUi.replyHint : i18n.ts.replyVisibleLocalOnly }}</MkInfo>
 		<MkInfo v-if="publishUnknown" warn :class="$style.unknown">
@@ -178,10 +177,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-tooltip="i18n.ts._kuping.insertWork" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._kuping.insertWork" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-star" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._kuping.name }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
-			<template v-if="dialogMode">
-				<button ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-				<button class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
-			</template>
+			<button v-if="dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
@@ -204,7 +200,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
 				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
-			<button v-if="!dialogMode" class="_button" :aria-pressed="showPreview" @click="showPreview = !showPreview"><i class="ti ti-eye" aria-hidden="true"></i> {{ i18n.ts.preview }}</button>
 			<button v-if="dialogMode && !instant && !mock" class="_button" :disabled="submitting || restoringDraft || restoreFailed" @click="openDraftBox"><i class="ti ti-file-pencil" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
@@ -227,7 +222,6 @@ import type { PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
-import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -323,10 +317,6 @@ const text = ref(props.initialText ?? '');
 const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
 const useCw = ref<boolean>(!!props.initialCw);
-const showPreview = ref(store.s.showPreview);
-watch(showPreview, () => {
-	if (!props.mock) store.set('showPreview', showPreview.value);
-});
 const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const cw = ref<string | null>(props.initialCw ?? null);
@@ -711,8 +701,6 @@ function revealEnd() {
 		if (props.dialogMode && editorBody.value) editorBody.value.scrollTop = editorBody.value.scrollHeight;
 	});
 }
-
-watch(showPreview, visible => { if (visible) revealEnd(); });
 
 function togglePoll() {
 	if (!poll.value) revealEnd();
@@ -2368,22 +2356,6 @@ defineExpose({
 }
 //#endregion
 
-.preview {
-	padding: 16px 20px 0 20px;
-	min-height: 75px;
-	max-height: 150px;
-	overflow: auto;
-	background-size: auto auto;
-}
-
-html[data-color-scheme=dark] .preview {
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 5px, #0004 5px, #0004 10px);
-}
-
-html[data-color-scheme=light] .preview {
-	background-image: repeating-linear-gradient(135deg, transparent, transparent 5px, #00000005 5px, #00000005 10px);
-}
-
 .targetNote {
 	padding: 0 20px 16px 20px;
 }
@@ -2597,10 +2569,6 @@ html[data-color-scheme=light] .preview {
 	}
 }
 
-.previewButtonActive {
-	color: var(--MI_THEME-accent);
-}
-
 @container (max-width: 500px) {
 	.headerRight {
 		font-size: .9em;
@@ -2618,9 +2586,6 @@ html[data-color-scheme=light] .preview {
 		padding: 6px 16px;
 	}
 
-	.preview {
-		padding: 16px 14px 0 14px;
-	}
 	.cw,
 	.hashtags,
 	.text {
@@ -2746,17 +2711,11 @@ html[data-color-scheme=light] .preview {
 	.footer { flex: none; padding: 0; }
 	.footerLeft {
 		padding: 0 12px;
-		grid-template-columns: repeat(6, 46px) 1fr;
+		grid-template-columns: repeat(6, minmax(0, 46px));
+		justify-content: space-between;
 		align-items: center;
 		min-height: 56px;
 		button[aria-pressed=true] { color: var(--MI_THEME-accent); }
-		button:last-child {
-			justify-self: end;
-			min-height: 44px;
-			color: var(--MI_THEME-accent);
-			padding-inline: 10px;
-			font-weight: 600;
-		}
 	}
 	.footerButton {
 		min-height: 44px;
@@ -2790,12 +2749,8 @@ html[data-color-scheme=light] .preview {
 	@container (max-width: 480px) {
 		.footerLeft {
 			padding: 0 5px;
-			grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+			grid-template-columns: repeat(6, minmax(0, 1fr));
 			min-height: 52px;
-			button:last-child {
-				padding-inline: 6px;
-				i { display: none; }
-			}
 		}
 	}
 }

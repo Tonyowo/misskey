@@ -560,7 +560,10 @@ describe('community upgrade', () => {
 		for (const kind of ['organization', 'official'] as const) {
 			const revision = await current();
 			expect((await api('admin/update-verification', { ...params, kind, revision }, rootUser)).status).toBe(204);
-			expect((await show()).verification?.kind).toBe(kind);
+			const profile = await show();
+			expect(profile.verification?.kind).toBe(kind);
+			expect(profile.isStaff).toBe(false);
+			expect((await api('i', {}, target)).body.isModerator).toBe(false);
 		}
 		expect((await api('i', {}, target)).body.isAdmin).toBe(false);
 		expect((await api('admin/update-verification', { ...params, revision: original, kind: 'revoke' }, rootUser)).status).toBe(400);

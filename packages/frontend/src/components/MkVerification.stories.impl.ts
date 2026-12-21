@@ -9,3 +9,4 @@ import MkVerification from './MkVerification.vue';
 export const Personal = { args: { kind: 'personal' } } satisfies StoryObj<typeof MkVerification>;
 export const Organization = { args: { kind: 'organization' } } satisfies StoryObj<typeof MkVerification>;
 export const Official = { args: { kind: 'official' } } satisfies StoryObj<typeof MkVerification>;
+export const Staff = { args: { kind: 'staff' } } satisfies StoryObj<typeof MkVerification>;

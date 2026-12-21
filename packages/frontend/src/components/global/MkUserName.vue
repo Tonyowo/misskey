@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <span v-if="user.host == null && (user.isStaff || user.verification)" :class="[$style.verified, { [$style.nowrap]: nowrap }]">
 	<Mfm :text="user.name ?? user.username" :author="user" :plain="true" :nowrap="nowrap" :emojiUrls="user.emojis"/>
-	<MkVerification v-if="user.isStaff" kind="official" :description="i18n.ts._team.title"/>
+	<MkVerification v-if="user.isStaff" kind="staff" :description="i18n.ts._team.title"/>
 	<MkVerification v-else-if="user.verification" :kind="user.verification.kind" :description="user.verification.description"/>
 </span>
 <Mfm v-else :text="user.name ?? user.username" :author="user" :plain="true" :nowrap="nowrap" :emojiUrls="user.emojis"/>

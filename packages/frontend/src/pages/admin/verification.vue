@@ -7,8 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div class="_spacer _gaps" :class="$style.page">
 		<section class="_panel _gaps_s" :class="$style.panel">
-			<div :class="$style.kinds">
+			<div :class="[$style.kinds, $style.legend]">
 				<div v-for="type in kinds" :key="type"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</div>
+				<div><MkVerification kind="staff" aria-hidden="true"/> {{ i18n.ts._team.title }}</div>
 			</div>
 			<small>{{ labels.help }}</small>
 			<form :class="$style.search" @submit.prevent="search">
@@ -176,12 +177,18 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-circle-check' }));
 		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
 	}
 }
+.legend {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	> div { flex-direction: column; gap: 8px; }
+	> div svg { font-size: 30px; }
+}
 .avatar { width: 48px; height: 48px; flex: none; }
 .identity { flex: 1; min-width: 0; > * { display: block; } small { margin-top: 3px; } }
 .action { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); padding: 0 14px; min-height: 44px; border-radius: 24px; }
 .form { border-top: 1px solid var(--MI_THEME-divider); padding-top: 12px; }
 @media (max-width: 600px) {
 	.kinds > * { flex-direction: column; font-size: .88rem; }
+	.legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.row { gap: 8px; }
 	.action { font-size: .9rem; padding-inline: 10px; }
 }

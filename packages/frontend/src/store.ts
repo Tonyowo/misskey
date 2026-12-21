@@ -44,10 +44,6 @@ export const store = markRaw(new Pizzax('base', {
 		where: 'deviceAccount',
 		default: false,
 	},
-	showPreview: {
-		where: 'device',
-		default: false,
-	},
 	plazaFilter: {
 		where: 'deviceAccount',
 		default: {
