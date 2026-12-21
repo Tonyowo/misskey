@@ -1913,7 +1913,7 @@ describe('community upgrade', () => {
 			return (await api('admin/update-meta', { interestRevision, interestCategories: [{ ...category, hidden, works }] }, rootUser)).status;
 		};
 		expect(await directory(false)).toBe(204);
-		const subject = { type: 2, id: 73211, name_cn: '夜航记', eps: 12, nsfw: false };
+		const subject = { type: 2, id: 73211, name_cn: '夜航记', eps: 12, nsfw: false, date: '2021-04-05', summary: '', images: { large: '' } };
 		const repo = db.getRepository(MiWorkSync);
 		const service = new WorkSyncService(db, {
 			async send(url: string) {
@@ -1930,7 +1930,7 @@ describe('community upgrade', () => {
 			const { work, revision } = await admin();
 			const workId = work.id;
 			const edit = { title: '夜航纪', aliases: '月光下', mediaInfo: '独立发行', year: 2021, total: 12, cover: '', description: '第一季', lockedFields: [] };
-			const change = { workId, revision, edit };
+			const change = { workId, revision, edit: { ...edit, lockedFields: ['year'] as ['year'] } };
 			expect((await api('admin/update-work', change, alice)).status).toBe(403);
 			expect((await api('admin/update-work', { ...change, edit: { ...edit, cover: 'http://example.org/image' } }, rootUser)).status).toBe(400);
 			const saves = await Promise.all([0, 1].map(() => api('admin/update-work', change, rootUser)));
@@ -1942,6 +1942,17 @@ describe('community upgrade', () => {
 			const [record] = (await api('works/search', { query: edit.aliases })).body;
 			expect(record).toMatchObject({ title: edit.title, total: 16, id: workId, tag: '夜航记' });
 			expect(record).not.toHaveProperty('lockedFields');
+			const curated = { ...edit, total: 12, cover: 'https://lain.bgm.tv/curated.jpg', lockedFields: ['year', 'description', 'title', 'aliases', 'mediaInfo'] as const };
+			expect((await api('admin/update-work', {
+				workId, revision: (await admin()).revision, edit: { ...curated, lockedFields: [...curated.lockedFields] },
+			}, rootUser)).status).toBe(204);
+			subject.date = '2022-09-30';
+			subject.summary = '来源简介';
+			subject.images.large = 'https://lain.bgm.tv/imported.jpg';
+			await run();
+			expect((await api('works/show', { workId })).body).toMatchObject({
+				id: workId, year: 2021, releaseDate: '2021-04-05', total: 12, cover: curated.cover, description: edit.description,
+			});
 			expect((await api('works/search', { query: edit.mediaInfo })).body).toMatchObject([{ id: workId, mediaInfo: edit.mediaInfo }]);
 			await repo.update({ provider: 'bangumi' }, { onDemand: true });
 			expect(await service.lookup(alice.id, 'bangumi', subject.name_cn)).toMatchObject([{ workId, title: edit.title, year: edit.year }]);
@@ -1962,9 +1973,11 @@ describe('community upgrade', () => {
 			await expect(restore()).rejects.toMatchObject({ code: 'WORK_RESTRICTED' });
 			subject.nsfw = false;
 			await restore();
-			expect((await api('admin/update-work', { workId, revision: (await admin()).revision, edit: { ...edit, total: 16 } }, rootUser)).status).toBe(204);
+			expect((await api('admin/update-work', { workId, revision: (await admin()).revision, edit: { ...edit, cover: curated.cover } }, rootUser)).status).toBe(204);
 			await run();
-			expect((await api('works/show', { workId })).body.title).toBe(subject.name_cn);
+			expect((await api('works/show', { workId })).body).toMatchObject({
+				title: subject.name_cn, year: 2022, releaseDate: subject.date, total: 16, cover: subject.images.large, description: subject.summary,
+			});
 		} finally {
 			await repo.delete({ provider: 'bangumi' });
 		}
