@@ -5,6 +5,7 @@
 
 import { resolve } from 'node:path';
 import { promises as fsp } from 'node:fs';
+import sharp from 'sharp';
 import { recoveryLocales } from 'i18n/community';
 import { languages } from 'i18n/const';
 import { Injectable, Inject } from '@nestjs/common';
@@ -27,6 +28,7 @@ export class HtmlTemplateService {
 	public frontendBootloaderJs: string | null = null;
 	public errorPageCss = '';
 	public errorPageJs = '';
+	private splashIcon = '/vite/wowcool.png';
 	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
 	public frontendEmbedBootloaderJs: string | null = null;
@@ -108,7 +110,7 @@ export class HtmlTemplateService {
 			embedBootCss,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/splash-v3.css'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/splash-v4.css'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.css'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.js'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
@@ -141,7 +143,11 @@ export class HtmlTemplateService {
 		}
 
 		if (bootCss != null) {
-			this.frontendBootloaderCss = bootCss + '\n' + errorCss;
+			// Share the same inline image between the logo and CSS masks on a cold load.
+			const icon = await sharp(resolve(this.frontendViteBuilt, 'wowcool.png'))
+				.webp({ lossless: true }).toBuffer().catch(() => null);
+			if (icon) this.splashIcon = `data:image/webp;base64,${icon.toString('base64')}`;
+			this.frontendBootloaderCss = `#splash{--splash-image:url(${this.splashIcon})}\n` + bootCss + '\n' + errorCss;
 		}
 
 		if (embedFeViteManifest != null) {
@@ -182,6 +188,7 @@ export class HtmlTemplateService {
 			frontendViteFiles: this.frontendViteFiles,
 			frontendBootloaderJs: this.frontendBootloaderJs,
 			frontendBootloaderCss: this.frontendBootloaderCss,
+			splashIcon: this.splashIcon,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,
 			frontendEmbedBootloaderJs: this.frontendEmbedBootloaderJs,
 			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,

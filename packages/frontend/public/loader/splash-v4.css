@@ -52,8 +52,8 @@ html {
 	#splash:not(.withNote)::before,
 	#splash:not(.withNote)::after {
 		content: linear-gradient(transparent, transparent);
-		-webkit-mask: url(/vite/wowcool.png) center / contain no-repeat;
-		mask: url(/vite/wowcool.png) center / contain no-repeat;
+		-webkit-mask: var(--splash-image, url(/vite/wowcool.png)) center / contain no-repeat;
+		mask: var(--splash-image, url(/vite/wowcool.png)) center / contain no-repeat;
 	}
 
 	/* A hollow rim follows the same alpha contour as the water. */
@@ -61,7 +61,7 @@ html {
 		width: calc(var(--splash-size) * 1.065);
 		height: calc(var(--splash-size) * 1.065);
 		background: linear-gradient(135deg, #4bbaff 9%, #edffff 28%, #64bdf6 43%, #bdeaff 59%, #399ceb 79%, #d5faff);
-		mask: url(/vite/wowcool.png) center / contain no-repeat, url(/vite/wowcool.png) center / 94% no-repeat;
+		mask: var(--splash-image, url(/vite/wowcool.png)) center / contain no-repeat, var(--splash-image, url(/vite/wowcool.png)) center / 94% no-repeat;
 		mask-composite: exclude;
 		animation: splashGlass 1.81s both;
 	}
@@ -72,7 +72,8 @@ html {
 	}
 
 	#splashIcon {
-		animation: splashFill 1.45s linear both, splashSettle 360ms ease-in-out 1.45s;
+		animation: splashFill 1.45s linear both, splashSettle 360ms ease-in-out 1.45s,
+			splashRipple 3.6s ease-in-out 1.81s infinite;
 	}
 
 	/* The two air pockets settle into the original highlight at (37,32) and (26,40) on the 160px icon. */
@@ -84,7 +85,7 @@ html {
 		width: var(--splash-size);
 		height: var(--splash-size);
 		z-index: 2;
-		mask: url(/vite/wowcool.png) center / contain no-repeat;
+		mask: var(--splash-image, url(/vite/wowcool.png)) center / contain no-repeat;
 		background:
 			linear-gradient(120deg, transparent 19%, #fff6 21%, #fff1 25%, transparent 26%),
 			radial-gradient(ellipse at 48% 46%, #5cc7ff0a 35%, #6fcaff33 50%, #c8f5ff88 59%, #47adff88 68%);
@@ -139,6 +140,14 @@ html {
 @keyframes splashSettle {
 	0%, 100% { clip-path: polygon(0 7%, 25% 7%, 40% 7%, 50% 7%, 60% 7%, 75% 7%, 100% 7%, 100% 100%, 0 100%); }
 	38%, 49% { clip-path: polygon(0 5%, 25% 9%, 40% 11%, 50% 12%, 60% 12.5%, 75% 10%, 100% 5%, 100% 100%, 0 100%); }
+}
+
+/* Keep a slow connection visibly active without replaying the fill. */
+@keyframes splashRipple {
+	0%, 100% { clip-path: polygon(0 6%, 25% 7%, 40% 7%, 50% 7%, 60% 7%, 75% 7%, 100% 6%, 100% 100%, 0 100%); }
+	28% { clip-path: polygon(0 7%, 25% 10%, 40% 11.5%, 50% 10%, 60% 8%, 75% 7%, 100% 7%, 100% 100%, 0 100%); }
+	52% { clip-path: polygon(0 7%, 25% 7%, 40% 9%, 50% 10.5%, 60% 10%, 75% 8%, 100% 6%, 100% 100%, 0 100%); }
+	74% { clip-path: polygon(0 6%, 25% 7%, 40% 7%, 50% 9%, 60% 11.5%, 75% 10%, 100% 7%, 100% 100%, 0 100%); }
 }
 
 @keyframes splashAir {
