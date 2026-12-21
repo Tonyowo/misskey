@@ -182,6 +182,7 @@ async function requestRender() {
 
 		captchaWidgetId.value = captcha.value.render(elem, {
 			sitekey: props.sitekey,
+			...(props.provider === 'turnstile' && captchaEl.value.clientWidth < 300 ? { size: 'compact' } : {}),
 			theme: store.s.darkMode ? 'dark' : 'light',
 			callback: callback,
 			'expired-callback': () => callback(undefined),

@@ -1,0 +1,18 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+.backdrop {
+	position: fixed;
+	inset: 0;
+	isolation: isolate;
+	z-index: 499999;
+	background: var(--MI_THEME-bg);
+}
+
+.body {
+	padding: 16px var(--MI-authPadding) var(--MI-authBottom);
+	text-align: center;
+	line-height: 1.7;
+}

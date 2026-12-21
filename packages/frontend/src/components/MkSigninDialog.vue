@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="modal"
 	:width="480"
 	:height="null"
-	branded auth
+	branded auth :class="{ [$style.register]: page === 'signup' }"
 	@click="page === 'signin' && onClose()"
 	@close="onClose"
 	@esc="onClose"
@@ -150,6 +150,15 @@ function onSignup(res: Misskey.entities.SignupResponse) {
 </script>
 
 <style lang="scss" module>
+@media (max-width: 600px) {
+	.register {
+		--MI-authLogo: 44px;
+		--MI-authTop: 12px;
+
+		.bottom { margin-bottom: 6px; }
+	}
+}
+
 .panel {
 	overflow-x: clip;
 }

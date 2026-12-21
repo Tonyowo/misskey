@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
-	<div v-if="!narrow && !isRoot" :class="$style.side">
+	<div v-if="!narrow && !isRoot && !isReset" :class="$style.side">
 		<div :class="$style.sideBanner" :style="{ backgroundImage: instance.backgroundImageUrl ? `url(${ instance.backgroundImageUrl })` : 'none' }"></div>
 		<div :class="$style.sideDashboard">
 			<MkVisitorDashboard/>
@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div :class="$style.main">
-		<div v-if="narrow && !isRoot" :class="$style.header">
+		<div v-if="narrow && !isRoot && !isReset" :class="$style.header">
 			<span :class="$style.headerTitle">
 				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" draggable="false" :class="$style.headerIcon"/>
 			</span>
@@ -43,6 +43,7 @@ import MkButton from '@/components/MkButton.vue';
 
 const MkVisitorDashboard = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.vue'));
 
+const isReset = computed(() => /^\/reset-password(?:[/?#]|$)/u.test(mainRouter.currentRef.value._parsedRoute.fullPath));
 const isRoot = computed(() => mainRouter.currentRoute.value.name === 'index');
 
 watch(() => mainRouter.currentRef.value._parsedRoute.fullPath, path => {

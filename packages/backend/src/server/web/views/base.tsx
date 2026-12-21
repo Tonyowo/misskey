@@ -84,7 +84,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<script>
 						const VERSION = '{props.version}';
 						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
-						const LANGS = {JSON.stringify(props.langs)};
+						const LANGS = localStorage.getItem('account') ? {JSON.stringify(props.langs)} : {JSON.stringify(Object.keys(recoveryLocales))};
 					</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}

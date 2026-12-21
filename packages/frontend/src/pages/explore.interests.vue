@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-else-if="searching"/>
 		<MkError v-else-if="searchError" @retry="retry++"/>
 		<small v-else-if="term && !choices.length" role="status">{{ i18n.ts._communitySearch.empty }}</small>
-		<div v-else :class="$style.tags">
+		<div v-else :class="[$style.tags, { [$style.categories]: step && !input.trim() }]">
 			<button v-for="{ id, tag, label } in choices" :key="id" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)">
 				<i v-if="!step" :class="topics.includes(tag) ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i> {{ label }}
 			</button>
@@ -57,7 +57,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { instance } from '@/instance.js';
-import { starterCategories } from '@/utility/interest-directory.js';
+import { catalogueCategories, starterCategories } from '@/utility/interest-directory.js';
 import { eventTopic, seasonCategories } from '@/utility/community-growth.js';
 import { topicName, topicNames } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
@@ -102,13 +102,14 @@ watch([term, retry], ([tag], _, onCleanup) => {
 });
 
 const directory = instance.interestCategories ?? starterCategories();
-const categoryChoices = directory.filter(item => !item.parent).flatMap(item => {
+const onboarding = catalogueCategories(directory);
+const categoryChoices = (props.step ? onboarding : directory.filter(item => !item.parent)).flatMap(item => {
 	const tag = topicName(item.topics[0] ?? item.keywords[0] ?? item.name);
-	return tag ? [{ id: item.id, tag, label: item.name.toLowerCase() === tag ? item.name : item.name + ' #' + tag }] : [];
+	return tag ? [{ id: item.id, tag, label: props.step || item.name.toLowerCase() === tag ? item.name : item.name + ' #' + tag }] : [];
 });
 const categories = categoryChoices.map(item => item.tag);
 const starterTopics = computed(() => topicNames([...topics.value.slice(0, 6), ...trends.value, ...categories]).slice(0, 12));
-const configured = topicNames(directory.flatMap(item => item.works?.map(work => work.tag) ?? []));
+const configured = topicNames(onboarding.flatMap(item => item.works?.map(work => work.tag) ?? []));
 const works = ref(configured);
 const suggestions = computed(() => {
 	const extras = works.value.length ? works.value : starterTopics.value;
@@ -226,6 +227,16 @@ if (props.step === 'topics') {
 				font-size: .93rem;
 			}
 		}
+	}
+}
+
+.wizard .categories {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 70px), 1fr));
+
+	button {
+		min-height: 44px;
+		padding-inline: 4px;
 	}
 }
 

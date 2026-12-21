@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCaptcha v-if="instance.enableHcaptcha" ref="hcaptcha" v-model="hCaptchaResponse" :class="$style.captcha" provider="hcaptcha" :sitekey="instance.hcaptchaSiteKey"/>
 			<MkCaptcha v-if="instance.enableMcaptcha" ref="mcaptcha" v-model="mCaptchaResponse" :class="$style.captcha" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
 			<MkCaptcha v-if="instance.enableRecaptcha" ref="recaptcha" v-model="reCaptchaResponse" :class="$style.captcha" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
-			<MkCaptcha v-if="instance.enableTurnstile" ref="turnstile" v-model="turnstileResponse" :class="$style.captcha" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
+			<MkCaptcha v-if="instance.enableTurnstile" ref="turnstile" v-model="turnstileResponse" :class="[$style.captcha, $style.turnstile]" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
 			<MkCaptcha v-if="instance.enableTestcaptcha" ref="testcaptcha" v-model="testcaptchaResponse" :class="$style.captcha" provider="testcaptcha" :sitekey="null"/>
 			<MkButton type="submit" :disabled="shouldDisableSubmitting" large primary full rounded data-testid="signup-submit">
 				<template v-if="submitting">
@@ -354,16 +354,40 @@ function onSignupApiError(status?: number) {
 }
 
 .captcha {
-	margin: 16px 0;
+	margin: 4px auto;
+	max-width: 100%;
+}
+
+.turnstile {
+	width: min(300px, 100%);
+
+	@container (width < 300px) {
+		width: 150px;
+	}
 }
 
 .fields {
 	padding: 16px var(--MI-authPadding, 20px) 4px;
 
 	form {
+		container-type: inline-size;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 18px;
+		gap: 14px;
+	}
+}
+
+@media (max-width: 600px) {
+	.fields {
+		--MI-formHeight: 44px;
+		--MI-formLabelGap: 3px;
+		--MI-formCaptionGap: 4px;
+		padding-top: 8px;
+		line-height: 1.45;
+
+		form {
+			gap: 10px;
+		}
 	}
 }
 </style>

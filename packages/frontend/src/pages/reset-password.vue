@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Teleport v-if="active" to="body">
+	<div :class="styles.backdrop"><MkGuestBackground/></div>
 	<MkForgotPassword :key="token" :token="token" @closed="returnToLogin"/>
 </Teleport>
 </template>
@@ -13,6 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onActivated, onDeactivated, ref } from 'vue';
 import MkForgotPassword from '@/components/MkForgotPassword.vue';
 import { $i } from '@/i.js';
+import styles from './auth-link.module.scss';
+import MkGuestBackground from '@/components/MkGuestBackground.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { mainRouter } from '@/router.js';

@@ -225,7 +225,7 @@ defineExpose({
 
 .caption {
 	font-size: 0.85em;
-	padding: 8px 0 0 0;
+	padding: var(--MI-formCaptionGap, 8px) 0 0;
 	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
 
 	&:empty {

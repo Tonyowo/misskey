@@ -1,0 +1,226 @@
+{
+	"zh-CN": {
+		"rulesTitle": "社区规则",
+		"termsTitle": "服务条款",
+		"privacyTitle": "隐私政策",
+		"agreement": "我同意服务条款，并已阅读隐私政策。",
+		"rules": [
+			"欢迎来哇酷串门！追番、晒图、聊游戏，或是分享今天的小确幸，都能在这里遇见同好。",
+			"可以给作品打一星，也可以为本命打满分。请对事不对人，不辱骂、歧视、骚扰或带头围攻。",
+			"给还没追平的小伙伴留点惊喜吧！关键剧情请提前提醒，酷评记得标记剧透，标题和封面也别泄底。",
+			"晒同人、发安利，请注明原作者和出处。需要授权的作品，先拿到许可再分享。",
+			"晒截图前记得打码。未经允许，请勿公开他人的联系方式、住址或私聊记录。",
+			"请勿发布违法、色情、血腥或猎奇内容。这里专注兴趣和日常，不讨论政治话题或社会争议事件。",
+			"请勿发广告、刷屏、刷分、冒充他人或滥用脚本和机器人。遇到诈骗、钓鱼或其他违规内容，请用举报功能通知站务。"
+		],
+		"terms": [
+			[
+				"服务与账号",
+				"哇酷是分享兴趣、记录作品和交流日常的社区。注册请使用能收信的邮箱。用户名注册后无法自行更改，昵称可在个人资料中修改。请妥善保管密码和验证码。未成年人请与监护人一起阅读条款和隐私政策，依法需要监护人同意时，请先取得同意再注册。"
+			],
+			[
+				"内容与授权",
+				"原创内容的权利仍归你所有。你允许我们仅为提供服务，在所选范围内非独占地存储、转码、展示和传递内容。其他用途会另行取得必要授权。访客可阅读公开帖。跨站互动可能在其他站点留下副本。"
+			],
+			[
+				"规则、举报与申诉",
+				"社区规则是本条款的一部分，适用于资料、帖子、评论和聊天。可通过站内举报反馈问题。我们会视情况提醒、移除内容或限制功能。严重或反复违规可能被封禁。申诉或侵权投诉请提供账号、相关链接和理由，我们会复核并反馈。"
+			],
+			[
+				"公测、注销与变更",
+				"公测期间可能发生故障或维护，请保存重要内容。公测不影响法定权利。你可以停止使用并在设置中申请注销。注销会影响登录和内容访问，数据处理见隐私政策。重要变更将提前公告，必要时另行征求同意。争议可联系我们或依法解决。"
+			]
+		],
+		"privacy": [
+			[
+				"信息用途",
+				"邮箱用于验证、通知和找回密码。用户名用于识别账号，昵称和头像可公开展示。为提供互动、作品追踪和提醒，我们处理帖子、附件、关系、消息、评分和进度。举报时会处理相关记录。"
+			],
+			[
+				"谁能看到",
+				"访客可以展开公开帖。受限帖按所选范围展示，好友指本站互关用户。消息会送达聊天对象或群成员。有限联邦下，符合条件的互动可能向其他站点传递账号、内容和附件链接，无法保证对方同步删除副本。"
+			],
+			[
+				"设备与外部服务",
+				"Cookie 和本地存储用于登录、偏好及部分搜索和浏览记录。为保障安全，服务器可能记录 IP 地址、浏览器和请求时间。Cloudflare Turnstile 可能处理网络与浏览器信息以防滥用。邮件服务处理收件地址与正文，外部播放器或资源提供方可能收到访问请求。外站和服务商可能在你所在地区以外处理数据。监护人可通过页首邮箱申请处理未成年人的资料。"
+			],
+			[
+				"保存与备份",
+				"账号资料在提供服务期间保存，帖子、消息和附件通常保留至删除或注销处理完成。安全日志、举报和争议记录可在排查、复核或法定留存所需期间继续保存。已删除的数据可能暂留在备份中，随轮换逐步清除。常规备份按最近七个备份日轮换，另保留最近两次升级备份。"
+			],
+			[
+				"保存、删除与联系",
+				"你可以修改个人资料、清除本机记录，或在设置中申请注销。清除本机记录不会删除服务器内容。注销需排队处理。查询、更正、复制、删除资料或撤回同意时，请提供账号及请求事项，无需密码。"
+			]
+		],
+		"revision": "2026 年 12 月 22 日更新 · 哇酷社区 · 站务 baka酱"
+	},
+	"zh-TW": {
+		"rulesTitle": "社群規範",
+		"termsTitle": "服務條款",
+		"privacyTitle": "隱私權政策",
+		"agreement": "我同意服務條款，並已閱讀隱私權政策。",
+		"rules": [
+			"歡迎來哇酷串門子！追番、曬圖、聊遊戲，或分享今天的小確幸，都能在這裡遇見同好。",
+			"可以給作品一顆星，也可以為本命打滿分。請對事不對人，不辱罵、歧視、騷擾或帶頭圍攻。",
+			"給還沒追完的朋友留點驚喜吧！關鍵劇情請事先提醒，酷評記得標記劇透，標題和封面也別破梗。",
+			"分享同人創作、推薦好作品，請註明原作者與出處。需要授權時，請先取得許可。",
+			"分享截圖前記得遮住個資。請勿擅自公開他人的聯絡方式、住址或私訊紀錄。",
+			"請勿發布違法、色情、血腥或獵奇內容。這裡專注興趣與日常，不討論政治話題或社會爭議事件。",
+			"請勿刊登廣告、洗版、灌票、冒充他人或濫用腳本與機器人。遇到詐騙、釣魚或其他違規內容，請向站務檢舉。"
+		],
+		"terms": [
+			[
+				"服務與帳號",
+				"哇酷是分享興趣、記錄作品與交流日常的社群。請用可收信的信箱註冊。使用者名稱註冊後無法自行更改，暱稱可在個人檔案修改。請妥善保管密碼與驗證碼。未成年人請與監護人一起閱讀條款與隱私權政策，依法須經監護人同意時，請先取得同意再註冊。"
+			],
+			[
+				"內容與授權",
+				"原創內容的權利仍歸你所有。你授予我們非專屬許可，僅為提供服務，依你選擇的範圍儲存、轉碼、顯示及傳送內容。其他用途會另行取得必要授權。訪客能閱讀公開貼文，跨站互動可能在其他站點留下副本。"
+			],
+			[
+				"規範、檢舉與申訴",
+				"社群規範是本條款的一部分，適用於個人資料、貼文、留言和聊天。可在站內檢舉。我們會視情況提醒、移除內容或限制功能。嚴重或多次違規可能停權。申訴或侵權投訴請提供帳號、連結和理由，我們會複查並回覆。"
+			],
+			[
+				"公測、註銷與變更",
+				"公測期間可能發生故障或維護，請備份重要內容。公測不影響法定權利。你可停止使用並在設定申請註銷。註銷會影響登入與內容存取，資料處理請見隱私權政策。重大變更將提前公告，必要時另行徵求同意。爭議可聯絡我們或依法處理。"
+			]
+		],
+		"privacy": [
+			[
+				"資料用途",
+				"信箱用於驗證、通知及重設密碼。使用者名稱用於識別帳號，暱稱和頭像可公開顯示。為提供互動、作品追蹤和通知，我們會處理貼文、附件、關係、訊息、評分及進度。檢舉時會處理相關紀錄。"
+			],
+			[
+				"誰能看到",
+				"訪客可以展開公開貼文。受限貼文依所選範圍顯示，好友指本站互相追蹤的使用者。訊息會傳給聊天對象或群組成員。有限聯邦下，符合條件的互動可能傳送帳號、內容和附件連結至其他站點，無法保證對方同步刪除副本。"
+			],
+			[
+				"裝置與外部服務",
+				"Cookie 與本機儲存用於登入、偏好及部分搜尋和瀏覽紀錄。基於安全需要，伺服器可能記錄 IP 位址、瀏覽器與請求時間。Cloudflare Turnstile 可能處理網路及瀏覽器資訊以防濫用。郵件服務處理收件地址與內容，外部播放器或資源供應商可能收到存取請求。外站與服務商可能在您所在地區以外處理資料。監護人可透過頁首信箱申請處理未成年人的資料。"
+			],
+			[
+				"保存與備份",
+				"提供服務期間會保存帳號資料，貼文、訊息與附件通常保留至刪除或註銷作業完成。安全日誌、檢舉與爭議紀錄可能因調查、複核或法定義務而繼續保存。已刪除的資料可能暫留於備份，隨輪替清除。例行備份保留最近七個備份日，另保留最近兩次升級備份。"
+			],
+			[
+				"保存、刪除與聯絡",
+				"你可修改個人檔案、清除本機紀錄，或在設定申請註銷。清除本機紀錄不會刪除伺服器內容。註銷需排隊處理。查詢、更正、複製、刪除資料或撤回同意時，請提供帳號與需求，無需密碼。"
+			]
+		],
+		"revision": "2026 年 12 月 22 日更新 · 哇酷社群 · 站務 baka醬"
+	},
+	"en-US": {
+		"rulesTitle": "Community rules",
+		"termsTitle": "Terms of service",
+		"privacyTitle": "Privacy policy",
+		"agreement": "I agree to the Terms of service and have read the Privacy policy.",
+		"rules": [
+			"Welcome to WowCool! Find fellow fans by sharing what you watch, draw or play, or a little moment from your day.",
+			"One star or five? Disagree about the work without insulting, discriminating against, harassing or piling on other fans.",
+			"Give everyone a chance to catch up. Warn readers before spoilers, flag them in reviews and keep twists out of titles and covers.",
+			"Sharing fan art or a favorite find? Credit the creator, link the source and get permission when required.",
+			"Redact screenshots. Do not share anyone’s contact details, address or private messages without permission.",
+			"No illegal, pornographic, graphic or shock content. Keep discussions about hobbies and daily life. Leave politics and controversial social events off the site.",
+			"No ads, spam, rating manipulation, impersonation or misuse of scripts and bots. Report scams, phishing or other violations to the moderators."
+		],
+		"terms": [
+			[
+				"Service and accounts",
+				"On WowCool you can share interests, keep track of works and talk about daily life. Register with an email you can access. You can edit your nickname but cannot change your username yourself. Keep passwords and codes private. Minors should read these terms and the privacy policy with a guardian and get permission before registering when required by law."
+			],
+			[
+				"Content and permissions",
+				"You keep your rights to original work. You grant us a non-exclusive license to store, convert, display and deliver content only to provide the service within your chosen audience. Other uses require separate permission where applicable. Guests can read public posts. Other sites may retain copies of cross-site interactions."
+			],
+			[
+				"Rules, reports and appeals",
+				"The community rules form part of these terms and apply to profiles, posts, comments and chats. Use in-app reporting. We may warn users, remove content or restrict features. Serious or repeated violations may lead to suspension. For appeals or rights complaints, send your account, relevant links and reasons. We will review and respond."
+			],
+			[
+				"Beta, closure and changes",
+				"During beta, outages or maintenance may occur. Keep a copy of important work. Your statutory rights remain intact. You may stop using the service and request deletion in Settings. This affects sign-in and access to content. See the privacy policy for data handling. We will announce material changes in advance and seek consent when required. Contact us or use legal remedies for disputes."
+			]
+		],
+		"privacy": [
+			[
+				"How we use information",
+				"We use email for verification, notices and password recovery. Your username identifies you. Nicknames and avatars can be public. We process posts, attachments, connections, messages, ratings and progress for social features, tracking and notifications. We review relevant records when handling reports."
+			],
+			[
+				"Who can see your data",
+				"Visitors can expand public posts. Restricted posts follow the selected audience. Friends are mutual followers on this site. Chat messages go to recipients or group members. Limited federation can send account identifiers, content and attachment links to other sites for eligible interactions. We cannot guarantee deletion of their copies."
+			],
+			[
+				"Devices and providers",
+				"Cookies and local storage support sign-in, preferences and some search and browsing history. Security logs may include IP, browser and request time. Cloudflare Turnstile may process browser and connection details to prevent abuse. Mail providers process recipients and message content. External media providers may receive requests. Providers and other sites may process data outside your region. Guardians may email us at the address above about a minor’s data."
+			],
+			[
+				"Retention and backups",
+				"We keep account data while providing the service and generally keep posts, messages and attachments until deletion or account closure is processed. We may retain security logs, reports and dispute records as needed for investigations, reviews or legal obligations. Deleted data may remain in backups until rotation. Routine backups cover the last seven backup dates, plus the two most recent upgrade backups."
+			],
+			[
+				"Retention, deletion and contact",
+				"You can edit your profile, clear local history and request account deletion in Settings. Clearing local records leaves server data intact. Deletion is queued. To access, correct, copy or delete data or withdraw consent, send your account and request without a password."
+			]
+		],
+		"revision": "Updated 22 December 2026 · WowCool · Site admin baka酱"
+	},
+	"ja-JP": {
+		"rulesTitle": "コミュニティルール",
+		"termsTitle": "利用規約",
+		"privacyTitle": "プライバシーポリシー",
+		"agreement": "利用規約に同意し、プライバシーポリシーを読みました。",
+		"rules": [
+			"WowCool へようこそ！アニメの感想、イラスト、ゲームの話、今日のちょっとした幸せも、仲間と分かち合いましょう。",
+			"辛口の評価も推しへの満点も大歓迎。好みの違いを尊重し、暴言、差別、嫌がらせ、集団攻撃はやめましょう。",
+			"まだ追いついていない人にも驚きを残しておきましょう。ネタバレは事前に知らせ、レビューでは専用の設定を使い、タイトルや表紙では伏せてください。",
+			"二次創作やおすすめの作品を紹介するときは作者と出典を明記し、必要な許可を得てください。",
+			"スクリーンショットは個人情報を隠してから。他人の連絡先、住所、私信を無断で公開しないでください。",
+			"違法、性的、残虐な内容やショッキングな投稿は禁止です。趣味と日常を楽しむ場ですので、政治や社会的な論争はご遠慮ください。",
+			"広告、連投、評価操作、なりすまし、スクリプトやボットの乱用は禁止です。詐欺やフィッシングなどの違反は運営に通報してください。"
+		],
+		"terms": [
+			[
+				"サービスとアカウント",
+				"WowCool は好きな作品を記録し、趣味や日常を語り合う場です。受信可能なメールアドレスで登録してください。ユーザー名は登録後に自分で変更できません。表示名は変更できます。パスワードや認証コードは大切に管理してください。未成年の方は保護者と一緒に規約とプライバシーポリシーを読み、法令上必要な場合は登録前に同意を得てください。"
+			],
+			[
+				"投稿と利用許諾",
+				"著作権は作者に帰属します。サービス提供に必要な範囲で、公開設定に従い投稿を保存、変換、表示、配信する非独占的な許諾をいただきます。他の用途には別途必要な許可を得ます。公開投稿はゲストも閲覧でき、他のサーバーに複製が残る場合があります。"
+			],
+			[
+				"ルール、通報と異議申し立て",
+				"ルールは本規約の一部で、プロフィール、投稿、コメント、チャットに適用されます。問題はサイト内で通報できます。警告、削除、機能制限のほか、重大または繰り返しの違反は利用停止の対象になります。異議や権利侵害の申し立てにはアカウント、リンク、理由をお知らせください。再確認して回答します。"
+			],
+			[
+				"テスト、退会と変更",
+				"テスト中は障害やメンテナンスがあり得ます。重要な内容は保存してください。法令上の権利は変わりません。設定から退会を申請できます。退会はログインや投稿の閲覧に影響します。データの扱いはプライバシーポリシーをご覧ください。重要な変更は事前に告知し、必要に応じて同意を求めます。紛争時はお問い合わせや法的手続きが可能です。"
+			]
+		],
+		"privacy": [
+			[
+				"情報の利用目的",
+				"メールアドレスは認証、通知、パスワード再設定に使います。ユーザー名は識別に使い、表示名やアイコンは公開されます。交流や作品の記録、通知のために投稿、添付、フォロー関係、メッセージ、評価、進捗を処理します。通報時は関連記録を確認します。"
+			],
+			[
+				"公開範囲",
+				"公開投稿はゲストも展開できます。限定投稿は指定の範囲に表示され、友達はサイト内の相互フォローを指します。チャットは相手やグループに届きます。限定連合では対象の交流に伴い識別子、内容、添付リンクを他サーバーに送る場合があります。送信先の複製の削除は保証できません。"
+			],
+			[
+				"端末と外部サービス",
+				"ログインや設定、一部の検索・閲覧履歴には Cookie と端末の保存領域を使います。安全のため IP、ブラウザー、日時を記録する場合があります。Cloudflare Turnstile は不正防止のため通信やブラウザー情報を処理する場合があります。メール事業者は宛先と本文を扱い、外部メディアにも通信が発生する場合があります。外部サイトや事業者がお住まいの地域外で情報を処理する場合があります。保護者の方はページ上部のメール宛にお子様の情報についてご相談ください。"
+			],
+			[
+				"保存とバックアップ",
+				"アカウント情報はサービス提供中、投稿、メッセージ、添付ファイルは通常、削除・退会処理が完了するまで保存します。セキュリティログや通報・紛争の記録は調査、再審査、法令上必要な期間保存する場合があります。削除済みの情報もバックアップの入れ替えまで残る場合があります。通常は直近のバックアップ実施日7日分と直近2回のアップグレード時のバックアップを保持します。"
+			],
+			[
+				"保存、削除と連絡",
+				"プロフィールの変更、端末の履歴消去、設定からの退会申請ができます。端末の履歴消去ではサーバーのデータは削除されません。退会処理には時間がかかります。開示、訂正、複製、削除や同意撤回はアカウントとご要望をご連絡ください。パスワードは不要です。"
+			]
+		],
+		"revision": "2026年12月22日更新 · WowCool · 管理担当 baka酱"
+	}
+}

@@ -1,3 +1,4 @@
+import { communityPages } from './lib/community-documents.js';
 import path from 'path';
 import pluginVue from '@vitejs/plugin-vue';
 import pluginGlsl from 'vite-plugin-glsl';
@@ -142,6 +143,14 @@ export function getConfig(): UserConfig {
 		},
 
 		plugins: [
+			{
+				name: 'community-documents',
+				generateBundle() {
+					for (const [fileName, source] of Object.entries(communityPages())) {
+						this.emitFile({ type: 'asset', fileName, source });
+					}
+				},
+			},
 			pluginWatchLocales(),
 			...searchIndexes.map(options => pluginCreateSearchIndex(options)),
 			pluginVue(),

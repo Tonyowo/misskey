@@ -4669,7 +4669,7 @@ export interface Locale extends ILocale {
      */
     "position": string;
     /**
-     * サーバールール
+     * コミュニティルール
      */
     "serverRules": string;
     /**
@@ -8768,7 +8768,7 @@ export interface Locale extends ILocale {
     };
     "_signup": {
         /**
-         * ほとんど完了です
+         * メールをご確認ください
          */
         "almostThere": string;
         /**
@@ -18297,7 +18297,7 @@ export interface Locale extends ILocale {
          */
         "signupNicknameHint": string;
         /**
-         * ログインに使います。登録後は変更できません。
+         * 半角英数字とアンダースコアで1〜20文字です。ログインに使い、登録後は変更できません。
          */
         "setupUsername": string;
         /**
@@ -18433,7 +18433,7 @@ export interface Locale extends ILocale {
          */
         "signinToPost": string;
         /**
-         * 現在は公開テスト中です。一部の機能は開発中のため、ぜひ登録してお試しいただき、ご意見をお寄せください。
+         * 公開テスト中です。一部の機能は開発中です。
          */
         "publicTestingNotice": string;
         /**
@@ -21842,7 +21842,7 @@ export interface Locale extends ILocale {
          */
         "signup": string;
         /**
-         * ようこそ！メールアドレスを確認して登録を完了し、日常を共有したり、好きな作品や仲間を見つけたりしましょう。
+         * WowCool へようこそ！最近ハマっているアニメやゲームはありますか？メールアドレスを確認したら、仲間と語り合いましょう。
          */
         "welcome": string;
         /**
@@ -21850,7 +21850,7 @@ export interface Locale extends ILocale {
          */
         "register": string;
         /**
-         * 登録に心当たりがない場合はこのメールを無視してください。リンクは共有しないでください。
+         * リンクの有効期限は30分です。登録に心当たりがない場合はこのメールを無視してください。リンクは共有しないでください。
          */
         "ignore": string;
         /**

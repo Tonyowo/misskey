@@ -46,3 +46,29 @@ test.each([
 	expect(mail.text).toContain(url);
 	expect(mail.subject).not.toMatch(/[{}]/);
 });
+
+test.each(['zh-CN', 'zh-TW', 'en-US', 'ja-JP'])('localized signup and reset messages are usable before login in %s', lang => {
+	const link = site.url + '/test';
+	for (const mail of [createSignupEmail(link, lang), createPasswordResetEmail(link, 'summer', lang)]) {
+		const html = renderEmailLayout({ ...site, ...mail });
+		expect(html).not.toContain('/settings/email');
+		expect(mail.text).toContain('30');
+		expect(parse(html).querySelector('.fallback')?.text).toBe(link);
+	}
+	expect(renderEmailLayout({ ...site, ...createEmailVerificationEmail(link, lang) })).toContain('/settings/email');
+});
+
+test.each(['zh-CN', 'zh-TW', 'en-US', 'ja-JP'])('only the welcome message has decorative stars in %s', lang => {
+	const link = site.url + '/test';
+	const welcome = createSignupEmail(link, lang);
+	const doc = parse(renderEmailLayout({ ...site, ...welcome }));
+	expect(doc.querySelectorAll('.stars[aria-hidden="true"]')).toHaveLength(2);
+	expect(doc.querySelector('img')?.getAttribute('alt')).toBe(site.name);
+	expect(doc.querySelector('h1')?.text).toBe(welcome.subject);
+	expect(welcome.text).not.toMatch(/[✦✧]/);
+	const reset = createPasswordResetEmail(link, 'summer', lang);
+	const security = parse(renderEmailLayout({ ...site, ...reset }));
+	expect(security.querySelector('.stars')).toBeNull();
+	expect(security.querySelector('.hint')?.text).toContain('30');
+	expect(security.querySelector('.action')?.getAttribute('href')).toBe(link);
+});

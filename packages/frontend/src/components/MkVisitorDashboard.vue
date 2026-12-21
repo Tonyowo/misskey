@@ -15,19 +15,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p :class="$style.description">{{ labels.tagline }}</p>
 		<MkInfo :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
 		<div :class="$style.actions">
-			<MkButton primary full rounded data-testid="signup" @click="signup()">{{ labels.newAccount }}</MkButton>
+			<MkButton primary full rounded data-testid="signup" @click="signup()">{{ lang === 'en-US' ? i18n.ts.signup : labels.newAccount }}</MkButton>
 			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
 		</div>
 		<footer :class="$style.footer">
-			<label :class="$style.language">
+			<button
+				ref="trigger" type="button" class="_button" :class="$style.language" data-testid="guest-language"
+				aria-haspopup="menu" :aria-expanded="languageOpen" :aria-label="i18n.ts.language + ' · ' + languageName"
+				@click="languageOpen = true" @keydown.down.prevent="languageOpen = true"
+			>
 				<i class="ti ti-world" aria-hidden="true"></i>
-				<span aria-hidden="true">{{ languageName }}</span>
-				<select :value="lang" :aria-label="i18n.ts.language" @change="changeLanguage">
-					<option v-for="[code, name] in languages" :key="code" :value="code" :lang="code">{{ name }}</option>
-				</select>
+				{{ languageName }}
 				<i class="ti ti-chevron-down" aria-hidden="true"></i>
-			</label>
+			</button>
 		</footer>
+		<Teleport to="body">
+			<MkModal
+				v-if="languageOpen" ref="dropdown" v-slot="{ maxHeight }" preferType="popup"
+				:anchorElement="trigger" :preferMoreSpace="true" :transparentBg="true" zPriority="high"
+				@click="dropdown?.close()" @esc="dropdown?.close()" @closed="languageOpen = false"
+				@opened="focusOption(Math.max(0, languages.findIndex(([code]) => code === lang)))"
+			>
+				<div ref="options" role="menu" :aria-label="i18n.ts.language" :class="$style.options" :style="{ maxHeight: maxHeight && maxHeight + 'px' }">
+					<button
+						v-for="([code, name], index) in languages" :key="code" class="_button" type="button"
+						role="menuitemradio" :aria-checked="code === lang" :lang="code"
+						@click="changeLanguage(code)" @keydown.down.prevent="focusOption(index + 1)" @keydown.up.prevent="focusOption(index - 1)"
+					>
+						{{ name }}<i v-if="lang === code" class="ti ti-check" aria-hidden="true"></i>
+					</button>
+				</div>
+			</MkModal>
+		</Teleport>
 		<span v-if="!entrance" :class="$style.credit">{{ labels.poweredBy }} Misskey</span>
 	</div>
 	<section v-if="entrance && showTimeline" :class="$style.feed">
@@ -43,8 +62,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
-import { lang, langs, instanceName } from '@@/js/config.js';
+import { computed, ref, useTemplateRef } from 'vue';
+import { lang, instanceName } from '@@/js/config.js';
+import MkModal from '@/components/MkModal.vue';
 import { miLocalStorage } from '@/local-storage.js';
 import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
@@ -57,11 +77,26 @@ defineProps<{ entrance?: boolean; split?: boolean }>();
 const labels = i18n.ts._communityLayout;
 const showTimeline = computed(() => instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false);
 const iconFailed = ref(false);
-const languages = langs;
-const languageName = languages.find(([code]) => code === lang)?.[1] ?? lang;
+const languages = [
+	['zh-CN', '简体中文'],
+	['zh-TW', '繁體中文'],
+	['en-US', 'English'],
+	['ja-JP', '日本語'],
+] as const;
 
-function changeLanguage(event: Event) {
-	const code = (event.currentTarget as HTMLSelectElement).value;
+const languageName = languages.find(([code]) => code === lang)?.[1] ?? lang;
+const languageOpen = ref(false);
+
+const trigger = useTemplateRef('trigger');
+const dropdown = useTemplateRef('dropdown');
+const options = useTemplateRef('options');
+
+function focusOption(index: number) {
+	options.value?.querySelectorAll('button')[(index + languages.length) % languages.length].focus();
+}
+
+function changeLanguage(code: typeof languages[number][0]) {
+	dropdown.value?.close();
 	if (lang === code) return;
 	miLocalStorage.setItem('lang', code);
 	window.location.reload();
@@ -165,47 +200,76 @@ function changeLanguage(event: Event) {
 	}
 }
 
-.footer, .links, .links > a, .language {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 0 5px;
-}
-
 .footer {
+	display: flex;
 	justify-content: center;
 	border-top: 1px solid var(--MI_THEME-divider);
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	font-size: .93rem;
 	padding-top: 2px;
-
-	i {
-		font-size: 1.1em;
-	}
 }
 
 .language {
-	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	padding-inline: 14px;
 	min-height: var(--MI-touchTarget);
-	flex-wrap: nowrap;
+	font-size: .93rem;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	border-radius: 22px;
 
-	select {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		opacity: 0;
-		cursor: pointer;
-		font-size: 16px;
+	i:first-child {
+		font-size: 1.2em;
 	}
 
-	&:focus-within {
+	&[aria-expanded='true'] {
+		color: var(--MI_THEME-accent);
+
+		i:last-child {
+			transform: rotate(180deg);
+		}
+	}
+
+	&:focus-visible {
 		outline: 2px solid var(--MI_THEME-accent);
-		border-radius: 6px;
+		outline-offset: -2px;
 	}
 
-	i:last-child {
-		font-size: 1em;
+	@media (hover: hover) {
+		&:hover {
+			color: var(--MI_THEME-accent);
+		}
+	}
+}
+
+.options {
+	width: 174px;
+	padding: 6px;
+	overflow-y: auto;
+	box-sizing: border-box;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	box-shadow: 0 4px 20px var(--MI_THEME-shadow), 0 0 0 1px var(--MI_THEME-divider);
+
+	> button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		min-height: var(--MI-touchTarget);
+		padding-inline: 14px;
+		border-radius: 10px;
+		font-size: .95rem;
+
+		&:hover, &:focus-visible {
+			background: var(--MI_THEME-buttonHoverBg);
+		}
+
+		&[aria-checked=true] {
+			background: var(--MI_THEME-accentedBg);
+			color: var(--MI_THEME-accent);
+		}
 	}
 }
 
@@ -322,16 +386,5 @@ function changeLanguage(event: Event) {
 		min-height: 46px;
 	}
 
-	.footer {
-		font-size: .86rem;
-	}
-
-}
-
-@container (max-width: 315px) {
-	.footer {
-		justify-content: center;
-		column-gap: 12px;
-	}
 }
 </style>

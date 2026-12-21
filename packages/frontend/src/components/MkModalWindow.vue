@@ -278,12 +278,12 @@ defineExpose({
 		}
 
 		@media (max-width: 600px) {
-			padding-top: 22px;
+			padding-top: var(--MI-authTop, 22px);
 			font-size: 1.43rem;
 
 			img {
-				width: 60px;
-				height: 60px;
+				width: var(--MI-authLogo, 60px);
+				height: var(--MI-authLogo, 60px);
 			}
 		}
 	}

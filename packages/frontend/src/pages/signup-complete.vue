@@ -4,28 +4,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithAnimBg>
-	<div :class="$style.formContainer">
-		<form :class="$style.form" class="_panel" @submit.prevent="submit()">
-			<div :class="$style.banner">
-				<i class="ti ti-user-check"></i>
-			</div>
-			<div class="_gaps_m" style="padding: 32px;">
-				<div>{{ i18n.tsx.clickToFinishEmailVerification({ ok: i18n.ts.gotIt }) }}</div>
-				<div>
-					<MkButton gradate large rounded type="submit" :disabled="submitting" data-testid="admin-ok" style="margin: 0 auto;">
-						{{ submitting ? i18n.ts.processing : i18n.ts.gotIt }}<MkEllipsis v-if="submitting"/>
-					</MkButton>
-				</div>
-			</div>
-		</form>
-	</div>
-</PageWithAnimBg>
+<Teleport to="body">
+	<div :class="styles.backdrop"><MkGuestBackground/></div>
+	<MkModalWindow :width="480" :height="null" branded auth :withCloseButton="false">
+		<template #header>{{ i18n.ts._accountMail.signup }}</template>
+		<div :class="styles.body" role="dialog" aria-modal="true" :aria-label="i18n.ts._accountMail.signup">
+			<form class="_gaps_m" @submit.prevent="submit">
+				<div>{{ i18n.ts._accountMail.welcome }}</div>
+				<MkButton large primary full rounded type="submit" :disabled="submitting" data-testid="admin-ok">
+					{{ submitting ? i18n.ts.processing : i18n.ts._accountMail.register }}<MkEllipsis v-if="submitting"/>
+				</MkButton>
+			</form>
+		</div>
+	</MkModalWindow>
+</Teleport>
 </template>
 
 <script lang="ts" setup>
 import { ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
+import styles from './auth-link.module.scss';
+import MkGuestBackground from '@/components/MkGuestBackground.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -56,30 +56,3 @@ function submit() {
 	});
 }
 </script>
-
-<style lang="scss" module>
-.formContainer {
-	min-height: 100svh;
-	padding: 32px 32px 64px 32px;
-	box-sizing: border-box;
-	display: grid;
-	place-content: center;
-}
-
-.form {
-	position: relative;
-	z-index: 10;
-	border-radius: var(--MI-radius);
-	box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-	overflow: clip;
-	max-width: 500px;
-}
-
-.banner {
-	padding: 16px;
-	text-align: center;
-	font-size: 26px;
-	background-color: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
-}
-</style>

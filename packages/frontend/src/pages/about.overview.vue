@@ -37,16 +37,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #icon><i class="ti ti-checkup-list"></i></template>
 		<template #label>{{ i18n.ts.serverRules }}</template>
 		<ol class="_gaps_s" :class="$style.rules">
-			<li v-for="item in instance.serverRules" :key="item" :class="$style.rule">
+			<li v-for="item in localizedRules(instance.serverRules)" :key="item" :class="$style.rule">
 				<div :class="$style.ruleText" v-html="item"></div>
 			</li>
 		</ol>
 	</MkFolder>
-	<FormLink v-if="instance.tosUrl" :to="instance.tosUrl" external>
+	<FormLink v-if="instance.tosUrl" :to="policyUrl(instance.tosUrl, 'terms')" external>
 		<template #icon><i class="ti ti-license"></i></template>
 		<template #default>{{ i18n.ts.termsOfService }}</template>
 	</FormLink>
-	<FormLink v-if="instance.privacyPolicyUrl" :to="instance.privacyPolicyUrl" external>
+	<FormLink v-if="instance.privacyPolicyUrl" :to="policyUrl(instance.privacyPolicyUrl, 'privacy')" external>
 		<template #icon><i class="ti ti-shield-lock"></i></template>
 		<template #default>{{ i18n.ts.privacyPolicy }}</template>
 	</FormLink>
@@ -77,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { host, version } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
+import { localizedRules, policyUrl } from '@/utility/community-copy.js';
 import { instance } from '@/instance.js';
 import tools from './tools.module.scss';
 import FormLink from '@/components/form/link.vue';
