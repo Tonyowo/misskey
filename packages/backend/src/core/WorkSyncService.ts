@@ -25,6 +25,7 @@ import { replaceWorkCredits } from '@/misc/work-full-credits.js';
 import { indexPeople, personSearchText, profileFromRow, readPerson } from '@/misc/work-people.js';
 import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
+import { workQuery } from '@/misc/work-query.js';
 import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
@@ -164,16 +165,20 @@ export class WorkSyncService {
 
 	public async lookup(userId: string, provider: Provider, query: string, filter?: string) {
 		if ((filter && !inCatalogue(filter)) || !query || !await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
+		const { title, year, words } = workQuery(query);
+		if (!title || !/[\p{L}\p{N}]/u.test(title)) return [];
 		const result = record(provider === 'bangumi'
-			? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: query, sort: 'match', filter: { type: [2], nsfw: false } }))
-			: await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(query) +
+			? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: title, sort: 'match', filter: { type: [2], nsfw: false } }))
+			: await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(title) +
 				(filter === 'game' ? '&category=' + filter : '')));
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
 		const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, order: { id: 'DESC' } });
 		const candidates = new Map<string, Item>();
 		for (const value of result.data.slice(0, 12)) {
 			const item = readWork(provider, value);
-			if (!item || !inCatalogue(item.category) || !matchesWorkTerm(query, item)) continue;
+			if (!item || !inCatalogue(item.category)) continue;
+			if (!matchesWorkTerm(title, item) && !words.every(word => matchesWorkTerm(word, item))) continue;
+			if (year && item.year !== year && !item.title.includes(String(year)) && !item.aliases.includes(String(year))) continue;
 			const category = publicCategory(meta, item.category);
 			if (!category || reservedTopic(meta, item.tag) || (filter && category.id !== filter)) continue;
 			candidates.set(item.sourceUrl, item);
@@ -186,6 +191,7 @@ export class WorkSyncService {
 				tags: items.map(item => item.tag), urls: items.map(item => item.sourceUrl),
 			}).getMany();
 		const rows = [];
+		const displayed = new Set<string>();
 		for (const item of items) {
 			const local = known.find(work => work.sourceUrl === item.sourceUrl);
 			// Never redirect an ambiguous title to a different edition or revive a withdrawn entry.
@@ -196,8 +202,10 @@ export class WorkSyncService {
 					id: local.matchId, visible: true, matchState: In(['single', 'separate']),
 				}) : local;
 			if (local && !primary) continue;
+			if (primary && displayed.has(primary.id)) continue;
 			const display = primary ?? item;
 			if (!inCatalogue(display.category) || (filter && display.category !== filter)) continue;
+			if (primary) displayed.add(primary.id);
 			const ticket = randomUUID();
 			if (!local) {
 				const { sourceUrl, category, tag, year } = item;

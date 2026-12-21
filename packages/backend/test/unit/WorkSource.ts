@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
+import { workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
@@ -157,5 +158,22 @@ describe('Bangumi episode calendar', () => {
 		});
 		expect(offsets).toEqual([0, 500]);
 		expect(result.dates.at(-1)?.n).toBe(700);
+	});
+});
+
+describe('member work queries', () => {
+	test('normalizes pasted titles and optional edition years', () => {
+		expect(workQuery(' 《黑神话·悟空》 （２０２４） ')).toMatchObject({ words: ['黑神话', '悟空'], year: 2024 });
+		expect(workQuery('《星际穿越》 2014')).toMatchObject({ title: '星际穿越', year: 2014 });
+		expect(workQuery('仙剑：奇侠传・三').words).toEqual(['仙剑', '奇侠传', '三']);
+		expect(workQuery('《１９８４》')).toMatchObject({ title: '1984', year: 0 });
+		expect(workQuery('《Blade Runner 2049》')).toMatchObject({ title: 'blade runner 2049', year: 0 });
+		expect(workQuery('《Blade Runner 2049》 (2017)')).toMatchObject({ title: 'blade runner 2049', year: 2017 });
+		expect(workQuery('流浪地球 ２').words).toEqual(['流浪地球', '2']);
+	});
+	test('literal symbols, duplicate words and long queries stay bounded', () => {
+		expect(workQuery('C++ Summer_100% C++').words).toEqual(['c++', 'summer_100%']);
+		expect(workQuery('a b c d e f g').words).toEqual(['a b c d e f g']);
+		expect(workQuery('《》').title).toBe('《》');
 	});
 });

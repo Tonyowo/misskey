@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { workQuery } from '@/misc/work-query.js';
 import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -39,16 +40,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.db.getRepository(MiCommunityWork).createQueryBuilder('work')
 				.where("work.visible = true AND work.matchState IN ('single', 'separate')")
 				.andWhere(`${catalogueCategory('work')} IS NOT NULL`);
-			const term = ps.query?.trim().normalize('NFKC').toLowerCase();
+			const { title: term, words, year } = workQuery(ps.query ?? '');
 			if (term) {
-				const words = [...new Set(term.split(/\s+/u))];
-				for (const [i, word] of (words.length <= 6 ? words : [term]).entries()) {
+				for (const [i, word] of words.entries()) {
 					const key = 'term' + i;
 					const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')
 						.where("alt.matchId = work.id AND alt.matchState = 'linked' AND alt.visible = true")
 						.andWhere(`(alt.searchText LIKE :${key} OR alt.castSearch LIKE :${key})`).getQuery();
 					query.andWhere(`(work.searchText LIKE :${key} OR work.castSearch LIKE :${key} OR EXISTS ${linked})`, { [key]: '%' + sqlLikeEscape(word) + '%' });
 				}
+				// A number can also be part of the title, e.g. Blade Runner 2049.
+				if (year) query.andWhere('(work.year = :year OR work.title LIKE :number OR work.aliases LIKE :number)', { year, number: '%' + year + '%' });
 				query.addSelect(`CASE WHEN LOWER(work.title) = :exact OR work.tag = :exact THEN 0
 					WHEN LOWER(work.title) LIKE :prefix THEN 1 WHEN LOWER(work.title) LIKE :contains THEN 2 ELSE 3 END`, 'match_rank')
 					.setParameters({ exact: term, prefix: sqlLikeEscape(term) + '%', contains: '%' + sqlLikeEscape(term) + '%' })

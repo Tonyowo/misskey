@@ -732,6 +732,8 @@ describe('community upgrade', () => {
 		expect((await api('works/search', { category: '\0' })).status).toBe(400);
 		expect(result).toHaveLength(1);
 		expect((await api('works/search', { query: '小满 夏天' })).body).toEqual(result);
+		expect((await api('works/search', { query: '《夏天》' })).body).toEqual(result);
+		expect((await api('works/search', { query: '《夏天》（2020）' })).body).toEqual([]);
 		const workId = result[0].id;
 		expect(result[0]).toMatchObject({ tag: 'abc', title: work.title, total: 12, episodes: 2 });
 		expect(result[0]).not.toHaveProperty('searchText');
@@ -1439,6 +1441,7 @@ describe('community upgrade', () => {
 		const results = await Promise.all([0, 1].map(() => api('works/rate', entry, alice)));
 		expect(results.map(item => item.status).sort()).toEqual([200, 400]);
 		const library = (await api('works/library', {}, alice)).body;
+		expect((await api('works/library', { query: '《逐月·冒险》' }, alice)).body.items).toEqual(library.items);
 		expect(library).toMatchObject({ doing: 1, rated: 1, items: [{ score: 9, status: 'doing', review: '结局很意外' }] });
 		expect((await api('works/library', {}, bob)).body.items).toHaveLength(0);
 		const version = library.items[0].version;
@@ -1508,7 +1511,7 @@ describe('community upgrade', () => {
 		expect((await api('admin/update-work-sync', options, alice)).status).toBe(403);
 		expect((await api('admin/update-work-sync', options, rootUser)).status).toBe(204);
 		expect((await api('works/sources', {}, alice)).body).toEqual(['bangumi']);
-		const subject = { id: 64312, name_cn: '星海新篇', type: 2, nsfw: false, eps: 12 };
+		const subject = { id: 64312, date: '2023-05-01', name_cn: '星海新篇', type: 2, nsfw: false, eps: 12 };
 		const service = new WorkSyncService(db, {
 			async send(url: string) {
 				return { json: async () => url.includes('/search/') ? { data: [
@@ -1521,6 +1524,9 @@ describe('community upgrade', () => {
 		try {
 			const candidates = await service.lookup(alice.id, 'bangumi', '星海');
 			expect(candidates).toHaveLength(1);
+			expect(await service.lookup(alice.id, 'bangumi', '《星海·新篇》（2023）')).toHaveLength(1);
+			expect(await service.lookup(alice.id, 'bangumi', '星海 / 新篇')).toHaveLength(1);
+			expect(await service.lookup(alice.id, 'bangumi', '星海新篇 2024')).toEqual([]);
 			const ticket = candidates![0].ticket;
 			expect(await service.importWork(bob.id, ticket)).toBeNull();
 			expect((await api('works/search', { query: subject.name_cn })).body).toHaveLength(0);
@@ -1626,6 +1632,8 @@ describe('community upgrade', () => {
 			expect(primary).toBeTruthy();
 			expect(await add('neodb')).toBe(primary);
 			expect(await search('星辰旅途')).toMatchObject([{ id: primary }]);
+			expect(await search('《星辰·旅途》 2025')).toMatchObject([{ id: primary }]);
+			expect(await search('星辰旅途 2024')).toEqual([]);
 			expect(await search('星辰')).toHaveLength(1);
 			expect((await api('admin/work-links', { state: 'linked' }, alice)).status).toBe(403);
 			const [link] = (await api('admin/work-links', { state: 'linked' }, rootUser)).body;
@@ -1640,6 +1648,7 @@ describe('community upgrade', () => {
 			expect((await api('works/rate', { ...vote, workId: detail.id }, alice)).status).toBe(400);
 			expect((await api('works/ratings', { workId: detail.id })).body).toMatchObject({ count: 1, average: 8 });
 			expect((await api('works/library', { workId: detail.id }, alice)).body.items).toMatchObject([{ score: 8 }]);
+			expect((await api('works/library', { query: '《星辰旅途》 2025' }, alice)).body.items).toMatchObject([{ score: 8 }]);
 			const split = { workId, targetId: link.target!.id, expected: 'linked', action: 'separate' } as const;
 			expect((await api('admin/review-work-link', split, alice)).status).toBe(403);
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(204);
