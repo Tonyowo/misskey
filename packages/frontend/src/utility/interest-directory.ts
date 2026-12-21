@@ -147,3 +147,14 @@ export function catalogueCategories(rows: Category[]) {
 		return row ? [{ ...row, name: catalogueName(id, row.name) }] : [];
 	});
 }
+
+export function unrankedSuggestions<T extends { id: string }>(...shelves: (readonly T[] | undefined)[]): T[] {
+	const unique = new Map<string, T>();
+	for (const shelf of shelves) {
+		for (const work of shelf ?? []) {
+			if (!unique.has(work.id)) unique.set(work.id, work);
+			if (unique.size === 5) return [...unique.values()];
+		}
+	}
+	return [...unique.values()];
+}

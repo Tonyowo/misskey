@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { catalogueCategories, discussionWorks, starterCategories, workCategories } from '@/utility/interest-directory.js';
+import { catalogueCategories, discussionWorks, starterCategories, unrankedSuggestions, workCategories } from '@/utility/interest-directory.js';
 
 test('Kuping shows four ordered media categories without changing community interests', () => {
 	const rows = starterCategories();
@@ -26,4 +26,11 @@ test('discussion posters skip the active work, other post tags, hidden categorie
 	expect(discussionWorks([row], ['a', 'b']).map(work => work.tag)).toEqual(['d', 'e', 'f']);
 	expect(discussionWorks([{ ...row, hidden: true }], ['a'])).toEqual([]);
 	expect(discussionWorks([row], [])).toEqual([]);
+});
+
+test('empty boards suggest distinct works even without daily picks', () => {
+	const works = Array.from('abcdef', id => ({ id }));
+	expect(unrankedSuggestions([], undefined, [], works)).toEqual(works.slice(0, 5));
+	expect(unrankedSuggestions([works[2]], works, works)).toEqual([works[2], works[0], works[1], works[3], works[4]]);
+	expect(unrankedSuggestions(undefined, [])).toEqual([]);
 });

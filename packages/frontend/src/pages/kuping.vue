@@ -35,19 +35,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
 				<h2><i class="ti" :class="isHot ? 'ti-flame' : 'ti-sun'" aria-hidden="true"></i> {{ isHot ? kp.hotWeek : kp.dailyShelf }}</h2>
-				<MkA :to="isHot ? hotPath : rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA :to="isHot ? hotPath : rankingPath" class="_link">{{ isHot ? kp.hotRank : kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
-			<div :class="[$style.grid, $style.hot, { [$style.shortShelf]: spotlight.length < 3 }]">
+			<div :class="[$style.grid, $style.hot, { [$style.shortShelf]: spotlight.length < 3 }]" :style="{ '--tiles': spotlight.length }">
 				<MkA v-for="(work, index) in spotlight" :key="work.id" :data-scroll-anchor="'hot-' + work.id" :to="'/works/' + work.id" :class="$style.tile">
 					<XCover :work="work"/>
 					<span v-if="isHot" :class="$style.rank">{{ index + 1 }}</span>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<template v-if="work.year"> · {{ work.year }}</template></small>
+					<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year" :class="$style.year"> · {{ work.year }}</span></small>
 					<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
 					<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 				</MkA>
 			</div>
-			<small :class="$style.rule">{{ isHot ? kp.hotRule : kp.dailyRule }}</small>
+			<div :class="$style.shelfFoot">
+				<small :class="$style.rule">{{ isHot ? kp.hotRule : kp.dailyRule }}</small>
+				<button class="_button _link" @click="jumpToCatalogue">{{ kp.all }} <i class="ti ti-arrow-down" aria-hidden="true"></i></button>
+			</div>
 		</section>
 		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
@@ -65,31 +68,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
 			</div>
-		</section>
-		<section v-if="discovery?.reviews.length || discoveryError" class="_panel" :class="$style.section">
-			<template v-if="discovery?.reviews.length">
-				<h2><i class="ti ti-message-circle" aria-hidden="true"></i> {{ kp.reviews }}</h2>
-				<div v-for="item in discovery.reviews" :key="item.work.id + item.user.id" :data-scroll-anchor="item.work.id + item.user.id" :class="$style.review">
-					<MkAvatar :user="item.user" :class="$style.avatar"/>
-					<div>
-						<div :class="$style.author">
-							<MkUserName :user="item.user" class="_nowrap"/>
-							<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
-							<small><MkTime :time="item.updatedAt"/></small>
-						</div>
-						<MkA :to="'/works/' + item.work.id + '?review=' + item.reviewId">
-							<p v-if="item.spoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ kp.spoiler }} · {{ kp.readReview }}</p>
-							<p v-else>{{ item.review }}</p>
-							<div :class="$style.reviewWork">
-								<XCover :work="item.work"/>
-								<strong class="_nowrap">{{ item.work.title }}</strong>
-								<i class="ti ti-chevron-right" aria-hidden="true"></i>
-							</div>
-						</MkA>
-					</div>
-				</div>
-			</template>
-			<MkError v-if="discoveryError" @retry="discover"/>
 		</section>
 		<section v-if="discovery?.season?.length" :data-scroll-anchor="'season-' + discovery.season[0].id" :class="$style.hero">
 			<svg viewBox="0 0 720 200" :class="$style.land" preserveAspectRatio="none" aria-hidden="true">
@@ -116,18 +94,48 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-else-if="!featured && !category && !text.trim() && picks.length" to="/works?featured=1" class="_link" :class="$style.editorial">
 			{{ kp.allPicks }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
+		<section v-if="discovery?.reviews.length || discoveryError" class="_panel" :class="$style.section">
+			<template v-if="discovery?.reviews.length">
+				<h2><i class="ti ti-message-circle" aria-hidden="true"></i> {{ kp.reviews }}</h2>
+				<div :class="$style.reviews">
+					<div v-for="item in discovery.reviews" :key="item.work.id + item.user.id" :data-scroll-anchor="item.work.id + item.user.id" :class="$style.review">
+						<MkAvatar :user="item.user" :class="$style.avatar"/>
+						<div>
+							<div :class="$style.author">
+								<MkUserName :user="item.user" class="_nowrap"/>
+								<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
+								<small><MkTime :time="item.updatedAt"/></small>
+							</div>
+							<MkA :to="'/works/' + item.work.id + '?review=' + item.reviewId">
+								<p v-if="item.spoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ kp.spoiler }} · {{ kp.readReview }}</p>
+								<p v-else>{{ item.review }}</p>
+								<div :class="$style.reviewWork">
+									<XCover :work="item.work"/>
+									<strong class="_nowrap">{{ item.work.title }}</strong>
+									<i class="ti ti-chevron-right" aria-hidden="true"></i>
+								</div>
+							</MkA>
+						</div>
+					</div>
+				</div>
+			</template>
+			<MkError v-if="discoveryError" @retry="discover"/>
+		</section>
 		<XRecommendations v-if="$i && !featured && !category && !text.trim()" :hotIds="shelfIds"/>
-		<MkA v-if="!featured && !category && !text.trim()" to="/works/awards" :class="$style.awards">
-			<strong>{{ kp.awardTitle }}</strong>
-			<span>{{ kp.awardLead }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
-		</MkA>
-		<MkA v-if="$i && !featured && !category && !text.trim()" to="/works/peers" class="_panel" :class="$style.peers">
-			<i class="ti ti-user-heart" aria-hidden="true"></i>
-			<div><strong>{{ kp.peersTitle }}</strong><small>{{ kp.peersLead }}</small></div>
-			<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</MkA>
+		<div v-if="!rail && !featured && !category && !text.trim()" :class="$style.links">
+			<MkA to="/works/awards" class="_panel" :class="$style.peers">
+				<i class="ti ti-trophy" aria-hidden="true"></i>
+				<div><strong>{{ kp.awardTitle }}</strong><small>{{ kp.awardLead }}</small></div>
+				<i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+			<MkA v-if="$i" to="/works/peers" class="_panel" :class="$style.peers">
+				<i class="ti ti-user-heart" aria-hidden="true"></i>
+				<div><strong>{{ kp.peersTitle }}</strong><small>{{ kp.peersLead }}</small></div>
+				<i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+		</div>
 		<XEssays v-if="!featured && !category && !text.trim()"/>
-		<section class="_panel" :class="$style.section">
+		<section ref="catalogue" tabindex="-1" class="_panel" :class="[$style.section, $style.catalogue]">
 			<div :class="$style.heading">
 				<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : selectedName || kp.all }} <small v-if="category && !text.trim() && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
 				<MkA v-if="!spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -219,6 +227,13 @@ const hotPath = computed(() => rankingPath.value + (category.value ? '&' : '?') 
 const text = ref(props.query?.slice(0, 120) ?? '');
 const input = ref<HTMLInputElement>();
 const searchOpen = ref(Boolean(text.value));
+const catalogue = useTemplateRef('catalogue');
+
+function jumpToCatalogue() {
+	catalogue.value?.focus({ preventScroll: true });
+	catalogue.value?.scrollIntoView({ block: 'start' });
+}
+
 const pageSize = 20;
 const works = shallowRef<entities.WorksSearchResponse>([]);
 const picks = shallowRef<entities.WorksSearchResponse>([]);
@@ -355,17 +370,21 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 </script>
 
 <style lang="scss" module>
-.awards {
-	background: linear-gradient(115deg, #10234a, #304e82);
-	color: #ffe2a0;
-	border-radius: var(--MI-radius);
-	padding: 18px 20px;
+.links, .reviews {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+	gap: 18px;
+}
+.catalogue { scroll-margin-top: 12px; }
+.shelfFoot {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 6px;
-	span { font-size: .86rem; color: #fff; }
+	gap: 10px;
+	button { flex: none; font-size: 13px; min-height: 36px; }
+}
+@media (min-width: 601px) {
+	.grid.hot { grid-template-columns: repeat(var(--tiles), minmax(0, 1fr)); }
 }
 
 .peers {
@@ -394,7 +413,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	min-width: 0;
 	gap: 10px;
 	overflow-wrap: anywhere;
-	& + & { padding-top: 13px; border-top: 1px solid var(--MI_THEME-divider); }
+	@media (max-width: 600px) { & + & { padding-top: 13px; border-top: 1px solid var(--MI_THEME-divider); } }
 	span { font-size: 13px; }
 	p {
 		display: -webkit-box;
@@ -636,13 +655,15 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		grid-template-columns: none;
 		grid-auto-flow: column;
 		grid-auto-columns: calc((100% - 20px) / 3);
+		&:has(> :nth-child(4)) { grid-auto-columns: 28%; }
 		overflow-x: auto;
 		scroll-snap-type: x proximity;
 		scrollbar-width: thin;
 		> a { scroll-snap-align: start; }
 	}
+	.hot:not(.shortShelf) .year { display: none; }
 	.tile strong { font-size: 13px; }
-	.tabs { border-radius: 0; min-height: 44px; button { padding-inline: 12px; } }
+	.tabs.tabs { border-radius: 0; min-height: 44px; button { padding-inline: clamp(6px, 2.5vw, 12px); } }
 }
 
 .grid.shortShelf {

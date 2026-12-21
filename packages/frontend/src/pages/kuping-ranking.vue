@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div ref="rootEl" :class="feed.feed">
 		<section class="_panel" :class="$style.filters">
 			<div :class="[feed.tabs, $style.tabs]">
-				<button v-for="key in boards" :key="key" class="_button" :aria-pressed="key === selected" @click="change(key, category, 0)">{{ labels[key] }}</button>
+				<button v-for="key in boards" :key="key" class="_button" :aria-pressed="key === selected" @click="key !== selected && change(key, category, 0)">{{ labels[key] }}</button>
 			</div>
 			<div :class="$style.categories">
 				<button class="_button" :aria-pressed="!category" @click="change(selected, '', periodOffset)">{{ i18n.ts.all }}</button>
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button class="_button" :disabled="!periodOffset" :aria-label="kp.rankLater" @click="change(selected, category, periodOffset - 1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				</template>
 				<span v-else>{{ selected === 'hot' ? kp.rankWeek : kp.rankAllTime }}</span>
-				<MkA class="_link" :class="$style.awardLink" :to="selected === 'year' && result && Number(result.period) >= 2026 ? '/works/awards?year=' + result.period : '/works/awards'">{{ kp.awards }}</MkA>
+				<MkA v-if="selected === 'year'" class="_link" :class="$style.awardLink" :to="result && Number(result.period) >= 2026 ? '/works/awards?year=' + result.period : '/works/awards'">{{ kp.awards }}</MkA>
 				<button class="_button" :class="$style.info" :disabled="!result" :aria-expanded="!!result && rules" @click="rules = !rules"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.rankRules }}</button>
 			</div>
 			<div v-if="rules && result" :class="$style.rules">
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</section>
 		<MkLoading v-if="loading"/>
-		<MkError v-else-if="failed" @retry="load"/>
+		<MkError v-else-if="failed" @retry="load()"/>
 		<section v-else-if="result?.items.length" class="_panel" :class="$style.list">
 			<MkA v-for="({ work, participants, weighted }, index) in result.items" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id" :class="$style.item">
 				<b :class="$style.rank">{{ index + 1 }}</b>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.value">
 					<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
 					<small v-else>{{ kp.noScore }}</small>
-					<small v-if="weighted != null">{{ fmt.rankWeighted({ score: weighted.toFixed(2) }) }}</small>
+					<small v-if="rules && weighted != null">{{ fmt.rankWeighted({ score: weighted.toFixed(2) }) }}</small>
 					<small>{{ selected === 'hot' ? fmt.rankActive({ n: participants }) : fmt.voters({ n: work.count }) }}</small>
 				</div>
 			</MkA>
@@ -64,11 +64,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-podium" aria-hidden="true"></i>
 			<strong>{{ kp.rankQuiet }}</strong>
 			<small v-if="selected !== 'hot'">{{ fmt.rankThreshold({ n: result.minimum }) }}</small>
-			<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
+			<MkA v-if="!suggestions.length" class="_link" :to="cataloguePath">{{ kp.explore }}</MkA>
 		</section>
 		<section v-if="result && !result.items.length && suggestions.length" class="_panel" :class="$style.shelf">
-			<h2><i class="ti ti-sun" aria-hidden="true"></i> {{ kp.dailyShelf }}</h2>
-			<div>
+			<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ kp.explore }}<MkA :to="cataloguePath" class="_link">{{ kp.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></h2>
+			<div :class="{ [$style.compact]: suggestions.length < 3 }">
 				<MkA v-for="work in suggestions" :key="work.id" :to="'/works/' + work.id">
 					<XCover :work="work"/>
 					<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
@@ -92,7 +92,7 @@ import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
-import { catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
+import { catalogueName, catalogueCategories, unrankedSuggestions } from '@/utility/interest-directory.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';
@@ -106,6 +106,7 @@ const labels = { top: kp.topRated, hot: kp.hotRank, month: kp.monthRank, year: k
 const selected = computed(() => boards.find(key => key === props.board) ?? 'top');
 const categories = computed(() => catalogueCategories(instance.interestCategories ?? []));
 const category = computed(() => categories.value.find(row => row.id === props.category)?.id ?? '');
+const cataloguePath = computed(() => category.value ? '/works?category=' + encodeURIComponent(category.value) : '/works');
 const calendar = computed(() => selected.value === 'month' || selected.value === 'year');
 const periodOffset = computed(() => calendar.value && /^(?:[0-9]|1[01])$/.test(props.offset ?? '') ? Number(props.offset) : 0);
 const scope = computed(() => JSON.stringify([selected.value, category.value, periodOffset.value]));
@@ -134,13 +135,13 @@ function change(board: typeof boards[number], id: string, offset: number) {
 	} });
 }
 
-async function load() {
+async function load(refresh = false) {
 	request?.abort();
 	const current = request = new AbortController();
 	const timeout = window.setTimeout(() => current.abort(), 15000);
-	loading.value = true;
+	loading.value = !refresh || !result.value;
 	failed.value = false;
-	result.value = undefined;
+	if (!refresh) result.value = undefined;
 	try {
 		const page = await misskeyApi('works/ranking', {
 			board: selected.value, category: category.value || undefined, periodOffset: periodOffset.value,
@@ -162,7 +163,7 @@ watch(result, async (page, _, onCleanup) => {
 	const timer = window.setTimeout(() => controller.abort(), 10000);
 	try {
 		const data = await misskeyApi('works/discover', { category: category.value || undefined }, undefined, controller.signal);
-		if (!controller.signal.aborted) suggestions.value = data.daily ?? [];
+		if (!controller.signal.aborted) suggestions.value = unrankedSuggestions(data.daily, data.fresh, data.season, data.hot);
 	} catch {
 		// Recommendations are optional. Leave the ranking and its filters usable.
 	} finally {
@@ -173,10 +174,10 @@ watch(result, async (page, _, onCleanup) => {
 let returning = false;
 onDeactivated(() => returning = true);
 onActivated(() => {
-	if (returning) void load();
+	if (returning) void load(true);
 	returning = false;
 });
-watch(scope, load, { immediate: true });
+watch(scope, () => load(), { immediate: true });
 useReadingPosition(useTemplateRef('rootEl'), () => scope.value);
 onUnmounted(() => {
 	request?.abort();
@@ -209,7 +210,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	padding-top: 9px;
 	button {
 		flex: none;
-		padding-inline: 12px;
+		padding-inline: clamp(6px, 2vw, 12px);
 		min-height: 36px;
 		font-size: 14px;
 		border-radius: 24px;
@@ -230,6 +231,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	button { min-width: 38px; min-height: 44px; }
 	button:disabled { opacity: .38; }
 }
+.meta > :not(.awardLink) + .info { margin-left: auto; }
 .info {
 	display: inline-flex;
 	align-items: center;
@@ -251,12 +253,14 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 }
 .rank {
 	text-align: center;
-	font-size: 20px;
-	font-style: italic;
+	font-size: 16px;
+	line-height: 1.8;
+	border-radius: 8px;
 	color: var(--home-muted, var(--MI_THEME-fg));
 }
-.item:nth-child(-n+3) .rank { color: var(--MI_THEME-accent); }
+.item:nth-child(-n+3) .rank { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
 .copy {
+	min-width: 0;
 	overflow-wrap: anywhere;
 	span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 8px; font-size: 13px; color: var(--home-muted, var(--MI_THEME-fg)); }
 }
@@ -265,13 +269,21 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); font-size: 18px; }
 }
 .empty {
-	padding: 28px 16px;
+	padding: 24px 16px;
+	small { color: var(--home-muted, var(--MI_THEME-fg)); }
 	text-align: center;
 	i { align-self: center; margin-inline: auto; color: var(--MI_THEME-accent); font-size: 30px; }
 }
 .shelf {
 	padding: clamp(14px, 3vw, 22px);
-	h2 { font-size: 16px; margin: 0 0 14px; }
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 16px;
+		margin: 0 0 14px;
+		a { margin-left: auto; font-size: 14px; font-weight: 400; }
+	}
 	i { color: var(--MI_THEME-accent); }
 	> div {
 		display: grid;
@@ -289,6 +301,26 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	.item small, .copy span { font-size: 12px; }
 	.tabs.tabs { justify-content: space-between; gap: 4px; }
 	.tabs.tabs button { font-size: 14px; }
-	.shelf > div { grid-auto-columns: calc((100% - 24px) / 3); }
+	.shelf > div { grid-auto-columns: calc((100% - 24px) / 3);
+		&:has(> :nth-child(4)) { grid-auto-columns: 28%; } }
+}
+.shelf > .compact {
+	grid-auto-flow: row;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+	> a {
+		display: grid;
+		grid-template-columns: 62px minmax(0, 1fr);
+		align-items: center;
+		column-gap: 14px;
+		> :first-child { grid-row: span 2; }
+		strong { align-self: end; }
+		small { align-self: start; }
+	}
+}
+@media (max-width: 360px) {
+	.item { grid-template-columns: 22px 44px minmax(0, 1fr) auto; gap: 6px; }
+	.categories { gap: 2px; }
+	.tabs.tabs button { padding-inline: 2px; }
+	.value b { font-size: 16px; }
 }
 </style>

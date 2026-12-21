@@ -13,12 +13,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.heading"><i class="ti ti-chart-bar" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
 		<XDistribution :ratings="score"/>
 	</section>
-	<section v-if="path === '/works/ranking'" class="_panel" :class="$style.panel">
-		<div :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></div>
-		<MkA v-for="row in boards" :key="row.id" :to="rankingPath(row.id)" :class="$style.heading">
-			<i class="ti" :class="row.icon" aria-hidden="true"></i>{{ row.label }}
-		</MkA>
-	</section>
 	<section v-if="$i" class="_panel" :class="$style.panel">
 		<MkA v-if="path !== '/works/library'" to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-if="stats" to="/works/library" :class="$style.stats">
@@ -44,16 +38,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</section>
 	<section v-if="ranked.length" class="_panel" :class="$style.panel">
-		<MkA :to="rankingPath()" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.topRated }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		<MkA v-for="({ work }, index) in ranked" :key="work.id" :to="'/works/' + work.id" :class="$style.ranked">
+		<MkA :to="rankingPath(previewBoard)" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ previewBoard === 'hot' ? kp.hotRank : kp.topRated }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-for="({ work, participants }, index) in ranked" :key="work.id" :to="'/works/' + work.id" :class="$style.ranked">
 			<b>{{ index + 1 }}</b>
 			<XCover :work="work"/>
-			<div><strong class="_nowrap">{{ work.title }}</strong><small>{{ i18n.tsx._kuping.voters({ n: work.count }) }}</small></div>
-			<b>★ {{ work.average.toFixed(1) }}</b>
+			<div><strong class="_nowrap">{{ work.title }}</strong><small>{{ previewBoard === 'hot' ? i18n.tsx._kuping.rankActive({ n: participants }) : i18n.tsx._kuping.voters({ n: work.count }) }}</small></div>
+			<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
 		</MkA>
 	</section>
 	<section class="_panel" :class="$style.panel">
-		<MkA v-if="path !== '/works'" to="/works" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
+		<MkA v-if="path !== '/works'" :to="category ? '/works?category=' + encodeURIComponent(category) : '/works'" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
 		<MkA v-if="$i && path !== '/works/peers'" to="/works/peers" :class="$style.heading"><i class="ti ti-user-heart" aria-hidden="true"></i>{{ kp.peersTitle }}</MkA>
 		<MkA v-if="path !== '/works/awards'" to="/works/awards" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i>{{ kp.awards }}</MkA>
 		<MkA v-if="path !== '/works/ranking' && !ranked.length" :to="rankingPath()" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i>{{ kp.ranking }}</MkA>
@@ -83,11 +77,7 @@ const router = useRouter();
 const query = ref('');
 const score = inject(sidebarScoreKey, null);
 const path = computed(() => router.currentRoute.value.path);
-const boards = [
-	{ id: 'hot', label: kp.hotRank, icon: 'ti-flame' },
-	{ id: 'month', label: kp.monthRank, icon: 'ti-calendar-month' },
-	{ id: 'year', label: kp.yearRank, icon: 'ti-award' },
-];
+const previewBoard = computed(() => path.value === '/works/ranking' && !['hot', 'month', 'year'].includes(String(router.currentRef.value.props.get('board'))) ? 'hot' : 'top');
 const labels = { want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated };
 const stats = shallowRef<Pick<entities.WorksLibraryResponse, keyof typeof labels>>();
 const ranked = shallowRef<entities.WorksRankingResponse['items']>([]);
@@ -121,16 +111,16 @@ watch(path, (page, _, onCleanup) => {
 	}
 }, { immediate: true });
 
-watch([path, category], ([page, id], _, onCleanup) => {
+watch([path, category, previewBoard], ([page, id, board], _, onCleanup) => {
 	ranked.value = [];
-	if (page !== '/works') return;
+	if (page !== '/works' && page !== '/works/ranking') return;
 	const controller = new AbortController();
 	const timer = window.setTimeout(() => controller.abort(), 12000);
 	onCleanup(() => {
 		window.clearTimeout(timer);
 		controller.abort();
 	});
-	misskeyApi('works/ranking', { board: 'top', category: id }, undefined, controller.signal).then(({ items }) => {
+	misskeyApi('works/ranking', { board, category: id }, undefined, controller.signal).then(({ items }) => {
 		if (!controller.signal.aborted) ranked.value = items.slice(0, 5);
 	}).catch(() => { /* Keep the ranking link on failure. */ }).finally(() => window.clearTimeout(timer));
 }, { immediate: true });
