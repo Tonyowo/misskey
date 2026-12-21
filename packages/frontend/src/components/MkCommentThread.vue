@@ -19,12 +19,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: replyCount }) }}
 	</button>
 	<div v-if="loaded && !showPreview" v-show="expanded && (authorOnly || canExpand)" :class="{ [$style.replies]: !authorOnly }">
-		<MkNote v-for="reply in orderComments(visibleReplies, authorOnly && !!popular)" :key="reply.id" :data-comment-id="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
+		<MkNote v-for="reply in orderComments(visibleReplies, authorOnly && !!popular)" :key="reply.id" :class="{ [$style.selected]: reply.id === resumeReplyId }" :data-comment-id="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
+		<MkInfo v-if="missingTarget" :warn="!hasMore && !truncated">
+			<span v-if="!hasMore && !truncated">{{ i18n.ts._communityContent.replyMissing }} </span>
+			<MkA class="_link" :to="'/notes/' + resumeReplyId">{{ i18n.ts._communityContent.findComment }}</MkA>
+		</MkInfo>
 		<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 		<MkError v-if="error" @retry="loadReplies()"/>
 		<MkLoading v-else-if="loading"/>
 		<MkButton v-else-if="hasMore" @click="loadReplies()">{{ i18n.ts._community.olderReplies }}</MkButton>
-		<MkResult v-else-if="visibleReplies.length === 0" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
+		<MkResult v-else-if="visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
 	</div>
 </div>
 </template>
@@ -56,7 +60,8 @@ const visibleReplies = computed(() => otherComments(replies.value, props.exclude
 // The server count is for direct replies only. Once loaded, use the visible thread.
 const complete = computed(() => loaded.value && !loading.value && !error.value && !hasMore.value && !truncated.value);
 const replyCount = computed(() => complete.value ? visibleReplies.value.length : Math.max(props.note.repliesCount, visibleReplies.value.length));
-const canExpand = computed(() => replyCount.value > 0 || (loaded.value && !complete.value));
+const missingTarget = computed(() => !props.authorOnly && props.resumeReplyId && loaded.value && !loading.value && !error.value && !visibleReplies.value.some(item => item.id === props.resumeReplyId));
+const canExpand = computed(() => !!missingTarget.value || replyCount.value > 0 || (loaded.value && !complete.value));
 const showPreview = computed(() => !expanded.value && complete.value && props.preview && replies.value.length === 1 && replies.value[0].replyId === props.note.id);
 const loaded = ref(false);
 const loading = ref(false);
@@ -113,7 +118,7 @@ async function loadReplies(open = true) {
 	try {
 		// Sort top-level comments independently. Keep each conversation in reading order.
 		const oldestFirst = props.authorOnly ? props.oldestFirst : !props.resumeReplyId;
-		const response = await misskeyApi('notes/replies-thread', {
+		let response = await misskeyApi('notes/replies-thread', {
 			noteId: props.note.id,
 			// Restore a deep reply in one bounded request. Keep the usual page size afterwards.
 			limit: props.resumeReplyId && cursor == null ? 100 : 20,
@@ -121,6 +126,19 @@ async function loadReplies(open = true) {
 			oldestFirst,
 			...(oldestFirst ? { sinceId: cursor } : { untilId: cursor }),
 		});
+		const target = props.resumeReplyId;
+		if (target && !props.authorOnly && !cursor && response.hasMore && !response.items.some(item => item.id === target)) {
+			// Jump directly to the visible page ending at an older reply. Do not scan
+			// all intervening pages or bypass the server's thread visibility filter.
+			const after = await misskeyApi('notes/replies-thread', {
+				noteId: props.note.id, sinceId: target, oldestFirst: true, limit: 1,
+			});
+			const untilId = after.items[0]?.id;
+			if (untilId) {
+				const around = await misskeyApi('notes/replies-thread', { noteId: props.note.id, untilId, limit: 20 });
+				if (around.items[0]?.id === target) response = around;
+			}
+		}
 		for (const reply of response.items) threadNoteIds.add(reply.id);
 		const existing = new Set(replies.value.map(item => item.id));
 		const page = response.items.filter(item => !existing.has(item.id) && !deleted.has(item.id));
@@ -138,6 +156,11 @@ async function loadReplies(open = true) {
 </script>
 
 <style module lang="scss">
+.selected {
+	background: var(--MI_THEME-accentedBg);
+	box-shadow: inset 3px 0 var(--MI_THEME-accent);
+}
+
 .thread + .thread {
 	border-top: 1px solid var(--MI_THEME-divider);
 }

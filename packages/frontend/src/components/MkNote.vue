@@ -66,6 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.main">
 			<MkNoteHeader :class="$style.cardHeader" :note="appearNote" :noteUrl="replyUrl" :comment="compact" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId">
 				<template #replyTarget>
+					<MkA v-if="interactionLabel" :class="$style.interactionLabel" :to="replyUrl ?? '/notes/' + appearNote.id">{{ interactionLabel }}</MkA>
 					<MkA v-if="showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" class="_link _nowrap" :class="$style.replyTarget" :to="`/notes/${appearNote.replyId}`">
 						{{ i18n.ts.reply }} @<MkUserName :user="appearNote.reply.user" :nowrap="true"/>
 					</MkA>
@@ -314,6 +315,7 @@ const props = withDefaults(defineProps<{
 	pinned?: boolean;
 	initiallySaved?: boolean;
 	locateReply?: boolean;
+	interactionLabel?: string;
 	groupReplies?: boolean;
 	visitorPreview?: boolean;
 	homeCard?: boolean;
@@ -1391,5 +1393,11 @@ const keymap = {
 	@media (max-width: 600px) {
 		.main > .cardHeader { min-height: 39px; }
 	}
+}
+.interactionLabel {
+	flex: none;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: .88em;
+	margin-inline-end: .5em;
 }
 </style>

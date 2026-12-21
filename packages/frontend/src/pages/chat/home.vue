@@ -160,7 +160,7 @@ const categories = [
 	{ key: 'mentions', label: i18n.ts._community.mentions },
 	{ key: 'likes', label: i18n.ts._community.likes },
 	{ key: 'reposts', label: i18n.ts._community.reposts },
-	{ key: 'followers', label: labels.followers },
+	{ key: 'followers', label: i18n.ts._messageCenter.followActivity },
 ] as const;
 const excludeTypes = computed(() => excludedNotificationTypes(tab.value === 'notifications' ? 'system' : category.value));
 const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
@@ -232,7 +232,7 @@ const headerTabs = computed<{ key: ChatHomeTab; title: string }[]>(() => [
 		title: withCount(labels.chat, summary.value.unreadConversations),
 	}] : []),
 	{ key: 'interactions', title: i18n.ts._community.interactions },
-	{ key: 'notifications', title: withCount(i18n.ts.notifications, seriesCount.value + workCount.value + ($i?.unreadAnnouncements.length ?? 0)) },
+	{ key: 'notifications', title: withCount(i18n.ts.notifications, seriesCount.value + workCount.value + ($i?.unreadAnnouncements?.length ?? 0)) },
 ]);
 
 let syncingRoute = false;
@@ -542,6 +542,10 @@ if (!props.side) definePage(() => ({
 		gap: 4px;
 		margin-inline: -8px;
 		> button { flex: 1 0 auto; padding-inline: 4px; }
+	}
+	@container (max-width: 350px) {
+		gap: 2px;
+		> button { padding-inline: 3px; }
 	}
 }
 

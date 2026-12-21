@@ -97,7 +97,7 @@ const headerTabs = computed(() => [{
 	icon: 'ti ti-repeat',
 }, {
 	key: 'followers',
-	title: i18n.ts._communityContent.followers,
+	title: i18n.ts._messageCenter.followActivity,
 	icon: 'ti ti-user-plus',
 }, {
 	key: 'system',

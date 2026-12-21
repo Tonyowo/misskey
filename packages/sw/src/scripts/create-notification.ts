@@ -35,7 +35,7 @@ export async function createNotification<K extends keyof PushNotificationDataMap
 		return globalThis.registration.showNotification(...n);
 	} else {
 		console.error('Could not compose notification', data);
-		return createEmptyNotification();
+		return createEmptyNotification(data.userId);
 	}
 }
 
@@ -73,7 +73,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'mention':
 					return [i18n.tsx._notification.youGotMention({ name: getUserName(data.body.user) }), {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						badge: iconUrl('at'),
 						data,
@@ -87,7 +87,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'reply':
 					return [i18n.tsx._notification.youGotReply({ name: getUserName(data.body.user) }), {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						badge: iconUrl('arrow-back-up'),
 						data,
@@ -101,7 +101,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'renote':
 					return [i18n.tsx._notification.youRenoted({ name: getUserName(data.body.user) }), {
-						body: data.body.note.text ?? '',
+						body: data.body.note.renote?.cw ?? data.body.note.renote?.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						badge: iconUrl('repeat'),
 						data,
@@ -115,7 +115,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'quote':
 					return [i18n.tsx._notification.youGotQuote({ name: getUserName(data.body.user) }), {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						badge: iconUrl('quote'),
 						data,
@@ -135,7 +135,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'note':
 					return [i18n.ts._notification.newNote + ': ' + getUserName(data.body.user), {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						data,
 					}];
@@ -160,9 +160,9 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 						badge = iconUrl('plus');
 					}
 
-					const tag = `reaction:${data.body.note.id}`;
+					const tag = `reaction:${data.userId}:${data.body.note.id}`;
 					return [`${reaction} ${getUserName(data.body.user)}`, {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						icon: data.body.user.avatarUrl ?? undefined,
 						tag,
 						badge,
@@ -237,7 +237,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'pollEnded':
 					return [i18n.ts._notification.pollEnded, {
-						body: data.body.note.text ?? '',
+						body: data.body.note.cw ?? data.body.note.text ?? '',
 						badge: iconUrl('chart-arrows'),
 						data,
 					}];
@@ -300,7 +300,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 	}
 }
 
-export async function createEmptyNotification(): Promise<void> {
+export async function createEmptyNotification(userId: string): Promise<void> {
 	const i18n = await (swLang.i18n ?? swLang.fetchLocale());
 	await globalThis.registration.showNotification(
 		(new URL(origin)).host,
@@ -308,7 +308,7 @@ export async function createEmptyNotification(): Promise<void> {
 			body: `Misskey v${_VERSION_}`,
 			silent: true,
 			badge: iconUrl('null'),
-			tag: 'read_notification',
+			tag: `read_notification:${userId}`,
 			actions: [
 				{
 					action: 'markAllAsRead',
@@ -319,7 +319,7 @@ export async function createEmptyNotification(): Promise<void> {
 					title: i18n.ts.notificationSettings,
 				},
 			],
-			data: {},
+			data: { userId },
 		},
 	);
 	return new Promise<void>(res => {

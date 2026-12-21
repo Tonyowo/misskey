@@ -18553,6 +18553,46 @@ export interface Locale extends ILocale {
     };
     "_messageCenter": {
         /**
+         * 投稿にコメントしました
+         */
+        "commented": string;
+        /**
+         * 返信しました
+         */
+        "replied": string;
+        /**
+         * あなたに言及しました
+         */
+        "mentioned": string;
+        /**
+         * 投稿にいいねしました
+         */
+        "likedPost": string;
+        /**
+         * コメントにいいねしました
+         */
+        "likedComment": string;
+        /**
+         * リアクションしました
+         */
+        "reacted": string;
+        /**
+         * リノートしました
+         */
+        "reposted": string;
+        /**
+         * 引用しました
+         */
+        "quoted": string;
+        /**
+         * フォローしました
+         */
+        "followed": string;
+        /**
+         * フォロー
+         */
+        "followActivity": string;
+        /**
          * 「{name}」から退出しますか？
          */
         "leaveRoomConfirm": ParameterizedString<"name">;

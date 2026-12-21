@@ -50,6 +50,11 @@ describe('notification and message page boundaries', () => {
 		const excluded = JSON.parse(view.getByTestId('notification-stream').getAttribute('data-excluded')!);
 		expect(notificationTypes.filter(type => !excluded.includes(type))).toEqual(expected);
 	});
+	test('follow requests and approvals stay alongside new followers', () => {
+		const view = render(Notifications, { ...options, props: { initialTab: 'followers' } });
+		const excluded = JSON.parse(view.getByTestId('notification-stream').getAttribute('data-excluded')!);
+		expect(notificationTypes.filter(type => !excluded.includes(type))).toEqual(['follow', 'receiveFollowRequest', 'followRequestAccepted']);
+	});
 	test('mentions use the notification stream so its existing visibility-based read handling applies', () => {
 		const view = render(Notifications, { ...options, props: { initialTab: 'mentions' } });
 		const excluded = JSON.parse(view.getByTestId('notification-stream').getAttribute('data-excluded')!);

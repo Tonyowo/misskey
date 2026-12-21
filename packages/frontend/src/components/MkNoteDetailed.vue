@@ -227,7 +227,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<section v-if="commentId && !authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
 						<div :class="$style.context">
 							<strong>{{ i18n.ts._communityContent.locatedReply }}</strong>
-							<MkA v-if="located" class="_link" :to="notePage(located)">{{ i18n.ts._communityContent.viewComment }}</MkA>
+							<MkA v-if="located" class="_link" :to="resumeReplyId ? '/notes/' + resumeReplyId : notePage(located)">{{ i18n.ts._communityContent.viewComment }}</MkA>
 						</div>
 						<MkError v-if="targetError" @retry="loadTarget()"/>
 						<MkLoading v-else-if="located === undefined"/>

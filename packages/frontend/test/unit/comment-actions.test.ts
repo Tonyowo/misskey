@@ -177,6 +177,16 @@ describe('comment actions', () => {
 		expect(api).toHaveBeenCalledWith('notes/replies-thread', expect.objectContaining({ limit: 100, oldestFirst: false }));
 	});
 
+	test('locates an older notification using the next visible reply as an exclusive cursor', async () => {
+		api.mockResolvedValueOnce({ ...response([{ ...comment(), id: 'newest' }]), hasMore: true, nextCursor: 'recent' })
+			.mockResolvedValueOnce(response([{ ...comment(), id: 'next' }]))
+			.mockResolvedValueOnce(response([{ ...comment(), id: 'target', text: 'older selected reply' }]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), resumeReplyId: 'target' } });
+		await view.findByText('older selected reply');
+		expect(api).toHaveBeenNthCalledWith(2, 'notes/replies-thread', { noteId: 'comment', sinceId: 'target', oldestFirst: true, limit: 1 });
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', untilId: 'next', limit: 20 });
+	});
+
 	test('folds and reopens replies without fetching twice', async () => {
 		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'child body' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });

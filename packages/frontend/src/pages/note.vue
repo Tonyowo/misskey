@@ -160,11 +160,11 @@ watchEffect(onCleanup => {
 	const root = detail.value;
 	const noteId = props.noteId;
 	const commentId = discussionReply.value ?? targetId.value;
-	if (!$i || !mountedPage.value || root?.dataset.detailId !== noteId || !targetId.value || !commentId || commentId !== props.discussionId) return;
+	if (!$i || !mountedPage.value || root?.dataset.detailId !== noteId || !targetId.value || !commentId || !props.commentId || resume.value) return;
 	const observer = new IntersectionObserver(entries => {
 		if (!entries.some(entry => entry.isIntersecting)) return;
 		observer.disconnect();
-		void misskeyApi('notes/visit-discussion', { noteId, commentId }).catch(() => {});
+		if (commentId === props.discussionId) void misskeyApi('notes/visit-discussion', { noteId, commentId }).catch(() => {});
 	});
 	const changes = new MutationObserver(findReply);
 
@@ -248,8 +248,24 @@ function fetchNote() {
 	const controller = new AbortController();
 	pendingNote = controller;
 	const timeout = window.setTimeout(() => controller.abort(), 20000);
-	misskeyApi('notes/show', { noteId }, undefined, controller.signal).then(res => {
+	misskeyApi('notes/show', { noteId }, undefined, controller.signal).then(async res => {
 		if (pendingNote !== controller || noteId !== props.noteId) return;
+		// Notification links identify the direct parent. Resolve longer conversations
+		// only when opened, and only through the viewer's visible ancestor chain.
+		const selected = targetId.value;
+		if ($i && selected && res.replyId && !props.discussionId && !resume.value) {
+			const ancestors = await misskeyApi('notes/conversation', { noteId, limit: 100 }, undefined, controller.signal).catch(() => []);
+			if (pendingNote !== controller || noteId !== props.noteId) return;
+			const root = ancestors.at(-1);
+			const thread = ancestors.at(-2) ?? res;
+			if (mountedPage.value && root && !root.replyId && !root.isHidden && thread.replyId === root.id && !thread.isHidden && selected === targetId.value) {
+				router.replace('/notes/:noteId/:initialTab?', {
+					params: { noteId: root.id, initialTab: 'replies' },
+					query: { comment: thread.id, discussion: selected },
+				});
+				return;
+			}
+		}
 		if (mountedPage.value && $i && canRemember(res)) {
 			try {
 				localHistory($i.id, 'views').add(res.id);

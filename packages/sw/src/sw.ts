@@ -153,11 +153,11 @@ globalThis.addEventListener('push', ev => {
 				return createNotification(data);
 			case 'readAllNotifications':
 				await globalThis.registration.getNotifications()
-					.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && n.close()));
+					.then(notifications => notifications.forEach(n => n.data?.type === 'notification' && n.data.userId === data.userId && n.close()));
 				break;
 		}
 
-		await createEmptyNotification();
+		await createEmptyNotification(data.userId);
 		return;
 	}));
 });
@@ -215,8 +215,16 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 								client = await swos.openClient('push', data.body.workPath, loginId);
 								break;
 							case 'reaction':
-								client = await swos.openNote(data.body.note.id, loginId);
+							case 'mention':
+							case 'reply':
+							case 'quote':
+							case 'renote': {
+								const note = data.body.type === 'renote' ? data.body.note.renote ?? data.body.note : data.body.note;
+								client = note.replyId
+									? await swos.openClient('push', `/notes/${encodeURIComponent(note.replyId)}/replies?comment=${encodeURIComponent(note.id)}`, loginId)
+									: await swos.openNote(note.id, loginId);
 								break;
+							}
 							default:
 								if ('note' in data.body) {
 									client = await swos.openNote(data.body.note.id, loginId);
@@ -236,13 +244,10 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 			default:
 				switch (action) {
 					case 'markAllAsRead':
+						if (!loginId) break;
+						await swos.sendMarkAllAsRead(loginId);
 						await globalThis.registration.getNotifications()
-							.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && n.close()));
-						await get<Pick<Misskey.entities.SignupResponse, 'id' | 'token'>[]>('accounts').then(accounts => {
-							return Promise.all((accounts ?? []).map(async account => {
-								await swos.sendMarkAllAsRead(account.id);
-							}));
-						});
+							.then(notifications => notifications.forEach(n => n.data?.type === 'notification' && n.data.userId === loginId && n.close()));
 						break;
 					case 'settings':
 						client = await swos.openClient('push', '/settings/notifications', loginId);
@@ -253,22 +258,11 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 		if (client) {
 			client.focus();
 		}
-		if (data.type === 'notification') {
-			await swos.sendMarkAllAsRead(loginId);
+		if (data.type === 'notification' && loginId && data.body.id) {
+			await swos.api('notifications/read', loginId, { notificationIds: [data.body.id] }).catch(() => undefined);
 		}
 
 		notification.close();
-	})());
-});
-
-globalThis.addEventListener('notificationclose', (ev: ServiceWorkerGlobalScopeEventMap['notificationclose']) => {
-	const data: PushNotificationDataMap[keyof PushNotificationDataMap] = ev.notification.data;
-
-	ev.waitUntil((async (): Promise<void> => {
-		if (data.type === 'notification') {
-			await swos.sendMarkAllAsRead(data.userId);
-		}
-		return;
 	})());
 });
 

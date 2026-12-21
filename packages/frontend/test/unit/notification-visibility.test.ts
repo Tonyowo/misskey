@@ -6,6 +6,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
+import type { entities } from 'misskey-js';
+import { groupNotifications } from '@/utility/notification-groups.js';
 import Timeline from '@/components/MkStreamingNotificationsTimeline.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { updateCurrentAccount } from '@/accounts.js';
@@ -63,4 +65,28 @@ test.each([true, false])('only marks visible rows in the inbox, previewOnly=%s',
 	}
 	expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('notifications/read', { notificationIds: ['first', 'second'] });
 	expect(updateCurrentAccount).toHaveBeenCalledWith({ hasUnreadNotification: true, unreadNotificationsCount: 1 });
+});
+
+const event = (id: string, user: string, type: 'reaction' | 'renote', target: string) => ({
+	id, type, user: { id: user }, createdAt: '2026-12-01T12:00:00Z', isRead: id === 'new',
+	note: type === 'renote' ? { id, renoteId: target } : { id: target }, reaction: id,
+} as entities.Notification);
+
+test.each(['reaction', 'renote'] as const)('groups %s by original subject while retaining every read ID', type => {
+	const items = [event('new', 'a', type, 'post'), event('middle', 'b', type, 'post'), event('old', 'a', type, 'post'), event('other', 'b', type, 'comment')];
+	const grouped = groupNotifications(items, true);
+	expect(grouped).toHaveLength(2);
+	expect(grouped[0].sourceIds).toEqual(['new', 'middle', 'old']);
+	expect(grouped[0].notification).toMatchObject({ id: 'new', isRead: false, type: type + ':grouped', note: { id: type === 'reaction' ? 'post' : 'new' } });
+	const first = grouped[0].notification;
+	if (first.type === 'reaction:grouped') expect(first.reactions.map(entry => entry.reaction)).toEqual(['new', 'middle']);
+	if (first.type === 'renote:grouped') expect(first.users.map(user => user.id)).toEqual(['a', 'b']);
+	expect(groupNotifications(items, false)).toHaveLength(4);
+	expect(items[0].isRead).toBe(true);
+});
+
+test('repeated reactions by one person keep the latest reaction without a duplicate avatar', () => {
+	const [group] = groupNotifications([event('new', 'a', 'reaction', 'post'), event('old', 'a', 'reaction', 'post')], true);
+	expect(group.notification).toMatchObject({ type: 'reaction', reaction: 'new', isRead: false });
+	expect(group.sourceIds).toEqual(['new', 'old']);
 });

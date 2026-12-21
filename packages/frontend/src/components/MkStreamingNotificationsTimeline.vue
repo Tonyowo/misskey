@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 					<span>{{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
 				</div>
-				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" :locateReply="group.notification.type === 'reply'"/>
+				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" locateReply :interactionLabel="inbox ? interactionLabel(group.notification) : undefined"/>
 				<XNotification v-else :class="$style.content" :notification="group.notification" :withTime="true" :full="true" :inbox="inbox"/>
 			</div>
 		</component>
@@ -68,6 +68,14 @@ const props = defineProps<{
 	previewOnly?: boolean;
 	excludeTypes?: typeof notificationTypes[number][] | null;
 }>();
+
+function interactionLabel(item: Misskey.entities.Notification) {
+	const labels = i18n.ts._messageCenter;
+	if (item.type === 'reply') return item.note.reply?.replyId ? labels.replied : labels.commented;
+	if (item.type === 'mention') return labels.mentioned;
+	if (item.type === 'quote') return labels.quoted;
+	return undefined;
+}
 
 const rootEl = useTemplateRef('rootEl');
 
@@ -172,7 +180,7 @@ function isTop() {
 
 function releaseQueue() {
 	paginator.releaseQueue();
-	scrollToTop(rootEl.value!);
+	if (rootEl.value) scrollToTop(rootEl.value);
 }
 
 let scrollContainer: HTMLElement | null = null;
@@ -271,7 +279,8 @@ function loadOnAppear() {
 
 <style lang="scss" module>
 .unread {
-	border-left: 3px solid var(--MI_THEME-accent);
+	box-shadow: inset 3px 0 var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 5%, var(--MI_THEME-panel));
 }
 .transition_x_move {
 	transition: transform 0.7s cubic-bezier(0.23, 1, 0.32, 1);
