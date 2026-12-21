@@ -38,8 +38,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@contextmenu.prevent.stop="onContextmenu(item, $event)"
 				@touchstart="onItemTouchStart(item, $event)"
 			>
-				<div :class="$style.itemThumbnail" :style="item.thumbnail ? { backgroundImage: `url(${item.thumbnail})` } : undefined">
-					<div v-if="!item.thumbnail" :class="$style.itemFallback">
+				<div :class="$style.itemThumbnail" :style="item.thumbnail && !item.isSensitive ? { backgroundImage: `url(${item.thumbnail})` } : undefined">
+					<template v-if="composer && !item.isSensitive && item.file.type.startsWith('video/')">
+						<video :src="item.objectUrl + '#t=0.1'" preload="metadata" muted playsinline aria-hidden="true"></video>
+						<i class="ti ti-player-play" :class="$style.play" aria-hidden="true"></i>
+					</template>
+					<div v-else-if="!item.thumbnail" :class="$style.itemFallback">
 						<i class="ti ti-file"></i>
 					</div>
 					<div v-if="item.isSensitive" :class="$style.itemSensitive">
@@ -305,6 +309,7 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 	pointer-events: none;
 }
 
+.itemThumbnail video { width: 100%; height: 100%; object-fit: cover; }
 .itemFallback {
 	position: absolute;
 	inset: 0;

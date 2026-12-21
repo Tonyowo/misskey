@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, ref, useAttrs, useCssModule, useTemplateRef, watch } from 'vue';
+import { nextTick, onMounted, ref, useAttrs, useTemplateRef, watch } from 'vue';
 import { parse as parseTwemoji } from '@twemoji/parser';
 import { char2fluentEmojiFilePath, char2twemojiFilePath } from '@@/js/emoji-base.js';
 import type { AutocompleteTarget } from '@/utility/autocomplete.js';
@@ -44,6 +44,7 @@ import { customEmojis, customEmojisMap } from '@/custom-emojis.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
 import { prefer } from '@/preferences.js';
 import { tokenizePostFormCustomEmojis } from '@/utility/post-form-custom-emojis.js';
+import { workPath } from '@/utility/work-path.js';
 import { i18n } from '@/i18n.js';
 
 defineOptions({
@@ -67,7 +68,7 @@ type PostFormReplyVisibleSegment = {
 	end: number;
 };
 
-type PostFormEditorSegment = PostFormCustomEmojiSegment | PostFormReplyVisibleSegment;
+type PostFormEditorSegment = { type: 'work'; value: string; title: string } | PostFormCustomEmojiSegment | PostFormReplyVisibleSegment;
 
 const props = withDefaults(defineProps<{
 	modelValue: string;
@@ -91,7 +92,6 @@ const emit = defineEmits<{
 }>();
 
 const attrs = useAttrs();
-const cssModule = useCssModule();
 const editorEl = useTemplateRef<HTMLDivElement>('editorEl');
 const renderedText = ref(props.modelValue ?? '');
 const composing = ref(false);
@@ -144,7 +144,15 @@ function getDomOffsetForRawTextOffset(value: string, rawOffset: number) {
 
 function pushTextSegments(segments: PostFormEditorSegment[], value: string) {
 	if (value === '') return;
-	segments.push(...tokenizePostFormCustomEmojis(value, (name) => customEmojisMap.has(name)));
+	let start = 0;
+	const append = (text: string) => segments.push(...tokenizePostFormCustomEmojis(text, name => customEmojisMap.has(name)));
+	for (const match of value.matchAll(/\[([^\[\]\r\n]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+		if (!workPath(match[2]) || match[2].includes('?')) continue;
+		append(value.slice(start, match.index));
+		segments.push({ type: 'work', value: match[0], title: match[1] });
+		start = match.index + match[0].length;
+	}
+	append(value.slice(start));
 }
 
 function getSegments(): PostFormEditorSegment[] {
@@ -174,12 +182,12 @@ function getSegments(): PostFormEditorSegment[] {
 }
 
 function getTokenBoundaries() {
-	const boundaries: Array<{ start: number; end: number; type: 'customEmoji' | 'replyVisible' | 'unicodeEmoji' }> = [];
+	const boundaries: Array<{ start: number; end: number; type: 'work' | 'customEmoji' | 'replyVisible' | 'unicodeEmoji' }> = [];
 	let cursor = 0;
 
 	for (const segment of getSegments()) {
 		const length = segment.value.length;
-		if (segment.type === 'customEmoji' || segment.type === 'replyVisible') {
+		if (segment.type !== 'text') {
 			boundaries.push({
 				start: cursor,
 				end: cursor + length,
@@ -277,12 +285,12 @@ function getUnicodeEmojiImageUrl(emoji: string): string {
 
 function createCustomEmojiNode(name: string, raw: string): HTMLSpanElement {
 	const span = window.document.createElement('span');
-	span.className = cssModule.customEmoji;
+	span.dataset.editorToken = 'customEmoji';
 	span.dataset.raw = raw;
 	span.contentEditable = 'false';
 
 	const img = window.document.createElement('img');
-	img.className = cssModule.customEmojiImage;
+	img.dataset.editorToken = 'customEmojiImage';
 	img.src = getCustomEmojiImageUrl(name);
 	img.alt = raw;
 	img.title = raw;
@@ -304,12 +312,12 @@ function createCustomEmojiNode(name: string, raw: string): HTMLSpanElement {
 
 function createUnicodeEmojiNode(raw: string): HTMLSpanElement {
 	const span = window.document.createElement('span');
-	span.className = cssModule.unicodeEmoji;
+	span.dataset.editorToken = 'unicodeEmoji';
 	span.dataset.raw = raw;
 	span.contentEditable = 'false';
 
 	const img = window.document.createElement('img');
-	img.className = cssModule.unicodeEmojiImage;
+	img.dataset.editorToken = 'unicodeEmojiImage';
 	img.src = getUnicodeEmojiImageUrl(raw);
 	img.alt = raw;
 	img.decoding = 'async';
@@ -337,7 +345,7 @@ function createUnicodeEmojiNode(raw: string): HTMLSpanElement {
 
 function createReplyVisibleNode(segment: PostFormReplyVisibleSegment): HTMLSpanElement {
 	const span = window.document.createElement('span');
-	span.className = cssModule.replyVisible;
+	span.dataset.editorToken = 'replyVisible';
 	span.dataset.raw = segment.value;
 	span.contentEditable = 'false';
 	span.title = segment.content;
@@ -379,7 +387,7 @@ function createReplyVisibleNode(segment: PostFormReplyVisibleSegment): HTMLSpanE
 
 function createTokenCaretAnchorNode() {
 	const span = window.document.createElement('span');
-	span.className = cssModule.tokenCaretAnchor;
+	span.dataset.editorToken = 'tokenCaretAnchor';
 	span.dataset.caretAnchor = 'true';
 	span.append(window.document.createTextNode(TOKEN_CARET_ANCHOR));
 	return span;
@@ -436,6 +444,17 @@ function renderEditorContent(selection: SelectionRange | null = focused.value ? 
 	for (const segment of getSegments()) {
 		if (segment.type === 'text') {
 			appendTextWithUnicodeEmojis(fragment, segment.value);
+			continue;
+		}
+
+		if (segment.type === 'work') {
+			const card = window.document.createElement('span');
+			card.dataset.editorToken = 'work';
+			card.dataset.raw = segment.value;
+			card.contentEditable = 'false';
+			card.textContent = '《' + segment.title + '》';
+			card.title = segment.title;
+			fragment.append(card, createTokenCaretAnchorNode());
 			continue;
 		}
 
@@ -1080,7 +1099,7 @@ defineExpose({
 	}
 }
 
-.customEmoji {
+.editor [data-editor-token='customEmoji'] {
 	display: inline-flex;
 	align-items: center;
 	pointer-events: none;
@@ -1088,12 +1107,12 @@ defineExpose({
 	-webkit-user-select: text;
 }
 
-.customEmojiImage {
+.editor [data-editor-token='customEmojiImage'] {
 	height: 1.25em;
 	vertical-align: -0.25em;
 }
 
-.unicodeEmoji {
+.editor [data-editor-token='unicodeEmoji'] {
 	display: inline-flex;
 	align-items: center;
 	pointer-events: none;
@@ -1101,12 +1120,27 @@ defineExpose({
 	-webkit-user-select: text;
 }
 
-.unicodeEmojiImage {
+.editor [data-editor-token='unicodeEmojiImage'] {
 	height: 1.25em;
 	vertical-align: -0.25em;
 }
 
-.replyVisible {
+.editor [data-editor-token='work'] {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: middle;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: 8px;
+	padding-inline: 6px;
+	box-sizing: border-box;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+
+.editor [data-editor-token='replyVisible'] {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.35em;
@@ -1133,7 +1167,7 @@ defineExpose({
 	}
 }
 
-.tokenCaretAnchor {
+.editor [data-editor-token='tokenCaretAnchor'] {
 	display: inline-block;
 	width: 0.35em;
 	margin: 0 -0.175em;

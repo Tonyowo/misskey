@@ -716,12 +716,18 @@ export function checkExistence(fileData: ArrayBuffer): Promise<any> {
 export function chooseFileFromPc(
 	options: {
 		multiple?: boolean;
+		accept?: string;
 	} = {},
 ): Promise<File[]> {
 	return new Promise((res, rej) => {
 		const input = window.document.createElement('input');
 		input.type = 'file';
 		input.multiple = options.multiple ?? false;
+		if (options.accept) input.accept = options.accept;
+		input.oncancel = () => {
+			(window as any).__misskey_input_ref__ = null;
+			res([]);
+		};
 		input.onchange = () => {
 			if (!input.files) return res([]);
 

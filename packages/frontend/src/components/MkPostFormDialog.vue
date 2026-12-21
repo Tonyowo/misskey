@@ -74,9 +74,15 @@ function onPosted() {
 	});
 }
 
+let closing = false;
+
 async function _close(draftBox = false) {
-	const canClose = await form.value?.canClose();
-	if (!canClose) return;
+	if (closing) return;
+	closing = true;
+	if (!await form.value?.canClose()) {
+		closing = false;
+		return;
+	}
 	form.value?.abortUploader();
 	modal.value?.close();
 	if (draftBox) mainRouter.push('/my/drafts');

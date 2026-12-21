@@ -19623,6 +19623,10 @@ export interface Locale extends ILocale {
          */
         "skipPending": string;
         /**
+         * 添付ファイル {count} 件をアップロードして下書きに保存
+         */
+        "uploadPending": ParameterizedString<"count">;
+        /**
          * 未送信のファイル {count} 件は下書きに保存されていません
          */
         "pendingCount": ParameterizedString<"count">;
@@ -20615,7 +20619,7 @@ export interface Locale extends ILocale {
          */
         "versionConflict": string;
         /**
-         * 投稿の状態を確認できません。下書きを保存しました。自分の投稿を確認してから再送してください。
+         * 投稿の状態を確認できません。自分の投稿を確認してから再送してください。
          */
         "publishUnknown": string;
         /**

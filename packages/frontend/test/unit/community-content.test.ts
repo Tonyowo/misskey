@@ -29,7 +29,7 @@ test('interactions and system notifications partition all types, including when 
 	for (const type of notificationTypes) expect(social.includes(type)).not.toBe(system.includes(type));
 	expect(system).toContain('follow');
 	expect(social).toContain('abuseReportResolved');
-	expect(social).toContain('receiveFollowRequest');
+	expect(system).toContain('receiveFollowRequest');
 });
 
 test('popular comments use stable ties without changing pagination order', () => {

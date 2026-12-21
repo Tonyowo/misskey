@@ -49,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 			</div>
 			<template v-if="composer">
+				<i v-if="item.type.startsWith('video/') && !item.isSensitive" class="ti ti-player-play" :class="$style.play" aria-hidden="true"></i>
 				<span :class="$style.position">{{ index + 1 }}</span>
 				<button type="button" class="_button" :class="$style.remove" :disabled="locked" :aria-label="i18n.ts.remove + ' ' + item.name" @touchstart.stop @pointerdown.stop @click.stop="detachMedia(item.id)"><i class="ti ti-x" aria-hidden="true"></i></button>
 			</template>

@@ -34,6 +34,19 @@ describe('MkPostFormTextEditor', () => {
 		preferState.emojiStyle = undefined;
 	});
 
+	test('keeps canonical work links intact as single tokens and leaves external links editable', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const path = '/works/09cfa81e-7b92-40ac-bb81-706320a70182';
+		const local = '[星际穿越](' + window.location.origin + path + ')';
+		const external = '[other](https://other.example' + path + ')';
+		const view = render(Editor, { props: { modelValue: local + ' ' + external } });
+		const editor = view.getByRole('textbox');
+		const card = editor.querySelector('[data-raw]');
+		assert.equal(card?.getAttribute('data-raw'), local);
+		assert.equal(card?.textContent, '《星际穿越》');
+		assert.include(editor.textContent, external);
+	});
+
 	test('round-trips native block offsets before the next render', async () => {
 		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
 		const editorRef = ref<InstanceType<typeof MkPostFormTextEditor> | null>(null);

@@ -4,6 +4,20 @@
  */
 
 @mixin composer-tiles($grid) {
+	.play {
+		position: absolute;
+		z-index: 3;
+		pointer-events: none;
+		inset: 0;
+		margin: auto;
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+		color: var(--MI_THEME-fg);
+		background: color-mix(in srgb, var(--MI_THEME-panel) 90%, transparent);
+	}
 	.composer {
 		.#{$grid} {
 			max-width: none;

@@ -158,7 +158,7 @@ describe('menu and uploader regressions', () => {
 		assert.deepEqual(queue!.items.value.map(item => item.id), ['kept']);
 	});
 
-	test('uploader items render queued image previews', () => {
+	test('uploader items render queued image previews', async () => {
 		const item: UploaderItem = {
 			id: 'item-1',
 			name: 'hello.jpg',
@@ -202,5 +202,10 @@ describe('menu and uploader regressions', () => {
 
 		assert.exists(view.getByText('hello.jpg'));
 		assert.exists(view.getByRole('button', { name: i18n.ts.menu }));
+		const video = { ...item, thumbnail: null, file: new File(['video'], 'clip.mp4', { type: 'video/mp4' }) };
+		await view.rerender({ items: [video], composer: true });
+		assert.equal(view.container.querySelector('video')?.getAttribute('src'), 'blob:test#t=0.1');
+		await view.rerender({ items: [{ ...video, isSensitive: true }] });
+		assert.isNull(view.container.querySelector('video'));
 	});
 });
