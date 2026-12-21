@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
+import { classifySeason, discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
 	const movie = {
@@ -197,5 +197,23 @@ describe('catalogue quality', () => {
 		expect(work).toMatchObject({ category: 'anime', year: 2026 });
 		expect(repairFields({ ...work, lockedFields: ['cover', 'description'] })).toEqual(['total']);
 		expect(admissionIssue({ ...work, category: 'tv', year: 0 })).toBe('emptySeason');
+	});
+});
+
+describe('series metadata', () => {
+	test('requires reciprocal links and never borrows the parent episode count or dates', () => {
+		const season = { type: 'TVSeason', uuid: 'A'.repeat(22), parent_uuid: 'B'.repeat(22), title: '星海 特别篇', episode_count: 3 };
+		const show = { type: 'TVShow', uuid: season.parent_uuid, genre: ['animation'], episode_count: 26, year: 1998, season_uuids: [season.uuid] };
+		const item = readWork('neodb', season)!;
+		expect(classifySeason(item, season, show)).toMatchObject({ category: 'anime', total: 3, year: 0 });
+		for (const change of [{ sensitive: true }, { genre: ['reality'] }, { season_uuids: [] }, { uuid: season.uuid }]) {
+			expect(classifySeason(item, season, { ...show, ...change })).toBeNull();
+		}
+	});
+
+	test('ignores running counts and placeholders', () => {
+		const subject = { type: 2, nsfw: false, id: 899, name_cn: '名侦探柯南', total_episodes: 1350 };
+		expect(readWork('bangumi', subject)?.total).toBe(0);
+		expect(readWork('bangumi', { ...subject, eps: 1230, infobox: [{ key: '话数', value: '*' }] })?.total).toBe(0);
 	});
 });

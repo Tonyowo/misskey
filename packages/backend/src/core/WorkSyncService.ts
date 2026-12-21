@@ -18,7 +18,7 @@ import type { Provider, WorkRetry } from '@/models/WorkSync.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import { workSearchText } from '@/misc/community-works.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
-import { compatibleEdition, supplementMedia, titleSeason, workDetails } from '@/misc/work-details.js';
+import { compatibleEdition, supplementMedia, workDetails } from '@/misc/work-details.js';
 import { creditSources, readRelatedSubjects, readStaff, readStaffFull, readVolumes, readVolumeDetail } from '@/misc/work-relations.js';
 import type { Credit } from '@/misc/work-relations.js';
 import { replaceWorkCredits } from '@/misc/work-full-credits.js';
@@ -27,7 +27,7 @@ import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
-import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
+import { classifySeason, discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
@@ -70,7 +70,7 @@ export function verifiedPair(item: Item | MiCommunityWork, other: MiCommunityWor
 	const explicit = item.bangumiRef != null && item.bangumiRef === other.sourceUrl ||
 		other.bangumiRef != null && other.bangumiRef === item.sourceUrl;
 	return explicit && item.category === 'anime' && item.year > 0 && item.total > 0 &&
-		item.year === other.year && item.total === other.total && titleSeason(item.title)?.[0] === titleSeason(other.title)?.[0] &&
+		item.year === other.year && item.total === other.total &&
 		compatibleEdition(item, other);
 }
 
@@ -155,6 +155,19 @@ export class WorkSyncService {
 		return data;
 	}
 
+	private async resolveSeason(item: Item, data: unknown, shows: Map<string, unknown>, retry = false) {
+		const id = record(data).parent_uuid;
+		if (item.category !== 'tv' || typeof id !== 'string' || !/^[A-Za-z0-9]{22}$/.test(id)) return item;
+		if (!shows.has(id)) {
+			if (shows.size >= 4) return null;
+			await setTimeout(350);
+			shows.set(id, await this.json('https://neodb.social/api/tv/' + id).catch(() => null));
+		}
+		const show = shows.get(id);
+		if (retry && !show) throw new Error('Series metadata unavailable');
+		return classifySeason(item, data, show);
+	}
+
 	public async canRestore(sourceUrl: string) {
 		const provider = sourceUrl.startsWith('https://bgm.tv/') ? 'bangumi' : 'neodb';
 		const item = readWork(provider, await this.detail(provider, sourceUrl));
@@ -172,14 +185,15 @@ export class WorkSyncService {
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
 		const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, order: { id: 'DESC' } });
 		const candidates = new Map<string, Item>();
+		const shows = new Map<string, unknown>();
 		for (const value of result.data.slice(0, 12)) {
 			const item = readWork(provider, value);
 			if (!item || !inCatalogue(item.category) || promotionalTitle(item.title)) continue;
 			if (!matchesWorkTerm(title, item) && !words.every(word => matchesWorkTerm(word, item))) continue;
 			if (year && item.year !== year && !item.title.includes(String(year)) && !item.aliases.includes(String(year))) continue;
-			const category = publicCategory(meta, item.category);
-			if (!category || reservedTopic(meta, item.tag) || (filter && category.id !== filter)) continue;
-			candidates.set(item.sourceUrl, item);
+			const resolved = await this.resolveSeason(item, value, shows);
+			if (!resolved || !publicCategory(meta, resolved.category) || reservedTopic(meta, resolved.tag) || (filter && resolved.category !== filter)) continue;
+			candidates.set(resolved.sourceUrl, resolved);
 		}
 		const items = [...candidates.values()];
 		if (!items.length) return [];
@@ -465,7 +479,8 @@ export class WorkSyncService {
 		if (!inCatalogue(candidate.category)) return null;
 		if (!await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
 		const data = await this.detail(provider, sourceUrl);
-		const item: Item | null = readWork(provider, data);
+		const parsed = readWork(provider, data);
+		const item: Item | null = parsed && await this.resolveSeason(parsed, data, new Map());
 		if (!item || admissionIssue(item) || item.sourceUrl !== sourceUrl || item.category !== candidate.category || item.tag !== candidate.tag ||
 			(candidate.year && item.year && candidate.year !== item.year)) return null;
 		const fullStaff = this.collectPeople ? await this.relations(item, data) : undefined;
@@ -546,6 +561,7 @@ export class WorkSyncService {
 		});
 		const feed = discoveryFeed(row.provider, row.cursor);
 		const parents = new Map<string, string>();
+		const shows = new Map<string, unknown>();
 		const candidates: string[] = [];
 		if (row.enabled) {
 			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { interestCategories: true } });
@@ -557,6 +573,7 @@ export class WorkSyncService {
 					for (const id of trendingShows(data, row.cursor)) {
 						await setTimeout(350);
 						const show = await this.json('https://neodb.social/api/tv/' + id).catch(() => null);
+						shows.set(id, show);
 						if (!show) break;
 						for (const url of trendingSeasons(id, show)) {
 							parents.set(url, id);
@@ -612,14 +629,17 @@ export class WorkSyncService {
 				const data = await this.detail(row.provider, source);
 				pending.delete(source);
 				if (record(data).nsfw === true || record(data).sensitive === true) blocked.push(source);
-				const item = readWork(row.provider, data);
+				let item = readWork(row.provider, data);
 				responses.set(source, data);
 				const parent = context.kind === 'ranking' ? context.parent ?? parents.get(source) : parents.get(source);
+				if (item && row.enabled && (!parent || record(data).parent_uuid === parent)) {
+					item = await this.resolveSeason(item, data, shows, true);
+				}
 				if (!item || item.sourceUrl !== source || !inCatalogue(item.category) ||
 					(context.kind === 'refresh' ? promotionalTitle(item.title) : admissionIssue(item)) ||
 					(parent && record(data).parent_uuid !== parent) ||
 					(context.kind === 'keyword' && !matchesWorkTerm(context.term, item)) ||
-					(context.kind === 'ranking' && (item.category !== context.category || !item.year || !item.cover || (context.year && item.year !== context.year)))) {
+					(context.kind === 'ranking' && ((item.category !== context.category && !(context.category === 'tv' && item.category === 'anime' && parent)) || !item.year || !item.cover || (context.year && item.year !== context.year)))) {
 					report.skipped++;
 					continue;
 				}
@@ -701,6 +721,8 @@ export class WorkSyncService {
 				};
 				if (previous) {
 					for (const key of previous.lockedFields) Object.assign(fields, { [key]: previous[key] });
+					if (previous.lockedFields.includes('year')) fields.releaseDate = previous.releaseDate;
+					if (fields.total && fields.total < previous.episodes) fields.total = previous.total;
 					const searchText = workSearchText({ ...fields, characters: previous.characters });
 					const changed = await works.update({ id: previous.id, visible: true }, { ...fields, searchText });
 					if (changed.affected) {

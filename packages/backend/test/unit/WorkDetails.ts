@@ -63,3 +63,16 @@ describe('linked catalogue details', () => {
 		expect(supplementMedia('手工资料', '历史记录')).toBe('手工资料');
 	});
 });
+
+describe('series identity', () => {
+	test('matches equivalent season numbers and never crosses parts or cuts', () => {
+		const third = work({ title: '进击的巨人 第三季' });
+		expect(compatibleEdition(third, work({ title: '进击的巨人 第 3 季' }))).toBe(true);
+		for (const suffix of [' Part.2', ' 第2部分', ' 特别篇', ' 剧场版', ' 前篇', ' 后篇']) {
+			expect(compatibleEdition(third, work({ title: third.title + suffix }))).toBe(false);
+		}
+		expect(compatibleEdition(work({ title: '星海最终季 Part.2' }), work({ title: '星海最终季 第2部分', mediaInfo: '季：4' }))).toBe(true);
+		expect(compatibleEdition(work({ title: '星海最终季 前篇' }), work({ title: '星海最终季 后篇' }))).toBe(false);
+		expect(compatibleEdition(work({ title: '三体', mediaInfo: '地区：CN' }), work({ title: '三体 第一季', mediaInfo: '地区：US' }))).toBe(false);
+	});
+});

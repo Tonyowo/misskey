@@ -1023,7 +1023,7 @@ describe('community upgrade', () => {
 	test('discovers verified seasons during a search outage and rejects a mismatched series', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const category = { id: 'tv', parent: '', name: '剧集', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
-		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category, { ...category, id: 'anime', name: '动画' }] }, rootUser)).status).toBe(204);
 		const repo = db.getRepository(MiWorkSync);
 		const show = { type: 'TVShow', uuid: 'S'.repeat(22) };
 		const seasons = ['K', 'L', 'M'].map(c => c.repeat(22));
@@ -1032,7 +1032,7 @@ describe('community upgrade', () => {
 			async send(url: string) {
 				if (url.includes('/search?')) throw new Error('unavailable');
 				if (url.includes('/trending/')) return { json: async () => [show] };
-				if (url.endsWith(show.uuid)) return { json: async () => ({ ...show, season_uuids: seasons }) };
+				if (url.endsWith(show.uuid)) return { json: async () => ({ ...show, genre: ['animation'], season_uuids: seasons }) };
 				const uuid = seasons.find(id => url.endsWith(id));
 				if (first && uuid === seasons[2]) throw new Error('timeout');
 				return { json: async () => ({
@@ -1044,7 +1044,7 @@ describe('community upgrade', () => {
 		try {
 			await repo.insert({ provider: 'neodb', cursor: 2, enabled: true, hours: 2, keywords: '海风', nextRun: new Date(0), revision: randomUUID() });
 			await service.run();
-			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
+			expect((await api('works/search', { query: '海风剧集', category: 'anime' })).body.map(w => w.title)).toEqual(['海风剧集K']);
 			const row = await repo.findOneByOrFail({ provider: 'neodb' });
 			expect(row.cursor).toBe(3);
 			expect(row.history[0]).toMatchObject({ added: 1, failed: 2, skipped: 1 });
@@ -1053,7 +1053,7 @@ describe('community upgrade', () => {
 			await repo.update({ provider: 'neodb' }, { nextRun: new Date(0) });
 			await service.run();
 			expect((await repo.findOneByOrFail({ provider: 'neodb' })).history[0]).toMatchObject({ added: 0, skipped: 1, retry: [] });
-			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
+			expect((await api('works/search', { query: '海风剧集', category: 'anime' })).body.map(w => w.title)).toEqual(['海风剧集K']);
 		} finally {
 			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [seasons.map(id => 'https://neodb.social/tv/season/' + id)]);
 			await repo.delete({ provider: 'neodb' });

@@ -116,6 +116,10 @@ export function releaseDay(value: unknown): string {
 	return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : '';
 }
 
+function animated(genre: unknown) {
+	return Array.isArray(genre) && genre.some(value => typeof value === 'string' && /^(?:animation|anime|动画|動畫|アニメ)$/iu.test(value.trim()));
+}
+
 export function readWork(provider: Provider, input: unknown) {
 	const row = record(input);
 	const bgm = provider === 'bangumi';
@@ -135,7 +139,7 @@ export function readWork(provider: Provider, input: unknown) {
 		const media = typeof row.type === 'string' && neoMedia.get(row.type);
 		if (!media) return null;
 		sourceUrl = 'https://neodb.social/' + media.path + '/' + row.uuid;
-		category = media.category === 'tv' && Array.isArray(row.genre) && row.genre.some(value => typeof value === 'string' && /^(?:animation|anime|动画|動畫|アニメ)$/iu.test(value.trim())) ? 'anime' : media.category;
+		category = media.category === 'tv' && animated(row.genre) ? 'anime' : media.category;
 	}
 
 	const original = clean(bgm ? row.name : row.title, 120);
@@ -151,7 +155,11 @@ export function readWork(provider: Provider, input: unknown) {
 	const date = (bgm ? [row.date] : [row.year, row.release_date, row.pub_year, row.release_year])
 		.map(value => String(value ?? '')).find(value => /^[1-9]\d{3}(?:-|$)/.test(value)) ?? '';
 	const year = /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : 0;
-	const count = category === 'anime' || category === 'tv' ? (bgm ? row.eps : row.episode_count) : 0;
+	// Bangumi total_episodes may include specials, future placeholders or a running count.
+	// A star in the infobox explicitly leaves the final regular count undecided.
+	const unknown = bgm && Array.isArray(row.infobox) && row.infobox.some(entry =>
+		record(entry).key === '话数' && record(entry).value === '*');
+	const count = !unknown && (category === 'anime' || category === 'tv') ? (bgm ? row.eps : row.episode_count) : 0;
 	const total = typeof count === 'number' && Number.isInteger(count) && count > 0 && count <= 9999 ? count : 0;
 	return {
 		sourceUrl, title, tag, category, year, releaseDate: releaseDay(bgm ? row.date : row.release_date), total, cover, mediaInfo: mediaDetails(row, category, bgm),
@@ -217,4 +225,18 @@ export function trendingSeasons(id: string, data: unknown): string[] {
 	const show = record(data);
 	if (show.type !== 'TVShow' || show.uuid !== id || show.sensitive || show.nsfw || !Array.isArray(show.season_uuids)) return [];
 	return show.season_uuids.filter(validUuid).slice(-3).reverse().map(uuid => 'https://neodb.social/tv/season/' + uuid);
+}
+
+// Only inherit the medium from a reciprocal series link. Never copy series
+// dates, episode counts, titles or descriptions onto an individual season.
+export function classifySeason(item: NonNullable<ReturnType<typeof readWork>>, data: unknown, parent: unknown) {
+	const season = record(data);
+	const show = record(parent);
+	if (item.category !== 'tv' || season.type !== 'TVSeason' || !validUuid(season.parent_uuid)) return item;
+	if (!validUuid(season.uuid) || show.type !== 'TVShow' || show.uuid !== season.parent_uuid ||
+		!Array.isArray(show.season_uuids) || !show.season_uuids.includes(season.uuid)) return null;
+	if (show.sensitive || show.nsfw) return null;
+	if (animated(show.genre)) return { ...item, category: 'anime' };
+	if (Array.isArray(show.genre) && show.genre.some(value => typeof value === 'string' && /^(reality|真人秀|综艺)$/i.test(value.trim()))) return null;
+	return item;
 }
