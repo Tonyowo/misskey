@@ -1262,6 +1262,48 @@ describe('community upgrade', () => {
 		expect((await get({ workId: one.workId })).items).toHaveLength(0);
 	});
 
+	test('catalogue keeps scores, threads, essays and watch progress separate across seasons and split parts', async () => {
+		const viewer = await signup();
+		const peer = await signup();
+		const tags = ['星舟第一季', '星舟第二季', '星舟第三季', '星舟第三季下篇'];
+		const works = tags.map(tag => ({ tag, characters: [], episodes: 10, description: '' }));
+		const category = { id: 'anime', parent: '', name: '动画', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false, works };
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		const list = (await api('works/search', { query: '星舟' })).body;
+		const ids = tags.map(tag => list.find(w => w.tag === tag)!.id);
+		expect(new Set(ids).size).toBe(4);
+		const watch = (key: string, watched: number) => api('i/registry/set', { scope: ['client', 'community', 'watchlist'], key, value: { watched } }, viewer);
+		const ratings = async (workId: string) => (await api('works/ratings', { workId }, peer)).body;
+		const entry = { status: 'doing', spoiler: false, version: null } as const;
+		for (const [i, workId] of ids.entries()) {
+			const tag = tags[i];
+			expect((await api('works/rate', { ...entry, workId, score: i + 6, review: tag }, viewer)).status).toBe(200);
+			await watch(tag, i + 1);
+			await post(viewer, { text: '独立长评 ' + i + '\n#酷评长评 #' + tag });
+		}
+		const [first, second] = ids;
+		const reviewId = (await ratings(first)).reviews[0].reviewId;
+		const reply = { reviewId, action: 'reply', replyId: randomUUID(), body: '第一季的回复' } as const;
+		expect((await api('works/interact', { ...reply, workId: second }, peer)).status).toBe(400);
+		expect((await api('works/interact', { ...reply, workId: first }, peer)).status).toBe(204);
+		expect((await api('works/replies', { workId: first, reviewId }, viewer)).body).toHaveLength(1);
+		const version = (await api('works/library', { workId: first }, viewer)).body.items[0].version;
+		const edit = await api('works/rate', { ...entry, version, workId: first, score: 10, review: '重看第一季' }, viewer);
+		expect((await ratings(first)).average).toBe(10);
+		expect((await api('works/rate', { ...entry, version: edit.body.version, workId: first, score: 0, review: '' }, viewer)).status).toBe(200);
+		await watch(tags[0], 9);
+		expect((await ratings(first)).count).toBe(0);
+		const calendar = (await api('works/calendar', {}, viewer)).body.items;
+		expect((await api('works/calendar', {}, peer)).body.items).toHaveLength(0);
+		for (const [i, workId] of ids.entries()) {
+			expect(calendar.find(row => row.id === workId)?.watched).toBe(i === 0 ? 9 : i + 1);
+			if (i) expect(await ratings(workId)).toMatchObject({ average: i + 6, count: 1, reviews: [{ review: tags[i] }] });
+			const essays = await api('notes/search-by-tag', { query: [['酷评长评', tags[i]]], publicOnly: true, reply: false, renote: false }, peer);
+			expect(essays.body.map(note => note.text)).toEqual(['独立长评 ' + i + '\n#酷评长评 #' + tags[i]]);
+		}
+	});
+
 	test('calendar separates schedules, confirmed episodes, private bells and read receipts', async () => {
 		const user = await signup({ username: 'calendarreader' });
 		const load = async () => (await api('works/calendar', {}, user)).body;
