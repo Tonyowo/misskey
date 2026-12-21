@@ -95,15 +95,22 @@ import { $i } from '@/i.js';
 const XEvents = defineAsyncComponent(() => import('./explore.events.vue'));
 const props = defineProps<{ initialTab?: string }>();
 const router = useRouter();
+const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const headerActions = computed(() => sidebarSearch.value ? [] : [{
 	icon: 'ti ti-search',
 	text: i18n.ts.search,
-	handler: () => router.push('/search'),
+	handler: search,
 }]);
 
 const communityHome = inject('communityHome', ref(false));
 const mobileLayout = inject('communityMobileLayout', ref(false));
+
+function search() {
+	if (mobileLayout.value && communityHome.value) openSearch();
+	else router.push('/search');
+}
+
 const layout = i18n.ts._communityLayout;
 const people = computed(() => [
 	{ key: 'users', title: i18n.ts._community.explorePeople, icon: 'ti ti-user-search' },
@@ -200,7 +207,7 @@ const events = computed(() => section.value === 'events');
 function eventMenu(ev: MouseEvent) {
 	os.popupMenu([
 		{ type: 'link', text: i18n.ts.announcements, to: '/announcements' },
-		{ type: 'link', text: i18n.ts.search, to: '/search' },
+		{ text: i18n.ts.search, action: search },
 	], ev.currentTarget as HTMLElement);
 }
 
@@ -218,7 +225,7 @@ function peerMenu(ev: PointerEvent) {
 			expanded.value = !expanded.value;
 			tab.value = 'users';
 		} },
-		{ type: 'link', text: i18n.ts.search, to: '/search' },
+		{ text: i18n.ts.search, action: search },
 		{ text: i18n.ts._community.topic, action: () => { tab.value = 'topics'; } },
 	], ev.currentTarget ?? ev.target);
 }

@@ -30,3 +30,16 @@ export function saveSearch(account: string | undefined, session?: string) {
 		// Private browsing can deny history writes. Searching must still work.
 	}
 }
+
+// Bind a submitted term to this navigation only. Never put private queries in the URL.
+const pending = new WeakMap<object, string>();
+
+export function stageSearch(route: object, term: string) {
+	pending.set(route, term);
+}
+
+export function takeSearch(route: object) {
+	const term = pending.get(route);
+	pending.delete(route);
+	return term;
+}

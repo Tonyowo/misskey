@@ -4,7 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :style="chatBounds" :class="[$style.root, { [$style.home]: communityHome, [$style.chat]: mobileChat, '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
+<XQuickSearch v-if="searchOpen" mobile :tags="[]" @cancel="cancelSearch" @navigate="navigateSearch"/>
+<div :inert="searchOpen" :style="chatBounds" :class="[$style.root, { [$style.home]: communityHome, [$style.chat]: mobileChat, '_forceShrinkSpacer': deviceKind === 'smartphone' }]">
 	<XTitlebar v-if="prefer.r.showTitlebar.value" style="flex-shrink: 0;"/>
 
 	<div :class="$style.nonTitlebarArea">
@@ -37,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent, useTemplateRef, provide, shallowRef, onBeforeUnmount, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
+import XQuickSearch from './_common_/quick-search.vue';
 import XCommon from './_common_/common.vue';
 import type { entities } from 'misskey-js';
 import type { PageMetadata } from '@/page.js';
@@ -147,6 +149,39 @@ provide('topicRail', computed(() => showWidgetsSide.value && communityHome.value
 provide('kupingRail', computed(() => showWidgetsSide.value && isKuping.value && prefer.r.communitySidebar.value));
 provide('communityHotPage', computed(() => mainRouter.currentRoute.value.path === '/explore' && hotPage.value));
 provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value && mainRouter.currentRoute.value.path !== '/search'));
+const searchOpen = ref(false);
+let searchTrigger: HTMLElement | null = null;
+
+provide('openCommunitySearch', () => {
+	if (searchOpen.value) return;
+	searchTrigger = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+	window.history.pushState({ ...window.history.state, quickSearch: true, fromApp: true }, '');
+	searchOpen.value = true;
+});
+
+function cancelSearch() {
+	if (window.history.state?.quickSearch) window.history.back();
+	else searchOpen.value = false;
+}
+
+function navigateSearch(path: string) {
+	searchOpen.value = false;
+	mainRouter.replaceByPath(path);
+}
+
+function restoreSearch() {
+	if (!searchOpen.value) return;
+	searchOpen.value = false;
+	const trigger = searchTrigger;
+	requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+}
+
+window.addEventListener('popstate', restoreSearch);
+onBeforeUnmount(() => window.removeEventListener('popstate', restoreSearch));
+watch(isMobile, mobile => {
+	if (!mobile && searchOpen.value) cancelSearch();
+});
+
 const widgetsShowing = ref(false);
 watch(showWidgetsSide, visible => {
 	if (visible) widgetsShowing.value = false;

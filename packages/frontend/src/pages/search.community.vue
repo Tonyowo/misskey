@@ -123,7 +123,7 @@ import { i18n } from '@/i18n.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { randomId } from '@/utility/random-id.js';
-import { readSearch, saveSearch } from '@/utility/search-session.js';
+import { readSearch, saveSearch, takeSearch } from '@/utility/search-session.js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { topicBoards, topicNames } from '@/utility/community-topics.js';
@@ -153,7 +153,7 @@ const tabs = computed(() => [
 	{ key: 'works', title: i18n.ts._kuping.name },
 ]);
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
-const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');
+const { items, enabled, failed, refresh, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');
 const router = useRouter();
 const rail = inject<Ref<HTMLDivElement | null> | null>('communitySearchRail', null);
 const active = ref(true);
@@ -229,6 +229,8 @@ let visit: string | undefined;
 function activateSearch() {
 	if (!canSave()) return;
 	if (visit && window.history.state?.searchVisit === visit && applied.value) return;
+	refresh();
+	const incoming = takeSearch(router.current);
 	const keepSeed = !visit && seed;
 	const saved = restore();
 	if (visit && window.history.state?.searchVisit === visit && !window.history.state?.communitySearch) return;
@@ -238,6 +240,13 @@ function activateSearch() {
 		window.history.replaceState({ ...window.history.state, searchVisit: visit }, '');
 	} catch {
 		// No persistent fallback when history is unavailable.
+	}
+	if (incoming) {
+		tab.value = 'all';
+		filter.value = 'latest';
+		submit(incoming);
+		saveSearch($i?.id, session.value);
+		return;
 	}
 	if (keepSeed) return;
 	input.value = query.value = saved?.term ?? '';

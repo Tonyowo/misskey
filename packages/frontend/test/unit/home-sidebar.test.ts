@@ -12,6 +12,7 @@ import { i18n } from '@/i18n.js';
 
 const { getUsers, getTrends } = vi.hoisted(() => ({ getUsers: vi.fn(), getTrends: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: getUsers, misskeyApiGet: getTrends }));
+vi.mock('@/router.js', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/i.js', () => ({ $i: { id: 'viewer', mutedWords: [], hardMutedWords: [] } }));
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: () => false }));
 vi.mock('@/composables/use-note-capture.js', () => ({ useNoteCapture: () => ({ subscribe: vi.fn() }) }));
@@ -44,6 +45,26 @@ afterEach(() => {
 });
 
 describe('community home sidebar', () => {
+	test('quick search opens in place and removes only the selected recent term', async () => {
+		getUsers.mockResolvedValue([]);
+		const key = 'communityHistory:viewer:searches';
+		localStorage.setItem(key, JSON.stringify({ enabled: true, items: ['first', 'second'].map(value => ({ value, time: 1 })) }));
+		try {
+			const view = render(HomeSidebar, options);
+			const field = view.getByRole('searchbox');
+			field.focus();
+			await nextTick();
+			await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' first' }));
+			expect(view.queryByText('first')).toBeNull();
+			expect(view.getByText('second')).toBeTruthy();
+			await fireEvent.keyDown(field, { key: 'Escape' });
+			expect(view.queryByText('second')).toBeNull();
+			expect(document.activeElement).toBe(field);
+		} finally {
+			localStorage.removeItem(key);
+		}
+	});
+
 	test('retains follow state across batches, including the last incomplete batch', async () => {
 		getUsers.mockImplementation(async endpoint => endpoint === 'hashtags/discover' ? [{ tag: '春の旅', authors: 4, posts: 6 }] : endpoint === 'i/registry/get-all' ? { 'tag:art': 'art' } : ['alice', 'bob', 'carol', 'dave'].map(username => ({ user: { id: username, username, host: null }, tag: null, note: null })));
 		getTrends.mockResolvedValue([{ tag: '春の旅', usersCount: 4 }]);
@@ -126,7 +147,8 @@ describe('community home sidebar', () => {
 		const view = render(HomeSidebar, options);
 		await nextTick();
 		expect(view.queryByRole('button', { name: i18n.ts._communityGrowth.next })).toBeNull();
-		for (const href of ['/search', '/explore#topics', '/explore#users']) {
+		expect(view.getByRole('searchbox')).toBeTruthy();
+		for (const href of ['/explore#topics', '/explore#users']) {
 			expect(view.container.querySelector('a[href="' + href + '"]')).toBeTruthy();
 		}
 	});

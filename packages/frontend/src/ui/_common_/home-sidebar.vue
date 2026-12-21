@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
-	<MkA v-if="!embedded && !searching" to="/search" :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i>{{ i18n.ts._communityLayout.searchHint }}</MkA>
+	<XQuickSearch v-if="!embedded && !searching" :tags="trends.map(row => row.tag)"/>
 	<section v-if="reading && author" class="_panel" :class="$style.panel">
 		<header><strong>{{ i18n.ts.author }}</strong></header>
 		<div :class="$style.author">
@@ -110,6 +110,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XQuickSearch from './quick-search.vue';
 import XHotWorks from '@/pages/explore.hot-works.vue';
 import { computed, inject, ref, shallowRef, watch } from 'vue';
 import { userPage } from '@@/js/user.js';
@@ -246,21 +247,10 @@ watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 	gap: 16px;
 }
 
-.search, .topic, .author, .author > a, .panel header {
+.topic, .author, .author > a, .panel header {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-}
-
-.search {
-	border-radius: 999px;
-	padding-inline: 18px;
-	min-height: 45px;
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	background: var(--MI_THEME-panel);
-	font-size: .95rem;
-
-	i { font-size: 16px; }
 }
 
 .panel {

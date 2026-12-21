@@ -41,7 +41,7 @@ export function useCommunityHistory(userId: string | undefined, kind: HistoryKin
 	onBeforeUnmount(() => window.removeEventListener('storage', changed));
 
 	return {
-		items, enabled, failed,
+		items, enabled, failed, refresh,
 		add: (value: string) => sync(store => store.add(value)),
 		remove: (value: string) => sync(store => store.remove(value)),
 		removeEntries: (entries: readonly HistoryEntry[]) => sync(store => store.removeEntries(entries)),

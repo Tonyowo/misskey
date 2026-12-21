@@ -148,6 +148,7 @@ const src = computed<TimelinePageSrc>({
 });
 // The recommendation tab never replaces the account's stored timeline.
 const mobileLayout = inject('communityMobileLayout', ref(false));
+const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const featured = computed(() => !!$i && selectable.value && props.initialFeed === 'featured');
 const selectable = computed(() => mobileLayout.value || prefer.r.communityDesktopNavigation.value);
@@ -378,7 +379,7 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 	const search = {
 		icon: 'ti ti-search',
 		text: i18n.ts.search,
-		handler: () => router.push('/search'),
+		handler: () => mobileLayout.value && communityHome.value ? openSearch() : router.push('/search'),
 	};
 	if (communityHome.value) return sidebarSearch.value ? [] : [search];
 	const options: PageHeaderItem = {
