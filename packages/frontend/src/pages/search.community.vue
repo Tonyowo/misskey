@@ -55,32 +55,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</details>
 		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
 		<template v-else>
-			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
-				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
-					<strong :class="$style.grow">{{ labels.recent }}</strong>
+					<strong :class="$style.grow"><i class="ti ti-history" aria-hidden="true"></i> {{ labels.recent }}</strong>
 					<button class="_textButton" :disabled="!items.length && !failed" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
 				</div>
 				<div v-if="items.length" :class="$style.chips">
-					<span v-for="item in items" :key="item.value" :class="$style.row">
+					<span v-for="item in expanded ? items : items.slice(0, 6)" :key="item.value" :class="$style.row">
 						<button class="_button _nowrap" @click="submit(item.value)">{{ item.value }}</button>
 						<button class="_button" :aria-label="i18n.ts.remove + ' ' + item.value" @click="remove(item.value)"><i class="ti ti-x" aria-hidden="true"></i></button>
 					</span>
 				</div>
-				<label><input type="checkbox" :checked="enabled" @change="toggle"/> {{ labels.saveSearches }}</label>
-				<small>{{ labels.recentHint }}</small>
+				<button v-if="items.length > 6" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
+				<MkSwitch :modelValue="enabled" :ariaLabel="labels.saveSearches" @update:modelValue="toggle">
+					{{ labels.saveSearches }}
+					<template #caption>{{ labels.recentHint }}</template>
+				</MkSwitch>
 			</section>
-			<section class="_panel _gaps" :class="$style.panel">
-				<strong><i class="ti ti-flame" aria-hidden="true"></i> {{ labels.trending }}</strong>
+			<section class="_panel _gaps_s" :class="$style.panel">
+				<div :class="$style.row">
+					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ $i ? labels.hot : labels.trending }}</strong>
+					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+				</div>
+				<small v-if="$i && tags.length">{{ labels.basis }}</small>
 				<MkLoading v-if="loading"/>
 				<MkError v-else-if="error" @retry="trends"/>
-				<div v-else-if="tags.length" :class="$style.chips">
-					<MkA v-for="tag in tags" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+				<div v-else-if="tags.length" :class="$style.ranks">
+					<button v-for="(tag, index) in tags" :key="tag" class="_button" @click="searchTrend(tag)">
+						<b>{{ index + 1 }}</b><span class="_nowrap">{{ tag }}</span>
+						<small v-if="counts.has(tag)">{{ i18n.tsx._communitySearch.volume({ n: counts.get(tag)! }) }}</small>
+						<i v-else class="ti ti-chevron-right" aria-hidden="true"></i>
+					</button>
 				</div>
 				<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
+			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
+				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 		</template>
 		<button v-if="instance.federation !== 'none' && (notesSearchAvailable || usersSearchAvailable)" class="_textButton" :class="$style.advanced" @click="emit('advanced', input)"><i class="ti ti-adjustments" aria-hidden="true"></i> {{ labels.advanced }}</button>
 	</div>
@@ -94,6 +105,7 @@ import * as os from '@/os.js';
 import { instance } from '@/instance.js';
 import { lang } from '@@/js/config.js';
 import XResults from './search.results.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import feed from './community-feed.module.scss';
 import MkInfo from '@/components/MkInfo.vue';
@@ -105,15 +117,18 @@ import { randomId } from '@/utility/random-id.js';
 import { readSearch, saveSearch } from '@/utility/search-session.js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { normalizeQuery } from '@/utility/community-history.js';
-import { topicNames, topicPath } from '@/utility/community-topics.js';
+import { topicBoards, topicNames } from '@/utility/community-topics.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchTopicTrends } from '@/utility/topic-trends.js';
 
 const props = defineProps<{ initialQuery?: string }>();
 const emit = defineEmits<{ advanced: [query: string] }>();
 const labels = i18n.ts._communitySearch;
 const covers = useTopicCovers();
+const expanded = ref(false);
+const counts = shallowRef(new Map<string, number>());
 const field = useTemplateRef('field');
 
 function clearInput() {
@@ -124,9 +139,9 @@ function clearInput() {
 const tabs = computed(() => [
 	{ key: 'all', title: labels.all },
 	...notesSearchAvailable.value ? [{ key: 'notes', title: i18n.ts.notes }] : [],
-	...usersSearchAvailable.value ? [{ key: 'users', title: i18n.ts.users }] : [],
 	{ key: 'topics', title: i18n.ts._community.topic },
-	{ key: 'works', title: i18n.ts._communityWorks.works },
+	...usersSearchAvailable.value ? [{ key: 'users', title: i18n.ts.users }] : [],
+	{ key: 'works', title: i18n.ts._kuping.name },
 ]);
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
 const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');
@@ -145,9 +160,9 @@ function restore() {
 	return canSave() && enabled.value && !failed.value ? readSearch($i?.id, items.value, tabs.value) : null;
 }
 
-const seed = normalizeQuery(props.initialQuery ?? '');
+const seed = normalizeQuery(props.initialQuery ?? '').slice(0, 100);
 const initial = seed ? null : restore();
-const tab = ref(initial?.tab ?? (seed && notesSearchAvailable.value ? 'notes' : 'all'));
+const tab = ref(initial?.tab ?? 'all');
 const filter = ref<SearchFilter>(initial?.filter ?? 'latest');
 const input = ref(seed || initial?.term || '');
 const query = ref(input.value);
@@ -231,7 +246,7 @@ const error = ref(false);
 const suggestions = computed(() => {
 	const term = normalizeQuery(input.value).toLowerCase();
 	if (!term || term === query.value.toLowerCase()) return [];
-	const words = [...items.value.map(item => item.value), ...tags.value.map(tag => '#' + tag)];
+	const words = [...(enabled.value ? items.value.map(item => item.value) : []), ...tags.value.map(tag => '#' + tag)];
 	return [...new Set(words.filter(word => word.toLowerCase().includes(term)))].slice(0, 5);
 });
 
@@ -246,17 +261,33 @@ watch(input, value => {
 function submit(value: string) {
 	const term = normalizeQuery(value);
 	if (!term) return;
+	if (term.length > 100) {
+		os.toast(i18n.ts.tooLong);
+		return;
+	}
+	if (query.value !== term) filter.value = 'latest';
 	field.value?.blur();
 	input.value = query.value = term;
 	revision.value++;
 	add(term);
 }
 
+function searchTrend(tag: string) {
+	tab.value = 'all';
+	submit(tag);
+}
+
 async function trends() {
 	loading.value = true;
 	error.value = false;
 	try {
-		tags.value = topicNames((await fetchTopicTrends()).map(item => item.tag));
+		if ($i) {
+			const rows = topicBoards(await misskeyApi('hashtags/discover', {}), []).hot.filter(row => row.tag.length <= 100).slice(0, 10);
+			counts.value = new Map(rows.map(row => [row.tag, row.posts]));
+			tags.value = rows.map(row => row.tag);
+		} else {
+			tags.value = topicNames((await fetchTopicTrends()).map(item => item.tag)).filter(tag => tag.length <= 100).slice(0, 10);
+		}
 	} catch {
 		error.value = true;
 	} finally {
@@ -371,7 +402,13 @@ void trends();
 }
 
 .panel {
-	padding: 16px;
+	padding: 12px 18px;
+	box-shadow: var(--home-shadow);
+
+	strong i { color: var(--MI_THEME-accent); margin-inline-end: 5px; font-size: 1.15em; }
+	> .row { min-height: 38px; }
+	> .row button { min-height: 38px; }
+	.refresh { width: 38px; color: var(--MI_THEME-fgTransparentWeak); }
 
 	small {
 		opacity: .75;
@@ -400,5 +437,25 @@ void trends();
 			padding: 10px;
 		}
 	}
+}
+
+.ranks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 24px;
+	button {
+		display: flex;
+		align-items: center;
+		min-height: 47px;
+		gap: 8px;
+		text-align: start;
+		border-radius: 10px;
+		&:hover { background: var(--MI_THEME-bg); }
+		b { flex: none; width: 24px; text-align: center; color: var(--MI_THEME-fgTransparentWeak); }
+		&:nth-child(-n+3) b { color: var(--MI_THEME-accent); }
+		span { flex: 1; min-width: 0; }
+		small { flex: none; }
+	}
+	@media (max-width: 620px) { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

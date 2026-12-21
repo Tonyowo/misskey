@@ -728,6 +728,7 @@ describe('community upgrade', () => {
 		expect((await api('works/search', { query: '\0' })).status).toBe(400);
 		expect((await api('works/search', { category: '\0' })).status).toBe(400);
 		expect(result).toHaveLength(1);
+		expect((await api('works/search', { query: '小满 夏天' })).body).toEqual(result);
 		const workId = result[0].id;
 		expect(result[0]).toMatchObject({ tag: 'abc', title: work.title, total: 12, episodes: 2 });
 		expect(result[0]).not.toHaveProperty('searchText');
@@ -2048,7 +2049,8 @@ describe('community upgrade', () => {
 		await post(alice, { text: '#小站发现', localOnly: true, channelId: channel.body.id });
 		const query = [['小站发现'], ['空话题']];
 		const normal = await api('notes/search-by-tag', { query }, bob);
-		expect(normal.body.map(n => n.id)).toContain(directed.id);
+		expect(normal.body.map(n => n.id)).toContain(visible.id);
+		expect(normal.body.map(n => n.id)).not.toContain(directed.id);
 		const discover = await api('notes/search-by-tag', { query, publicOnly: true }, bob);
 		expect(discover.body.map(n => n.id)).toEqual([visible.id]);
 	});

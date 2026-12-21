@@ -46,6 +46,13 @@ test('local discovery filters before pagination while keeping historical convers
 			expect((await api('admin/update-meta', { federation, enableFanoutTimeline }, root)).status).toBe(204);
 		};
 		await setMode('none', false);
+		await api('i/update', { description: 'soralocal' }, local);
+		await api('i/update', { description: 'soralocal' }, root);
+		expect((await api('users/search', { query: 'soralocal', limit: 1 }, reader)).body.map(u => u.id)).toEqual([local.id]);
+		expect((await api('users/search', { query: 'soralocal', offset: 1 }, reader)).body.map(u => u.id)).toEqual([root.id]);
+		await api('i/update', { description: null }, root);
+		expect((await api('users/search', { query: '＠ＳｏｒａＬｏｃａｌ' }, reader)).body.map(u => u.id)).toEqual([local.id]);
+		expect((await api('notes/search', { query: 'soratopic 夏日', searchMode: 'latest' }, reader)).body.map(n => n.id)).toEqual([original.id]);
 		expect((await api('i', {}, root)).body).toMatchObject({ followingCount: 1, followersCount: 0 });
 		expect((await api('users/following', { userId: root.id }, root)).body.map(f => f.followeeId)).toEqual([remote.id]);
 		expect((await api('users/following', { userId: root.id, mutualOnly: true }, root)).body).toEqual([]);

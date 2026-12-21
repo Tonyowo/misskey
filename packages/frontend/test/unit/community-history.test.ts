@@ -58,3 +58,13 @@ test('invalid timestamps cannot break the history list', () => {
 	] }));
 	expect(views.read().items).toEqual([{ value: 'good', time: 1234 }]);
 });
+
+test('search history merges width, spacing and case variants without changing view IDs', () => {
+	const searches = localHistory('account', 'searches');
+	const first = searches.add('Blue Sky').items[0];
+	const entries = searches.add(normalizeQuery(' ＢＬＵＥ   sky ')).items;
+	expect(entries).toEqual([expect.objectContaining({ id: first.id, value: 'BLUE sky' })]);
+	const views = localHistory('account', 'views');
+	views.add('Ab');
+	expect(views.add('ab').items).toHaveLength(2);
+});

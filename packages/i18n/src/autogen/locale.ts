@@ -19837,6 +19837,22 @@ export interface Locale extends ILocale {
     };
     "_communitySearch": {
         /**
+         * 注目の検索ワード
+         */
+        "hot": string;
+        /**
+         * 過去7日間の公開トピックの参加人数・投稿数順
+         */
+        "basis": string;
+        /**
+         * {n}件の投稿
+         */
+        "volume": ParameterizedString<"n">;
+        /**
+         * すべてのカテゴリで検索
+         */
+        "moreScope": string;
+        /**
          * すべて
          */
         "all": string;
@@ -19905,7 +19921,7 @@ export interface Locale extends ILocale {
          */
         "storageError": string;
         /**
-         * 投稿、ユーザー、トピック、グループを検索
+         * 投稿、トピック、ユーザー、作品を検索
          */
         "placeholder": string;
         /**

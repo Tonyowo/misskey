@@ -200,21 +200,19 @@ describe('SearchService', () => {
 	function defineSearchNoteTests(
 		getCtx: () => TestContext,
 		{
-			supportsFollowersVisibility,
 			sinceIdOrder,
 		}: {
-			supportsFollowersVisibility: boolean;
 			sinceIdOrder: 'asc' | 'desc';
 		},
 	) {
 		describe('searchNote', () => {
-			test('filters notes by visibility (followers only visible to followers)', async () => {
+			test('keeps followers-only notes out of discovery even after following', async () => {
 				const ctx = getCtx();
 				const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
 				const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
 
 				const publicNote = await createNote(ctx, author, { text: 'hello public', visibility: 'public' });
-				const followersNote = await createNote(ctx, author, { text: 'hello followers', visibility: 'followers' });
+				await createNote(ctx, author, { text: 'hello followers', visibility: 'followers' });
 
 				const beforeFollow = await ctx.service.searchNote('hello', me, {}, { limit: 10 });
 				expect(beforeFollow.map(note => note.id)).toEqual([publicNote.id]);
@@ -222,10 +220,7 @@ describe('SearchService', () => {
 				await createFollowing(ctx, me, author);
 
 				const afterFollow = await ctx.service.searchNote('hello', me, {}, { limit: 10 });
-				const expectedIds = supportsFollowersVisibility
-					? [followersNote.id, publicNote.id]
-					: [publicNote.id];
-				expect(afterFollow.map(note => note.id).sort()).toEqual(expectedIds.sort());
+				expect(afterFollow.map(note => note.id)).toEqual([publicNote.id]);
 			});
 
 			test('filters out suspended users via base note filtering', async () => {
@@ -548,7 +543,7 @@ describe('SearchService', () => {
 			await cleanupContext(ctx);
 		});
 
-		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: true, sinceIdOrder: 'asc' });
+		defineSearchNoteTests(() => ctx, { sinceIdOrder: 'asc' });
 	});
 
 	describe('meilisearch', () => {
@@ -615,6 +610,6 @@ describe('SearchService', () => {
 			await meilisearch.tasks.waitForTask(clearTask.taskUid);
 		});
 
-		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: false, sinceIdOrder: 'desc' });
+		defineSearchNoteTests(() => ctx, { sinceIdOrder: 'desc' });
 	});
 });

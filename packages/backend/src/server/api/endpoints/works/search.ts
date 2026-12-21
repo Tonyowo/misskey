@@ -41,15 +41,23 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere(`${catalogueCategory('work')} IS NOT NULL`);
 			const term = ps.query?.trim().normalize('NFKC').toLowerCase();
 			if (term) {
-				const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')
-					.where("alt.matchId = work.id AND alt.matchState = 'linked' AND alt.visible = true")
-					.andWhere('(alt.searchText LIKE :term OR alt.castSearch LIKE :term)').getQuery();
-				query.andWhere('(work.searchText LIKE :term OR work.castSearch LIKE :term OR EXISTS ' + linked + ')', { term: '%' + sqlLikeEscape(term) + '%' });
+				const words = [...new Set(term.split(/\s+/u))];
+				for (const [i, word] of (words.length <= 6 ? words : [term]).entries()) {
+					const key = 'term' + i;
+					const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')
+						.where("alt.matchId = work.id AND alt.matchState = 'linked' AND alt.visible = true")
+						.andWhere(`(alt.searchText LIKE :${key} OR alt.castSearch LIKE :${key})`).getQuery();
+					query.andWhere(`(work.searchText LIKE :${key} OR work.castSearch LIKE :${key} OR EXISTS ${linked})`, { [key]: '%' + sqlLikeEscape(word) + '%' });
+				}
+				query.addSelect(`CASE WHEN LOWER(work.title) = :exact OR work.tag = :exact THEN 0
+					WHEN LOWER(work.title) LIKE :prefix THEN 1 WHEN LOWER(work.title) LIKE :contains THEN 2 ELSE 3 END`, 'match_rank')
+					.setParameters({ exact: term, prefix: sqlLikeEscape(term) + '%', contains: '%' + sqlLikeEscape(term) + '%' })
+					.orderBy('match_rank', 'ASC');
 			}
 			if (ps.category) query.andWhere(`${catalogueCategory('work')} = :category`, { category: ps.category });
 			if (ps.featured != null) query.andWhere('work.featured = :featured', { featured: ps.featured });
 
-			const works = await query.orderBy('work.position', 'ASC').addOrderBy('work.id', 'ASC')
+			const works = await query.addOrderBy('work.position', 'ASC').addOrderBy('work.id', 'ASC')
 				.offset(ps.offset).limit(ps.limit).getMany();
 			return scoreWorks(this.db.manager, works);
 		});

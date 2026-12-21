@@ -5,10 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" class="_gaps" :class="$style.results" :aria-label="labels.results">
-	<MkA v-if="mixed && tag && !tags.error && !tags.busy && !topicNames(tags.items).includes(tag)" :to="topicPath(tag)" class="_panel _link" :class="[$style.item, $style.fallback]">
-		<span class="_nowrap"><i class="ti ti-hash" aria-hidden="true"></i> {{ tag }}</span>
-		<span>{{ i18n.ts._community.topic }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
-	</MkA>
 	<div v-if="tab === 'notes' && !topicFeed" class="_gaps_s">
 		<div :class="$style.filters">
 			<button v-for="item in filters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="emit('filter', item.key)">{{ item.title }}</button>
@@ -19,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkError v-else-if="!sections.length && failures.length" @retry="retryFailures"/>
 	<MkResult v-else-if="!sections.length" type="empty" :emptyIcon="topicFeed ? 'ti-messages' : 'ti-search'" :text="topicFeed ? i18n.ts.noNotes : labels.empty">
 		<MkButton v-if="!topicFeed && tab === 'notes' && filter !== 'latest'" rounded :class="$style.retry" @click="emit('filter', 'latest')">{{ i18n.ts._viewFeedback.fresh }}</MkButton>
+		<button v-if="!mixed && !topicFeed" class="_textButton" @click="emit('select', 'all')">{{ labels.moreScope }}</button>
 	</MkResult>
 	<div v-if="mixed && sections.length && failures.length" role="status" :class="$style.partial">
 		{{ i18n.ts._viewFeedback.partial }}
@@ -26,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' || section.key === 'works' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
-			<strong>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
-			<button class="_textButton" @click="emit('select', section.key)">{{ section.key === 'notes' ? i18n.ts.filter : labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<strong><i class="ti" :class="section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
+			<button class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 		<template v-if="section.key === 'topics'">
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
@@ -51,20 +48,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar :user="user" :class="$style.avatar"/>
 				<MkA :to="userPage(user)" :class="$style.name">
 					<div class="_nowrap"><MkUserName :user="user"/></div>
-					<small v-if="'description' in user && user.description" class="_nowrap">{{ user.description }}</small>
-					<MkAcct v-else :user="user" class="_nowrap"/>
+					<small class="_nowrap"><MkAcct :user="user"/></small>
+					<small v-if="'description' in user && user.description && !mixed" class="_nowrap">{{ user.description }}</small>
 				</MkA>
-				<MkFollowButton v-if="$i && user.id !== $i.id && 'isLocked' in user" :user="user" suggested full/>
+				<MkFollowButton v-if="$i && user.id !== $i.id && 'isLocked' in user && !user.isBlocking && !user.isBlocked" :user="user" suggested full relation/>
 			</div>
 		</template>
 		<template v-else-if="section.key === 'notes'">
 			<MkNote v-for="note in notes.items" :key="note.id" :homeCard="communityHome" :data-scroll-anchor="note.id" class="_panel" :note="note" withHardMute/>
 		</template>
 		<template v-else-if="section.key === 'works'">
-			<MkA v-for="work in works.items" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id" :class="[$style.item, $style.topic]">
-				<XCover :work="work" :class="feed.cover"/>
-				<span class="_nowrap"><strong>{{ work.title }}</strong><small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small></span>
-			</MkA>
+			<div v-for="work in works.items" :key="work.id" :data-scroll-anchor="work.id" :class="$style.item">
+				<MkA :to="'/works/' + work.id" :class="[$style.topic, $style.work]">
+					<XCover :work="work" :class="$style.poster"/>
+					<span class="_nowrap">
+						<strong>{{ work.title }}</strong>
+						<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
+						<small v-if="work.count"><b>★</b> {{ work.average.toFixed(1) }}</small>
+					</span>
+				</MkA>
+				<MkA v-if="work.tag" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			</div>
 		</template>
 		<MkError v-if="section.error" @retry="section.load"/>
 		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
@@ -101,7 +105,9 @@ const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 2 : 15;
 const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => mixed || props.tab === 'topics');
-const tag = topicName(props.query);
+const explicitTopic = props.query.startsWith('#');
+const explicitUser = props.query.startsWith('@');
+const tag = topicName(props.query) ?? (!explicitUser && !explicitTopic ? topicName(props.query.replace(/\s+/gu, '')) : null);
 const query = props.query.startsWith('#') && tag ? tag : props.query;
 const filters = [
 	{ key: 'latest', title: labels.latest },
@@ -111,11 +117,12 @@ const filters = [
 ] as const;
 
 function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, last?: T) => Promise<T[]>) {
+	const icon = key === 'topics' ? 'ti-hash' : key === 'works' ? 'ti-star' : key === 'users' ? 'ti-users' : 'ti-notes';
 	const title = props.tabs.find(t => t.key === key)?.title;
 	let offset = 0;
 	let cursor: T | undefined;
 	const state = shallowReactive({
-		key, title, busy: false, error: false, more: false, items: [] as T[],
+		key, title, icon, busy: false, error: false, more: false, items: [] as T[],
 		async load() {
 			if (state.busy) return;
 			state.busy = true;
@@ -161,7 +168,7 @@ const notes = section<entities.Note>('notes', (_, last) => {
 		});
 });
 const works = section('works', offset => misskeyApi('works/search', { query, limit, offset }));
-const results = [tags, users, works, notes];
+const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
 const sections = computed(() => results.filter(s => s.items.length));
 const failures = computed(() => results.filter(s => s.error));
 
@@ -196,8 +203,18 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 	button { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 
-.list .row { margin: 0 5px -16px; }
-.fallback { padding-inline: 16px; }
+.list .row { margin: 0 5px -10px; }
+.row strong i { margin-inline-end: 7px; color: var(--MI_THEME-accent); }
+
+.poster { flex: none; width: 60px; }
+.work { flex: 1; }
+.discuss {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: .9rem;
+	color: var(--MI_THEME-accent);
+}
 
 .row, .item, .filters {
 	display: flex;

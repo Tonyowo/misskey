@@ -19,7 +19,7 @@ export function canRemember(note: entities.Note): boolean {
 }
 
 export function normalizeQuery(input: string) {
-	return input.trim().normalize('NFKC').trim();
+	return input.normalize('NFKC').replace(/\s+/gu, ' ').trim();
 }
 
 function valid(kind: HistoryKind, value: string) {
@@ -52,9 +52,12 @@ export function localHistory(userId: string, kind: HistoryKind) {
 			if (!state.enabled || !valid(kind, value)) return state;
 			return update(next => {
 				if (!next.enabled) return;
+				const same = (entry: HistoryEntry) => kind === 'searches'
+					? normalizeQuery(entry.value).toLowerCase() === normalizeQuery(value).toLowerCase()
+					: entry.value === value;
 				const item: HistoryEntry = { value, time: Date.now() };
-				if (kind === 'searches') item.id = next.items.find(entry => entry.value === value)?.id ?? randomId();
-				next.items = [item, ...next.items.filter(item => item.value !== value)].slice(0, limits[kind]);
+				if (kind === 'searches') item.id = next.items.find(same)?.id ?? randomId();
+				next.items = [item, ...next.items.filter(entry => !same(entry))].slice(0, limits[kind]);
 			});
 		},
 		remove: (value: string) => update(state => {

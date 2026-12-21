@@ -234,7 +234,11 @@ export class SearchService {
 		if (this.config.fulltextSearch?.provider === 'sqlPgroonga') {
 			query.andWhere('note.text &@~ :q', { q });
 		} else {
-			query.andWhere('LOWER(note.text) LIKE :q', { q: `%${ sqlLikeEscape(q.toLowerCase()) }%` });
+			const words = opts.searchMode ? [...new Set(q.trim().toLowerCase().split(/\s+/u))] : [q.toLowerCase()];
+			// Bound the number of LIKE clauses on long queries.
+			for (const [i, word] of (words.length <= 6 ? words : [q.toLowerCase()]).entries()) {
+				query.andWhere(`LOWER(note.text) LIKE :word${i}`, { ['word' + i]: '%' + sqlLikeEscape(word) + '%' });
+			}
 		}
 
 		if (opts.host) {

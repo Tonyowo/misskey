@@ -234,24 +234,35 @@ export class UserSearchService {
 		}
 		const activeThreshold = new Date(Date.now() - (1000 * 60 * 60 * 24 * 30)); // 30日
 
-		const isUsername = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
-
-		let users: MiUser[] = [];
+		query = query.normalize('NFKC').trim();
+		const handle = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
+		const term = (handle ? query.slice(1) : query).toLowerCase();
+		if (!term) return [];
 
 		const mutingQuery = meId == null ? null : this.mutingsRepository.createQueryBuilder('muting')
 			.select('muting.muteeId')
 			.where('muting.muterId = :muterId', { muterId: meId });
 
+		// One ranked result set keeps profile matches from repeating or skipping users between pages.
+		const profile = this.userProfilesRepository.createQueryBuilder('prof')
+			.select('prof.userId')
+			.where('prof.description ILIKE :query');
 		const nameQuery = this.usersRepository.createQueryBuilder('user')
 			.where(new Brackets(qb => {
-				qb.where('user.name ILIKE :query', { query: '%' + sqlLikeEscape(query) + '%' });
-
-				if (isUsername) {
-					qb.orWhere('user.usernameLower LIKE :username', { username: sqlLikeEscape(query.replace('@', '').toLowerCase()) + '%' });
-				} else if (this.userEntityService.validateLocalUsername(query)) { // Also search username if it qualifies as username
-					qb.orWhere('user.usernameLower LIKE :username', { username: '%' + sqlLikeEscape(query.toLowerCase()) + '%' });
+				if (handle) {
+					qb.where('user.usernameLower LIKE :prefix');
+				} else {
+					qb.where('user.name ILIKE :query')
+						.orWhere('user.id IN (' + profile.getQuery() + ')');
+					if (this.userEntityService.validateLocalUsername(query)) qb.orWhere('user.usernameLower LIKE :contains');
 				}
 			}))
+			.setParameters({
+				query: '%' + sqlLikeEscape(query) + '%',
+				contains: '%' + sqlLikeEscape(term) + '%',
+				prefix: sqlLikeEscape(term) + '%',
+				exact: term,
+			})
 			.andWhere(new Brackets(qb => {
 				qb
 					.where('user.updatedAt IS NULL')
@@ -270,47 +281,16 @@ export class UserSearchService {
 			nameQuery.andWhere('user.host IS NOT NULL');
 		}
 
-		users = await nameQuery
-			.orderBy('user.updatedAt', 'DESC', 'NULLS LAST')
-			.limit(options.limit)
+		return nameQuery
+			.addSelect(`CASE WHEN "user"."usernameLower" = :exact THEN 0
+				WHEN LOWER("user"."name") = :exact THEN 1
+				WHEN "user"."usernameLower" LIKE :prefix OR LOWER("user"."name") LIKE :prefix THEN 2
+				WHEN "user"."usernameLower" LIKE :contains OR "user"."name" ILIKE :query THEN 3 ELSE 4 END`, 'match_rank')
+			.orderBy('match_rank', 'ASC')
+			.addOrderBy('user.updatedAt', 'DESC', 'NULLS LAST')
+			.addOrderBy('user.id', 'DESC')
+			.limit(options.limit ?? 30)
 			.offset(options.offset)
 			.getMany();
-
-		if (users.length < (options.limit ?? 30)) {
-			const profQuery = this.userProfilesRepository.createQueryBuilder('prof')
-				.select('prof.userId')
-				.where('prof.description ILIKE :query', { query: '%' + sqlLikeEscape(query) + '%' });
-
-			if (mutingQuery) {
-				profQuery.andWhere(`prof.userId NOT IN (${mutingQuery.getQuery()})`);
-				profQuery.setParameters(mutingQuery.getParameters());
-			}
-
-			if (options.origin === 'local') {
-				profQuery.andWhere('prof.userHost IS NULL');
-			} else if (options.origin === 'remote') {
-				profQuery.andWhere('prof.userHost IS NOT NULL');
-			}
-
-			const userQuery = this.usersRepository.createQueryBuilder('user')
-				.where(`user.id IN (${ profQuery.getQuery() })`)
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('user.updatedAt IS NULL')
-						.orWhere('user.updatedAt > :activeThreshold', { activeThreshold: activeThreshold });
-				}))
-				.andWhere('user.isSuspended = FALSE')
-				.setParameters(profQuery.getParameters());
-
-			if (options.origin === 'local') userQuery.andWhere('user.host IS NULL');
-			users = users.concat(await userQuery
-				.orderBy('user.updatedAt', 'DESC', 'NULLS LAST')
-				.limit(options.limit)
-				.offset(options.offset)
-				.getMany(),
-			);
-		}
-
-		return users;
 	}
 }
