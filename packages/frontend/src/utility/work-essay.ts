@@ -34,3 +34,16 @@ export function discussionQuery(tag: string) {
 export function isEssay(tags?: readonly string[]) {
 	return tags?.includes(essayTag) ?? false;
 }
+
+// Keep the complete text readable in the regular draft box and older clients.
+export function essayText(title: string, body: string) {
+	return title.trim() ? title + '\n\n' + body : body;
+}
+
+export function restoreEssay(text: string, footer?: string, title?: string) {
+	const body = essayBody(text, footer);
+	const prefix = title && footer ? essayText(title, '') : '';
+	return prefix && body.startsWith(prefix)
+		? { title, body: body.slice(prefix.length) }
+		: { title: '', body };
+}

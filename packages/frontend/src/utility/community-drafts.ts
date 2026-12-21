@@ -16,6 +16,7 @@ export type StoredDrafts = {
 		renoteId?: string;
 		data: {
 			text: string;
+			essayTitle?: string;
 			hashtags?: string;
 			useCw: boolean;
 			cw: string | null;

@@ -9,16 +9,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'" aria-hidden="true"></i> {{ likes || kp.likeReview }}
 	</button>
 	<button class="_button" :aria-label="kp.replyReview" :aria-expanded="open" @click="toggle">
-		<i class="ti ti-message-circle" aria-hidden="true"></i> {{ count || i18n.ts.reply }}
+		<i class="ti ti-message-circle" aria-hidden="true"></i> {{ open ? i18n.ts._community.collapseReplies : count ? i18n.tsx._community.expandReplies({ count }) : i18n.ts.reply }}
 	</button>
 	<button v-if="iAmModerator" class="_button" :disabled="busy" :aria-label="kp.removeAbuse" :title="kp.removeAbuse" @click="remove()"><i class="ti ti-trash" aria-hidden="true"></i></button>
 </div>
 <div v-if="open" :class="$style.thread">
 	<form v-if="$i" @submit.prevent="send">
-		<textarea v-model="text" :disabled="busy" :placeholder="kp.replyHint" :aria-label="kp.replyHint" rows="2"></textarea>
+		<textarea ref="replyInput" v-model="text" :disabled="busy" :placeholder="kp.replyHint" :aria-label="kp.replyHint" rows="2"></textarea>
 		<div :class="$style.actions">
 			<label><input v-model="spoiler" type="checkbox" :disabled="busy || item.spoiler"/> {{ kp.spoiler }}</label>
-			<small v-if="length > 400">{{ length }}/500</small>
+			<small :class="{ [$style.over]: length > 500 }">{{ length }} / 500</small>
 			<MkButton primary rounded type="submit" :disabled="busy || loading || !text.trim() || length > 500">{{ i18n.ts.reply }}</MkButton>
 		</div>
 	</form>
@@ -28,11 +28,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.actions">
 			<MkAvatar :user="row.user" :class="$style.avatar"/>
 			<MkUserName class="_nowrap" :user="row.user"/>
-			<small><MkTime :time="row.createdAt"/></small>
+			<small><MkTime :time="row.createdAt" mode="post"/></small>
 			<button v-if="$i && $i.id !== row.user.id" class="_button" :aria-label="i18n.ts.reportAbuse" @click="emit('report', row.user, row.id)"><i class="ti ti-flag" aria-hidden="true"></i></button>
 			<button v-if="iAmModerator || $i?.id === row.user.id" class="_button" :disabled="busy || loading" :aria-label="i18n.ts.delete" @click="remove(row.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
 		</div>
-		<details v-if="item.spoiler || row.spoiler"><summary class="_link">{{ kp.spoiler }}</summary><p>{{ row.body }}</p></details>
+		<XSpoiler v-if="item.spoiler || row.spoiler" :body="row.body"/>
 		<p v-else>{{ row.body }}</p>
 	</div>
 	<MkLoading v-if="loading"/>
@@ -44,6 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import XSpoiler from './kuping-spoiler.vue';
 import MkButton from '@/components/MkButton.vue';
 import { $i, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -65,8 +66,9 @@ const failed = ref(false);
 const more = ref(false);
 const rows = shallowRef<entities.WorksRepliesResponse>([]);
 const spoiler = ref(props.item.spoiler);
+const replyInput = ref<HTMLTextAreaElement>();
 const text = ref('');
-const length = computed(() => Array.from(text.value).length);
+const length = computed(() => Array.from(text.value.trim()).length);
 let pending: entities.WorksInteractRequest | undefined;
 
 watch(() => props.item, item => {
@@ -93,9 +95,10 @@ async function act(request: entities.WorksInteractRequest) {
 
 async function toggleLike() {
 	if (!await pleaseLogin()) return;
-	if (await act({ ...target, action: liked.value ? 'unlike' : 'like' })) {
-		likes.value += liked.value ? -1 : 1;
-		liked.value = !liked.value;
+	const wasLiked = liked.value;
+	if (await act({ ...target, action: wasLiked ? 'unlike' : 'like' })) {
+		if (liked.value === wasLiked) likes.value = Math.max(0, likes.value + (wasLiked ? -1 : 1));
+		liked.value = !wasLiked;
 	}
 }
 
@@ -121,9 +124,14 @@ async function load(reset: boolean, locate = false) {
 	}
 }
 
-function toggle() {
+async function toggle() {
 	open.value = !open.value;
-	if (open.value) void load(true);
+	if (open.value) {
+		void load(true);
+		await nextTick();
+		if (!count.value) replyInput.value?.focus({ preventScroll: true });
+		replyInput.value?.scrollIntoView({ block: 'nearest' });
+	}
 }
 
 async function send() {
@@ -160,11 +168,14 @@ if (open.value) void load(true, true);
 	flex-wrap: wrap;
 	font-size: 13px;
 	button { min-height: 36px; min-width: 32px; padding-inline: 6px; }
+	button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 	button[aria-pressed=true] { color: var(--MI_THEME-love); }
 	label { margin-right: auto; }
 	input { accent-color: var(--MI_THEME-accent); }
 }
+.over { color: var(--MI_THEME-error) !important; }
 .thread {
+	@media (max-width: 480px) { margin-inline-start: -48px; }
 	padding: 10px;
 	background: var(--MI_THEME-bg);
 	border-radius: 12px;
@@ -175,8 +186,10 @@ if (open.value) void load(true, true);
 		background: var(--MI_THEME-panel);
 		border: 1px solid var(--MI_THEME-divider);
 		border-radius: 10px;
+		scroll-margin-block: 80px 150px;
 		resize: vertical;
 		font: inherit;
+		font-size: 16px;
 		color: inherit;
 	}
 }

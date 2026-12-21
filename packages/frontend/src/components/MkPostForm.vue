@@ -107,9 +107,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkInfo>
 		<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }} - <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></MkInfo>
 		<div v-if="workEssay" :class="$style.essay">
-			<strong>{{ workEssay.title }}</strong>
+			<strong><i class="ti ti-file-description" aria-hidden="true"></i> {{ workEssay.title }}</strong>
 			<button class="_button" :aria-pressed="useCw" @click="toggleEssaySpoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._kuping.spoiler }}</button>
 			<small>{{ visibility === 'public' ? i18n.ts._kuping.essayPublic : i18n.ts._kuping.essayPrivate }}</small>
+			<small v-if="useCw">{{ i18n.ts._kuping.spoilerHint }}</small>
+			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter" @keyup="onKeyup" @compositionend="onCompositionEnd"/>
 		</div>
 		<div v-if="useCw" :class="$style.cwOuter">
 			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
@@ -184,7 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
 			<button v-if="!quick" class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
 			<button v-if="!isEditing && !retiredDestination && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
-			<button class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
+			<button v-if="!workEssay" class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
 			<button v-if="canAddReplyVisible" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
@@ -233,7 +235,7 @@ import { extractMentions } from '@/utility/extract-mentions.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
-import { essayBody, withEssayFooter } from '@/utility/work-essay.js';
+import { essayText, restoreEssay, withEssayFooter } from '@/utility/work-essay.js';
 import { appendTopics, recentTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel } from '@/utility/discussion-post.js';
@@ -313,7 +315,9 @@ const submitting = ref(false);
 const savingCloudDraft = ref(false);
 const publishUnknown = ref(false);
 const posted = ref(false);
+const essayTitle = ref('');
 const text = ref(props.initialText ?? '');
+const authoredText = computed(() => essayText(essayTitle.value, text.value));
 const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
 const useCw = ref<boolean>(!!props.initialCw);
@@ -345,7 +349,7 @@ const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
 const targetChannel = shallowRef(props.channel);
 const canAddReplyVisible = computed(() => !props.editNote || props.editNote.localOnly);
-const hasReplyVisibleContentInText = computed(() => text.value.includes('$[replyVisible'));
+const hasReplyVisibleContentInText = computed(() => authoredText.value.includes('$[replyVisible'));
 const isLocalOnlyForcedByReplyVisible = computed(() => hasReplyVisibleContentInText.value && !isEditing.value);
 const inheritedLocalOnly = computed(() => replyTargetNote.value?.localOnly || renoteTargetNote.value?.localOnly || (replyTargetNote.value?.visibility === 'followers' && !replyTargetNote.value.user.host && visibility.value === 'followers'));
 const audienceLimit = computed(() => restrictAudience($i.isSilenced ? 'home' : 'public',
@@ -423,6 +427,12 @@ const draftKey = computed((): string => {
 	return key;
 });
 
+function onEssayEnter(ev: KeyboardEvent) {
+	if (ev.isComposing || justEndedComposition.value) return;
+	ev.preventDefault();
+	textEditorEl.value?.focus();
+}
+
 function toggleEssaySpoiler() {
 	useCw.value = !useCw.value;
 	if (useCw.value && !cw.value?.trim()) cw.value = i18n.ts._kuping.spoiler;
@@ -477,7 +487,7 @@ const submitIcon = computed((): string => {
 
 const labels = i18n.ts._communityContent;
 const draftStatus = ref<'saved' | 'failed' | null>(null);
-const draftText = computed(() => withEssayFooter(text.value, props.workEssay?.footer));
+const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
 const uploadDetails = computed(() => props.dialogMode && uploader.items.value.some(item => item.uploading || item.uploadFailed));
 const uploadsCollapsed = ref(false);
@@ -544,8 +554,8 @@ const selectedTopics = computed(() => topicNames(hashtags.value.split(/\s+/u)));
 const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === hashtags.value.trim().split(/\s+/u).length);
 const usedTopics = computed(() => {
 	const used = new Set(selectedTopics.value);
-	if (text.value.includes('#')) {
-		for (const node of mfm.parse(text.value)) {
+	if (authoredText.value.includes('#')) {
+		for (const node of mfm.parse(authoredText.value)) {
 			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
 		}
 	}
@@ -589,7 +599,7 @@ function addTopic(tag: string) {
 	if (!usedTopics.value.has(tag)) hashtags.value = appendTopics(hashtags.value, tag);
 }
 
-watch(text, () => {
+watch(authoredText, () => {
 	checkMissingMention();
 }, { immediate: true });
 
@@ -636,7 +646,7 @@ if (prefer.s.keepCw && replyTargetNote.value && replyTargetNote.value.cw) {
 
 function watchForDraft() {
 	watch([hashtags, withHashtags], () => saveDraft());
-	watch(text, () => saveDraft());
+	watch([text, essayTitle], () => saveDraft());
 	watch(useCw, () => saveDraft());
 	watch(cw, () => saveDraft());
 	watch(poll, () => saveDraft(), { deep: true });
@@ -651,7 +661,7 @@ function watchForDraft() {
 
 function checkMissingMention() {
 	if (visibility.value === 'specified' && !privateAudience.value) {
-		const ast = mfm.parse(text.value);
+		const ast = mfm.parse(authoredText.value);
 
 		for (const x of extractMentions(ast)) {
 			if (!visibleUsers.value.some(u => (u.username === x.username) && ((u.host === x.host) || (x.host === host && u.host == null)))) {
@@ -664,7 +674,7 @@ function checkMissingMention() {
 }
 
 function addMissingMention() {
-	const ast = mfm.parse(text.value);
+	const ast = mfm.parse(authoredText.value);
 
 	for (const x of extractMentions(ast)) {
 		if (!visibleUsers.value.some(u => (u.username === x.username) && (u.host === x.host))) {
@@ -1081,7 +1091,7 @@ function showOtherSettings() {
 		if (postFormActions.length) advanced.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
 		if (!targetChannel.value) advanced.push({ icon: 'ti ti-help-circle', text: i18n.ts._postForm.showHowToUse, action: showTour });
 		if (!isEditing.value) menuItems.unshift({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
-		menuItems.unshift({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
+		if (!props.workEssay) menuItems.unshift({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
 		menuItems.push({ type: 'parent', icon: 'ti ti-adjustments', text: i18n.ts._community.advanced, children: advanced });
 	}
 	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools } : undefined);
@@ -1098,7 +1108,7 @@ function addVisibleUser() {
 	os.selectUser().then(user => {
 		pushVisibleUser(user);
 
-		if (!text.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
+		if (!authoredText.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
 			text.value = `@${Misskey.acct.toString(user)} ${text.value}`;
 		}
 	});
@@ -1109,6 +1119,7 @@ function removeVisibleUser(id: string) {
 }
 
 function clear(options: { resetHashtags?: boolean } = {}) {
+	essayTitle.value = '';
 	text.value = '';
 	cw.value = null;
 	files.value = [];
@@ -1278,7 +1289,7 @@ function saveDraft() {
 function writeDraft() {
 	const draftsData = readDrafts();
 
-	if (!isEditing.value && !serverDraftId.value && !text.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
+	if (!isEditing.value && !serverDraftId.value && !draftText.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
 		if (draftsData[draftKey.value]) {
 			delete draftsData[draftKey.value];
 			miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
@@ -1296,6 +1307,7 @@ function writeDraft() {
 			cloudRevision: serverRevision.value,
 			hashtags: withHashtags.value ? hashtags.value : '',
 			text: draftText.value,
+			essayTitle: essayTitle.value || undefined,
 			useCw: useCw.value,
 			cw: cw.value,
 			visibility: visibility.value,
@@ -1432,7 +1444,7 @@ async function post(ev?: PointerEvent) {
 
 		if (visibility.value === 'public' && (
 			(useCw.value && cw.value != null && cw.value.trim() !== '' && isAnnoying(cw.value)) || // CWが迷惑になる場合
-		((!useCw.value || cw.value == null || cw.value.trim() === '') && text.value != null && text.value.trim() !== '' && isAnnoying(text.value)) // CWが無い かつ 本文が迷惑になる場合
+		((!useCw.value || cw.value == null || cw.value.trim() === '') && authoredText.value.trim() !== '' && isAnnoying(authoredText.value)) // CWが無い かつ 本文が迷惑になる場合
 		)) {
 			const { canceled, result } = await os.actions({
 				type: 'warning',
@@ -1833,7 +1845,9 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	serverRevision.value = data.cloudRevision;
 	visibleUsers.value = users;
 	publishUnknown.value = data.publishUnknown ?? false;
-	text.value = essayBody(data.text, props.workEssay?.footer);
+	const restored = restoreEssay(data.text, props.workEssay?.footer, data.essayTitle);
+	essayTitle.value = restored.title ?? '';
+	text.value = restored.body;
 	hashtags.value = data.hashtags ?? '';
 	withHashtags.value = !!data.hashtags;
 	useCw.value = data.useCw;
@@ -1857,6 +1871,7 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	} else {
 		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
 		publishUnknown.value = false;
+		essayTitle.value = '';
 		text.value = draft.text ?? '';
 		useCw.value = draft.cw != null;
 		cw.value = draft.cw ?? null;
@@ -1898,7 +1913,7 @@ async function openAccountMenu(ev: PointerEvent) {
 		}, {
 			restore: async draft => {
 				if (submitting.value || restoringDraft.value) return;
-				if (text.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
+				if (draftText.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
 					if ((await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
 				}
 				restoringDraft.value = true;
@@ -2797,14 +2812,30 @@ defineExpose({
 	gap: 4px 12px;
 	overflow-wrap: anywhere;
 
+	strong { color: var(--MI_THEME-accent); }
 	button {
-		min-height: 44px;
-		color: var(--MI_THEME-accent);
-
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 20px;
+		background: var(--MI_THEME-bg);
 		&[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			background: var(--MI_THEME-accentedBg);
 			font-weight: bold;
-			text-decoration: underline;
 		}
+	}
+	input {
+		grid-column: 1 / -1;
+		min-width: 0;
+		padding: 12px 0;
+		border: 0;
+		border-bottom: 1px solid var(--MI_THEME-divider);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 17px;
+		font-weight: bold;
+		&:focus { border-color: var(--MI_THEME-accent); }
 	}
 
 	small {

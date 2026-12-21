@@ -33,32 +33,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="busy || stale" :aria-pressed="entry.status === state" @click="mark(state)">
 				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-eye'][i]" aria-hidden="true"></i>{{ labels[i] }}
 			</button>
-			<button class="_button" :aria-label="entry.score ? kp.myScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="busy || stale" :aria-expanded="editing" @click="edit">
+			<button class="_button" :aria-label="entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="busy || stale" :aria-expanded="editing" @click="edit">
 				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
 			</button>
 		</div>
-		<form v-if="editing" :class="$style.editor" @submit.prevent="submit">
+		<form v-if="editing" ref="editor" :class="$style.editor" @submit.prevent="submit">
 			<div :class="$style.line">
-				<strong>{{ kp.myScore }}</strong>
-				<button v-if="draft.score" class="_button _link" type="button" @click="draft.score = 0">{{ kp.clearScore }}</button>
+				<strong>{{ entry.score ? kp.editScore : kp.myScore }}</strong>
+				<button v-if="entry.score && entry.score !== draft.score" type="button" class="_button _link" :disabled="busy" @click="draft.score = entry.score"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts.restore }} {{ entry.score.toFixed(1) }}</button>
+				<button v-if="draft.score" class="_button _link" type="button" :disabled="busy" @click="draft.score = 0">{{ kp.clearScore }}</button>
 			</div>
 			<blockquote v-if="draft.version !== entry.version && (entry.review || entry.score) && (entry.review !== draft.review || entry.score !== draft.score)">
 				<template v-if="entry.score">★ {{ entry.score.toFixed(1) }}</template>
 				<template v-if="entry.score && entry.review"> · </template>{{ entry.review }}
 			</blockquote>
-			<div role="radiogroup" :aria-label="kp.myScore" :class="$style.picker">
-				<label v-for="n in 10" :key="n">
-					<input v-model="draft.score" type="radio" name="rating" :value="n" :aria-label="String(n)" :disabled="busy"/>
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z" :fill="draft.score >= n ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-					</svg>
-				</label>
-				<strong>{{ draft.score ? draft.score.toFixed(1) : '—' }}</strong>
+			<div :class="$style.stepper">
+				<button type="button" class="_button" :disabled="busy || draft.score <= 1" :aria-label="kp.myScore + ' −1'" @click="draft.score--"><i class="ti ti-minus" aria-hidden="true"></i></button>
+				<div role="radiogroup" :aria-label="kp.myScore" :class="$style.picker">
+					<label v-for="n in 10" :key="n">
+						<input v-model="draft.score" type="radio" name="rating" :value="n" :aria-label="String(n)" :disabled="busy"/>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z" :fill="draft.score >= n ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+						</svg>
+					</label>
+				</div>
+				<strong aria-live="polite">{{ draft.score ? draft.score.toFixed(1) : '—' }}</strong>
+				<button type="button" class="_button" :disabled="busy || draft.score >= 10" :aria-label="kp.myScore + ' +1'" @click="draft.score++"><i class="ti ti-plus" aria-hidden="true"></i></button>
 			</div>
 			<textarea ref="reviewInput" v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
 			<div :class="$style.line">
-				<label><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
-				<small :class="{ [$style.over]: length > 500 }">{{ length }} / 500</small>
+				<label v-if="draft.review.trim()"><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
+				<small :class="[$style.counter, { [$style.over]: length > 500 }]">{{ length }} / 500</small>
 			</div>
 			<small>{{ kp.publicHint }}</small>
 			<label v-if="draft.review.trim()"><input v-model="draft.showcase" type="checkbox" :disabled="busy"/> {{ kp.showcase }}</label>
@@ -78,8 +83,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</details>
 			<div class="_buttons" :class="$style.submit">
 				<MkButton v-if="entry.score || entry.review" rounded danger :disabled="busy || stale" @click="remove">{{ kp.deleteReview }}</MkButton>
-				<MkButton rounded :disabled="busy" @click="editing = false">{{ i18n.ts.cancel }}</MkButton>
-				<MkButton rounded primary type="submit" :disabled="busy || stale || length > 500 || (!draft.score && !draft.review.trim())">{{ entry.score || entry.review ? i18n.ts.save : kp.publishReview }}</MkButton>
+				<MkButton rounded :disabled="busy" @click="closeEditor">{{ i18n.ts.cancel }}</MkButton>
+				<MkButton rounded primary type="submit" :disabled="busy || stale || (!dirty && !share) || length > 500 || (!draft.score && !draft.review.trim())">{{ entry.score || entry.review ? i18n.ts.save : kp.publishReview }}</MkButton>
 			</div>
 		</form>
 		<p v-if="stale" role="alert">{{ kp.ratingStale }} <button class="_button _link" @click="load">{{ i18n.ts.reload }}</button></p>
@@ -114,10 +119,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.line">
 				<MkUserName :user="item.user" class="_nowrap"/>
 				<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
-				<small><MkTime :time="item.updatedAt"/></small>
+				<small><MkTime :key="item.updatedAt" :time="item.updatedAt" mode="post"/></small>
 				<button v-if="$i && $i.id !== item.user.id" class="_button" :aria-label="i18n.ts.reportAbuse" @click="report(item.user, item.reviewId)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15"/></svg></button>
 			</div>
-			<details v-if="item.spoiler"><summary class="_link">{{ kp.spoiler }}</summary><p>{{ item.review }}</p></details>
+			<XSpoiler v-if="item.spoiler" :body="item.review"/>
 			<p v-else>{{ item.review }}</p>
 			<XInteractions :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="load" @report="(user, id) => report(user, item.reviewId, id)"/>
 		</div>
@@ -138,6 +143,7 @@ import { mainRouter, useRouter } from '@/router.js';
 import { changedWorkScore, sidebarScoreKey } from '@/composables/work-score.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import * as os from '@/os.js';
+import XSpoiler from './kuping-spoiler.vue';
 import MkButton from '@/components/MkButton.vue';
 
 import { openJournal } from './kuping-journal.js';
@@ -188,7 +194,14 @@ const empty: entities.WorksRateRequest = { workId, version: null, status: 'none'
 const entry = shallowRef(empty);
 const hasMemo = ref(false);
 const draft = ref({ ...empty });
-const length = computed(() => Array.from(draft.value.review).length);
+const length = computed(() => Array.from(draft.value.review.trim()).length);
+const editor = ref<HTMLFormElement>();
+const dirty = computed(() => {
+	const current = entry.value;
+	const next = draft.value;
+	return current.score !== next.score || current.review !== next.review.trim() ||
+		(!!next.review.trim() && (current.spoiler !== next.spoiler || !!current.showcase !== !!next.showcase));
+});
 const summary = shallowRef<entities.WorksRatingsResponse>();
 // works/show already includes the public score. Distribution and personal
 // actions still require the separate reviews and library requests.
@@ -280,7 +293,11 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 		entry.value = { ...data, version };
 		if (editing.value && !refresh) draft.value.version = version;
 		if (refresh) {
-			if (data.review) section.value = 'short';
+			if (data.review) {
+				section.value = 'short';
+				sort.value = 'latest';
+			}
+			os.toast(i18n.ts.saved);
 			editing.value = false;
 			history.value = [];
 			if (publish && $i) {
@@ -307,11 +324,19 @@ async function mark(state: typeof states[number]) {
 	await save({ ...entry.value, status: next }, false);
 }
 
+async function closeEditor() {
+	if (busy.value || (dirty.value && (await os.confirm({ type: 'warning', text: kp.discardReview })).canceled)) return;
+	editing.value = false;
+}
+
 async function edit() {
+	if (editing.value) return closeEditor();
 	if (!await pleaseLogin()) return;
-	if (!editing.value) share.value = false;
-	if (!editing.value) draft.value = { ...entry.value };
-	editing.value = !editing.value;
+	share.value = false;
+	draft.value = { ...entry.value };
+	editing.value = true;
+	await nextTick();
+	editor.value?.scrollIntoView({ block: 'nearest' });
 }
 
 async function writeShortReview() {
@@ -322,9 +347,9 @@ async function writeShortReview() {
 }
 
 async function submit() {
-	if (stale.value || length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
+	if (busy.value || stale.value || (!dirty.value && !share.value) || length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
 	if (entry.value.review && !draft.value.review.trim() && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
-	await save({ ...entry.value, score: draft.value.score, review: draft.value.review.trim(), spoiler: draft.value.spoiler, showcase: !!draft.value.showcase }, true, share.value);
+	await save({ ...entry.value, score: draft.value.score, review: draft.value.review.trim(), spoiler: !!draft.value.review.trim() && draft.value.spoiler, showcase: !!draft.value.review.trim() && !!draft.value.showcase }, true, share.value);
 }
 
 async function remove() {
@@ -492,11 +517,17 @@ void load();
 	}
 }
 .editor {
+	scroll-margin-block: 72px 88px;
 	border-block: 1px solid var(--MI_THEME-divider);
 	padding-block: 14px;
 	display: grid;
 	gap: 10px;
+	font-size: 14px;
+	> label, .line label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+	> small { line-height: 1.6; }
+	.line { flex-wrap: wrap; }
 	textarea {
+		scroll-margin-block: 80px 150px;
 		resize: vertical;
 		width: 100%;
 		box-sizing: border-box;
@@ -508,6 +539,7 @@ void load();
 		background: var(--MI_THEME-bg);
 		color: inherit;
 		font: inherit;
+		font-size: 16px;
 		line-height: 1.6;
 	}
 }
@@ -566,6 +598,7 @@ void load();
 	&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); }
 }
 .editor label input { accent-color: var(--MI_THEME-accent); }
+.line > .counter:last-child { margin-inline: auto 0; }
 .over { color: var(--MI_THEME-error) !important; }
 .line {
 	display: flex;
@@ -576,6 +609,27 @@ void load();
 	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
 	input { accent-color: var(--MI_THEME-accent); }
 	button { min-height: 34px; min-width: 32px; }
+}
+.stepper {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: clamp(3px, 1vw, 12px);
+	padding: 4px;
+	border-radius: 14px;
+	background: var(--MI_THEME-bg);
+	> button {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		flex: none;
+		border-radius: 50%;
+		background: var(--MI_THEME-panel);
+		color: var(--MI_THEME-accent);
+		&:disabled { opacity: .45; }
+	}
+	strong { font-size: 17px; min-width: 2.4em; text-align: center; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
 }
 .picker {
 	display: flex;
@@ -588,16 +642,16 @@ void load();
 		display: grid;
 		align-items: center;
 		height: 46px;
-		width: min(6.5vw, 23px);
+		width: min(4.5vw, 22px);
 		overflow: hidden;
-		font-size: clamp(28px, 8vw, 35px);
+		font-size: min(8.7vw, 36px);
 		&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
 		svg { position: absolute; width: 1em; height: 1em; pointer-events: none; }
 		&:nth-child(odd) svg { right: -0.5em; }
 		&:nth-child(even) svg { left: -0.5em; }
 		input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
 	}
-	strong { margin-left: 10px; font-size: 19px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
+
 }
 .focus {
 	scroll-margin-block: 70px;

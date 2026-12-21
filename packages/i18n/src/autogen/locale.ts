@@ -14737,9 +14737,33 @@ export interface Locale extends ILocale {
          */
         "essayEmpty": string;
         /**
-         * 最初の行にタイトルを、次の行から感想を書きましょう。
+         * 感想やおすすめの理由を書きましょう…
          */
         "essayHint": string;
+        /**
+         * 長文レビューのタイトル（任意）
+         */
+        "essayTitle": string;
+        /**
+         * 保存していない変更を破棄しますか？
+         */
+        "discardReview": string;
+        /**
+         * ネタバレを隠す
+         */
+        "foldSpoiler": string;
+        /**
+         * ネタバレを表示
+         */
+        "revealSpoiler": string;
+        /**
+         * 本文は折りたたまれます。警告文にネタバレを含めないでください。
+         */
+        "spoilerHint": string;
+        /**
+         * 評価を変更
+         */
+        "editScore": string;
         /**
          * 作品リンクとタグを自動追加。公開の通常投稿のみ掲載されます。
          */
