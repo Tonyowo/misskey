@@ -76,7 +76,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : (
 						<>
-							<link rel="stylesheet" href="/vite/loader/splash-v2.css" />
+							<link rel="stylesheet" href="/vite/loader/splash-v3.css" />
 							<link rel="stylesheet" href="/static-assets/misc/error.css" />
 						</>
 					)}
@@ -96,7 +96,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<noscript>
 						{Object.entries(recoveryLocales).map(([lang, messages]) => <p lang={lang}>{messages.noScript}</p>)}
 					</noscript>
-					<Splash icon={props.icon} />
+					<Splash icon="/vite/wowcool.png" />
 					{props.children}
 				</body>
 			</html>
