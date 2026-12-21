@@ -299,6 +299,16 @@ describe('ユーザー', () => {
 
 	//#region サインアップ(signup)
 
+	test('signup keeps a trimmed display name separate from the login identifier', async () => {
+		const response = await successfulApiCall({
+			endpoint: 'signup',
+			parameters: { username: 'displaytest', name: '  夏日晴空  ', password: 'password' },
+			user: undefined,
+		}) as unknown as misskey.entities.SignupResponse;
+		assert.strictEqual(response.name, '夏日晴空');
+		assert.strictEqual(response.username, 'displaytest');
+	});
+
 	test('が作れる。（作りたての状態で自分のユーザー情報が取れる）', async () => {
 		// SignupApiService.ts
 		const response = await successfulApiCall({

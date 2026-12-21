@@ -11,9 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="$style.powered">
 		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
-		<img src="/client-assets/misskey.svg" alt="Misskey" width="515" height="136"/>
+		<span :class="$style.wordmark" role="img" aria-label="Misskey"></span>
 	</div>
-	<MkVisitorDashboard :class="$style.contents" entrance :split="!simple"/>
+	<MkVisitorDashboard :class="[$style.contents, { [$style.faded]: activeAuthWindows > 0 }]" entrance :split="!simple"/>
 </div>
 </template>
 
@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import MkFeaturedPhotos from '@/components/MkFeaturedPhotos.vue';
 import MkVisitorDashboard from '@/components/MkVisitorDashboard.vue';
 import { i18n } from '@/i18n.js';
+import { activeAuthWindows } from '@/utility/feedback.js';
 import { instance } from '@/instance.js';
 
 defineProps<{ simple?: boolean }>();
@@ -97,7 +98,9 @@ img.wallpaper {
 }
 
 .powered {
-	position: absolute;
+	position: fixed;
+	pointer-events: none;
+	transform: translateZ(0);
 	z-index: 1;
 	top: max(32px, env(safe-area-inset-top));
 	left: max(36px, env(safe-area-inset-left));
@@ -107,16 +110,24 @@ img.wallpaper {
 	gap: 2px;
 	font: 600 16px/1.15 system-ui, sans-serif;
 	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
-	filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent));
+	text-shadow: 0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent);
 
-	img {
+	.wordmark {
 		width: 112px;
-		height: auto;
-		filter: brightness(0) invert(1);
+		aspect-ratio: 515 / 136;
+		background: currentColor;
+		mask: url('/client-assets/misskey.svg') center / contain no-repeat;
 	}
 }
 
 .contents {
+	transition: opacity 180ms ease-out;
+
+	&.faded {
+		opacity: 0;
+		pointer-events: none;
+	}
+
 	position: relative;
 	margin-inline: auto;
 	--entrance-top: clamp(44px, 8.3vh, 98px);
@@ -139,11 +150,12 @@ img.wallpaper {
 	}
 
 	.powered {
+		position: absolute;
 		top: calc(6px + env(safe-area-inset-top));
 		left: max(18px, env(safe-area-inset-left));
 		font-size: 12px;
 
-		img {
+		.wordmark {
 			width: 82px;
 		}
 	}

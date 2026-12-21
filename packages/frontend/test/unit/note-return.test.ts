@@ -24,6 +24,15 @@ test('returns to the selected comment exactly once, without another detail consu
 	expect(takeNoteReturn('alice', 'post')).toBeNull();
 });
 
+test('a visitor opening a post lands on its detail without an interaction', () => {
+	setLoginNote('post');
+	expect(rememberNoteReturn('alice')).toBe('/notes/post');
+	window.history.replaceState(null, '', '/notes/post');
+	const position = takeNoteReturn('alice', 'post');
+	expect(position).toMatchObject({ path: '/notes/post' });
+	expect(position?.action).toBeUndefined();
+});
+
 test('visitor actions land on the original post without replaying them', () => {
 	setLoginNote('post', 'favorite');
 	expect(rememberNoteReturn('alice')).toBe('/notes/post');
@@ -33,6 +42,8 @@ test('visitor actions land on the original post without replaying them', () => {
 });
 
 test('ordinary sign-in, cancelled actions and invalid identifiers never redirect', () => {
+	setLoginNote('../other');
+	expect(rememberNoteReturn('alice')).toBeUndefined();
 	setLoginNote('../other', 'like');
 	expect(rememberNoteReturn('alice')).toBeUndefined();
 	setLoginNote('post', 'reply');

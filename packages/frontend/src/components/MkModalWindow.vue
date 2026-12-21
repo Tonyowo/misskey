@@ -4,13 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :wallpaper="branded ? instance.backgroundImageUrl : null" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
-	<div v-if="branded && !hidePoweredBy" :class="$style.poweredBy" aria-hidden="true">
-		<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
-		<img src="/client-assets/misskey.svg" alt=""/>
-	</div>
+<MkModal ref="modal" v-slot="{ type }" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
 	<div
 		ref="rootEl"
+		:data-auth-window="auth || undefined"
 		:class="[$style.root, !branded ? $style.sheet : null, branded ? $style.branded : null, type === 'drawer' ? $style.asDrawer : null, height == null ? $style.autoHeight : null]"
 		:style="{ width: type === 'drawer' ? '' : `${width}px`, height: type === 'drawer' ? '' : height == null ? 'auto' : `min(${height}px, 100%)` }"
 		@keydown.esc="onEscape"
@@ -18,12 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.header">
 			<button v-if="withCloseButton && closeButtonPosition === 'left'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
 			<span :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
-				<img v-if="branded && instance.iconUrl" :src="instance.iconUrl" :alt="instanceName"/>
+				<img v-if="branded" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName"/>
 				<slot name="header"></slot>
 			</span>
 			<button v-if="withCloseButton && closeButtonPosition === 'right'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
 		</div>
-		<div :class="$style.body">
+		<div ref="body" :class="$style.body">
 			<slot></slot>
 		</div>
 		<div v-if="withOkButton" :class="$style.footer">
@@ -48,7 +45,7 @@ import { deviceKind } from '@/utility/device-kind.js';
 withDefaults(defineProps<{
 	editor?: boolean;
 	branded?: boolean;
-	hidePoweredBy?: boolean;
+	auth?: boolean;
 	withOkButton?: boolean;
 	withCloseButton?: boolean;
 	closeButtonPosition?: 'left' | 'right';
@@ -91,7 +88,10 @@ function onBgClick() {
 	emit('click');
 }
 
+const body = useTemplateRef('body');
+
 defineExpose({
+	body,
 	close,
 });
 </script>
@@ -240,14 +240,7 @@ defineExpose({
 	--MI-touchTarget: 45px;
 	line-height: 1.55;
 
-	.title {
-		padding-inline: 120px;
-		text-align: center;
-
-		@media (max-width: 500px) {
-			padding-inline: 104px 54px;
-		}
-	}
+	box-shadow: 0 0 0 1px var(--MI_THEME-divider), 0 12px 40px var(--MI_THEME-shadow);
 
 	@media (max-width: 600px) {
 		--MI-authPadding: 20px;
@@ -326,33 +319,6 @@ defineExpose({
 		.headerButton {
 			top: 0;
 		}
-	}
-}
-
-.poweredBy {
-	position: fixed;
-	top: max(32px, env(safe-area-inset-top));
-	left: max(36px, env(safe-area-inset-left));
-	display: grid;
-	gap: 2px;
-	font: 600 16px/1.15 system-ui, sans-serif;
-	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
-	filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 36%, transparent));
-	z-index: 1;
-	pointer-events: none;
-
-	img {
-		width: 100px;
-		height: auto;
-		filter: brightness(0) invert(1);
-	}
-
-	@media (max-width: 500px) {
-		top: calc(6px + env(safe-area-inset-top));
-		left: max(18px, env(safe-area-inset-left));
-		font-size: 13px;
-
-		img { width: 88px; }
 	}
 }
 </style>

@@ -26,6 +26,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
 				</template>
 			</MkInput>
+			<MkInput v-model="nickname" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.signupNickname" type="text" autocomplete="nickname" data-testid="signup-nickname" @update:modelValue="invalidName = false">
+				<template #label>{{ i18n.ts._communityLayout.signupNickname }}</template>
+				<template #caption>
+					<span v-if="invalidName || nameTooLong" role="alert" style="color: var(--MI_THEME-error)">{{ nameTooLong ? i18n.ts.tooLong : i18n.ts.yourNameContainsProhibitedWords }}</span>
+					<span v-else>{{ i18n.ts._communityLayout.signupNicknameHint }}</span>
+				</template>
+			</MkInput>
 			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" large :ariaLabel="i18n.ts.email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
 				<template #label>{{ i18n.ts.email }}</template>
 				<template #caption>
@@ -108,6 +115,9 @@ const turnstile = ref<Captcha | undefined>();
 const testcaptcha = ref<Captcha | undefined>();
 
 const username = ref<string>('');
+const nickname = ref('');
+const invalidName = ref(false);
+const nameTooLong = computed(() => Array.from(nickname.value.trim()).length > 50);
 const password = ref<string>('');
 const retypedPassword = ref<string>('');
 const invitationCode = ref<string>('');
@@ -138,7 +148,7 @@ const shouldDisableSubmitting = computed((): boolean => {
 		instance.enableTestcaptcha && !testcaptchaResponse.value ||
 		instance.emailRequiredForSignup && emailState.value !== 'ok' ||
 		instance.disableRegistration && invitationCode.value.trim() === '' ||
-		usernameState.value !== 'ok' ||
+		usernameState.value !== 'ok' || invalidName.value || nameTooLong.value ||
 		passwordRetypeState.value !== 'match';
 });
 
@@ -271,6 +281,7 @@ async function onSubmit(): Promise<void> {
 	submitting.value = true;
 
 	const signupPayload: Misskey.entities.SignupRequest = {
+		name: nickname.value.trim() || undefined,
 		username: username.value,
 		password: password.value,
 		emailAddress: email.value,
@@ -309,6 +320,10 @@ async function onSubmit(): Promise<void> {
 			}
 		}
 	} else {
+		if (res?.status === 400) {
+			const failure = await res.json().catch(() => null);
+			invalidName.value = failure?.error?.code === 'INVALID_NAME';
+		}
 		onSignupApiError(res?.status);
 	}
 
@@ -326,7 +341,7 @@ function onSignupApiError(status?: number) {
 
 	os.alert({
 		type: 'error',
-		text: issue === 'network' ? i18n.ts._communityLayout.networkFailure :
+		text: invalidName.value ? i18n.ts.yourNameContainsProhibitedWords : issue === 'network' ? i18n.ts._communityLayout.networkFailure :
 			issue === 'limit' ? i18n.ts.rateLimitExceeded : i18n.ts._firstSteps[issue],
 	});
 }

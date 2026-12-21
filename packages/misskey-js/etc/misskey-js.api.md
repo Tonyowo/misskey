@@ -3954,6 +3954,7 @@ type SignupPendingResponse = {
 
 // @public (undocumented)
 type SignupRequest = {
+    name?: string;
     username: string;
     password: string;
     host?: string;

@@ -68,40 +68,28 @@ export async function pleaseLogin(opts: {
 		_openOnRemote = opts.openOnRemote;
 	}
 
-	await openSignin(cancel, opts.message ?? (_openOnRemote ? i18n.ts.signinOrContinueOnRemote : i18n.ts.signinRequired), _openOnRemote);
+	await openAuth('signin', cancel, opts.message ?? (_openOnRemote ? i18n.ts.signinOrContinueOnRemote : i18n.ts.signinRequired), _openOnRemote);
 	return false;
 }
 
-async function openSignin(cancel: () => void, message?: string, remote?: OpenOnRemoteOptions) {
+async function openAuth(initialPage: 'signin' | 'signup', cancel: () => void, message?: string, remote?: OpenOnRemoteOptions) {
 	const { dispose } = await popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
 		autoSet: true,
+		initialPage,
 		message,
 		openOnRemote: remote,
 	}, {
 		cancelled: cancel,
-		signup: () => openSignup(cancel, message, remote),
 		closed: () => dispose(),
 	});
 }
 
 export async function signin() {
 	setLoginNote();
-	await openSignin(() => setLoginNote());
+	await openAuth('signin', () => setLoginNote());
 }
 
 export async function signup() {
 	setLoginNote();
-	await openSignup(() => setLoginNote());
-}
-
-// Switching dialogs must keep the requested action, but never submit it.
-async function openSignup(cancel: () => void, message?: string, remote?: OpenOnRemoteOptions) {
-	const { dispose } = await popupAsyncWithDialog(import('@/components/MkSignupDialog.vue').then((x) => x.default), {
-		canSignin: true,
-		autoSet: true,
-	}, {
-		cancelled: cancel,
-		signin: () => openSignin(cancel, message, remote),
-		closed: () => dispose(),
-	});
+	await openAuth('signup', () => setLoginNote());
 }

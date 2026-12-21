@@ -120,6 +120,7 @@ export class ApiServerService {
 		fastify.post<{
 			Body: {
 				username: string;
+				name?: string;
 				password: string;
 				host?: string;
 				invitationCode?: string;

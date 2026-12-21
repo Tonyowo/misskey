@@ -114,6 +114,7 @@ export type AnnouncementCreated = {
 };
 
 export type SignupRequest = {
+	name?: string;
 	username: string;
 	password: string;
 	host?: string;

@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:openOnRemote="openOnRemote"
 			:initialUsername="signinId"
 
+			@recover="recoverPassword"
 			@identifierSubmitted="onIdentifierSubmitted"
 			@passkeyClick="onPasskeyLogin"
 		/>
@@ -36,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:identifier="signinId"
 			:needCaptcha="needCaptcha"
 
+			@recover="recoverPassword"
 			@passwordSubmitted="onPasswordSubmitted"
 		/>
 
@@ -86,10 +88,12 @@ import { login } from '@/accounts.js';
 type SigninInputMode = 'username' | 'email';
 
 const emit = defineEmits<{
+	(ev: 'recover', trigger: HTMLButtonElement): void;
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
 }>();
 
 const props = withDefaults(defineProps<{
+	inlineRecovery?: boolean;
 	autoSet?: boolean;
 	message?: string,
 	openOnRemote?: OpenOnRemoteOptions,
@@ -102,6 +106,29 @@ const props = withDefaults(defineProps<{
 });
 
 const page = ref<'input' | 'password' | 'totp' | 'passkey'>('input');
+let recovering = false;
+
+async function recoverPassword(trigger: HTMLButtonElement) {
+	if (props.inlineRecovery) {
+		emit('recover', trigger);
+		return;
+	}
+	if (recovering) return;
+	recovering = true;
+	try {
+		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkForgotPassword.vue').then(x => x.default), {}, {
+			closed: () => {
+				recovering = false;
+				dispose();
+				void nextTick(() => trigger.focus({ preventScroll: true }));
+			},
+		});
+	} catch (err) {
+		recovering = false;
+		throw err;
+	}
+}
+
 const waiting = ref(false);
 defineExpose({ waiting });
 
@@ -409,15 +436,15 @@ onBeforeUnmount(() => {
 <style lang="scss" module>
 .transition_enterActive,
 .transition_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0,0,.35,1), transform 0.3s cubic-bezier(0,0,.35,1);
+	transition: opacity 140ms ease, transform 140ms ease;
 }
 .transition_enterFrom {
 	opacity: 0;
-	transform: translateX(50px);
+	transform: translateY(5px);
 }
 .transition_leaveTo {
 	opacity: 0;
-	transform: translateX(-50px);
+	transform: translateY(-5px);
 }
 
 .signinRoot {

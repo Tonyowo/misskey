@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<MkInput v-model="password" large :ariaLabel="i18n.ts.password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" :withPasswordToggle="true" required autofocus data-testid="signin-password">
 				<template #prefix><i class="ti ti-lock"></i></template>
-				<template #caption><button class="_textButton" type="button" @click="resetPassword">{{ i18n.ts.forgotPassword }}</button></template>
+				<template #caption><button class="_textButton" type="button" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts.forgotPassword }}</button></template>
 			</MkInput>
 
 			<div v-if="needCaptcha">
@@ -51,12 +51,11 @@ export type PwResponse = {
 </script>
 
 <script setup lang="ts">
-import { ref, computed, useTemplateRef, defineAsyncComponent } from 'vue';
+import { ref, computed, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
 
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -69,6 +68,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+	(ev: 'recover', trigger: HTMLButtonElement): void;
 	(ev: 'passwordSubmitted', v: PwResponse): void;
 }>();
 
@@ -96,12 +96,6 @@ const captchaFailed = computed((): boolean => {
 		(instance.enableTestcaptcha && !testcaptchaResponse.value)
 	);
 });
-
-function resetPassword(): void {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkForgotPassword.vue')), {}, {
-		closed: () => dispose(),
-	});
-}
 
 function onSubmit() {
 	emit('passwordSubmitted', {

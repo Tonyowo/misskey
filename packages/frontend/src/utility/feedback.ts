@@ -9,6 +9,7 @@ type Toast = { id: number; key?: string; message: string; action?: { label: stri
 let serial = 0;
 const queue = shallowRef<Toast[]>([]);
 export const activeToast = computed(() => queue.value[0]);
+export const activeAuthWindows = ref(0);
 export const visibleModals = ref(0);
 
 // Keep every undo opportunity, but only the latest passive acknowledgement.

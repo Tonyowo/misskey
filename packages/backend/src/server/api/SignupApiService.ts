@@ -66,6 +66,7 @@ export class SignupApiService {
 		request: FastifyRequest<{
 			Body: {
 				username: string;
+				name?: string;
 				password: string;
 				host?: string;
 				invitationCode?: string;
@@ -115,6 +116,13 @@ export class SignupApiService {
 			}
 		}
 
+		let name: string | null;
+		try {
+			name = this.signupService.signupName(body.name);
+		} catch (err) {
+			if (!(err instanceof Error) || err.message !== 'INVALID_NAME') throw err;
+			return reply.code(400).send({ error: { code: 'INVALID_NAME' } });
+		}
 		const username = body['username'];
 		const password = body['password'];
 		const host: string | null = process.env.NODE_ENV === 'test' ? (body['host'] ?? null) : null;
@@ -210,6 +218,7 @@ export class SignupApiService {
 					code,
 					email: emailAddress!,
 					username: username,
+					name,
 					password: hash,
 				});
 
@@ -239,7 +248,7 @@ export class SignupApiService {
 
 			try {
 				const { account, secret } = await this.signupService.signup({
-					username, password, host,
+					username, name, password, host,
 				});
 
 				if (ticket) {
@@ -358,6 +367,7 @@ export class SignupApiService {
 
 			const { account } = await this.signupService.signup({
 				username: pendingUser.username,
+				name: pendingUser.name,
 				passwordHash: pendingUser.password,
 				verifiedEmail: pendingUser.email,
 			});

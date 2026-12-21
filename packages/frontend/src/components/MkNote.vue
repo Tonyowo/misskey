@@ -21,13 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div
 	v-else-if="!isDeleted && !hardMuted && !hideByPlugin && muted === false"
 	ref="rootEl"
-	v-hotkey="keymap"
-	:class="[$style.root, { [$style.preview]: styledCard, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed }]"
-	tabindex="0"
+	v-hotkey="visitorPreview ? {} : keymap"
+	:class="[$style.root, { [$style.preview]: styledCard, [$style.visitor]: visitorPreview, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !visitorPreview && !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed }]"
+	:tabindex="visitorPreview ? -1 : 0"
 	@click.capture="onPreviewClick"
-	@keydown.capture="onPreviewKeydown"
 	@keydown.enter.self.prevent.stop="openNote"
 >
+	<button v-if="visitorPreview" type="button" class="_button" :class="$style.visitPost" aria-haspopup="dialog" :aria-label="i18n.ts._communityLayout.signinForDiscussion" :aria-description="appearNote.user.name ?? appearNote.user.username"></button>
 	<div v-if="groupReplies && appearNote.replyId && appearNote.reply?.userId === appearNote.userId" :class="$style.tip">{{ i18n.ts._communityContent.continuation }}</div>
 	<MkNoteSub v-if="!compact && appearNote.replyId && !renoteCollapsed" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
 	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
@@ -166,7 +166,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MkReactionsViewer>
 			<slot name="replyPreview"/>
-			<footer :class="$style.footer">
+			<footer :class="$style.footer" :inert="visitorPreview">
 
 				<span v-if="appearNote.canFederate" :title="i18n.ts._communityViewing.limited" :aria-label="i18n.ts._communityViewing.limited" role="img"><i class="ti ti-world" aria-hidden="true"></i></span>
 				<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
@@ -566,7 +566,10 @@ const replyUrl = computed(() => props.locateReply && appearNote.replyId ? replyL
 
 function openNote() {
 	if (props.mock) return;
-	if (props.visitorPreview) return;
+	if (props.visitorPreview) {
+		void pleaseLogin({ noteId: appearNote.id, message: i18n.ts._communityLayout.signinForDiscussion });
+		return;
+	}
 	if (props.locateReply && appearNote.replyId) {
 		router.push('/notes/:noteId/:initialTab?', { params: { noteId: appearNote.replyId, initialTab: 'replies' }, query: { comment: appearNote.id } });
 	} else {
@@ -579,18 +582,12 @@ function onNoteClick(ev: MouseEvent) {
 	openNote();
 }
 
+// Handle activation of nested links and controls by keyboard or assistive technology too.
 function onPreviewClick(ev: MouseEvent) {
-	if (!props.visitorPreview || ev.button !== 0) return;
+	if (!props.visitorPreview || ev.button !== 0 || foldButton.value?.contains(ev.target as Node)) return;
 	ev.preventDefault();
 	ev.stopPropagation();
-}
-
-function onPreviewKeydown(ev: KeyboardEvent) {
-	if (!props.visitorPreview) return;
-	if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
-		ev.preventDefault();
-		ev.stopPropagation();
-	}
+	openNote();
 }
 
 // provide
@@ -708,7 +705,7 @@ const keymap = {
 		z-index: 1;
 	}
 
-	&:hover > .article > .main > .footer > .footerButton:not(.liked, .reacted, .saved) {
+	&:hover > .article:not(.visitorPreview) > .main > .footer > .footerButton:not(.liked, .reacted, .saved) {
 		color: var(--MI_THEME-fg);
 	}
 
@@ -870,9 +867,42 @@ const keymap = {
 	cursor: pointer;
 }
 
-.visitorPreview {
-	cursor: default;
-	pointer-events: none;
+.visitPost {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -3px;
+	}
+}
+
+.visitor {
+	> :not(.visitPost), .article * {
+		pointer-events: none;
+	}
+
+	.article :is(a, button, [tabindex]):not(.fold) {
+		interactivity: inert;
+	}
+
+	.article .fold {
+		pointer-events: auto;
+		cursor: pointer;
+
+		&::before {
+			pointer-events: none;
+		}
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		&:hover {
+			background-color: color-mix(in srgb, var(--MI_THEME-accent) 4%, var(--MI_THEME-panel));
+		}
+	}
 }
 
 .colorBar {

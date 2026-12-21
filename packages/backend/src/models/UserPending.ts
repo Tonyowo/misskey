@@ -22,6 +22,9 @@ export class MiUserPending {
 	})
 	public username: string;
 
+	@Column('varchar', { length: 50, nullable: true })
+	public name: string | null;
+
 	@Column('varchar', {
 		length: 128,
 	})

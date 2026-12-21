@@ -12,7 +12,7 @@ import { describe, beforeAll, afterAll, test, expect, vi } from 'vitest';
 import { Blob } from 'node-fetch';
 import { api, castAsError, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
-import { MiUser } from '@/models/_.js';
+import { MiUser, MiUserPending } from '@/models/_.js';
 
 const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
 
@@ -83,6 +83,31 @@ describe('Endpoints', () => {
 				emailRequiredForSignup: false,
 				enableActiveEmailValidation: true,
 			}, alice);
+		});
+
+		test('signup rejects invalid display names before sending email', async () => {
+			for (const name of ['a'.repeat(51), 'a\nb', 'a\0b']) {
+				const result = await api('signup', { username: 'invalidnick', name, password: 'test', emailAddress: 'invalidnick@example.com' });
+				assert.strictEqual(result.status, 400);
+			}
+		});
+
+		test('signup-pending preserves the display name and supports unnamed registrations', async () => {
+			const db = await initTestDb(true);
+			try {
+				for (const [username, name] of [['nameduser', '  夏日晴空  '], ['unnameduser', undefined]] as const) {
+					const pending = await api('signup', { username, name, password: 'test', emailAddress: username + '@example.com' });
+					assert.strictEqual(pending.status, 204);
+					const row = await db.getRepository(MiUserPending).findOneByOrFail({ username });
+					assert.strictEqual(row.name, name?.trim() ?? null);
+					const confirmed = await api('signup-pending', { code: row.code });
+					assert.strictEqual(confirmed.status, 200);
+					const user = await db.getRepository(MiUser).findOneByOrFail({ username });
+					assert.strictEqual(user.name, row.name);
+				}
+			} finally {
+				await db.destroy();
+			}
 		});
 
 		test('codeが文字列でない本文では他人の仮登録からアカウントが作成されない', async () => {

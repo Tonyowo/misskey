@@ -29,9 +29,9 @@ export function setLoginNote(id?: string, action?: NoteAction) {
 
 // Only restore a position on the same tab and path. Never navigate to a stored URL.
 export function rememberNoteReturn(accountId: string): string | undefined {
-	// Only an action in this live visitor tab can supply a landing page.
+	// Only a post selected in this live visitor tab can supply a landing page.
 	// Never redirect to a URL from storage or user-provided query parameters.
-	const landing = window.location.pathname === '/' && interaction && interactionId && /^[a-z0-9_-]{1,64}$/iu.test(interactionId)
+	const landing = window.location.pathname === '/' && interactionId && /^[a-z0-9_-]{1,64}$/iu.test(interactionId)
 		? `/notes/${interactionId}`
 		: undefined;
 	const path = landing ?? window.location.pathname;

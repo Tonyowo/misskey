@@ -57,6 +57,23 @@ test.describe('After setup instance', () => {
 		await visitHome(page);
 	});
 
+	test('visitor dialogs keep the entrance and restore sign-in after recovery', async ({ page }) => {
+		await visitHome(page);
+		await page.getByTestId('signup').click();
+		await page.getByTestId('signup-to-signin').click();
+		const identity = locateMkInput(page, 'signin-username');
+		await identity.fill('alice');
+		const recover = page.getByTestId('signin-recover');
+		await recover.click();
+		await test.expect(page.getByTestId('password-recovery')).toBeVisible();
+		await test.expect(identity).toBeHidden();
+		await test.expect(page.locator('[data-auth-window]')).toHaveCount(1);
+		await test.expect(page.locator('._modalBg img, img[src="/client-assets/misskey.svg"]')).toHaveCount(0);
+		await page.getByTestId('recover-back').click();
+		await test.expect(recover).toBeFocused();
+		await test.expect(identity).toHaveValue('alice');
+	});
+
 	test('signup', async ({ page }) => {
 		await visitHome(page);
 

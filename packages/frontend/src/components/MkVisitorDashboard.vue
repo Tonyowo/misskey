@@ -233,11 +233,15 @@ function changeLanguage(event: Event) {
 
 .timeline {
 	min-height: 0;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	scrollbar-color: var(--MI_THEME-divider) transparent;
-	overscroll-behavior: contain;
 	flex: 1;
+
+	// Narrow screens scroll the entire entrance, including gestures started on posts.
+	@media (min-width: 961px) {
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--MI_THEME-divider) transparent;
+		overscroll-behavior: contain;
+	}
 }
 
 .heading {

@@ -5,8 +5,11 @@
 
 import { generateKeyPair } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import * as mfm from 'mfm-js';
 import bcrypt from 'bcryptjs';
 import { DataSource, IsNull } from 'typeorm';
+import { MAX_USER_EMOJIS } from '@/const.js';
+import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UsedUsernamesRepository, UsersRepository } from '@/models/_.js';
 import { MiUser } from '@/models/User.js';
@@ -49,9 +52,22 @@ export class SignupService {
 	) {
 	}
 
+	public signupName(input: unknown): string | null {
+		if (input == null) return null;
+		if (typeof input !== 'string') throw new Error('INVALID_NAME');
+		const name = input.trim();
+		if (!name) return null;
+		if (!this.userEntityService.validateName(name) || name.includes(String.fromCharCode(0)) || /[\r\n]/u.test(name) ||
+			this.utilityService.isKeyWordIncluded(name, this.meta.prohibitedWordsForNameOfUser)) {
+			throw new Error('INVALID_NAME');
+		}
+		return name;
+	}
+
 	@bindThis
 	public async signup(opts: {
 		username: MiUser['username'];
+		name?: string | null;
 		password?: string | null;
 		passwordHash?: MiUserProfile['password'] | null;
 		host?: string | null;
@@ -60,6 +76,7 @@ export class SignupService {
 		verifiedEmail?: string;
 	}) {
 		const { username, password, passwordHash, host } = opts;
+		const name = this.signupName(opts.name);
 		let hash = passwordHash;
 
 		// Validate username
@@ -150,6 +167,8 @@ export class SignupService {
 			account = await transactionalEntityManager.save(new MiUser({
 				id: this.idService.gen(),
 				username: username,
+				name,
+				emojis: name ? [...new Set(extractCustomEmojisFromMfm(mfm.parseSimple(name)))].slice(0, MAX_USER_EMOJIS) : [],
 				usernameLower: username.toLowerCase(),
 				host: this.utilityService.toPunyNullable(host),
 				token: secret,

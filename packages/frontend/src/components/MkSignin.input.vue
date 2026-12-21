@@ -7,9 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.wrapper" data-testid="signin-page-input">
 	<div :class="$style.root">
 		<!-- ログイン画面メッセージ -->
-		<MkInfo v-if="message">
+		<p v-if="message" :class="$style.message">
 			{{ message }}
-		</MkInfo>
+		</p>
 
 		<!-- 外部サーバーへの転送 -->
 		<div v-if="openOnRemote && instance.federation !== 'none'" class="_gaps_m">
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInput>
 			<div :class="$style.links">
 				<button v-if="usernames.length" type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
-				<button type="button" class="_textButton" data-testid="signin-recover" @click="resetPassword">{{ i18n.ts._communityLayout.forgotLink }}</button>
+				<button type="button" class="_textButton" data-testid="signin-recover" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts._communityLayout.forgotLink }}</button>
 			</div>
 			<MkButton type="submit" large primary rounded full data-testid="signin-page-input-continue">{{ requiresChallenge ? i18n.ts.continue : i18n.ts.login }}</MkButton>
 		</form>
@@ -74,7 +74,6 @@ import * as os from '@/os.js';
 
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
-import MkInfo from '@/components/MkInfo.vue';
 
 const props = withDefaults(defineProps<{
 	message?: string,
@@ -89,6 +88,7 @@ const props = withDefaults(defineProps<{
 type SigninInputMode = 'username' | 'email';
 
 const emit = defineEmits<{
+	(ev: 'recover', trigger: HTMLButtonElement): void;
 	(ev: 'identifierSubmitted', v: { identifier: string; mode: SigninInputMode; password?: string }): void;
 	(ev: 'passkeyClick', v: PointerEvent): void;
 }>();
@@ -115,12 +115,6 @@ async function changeAccount(event: MouseEvent) {
 			identity.value?.focus();
 		},
 	})), event.currentTarget as HTMLElement);
-}
-
-async function resetPassword() {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkForgotPassword.vue').then(x => x.default), {}, {
-		closed: () => dispose(),
-	});
 }
 
 function isValidEmailAddress(value: string): boolean {
@@ -213,6 +207,14 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
+}
+
+.message {
+	margin: 0;
+	text-align: center;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: .93rem;
+	line-height: 1.6;
 }
 
 .wrapper {

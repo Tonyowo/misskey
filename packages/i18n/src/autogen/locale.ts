@@ -18289,6 +18289,14 @@ export interface Locale extends ILocale {
          */
         "reselect": string;
         /**
+         * ニックネーム（任意）
+         */
+        "signupNickname": string;
+        /**
+         * 空欄の場合はユーザー名が表示されます。登録後もプロフィールで変更できます。
+         */
+        "signupNicknameHint": string;
+        /**
          * ログインに使います。登録後は変更できません。
          */
         "setupUsername": string;
@@ -18416,6 +18424,10 @@ export interface Locale extends ILocale {
          * 好きをシェアして、仲間と出会おう。
          */
         "tagline": string;
+        /**
+         * ログインすると投稿の詳細を確認し、会話に参加できます。
+         */
+        "signinForDiscussion": string;
         /**
          * ログインするとこの投稿に戻ります。
          */
