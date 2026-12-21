@@ -17847,6 +17847,50 @@ export interface Locale extends ILocale {
     };
     "_communityProtection": {
         /**
+         * 確認待ち
+         */
+        "verify": string;
+        /**
+         * 入力した通報内容を破棄しますか？
+         */
+        "discardReport": string;
+        /**
+         * 双方のフォローが解除されます。解除後も自動では復元されません。
+         */
+        "blockEffect": string;
+        /**
+         * フォロー関係を変えずに投稿を非表示にします。
+         */
+        "muteHint": string;
+        /**
+         * ブーストを隠し、本人の投稿は表示します。
+         */
+        "renoteHint": string;
+        /**
+         * IPアドレスを表示
+         */
+        "showIp": string;
+        /**
+         * IPアドレスを隠す
+         */
+        "hideIp": string;
+        /**
+         * 未設定
+         */
+        "off": string;
+        /**
+         * 設定済み
+         */
+        "on": string;
+        /**
+         * 管理者用メモは処理理由とは別に保存します。
+         */
+        "noteHint": string;
+        /**
+         * 先にメモを保存するか、変更を破棄してください。
+         */
+        "pendingNote": string;
+        /**
          * 投稿をミュート
          */
         "mute": string;

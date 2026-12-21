@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="uiWindow" :preferType="compact ? 'drawer' : 'dialog'" @closed="emit('closed')" @esc="close" @click="dismissBackdrop">
+<MkModal ref="uiWindow" :preferType="compact ? 'drawer' : 'dialog'" @closed="emit('closed')" @esc="close" @click="close">
 	<section :class="$style.panel" role="dialog" aria-modal="true" :aria-label="title">
 		<header :class="$style.header">
 			<strong>{{ title }}</strong>
@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-else :class="$style.icon"><i class="ti ti-shield" aria-hidden="true"></i></span>
 						<span :class="$style.copy">
 							<strong class="_nowrap">{{ user.name || '@' + account }}</strong>
+							<small v-if="user.name" dir="ltr">@{{ account }}</small>
 							<small class="_nowrap">{{ preview?.text || labels.evidence }}</small>
 						</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -64,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import * as os from '@/os.js';
 import { recordSignal } from '@/utility/community-pulse.js';
 import { computed, onUnmounted, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
@@ -101,12 +103,20 @@ function resize() {
 media.addEventListener('change', resize);
 onUnmounted(() => media.removeEventListener('change', resize));
 
-function dismissBackdrop() {
-	if (sent.value || (!details.value.trim() && !reason.value)) close();
-}
+const confirming = ref(false);
 
-function close() {
-	if (!sending.value) uiWindow.value?.close();
+async function close() {
+	if (sending.value || confirming.value) return;
+	if (!sent.value && (reason.value || details.value.trim() || alsoHide.value)) {
+		confirming.value = true;
+		try {
+			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityProtection.discardReport, danger: true, okText: i18n.ts.discard });
+			if (canceled) return;
+		} finally {
+			confirming.value = false;
+		}
+	}
+	uiWindow.value?.close();
 }
 
 const labels = i18n.ts._communitySafety;
@@ -149,14 +159,13 @@ function showReports() {
 }
 
 async function send() {
-	if (sending.value || sent.value || !valid.value) return;
+	if (confirming.value || sending.value || sent.value || !valid.value) return;
 	sending.value = true;
 	failed.value = false;
 	const controller = new AbortController();
 	const timeout = window.setTimeout(() => controller.abort(), 20000);
 	try {
 		await misskeyApi('users/report-abuse', { userId: props.user.id, comment: comment.value }, undefined, controller.signal);
-		if (evidence.kind === 'note') recordSignal(evidence.id, 'reports');
 		sent.value = true;
 	} catch {
 		failed.value = true;
@@ -167,6 +176,7 @@ async function send() {
 	if (sent.value) {
 		if (alsoHide.value) hide();
 		globalEvents.emit('abuseReportSubmitted');
+		if (evidence.kind === 'note') recordSignal(evidence.id, 'reports');
 	}
 }
 </script>

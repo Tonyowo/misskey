@@ -23,14 +23,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<SearchMarker :label="i18n.ts._communityProtection.muted" :keywords="['mute', 'user']">
 					<MkA to="/settings/mute-block#muted" :class="$style.link">
 						<i class="ti ti-volume-off" aria-hidden="true"></i>
-						<span>{{ i18n.ts._communityProtection.muted }}</span>
+						<span>{{ labels.muted }}<small>{{ labels.muteHint }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
 				<SearchMarker :label="i18n.ts._communityProtection.blocked" :keywords="['block', 'user']">
 					<MkA to="/settings/mute-block#blocked" :class="$style.link">
 						<i class="ti ti-ban" aria-hidden="true"></i>
-						<span>{{ i18n.ts._communityProtection.blocked }}</span>
+						<span>{{ labels.blocked }}<small>{{ labels.blockEffect }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<SearchMarker :label="i18n.ts._communityProtection.renotes" :keywords="['renote', 'mute', 'user']">
 					<MkA to="/settings/mute-block#renotes" :class="$style.link">
 						<i class="ti ti-repeat-off" aria-hidden="true"></i>
-						<span>{{ i18n.ts._communityProtection.renotes }}</span>
+						<span>{{ labels.renotes }}<small>{{ labels.renoteHint }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
@@ -100,8 +100,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="list">
+				<p>{{ section === 'blocked' ? labels.blockEffect : section === 'renotes' ? labels.renoteHint : labels.muteHint }}</p>
 				<MkPaginationControl v-show="filters" :paginator="list"/>
-				<MkPagination :paginator="list">
+				<MkPagination :key="section" :paginator="list">
 					<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
 					<template #default="{ items }">
 						<div>
@@ -111,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										{{ action }}
 									</button>
 								</XRelationRow>
-								<div v-if="filters" :class="$style.date">
+								<div :class="$style.date">
 									{{ i18n.ts.createdAt }} <MkTime :time="item.createdAt" mode="detail"/>
 									<template v-if="'expiresAt' in item">
 										· {{ safety.expires }} <MkTime v-if="item.expiresAt" :time="item.expiresAt" mode="detail"/><template v-else>{{ i18n.ts.indefinitely }}</template>
@@ -129,6 +130,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onActivated, onDeactivated, ref } from 'vue';
+import { acct } from '@@/js/user.js';
+import { invalidateRelationships } from '../user/relationship-cache.js';
 import type { entities } from 'misskey-js';
 import feed from '../community-feed.module.scss';
 import XRelationRow from '../user/relation-row.vue';
@@ -205,13 +208,16 @@ async function remove(id: string, user: entities.UserLite) {
 	try {
 		const { canceled } = await os.confirm({
 			type: 'question',
-			title: action.value + ' · @' + user.username,
+			title: action.value + ' · @' + acct(user),
 			text: props.section === 'blocked' ? labels.undoBlock : undefined,
 			okText: action.value,
 		});
 		if (canceled) return;
 		await os.apiWithDialog(endpoint, { userId: user.id });
-		if (endpoint === 'blocking/delete') authorFilter.setBlocked(user.id, false);
+		if (endpoint === 'blocking/delete') {
+			authorFilter.setBlocked(user.id, false);
+			invalidateRelationships();
+		}
 		if (endpoint === 'mute/delete') authorFilter.setMuted(user.id, false);
 		source.removeItem(id);
 		if (source.items.value.length === 0) await source.reload();
@@ -273,6 +279,11 @@ div.header {
 	&.form { padding-top: 26px; }
 }
 
+.date {
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+}
+
 .link, .rule {
 	display: flex;
 	align-items: center;
@@ -281,6 +292,8 @@ div.header {
 	border-bottom: 1px solid var(--MI_THEME-divider);
 
 	> span, > div { flex: 1; }
+	> span small { display: block; font-size: .9rem; line-height: 1.5; margin-top: 4px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	> span:has(small) { padding-block: 12px; }
 	> i:first-child { color: var(--MI_THEME-accent); }
 	> button { min-height: 44px; }
 }

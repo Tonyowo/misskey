@@ -8,13 +8,14 @@ import { In, IsNull, Not } from 'typeorm';
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import type { AbuseUserReportsRepository, MiUser, UsersRepository } from '@/models/_.js';
+import type { AbuseUserReportsRepository, InstancesRepository, MiUser, UsersRepository } from '@/models/_.js';
 import { AbuseReportNotificationService } from '@/core/AbuseReportNotificationService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { NotificationService } from './NotificationService.js';
+import { UtilityService } from './UtilityService.js';
 import { IdService } from './IdService.js';
 
 @Injectable()
@@ -26,6 +27,10 @@ export class AbuseReportService {
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
+		@Inject(DI.instancesRepository)
+		private instancesRepository: InstancesRepository,
+
+		private utilityService: UtilityService,
 		private idService: IdService,
 		private notificationService: NotificationService,
 		private abuseReportNotificationService: AbuseReportNotificationService,
@@ -173,30 +178,35 @@ export class AbuseReportService {
 	) {
 		const report = await this.abuseUserReportsRepository.findOneByOrFail({ id: reportId });
 
-		if (report.targetUserHost == null) {
-			throw new Error('The target user host is null.');
-		}
+		if (!report.targetUserHost || report.forwarded || !this.utilityService.isFederationAllowedHost(report.targetUserHost)) return false;
 
-		if (report.forwarded) {
-			throw new Error('The report has already been forwarded.');
-		}
+		const targetUser = await this.usersRepository.findOneBy({ id: report.targetUserId });
+		if (!targetUser?.uri || targetUser.host !== report.targetUserHost || !targetUser.inbox) return false;
+		const inbox = URL.parse(targetUser.inbox);
+		if (!inbox || inbox.protocol !== 'https:' || inbox.username || inbox.password || !this.utilityService.isFederationAllowedUri(inbox.href)) return false;
 
-		await this.abuseUserReportsRepository.update(report.id, {
-			forwarded: true,
-		});
+		const instance = await this.instancesRepository.findOneBy({ host: this.utilityService.extractDbHost(inbox.href) });
+		if (instance && (instance.suspensionState !== 'none' || this.utilityService.isDeliverSuspendedSoftware(instance))) return false;
 
 		const actor = await this.systemAccountService.fetch('actor');
-		const targetUser = await this.usersRepository.findOneByOrFail({ id: report.targetUserId });
+		const flag = this.apRendererService.renderFlag(actor, targetUser.uri, report.comment);
+		const activity = this.apRendererService.addContext(flag);
+		const claim = await this.abuseUserReportsRepository.update({ id: report.id, forwarded: false }, { forwarded: true });
+		if (claim.affected !== 1) return false;
 
-		const flag = this.apRendererService.renderFlag(actor, targetUser.uri!, report.comment);
-		const contextAssignedFlag = this.apRendererService.addContext(flag);
-		this.queueService.deliver(actor, contextAssignedFlag, targetUser.inbox, false);
+		try {
+			await this.queueService.deliver(actor, activity, targetUser.inbox, false);
+		} catch (error) {
+			await this.abuseUserReportsRepository.update(report.id, { forwarded: false });
+			throw error;
+		}
 
 		this.moderationLogService
 			.log(moderator, 'forwardAbuseReport', {
 				reportId: report.id,
 				report: report,
 			});
+		return true;
 	}
 
 	@bindThis

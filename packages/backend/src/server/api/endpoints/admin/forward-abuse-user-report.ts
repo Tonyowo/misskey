@@ -18,6 +18,13 @@ export const meta = {
 	kind: 'write:admin:resolve-abuse-user-report',
 
 	errors: {
+		forwardUnavailable: {
+			message: 'This report cannot be forwarded.',
+			code: 'FORWARD_UNAVAILABLE',
+			id: '279168cd-f004-4f16-866c-3eac83bcb19b',
+			kind: 'permission',
+			httpStatusCode: 403,
+		},
 		noSuchAbuseReport: {
 			message: 'No such abuse report.',
 			code: 'NO_SUCH_ABUSE_REPORT',
@@ -49,7 +56,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchAbuseReport);
 			}
 
-			await this.abuseReportService.forward(report.id, me);
+			if (!await this.abuseReportService.forward(report.id, me)) throw new ApiError(meta.errors.forwardUnavailable);
 		});
 	}
 }

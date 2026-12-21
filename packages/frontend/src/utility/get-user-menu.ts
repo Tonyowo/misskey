@@ -88,7 +88,13 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 		const { canceled } = await os.confirm({
 			type: 'warning',
 			title: '@' + acct(user),
-			text: user.isBlocking ? protection.undoBlock : protection.blockConfirm,
+			text: user.isBlocking ? protection.undoBlock : [
+				protection.blockConfirm,
+				protection.blockEffect,
+				user.host && instance.federation === 'none' ? i18n.ts._communityRelations.limitedWarning : '',
+			].filter(Boolean).join('\n'),
+			danger: !user.isBlocking,
+			okText: user.isBlocking ? protection.unblock : protection.block,
 		});
 		if (canceled) return;
 

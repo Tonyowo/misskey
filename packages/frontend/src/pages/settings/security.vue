@@ -24,29 +24,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</SearchMarker>
 		<SearchMarker markerId="keys" :keywords="['key', 'passkey', i18n.ts.securityKeyAndPasskey, i18n.ts.passwordLessLogin, i18n.ts.passwordLessLoginDescription]">
 			<MkA to="/settings/security#keys" :class="ui.row">
-				<i class="ti ti-fingerprint" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.keys }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<i class="ti ti-fingerprint" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.keys }}</SearchLabel></span>
+				<small :class="$style.state">{{ $i.securityKeysList?.length || safety.off }}</small><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</SearchMarker>
 		<SearchMarker markerId="twofa" :keywords="['2fa', 'totp', i18n.ts.totp, i18n.ts['2fa']]">
 			<MkA to="/settings/security#twofa" :class="ui.row">
 				<i class="ti ti-shield-lock" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.twofa }}</SearchLabel></span>
-				<i v-if="$i.twoFactorEnabled" class="ti ti-check" :aria-label="i18n.ts.enabled"></i>
+				<small :class="$style.state">{{ $i.twoFactorEnabled ? safety.on : safety.off }}</small>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</SearchMarker>
+		<MkA v-if="instance.enableEmail" to="/settings/email" :class="ui.row">
+			<i class="ti ti-mail-check" aria-hidden="true"></i><span>{{ labels.securityMail }}</span>
+			<small :class="$style.state">{{ $i.emailVerified ? i18n.ts.emailVerified : $i.email ? safety.verify : safety.off }}</small>
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
 		<SearchMarker :keywords="['signin', 'login', 'history', 'log', i18n.ts.signinHistory]">
-			<div :class="ui.field">
+			<div :class="$style.log">
 				<header :class="$style.history">
 					<SearchLabel>{{ i18n.ts._communityAccount.history }}</SearchLabel>
+					<button class="_button" :aria-label="showIp ? safety.hideIp : safety.showIp" :title="showIp ? safety.hideIp : safety.showIp" :aria-pressed="showIp" @click="showIp = !showIp"><i class="ti" :class="showIp ? 'ti-eye-off' : 'ti-eye'" aria-hidden="true"></i></button>
 					<button class="_button" :aria-label="i18n.ts.filter" :aria-expanded="filters" @click="filters = !filters"><i class="ti ti-filter" aria-hidden="true"></i></button>
 				</header>
 				<MkPagination :paginator="paginator" :withControl="filters" :forceDisableInfiniteScroll="true">
 					<template #empty>{{ i18n.ts.noHistory }}</template>
 					<template #default="{items}">
 						<div v-for="item in items" :key="item.id" :class="$style.record">
-							<i :class="item.success ? 'ti ti-check' : 'ti ti-circle-x'" :aria-label="item.success ? labels.ok : labels.failed" :style="{ color: item.success ? 'var(--MI_THEME-success)' : 'var(--MI_THEME-error)' }" role="img"></i>
-							<code>{{ item.ip }}</code>
-							<MkTime :time="item.createdAt"/>
+							<i class="ti" :class="/iPhone|iPad|Android/.test(item.headers?.['user-agent']) ? 'ti-device-mobile' : 'ti-device-desktop'" aria-hidden="true"></i>
+							<div>
+								<strong>{{ deviceLabel(item.headers?.['user-agent']) || i18n.ts.unknown }}</strong>
+								<small><MkTime :time="item.createdAt" mode="absolute"/></small>
+								<code v-if="showIp">{{ item.ip }}</code>
+							</div>
+							<span :class="{ [$style.failed]: !item.success }">{{ item.success ? labels.ok : labels.failed }}</span>
 						</div>
 					</template>
 				</MkPagination>
@@ -61,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<details :class="ui.details">
 				<summary><SearchLabel>{{ i18n.ts.regenerateLoginToken }}</SearchLabel></summary>
 				<p>{{ i18n.ts.regenerateLoginTokenDescription }}</p>
-				<MkButton danger @click="regenerateToken"><i class="ti ti-refresh"></i> {{ i18n.ts.regenerateLoginToken }}</MkButton>
+				<MkButton danger :disabled="busy" @click="regenerateToken"><i class="ti ti-refresh"></i> {{ i18n.ts.regenerateLoginToken }}</MkButton>
 			</details>
 		</SearchMarker>
 	</SearchMarker>
@@ -73,6 +84,8 @@ import { computed, markRaw, onDeactivated, ref, watch } from 'vue';
 import X2fa from './2fa.vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
+import { instance } from '@/instance.js';
+import { deviceLabel } from '@/utility/signin-label.js';
 import { ensureSignin } from '@/i.js';
 import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -85,6 +98,8 @@ import { store } from '@/store.js';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
 
+const safety = i18n.ts._communityProtection;
+const showIp = ref(false);
 const filters = ref(false);
 const paginator = markRaw(new Paginator('i/signin-history', {
 	limit: 5,
@@ -100,6 +115,7 @@ const confirmation = ref('');
 const busy = ref(false);
 
 function clearPasswords() {
+	showIp.value = false;
 	password.value = '';
 	confirmation.value = '';
 }
@@ -125,6 +141,16 @@ async function change() {
 }
 
 async function regenerateToken() {
+	if (busy.value) return;
+	busy.value = true;
+	try {
+		await resetSessions();
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function resetSessions() {
 	const auth = await os.authenticateDialog();
 	if (auth.canceled) return;
 
@@ -146,9 +172,10 @@ async function regenerateToken() {
 		});
 
 		await signout(false);
-	} catch (err) {
+	} catch {
+		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+	} finally {
 		hideWaiting();
-		throw err;
 	}
 }
 
@@ -156,21 +183,31 @@ definePage(() => ({ title: title.value, icon: 'ti ti-shield-check' }));
 </script>
 
 <style lang="scss" module>
+.state { font-weight: 400; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+.log { padding-block: 12px; border-bottom: 1px solid var(--MI_THEME-divider); }
 .history {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	> button { margin: -12px -8px; width: 44px; height: 44px; }
+	font-weight: 600;
+	> button { width: 44px; height: 44px; }
+	> button:first-of-type { margin-inline-start: auto; }
+	> button[aria-pressed=true] { color: var(--MI_THEME-accent); }
 }
 
 .record {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	min-height: 30px;
-	font-size: 1rem;
+	gap: 12px;
+	border-radius: 12px;
+	background: var(--MI_THEME-bg);
+	padding: 14px;
+	overflow-wrap: anywhere;
 
-	code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	& + & { margin-top: 8px; border-top: 1px solid var(--MI_THEME-divider); padding-top: 8px; }
+	> i { color: var(--MI_THEME-accent); font-size: 1.3rem; }
+	> div { flex: 1; min-width: 0; }
+	small, code { display: block; margin-top: 5px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	> span { font-size: .9rem; max-width: 35%; }
+	.failed { color: var(--MI_THEME-error); }
+	& + & { margin-top: 8px; }
 }
 </style>

@@ -4735,6 +4735,17 @@ _communityAccount:
   immediate: "変更はすぐに反映されます。"
 
 _communityProtection:
+  verify: "確認待ち"
+  discardReport: "入力した通報内容を破棄しますか？"
+  blockEffect: "双方のフォローが解除されます。解除後も自動では復元されません。"
+  muteHint: "フォロー関係を変えずに投稿を非表示にします。"
+  renoteHint: "ブーストを隠し、本人の投稿は表示します。"
+  showIp: "IPアドレスを表示"
+  hideIp: "IPアドレスを隠す"
+  off: "未設定"
+  on: "設定済み"
+  noteHint: "管理者用メモは処理理由とは別に保存します。"
+  pendingNote: "先にメモを保存するか、変更を破棄してください。"
   mute: "投稿をミュート"
   block: "ユーザーをブロック"
   duration: "ミュート期間"

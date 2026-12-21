@@ -12,14 +12,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i v-else class="ti ti-exclamation-circle" style="color: var(--MI_THEME-warn)"></i>
 	</template>
 	<template #label><MkAcct :user="report.targetUser"/> · {{ status }}</template>
-	<template #caption>{{ report.comment }}</template>
-	<template #suffix><MkTime :time="report.createdAt"/></template>
+	<template #caption>{{ reportSummary(report.comment) }}</template>
+	<template #suffix><span class="_nowrap"><MkTime :time="report.createdAt"/></span></template>
 	<template #footer>
 		<div class="_buttons">
 			<MkButton v-if="!report.resolved || reviewable" primary rounded :disabled="!canSubmit" @click="submit">
 				<i class="ti ti-check" aria-hidden="true"></i> {{ reviewable ? labels.saveReview : labels.saveResolution }}
 			</MkButton>
-			<template v-if="report.targetUser.host != null">
+			<template v-if="report.targetUser.host != null && instance.federation !== 'none'">
 				<MkButton :disabled="forwarded || saving" rounded @click="forward"><i class="ti ti-corner-up-right"></i> {{ i18n.ts._abuseUserReport.forward }}</MkButton>
 				<button v-tooltip:dialog="i18n.ts._abuseUserReport.forwardDescription" type="button" class="_button _help" :aria-label="i18n.ts._abuseUserReport.forwardDescription"><i class="ti ti-help-circle" aria-hidden="true"></i></button>
 			</template>
@@ -61,9 +61,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #label>{{ i18n.ts.moderationNote }}</template>
 			<template #suffix>{{ moderationNote.length > 0 ? '...' : i18n.ts.none }}</template>
 			<div class="_gaps_s">
-				<MkTextarea v-model="moderationNote" manualSave>
+				<MkTextarea v-model="moderationNote" :disabled="saving || savingNote" :ariaLabel="i18n.ts.moderationNote">
 					<template #caption>{{ i18n.ts.moderationNoteDescription }}</template>
 				</MkTextarea>
+			<small>{{ safety.noteHint }}</small>
+			<div v-if="noteDirty" class="_buttons">
+				<MkButton primary rounded :disabled="savingNote" @click="saveNote">{{ i18n.ts.save }}</MkButton>
+				<MkButton rounded :disabled="savingNote" @click="moderationNote = savedNote">{{ i18n.ts.discard }}</MkButton>
+			</div>
 			</div>
 		</MkFolder>
 
@@ -87,6 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</section>
 		<section v-if="!report.resolved || reviewable" class="_gaps_s">
+			<small v-if="noteDirty" role="status">{{ safety.pendingNote }}</small>
 			<strong>{{ reviewable ? labels.review : labels.decision }}</strong>
 			<div :class="$style.choices" role="group" :aria-label="labels.decision">
 				<button
@@ -108,8 +114,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
+import { instance } from '@/instance.js';
+import { reportSummary } from '@/utility/report-form.js';
 import MkButton from '@/components/MkButton.vue';
 import { $i } from '@/i.js';
 import { canReviewReport, durationLabel, outcomeLabel } from '@/utility/abuse-report.js';
@@ -138,13 +146,27 @@ reporterRouter.init();
 
 const moderationNote = ref(props.report.moderationNote ?? '');
 
-watch(moderationNote, async () => {
-	os.apiWithDialog('admin/update-abuse-user-report', {
-		reportId: props.report.id,
-		moderationNote: moderationNote.value,
-	}).then(() => {
-	});
-});
+const savedNote = ref(moderationNote.value);
+const noteDirty = computed(() => savedNote.value !== moderationNote.value);
+const savingNote = ref(false);
+const safety = i18n.ts._communityProtection;
+
+async function saveNote() {
+	if (savingNote.value || saving.value || !noteDirty.value) return;
+	const note = moderationNote.value;
+	savingNote.value = true;
+	try {
+		await os.apiWithDialog('admin/update-abuse-user-report', {
+			reportId: props.report.id,
+			moderationNote: note,
+		});
+		savedNote.value = note;
+	} catch {
+		// Keep the draft and retry action visible.
+	} finally {
+		savingNote.value = false;
+	}
+}
 
 const labels = i18n.ts._communityModeration;
 const reviewable = computed(() => $i != null && canReviewReport(props.report, $i.id));
@@ -159,7 +181,7 @@ const reason = ref('');
 const saving = ref(false);
 const submitted = ref(false);
 const forwarded = ref(props.report.forwarded);
-const canSubmit = computed(() => !submitted.value && !saving.value && decision.value !== undefined && !!reason.value.trim() && reason.value.length <= 1024);
+const canSubmit = computed(() => !submitted.value && !noteDirty.value && !savingNote.value && !saving.value && decision.value !== undefined && !!reason.value.trim() && reason.value.length <= 1024);
 const templates = [
 	{ title: labels.spam, text: labels.spamText, decision: 'accept' },
 	{ title: labels.harassment, text: labels.harassmentText, decision: 'accept' },
@@ -207,10 +229,10 @@ async function submit() {
 }
 
 async function forward() {
-	if (forwarded.value || saving.value) return;
-	if ((await os.confirm({ type: 'warning', text: i18n.ts._abuseUserReport.forwardDescription })).canceled) return;
+	if (instance.federation === 'none' || forwarded.value || saving.value) return;
 	saving.value = true;
 	try {
+		if ((await os.confirm({ type: 'warning', text: i18n.ts._abuseUserReport.forwardDescription })).canceled) return;
 		await os.apiWithDialog('admin/forward-abuse-user-report', { reportId: props.report.id });
 		forwarded.value = true;
 	} catch {
@@ -231,7 +253,7 @@ function showMenu(ev: PointerEvent) {
 		icon: 'ti ti-json',
 		text: labels.copyJson,
 		action: () => {
-			copyToClipboard(JSON.stringify(props.report, null, '\t'));
+			copyToClipboard(JSON.stringify({ ...props.report, moderationNote: savedNote.value, forwarded: forwarded.value }, null, '\t'));
 		},
 	}], ev.currentTarget ?? ev.target);
 }

@@ -36,6 +36,13 @@ test('signed specified replies stay between the historical contacts', async () =
 		await db.query('INSERT INTO user_publickey ("userId", "keyId", "keyPem") VALUES ($1, $2, $3)', [remote.id, keyId, keys.publicKey]);
 		expect((await api('admin/update-meta', { federation: 'none' }, root)).status).toBe(204);
 
+		expect((await api('users/report-abuse', { userId: remote.id, comment: 'Local moderation only' }, local)).status).toBe(204);
+		const [report] = await db.query('SELECT id FROM abuse_user_report WHERE "targetUserId" = $1', [remote.id]);
+		const forward = await api('admin/forward-abuse-user-report', { reportId: report.id }, root);
+		expect(forward.status).toBe(403);
+		expect(forward.body).toMatchObject({ error: { code: 'FORWARD_UNAVAILABLE' } });
+		expect(await db.query('SELECT forwarded FROM abuse_user_report WHERE id = $1', [report.id])).toEqual([{ forwarded: false }]);
+
 		const chat = await api('chat/messages/create-to-user', { toUserId: remote.id, text: 'local chat only' }, local);
 		expect(castAsError(chat.body).error.code).toBe('CHAT_NOT_ALLOWED');
 
