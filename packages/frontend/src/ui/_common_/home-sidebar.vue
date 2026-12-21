@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-if="!trends.length" to="/explore#topics" class="_link">{{ i18n.ts._community.findTopics }}</MkA>
 	</section>
 	<XHotWorks v-if="hotPage && !embedded"/>
-	<section v-if="discovering && !embedded && topics.length" class="_panel" :class="$style.panel">
+	<section v-if="(discovering || searching) && !embedded && topics.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._community.myTopics }}</strong>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="_nowrap">#{{ tag }}</span>
 		</MkA>
 	</section>
-	<section v-show="!reading" class="_panel" :class="$style.panel">
+	<section v-if="!reading && !searching" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-users" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityGrowth.people }}</strong>
@@ -159,7 +159,7 @@ watch(() => reading.value && authorId?.value, async (userId, _, onCleanup) => {
 }, { immediate: true });
 
 const { topics, loading } = useTopicSubscriptions();
-const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => reading.value || loading.value ? null : topics.value);
+const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => props.searching || reading.value || loading.value ? null : topics.value);
 watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 </script>
 

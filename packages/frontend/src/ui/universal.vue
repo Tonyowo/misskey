@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div v-if="widgetsAllowed" :class="$style.widgets" :data-testid="wide ? 'desktop-widgets' : undefined">
+			<div v-if="showWidgetsSide && communityHome && prefer.r.communitySidebar.value && mainRouter.currentRoute.value.path === '/search'" ref="searchRail" :class="$style.searchRail"></div>
 			<XKupingSidebar v-if="wide && isKuping && prefer.r.communitySidebar.value"/>
 			<XWidgets v-else-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value" :searching="mainRouter.currentRoute.value.path === '/search'" :hideRooms="isTopic" :discovering="isTopic || (mainRouter.currentRoute.value.path === '/explore' && !hotPage)"/>
 		</div>
@@ -33,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, provide, shallowRef, onBeforeUnmount, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, useTemplateRef, provide, shallowRef, onBeforeUnmount, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
@@ -135,6 +136,7 @@ watch(mobileChat, (active, _, onCleanup) => {
 const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value && !isMobile.value && !pageMetadata.value?.needWideArea &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
+provide('communitySearchRail', useTemplateRef<HTMLDivElement>('searchRail'));
 provide('communityHotPage', computed(() => mainRouter.currentRoute.value.path === '/explore' && hotPage.value));
 provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value && mainRouter.currentRoute.value.path !== '/search'));
 const widgetsShowing = ref(false);
@@ -250,6 +252,8 @@ function onContextmenu(ev: PointerEvent) {
 	top: 0;
 	left: 0;
 }
+
+.searchRail:not(:empty) { margin-bottom: 16px; }
 
 .widgets {
 	// Reserve the column in the same layout pass as the feed breakpoint.

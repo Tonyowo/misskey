@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 				<button class="_textButton" :class="$style.submit" :disabled="!input.trim()" @click="submit(input)">{{ i18n.ts.search }}</button>
 			</div>
-			<div :class="[feed.tabs, $style.tabs]">
+			<div ref="tabBar" :class="[feed.tabs, $style.tabs]">
 				<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}</button>
 			</div>
 		</div>
@@ -72,7 +72,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #caption>{{ labels.recentHint }}</template>
 				</MkSwitch>
 			</section>
-			<section class="_panel _gaps_s" :class="$style.panel">
+		</template>
+		<Teleport v-if="sidebar && !query" :to="sidebar">
+			<XHotWorks/>
+		</Teleport>
+		<Teleport v-if="!query || sidebar" :disabled="!query" :to="sidebar ?? 'body'">
+			<section class="_panel _gaps_s" :class="[$style.panel, { [$style.compact]: query }]">
 				<div :class="$style.row">
 					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ $i ? labels.hot : labels.trending }}</strong>
 					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
@@ -81,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="loading"/>
 				<MkError v-else-if="error" @retry="trends"/>
 				<div v-else-if="tags.length" :class="$style.ranks">
-					<button v-for="(tag, index) in tags" :key="tag" class="_button" @click="searchTrend(tag)">
+					<button v-for="(tag, index) in tags" :key="tag" class="_button" :aria-current="query === tag ? 'true' : undefined" @click="searchTrend(tag, $event)">
 						<b>{{ index + 1 }}</b><span class="_nowrap">{{ tag }}</span>
 						<small v-if="counts.has(tag)">{{ i18n.tsx._communitySearch.volume({ n: counts.get(tag)! }) }}</small>
 						<i v-else class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -89,6 +94,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
+		</Teleport>
+		<template v-if="!query">
 			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
 				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
@@ -99,11 +106,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { Ref } from 'vue';
 import type { entities } from 'misskey-js';
 import * as os from '@/os.js';
 import { instance } from '@/instance.js';
 import { lang } from '@@/js/config.js';
+import XHotWorks from './explore.hot-works.vue';
 import XResults from './search.results.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -146,6 +155,11 @@ const tabs = computed(() => [
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
 const { items, enabled, failed, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');
 const router = useRouter();
+const rail = inject<Ref<HTMLDivElement | null> | null>('communitySearchRail', null);
+const active = ref(true);
+onActivated(() => { active.value = true; });
+onDeactivated(() => { active.value = false; });
+const sidebar = computed(() => active.value && router === mainRouter ? rail?.value : null);
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
@@ -272,9 +286,14 @@ function submit(value: string) {
 	add(term);
 }
 
-function searchTrend(tag: string) {
+const tabBar = useTemplateRef('tabBar');
+
+async function searchTrend(tag: string, event: MouseEvent) {
+	filter.value = 'latest';
 	tab.value = 'all';
 	submit(tag);
+	await nextTick();
+	if (event.detail === 0) tabBar.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
 }
 
 async function trends() {
@@ -457,5 +476,17 @@ void trends();
 		small { flex: none; }
 	}
 	@media (max-width: 620px) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.compact .ranks {
+	grid-template-columns: minmax(0, 1fr);
+	button {
+		min-height: 40px;
+		padding-inline-end: 8px;
+		&[aria-current=true] {
+			color: var(--MI_THEME-accent);
+			background: var(--MI_THEME-accentedBg);
+		}
+	}
 }
 </style>
