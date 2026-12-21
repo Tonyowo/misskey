@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			playsinline
 			@loadedmetadata="measurePoster"
 		>
-			<source :src="video.url">
+			<source v-if="nearViewport" :src="video.url">
 		</video>
 		<div :class="$style.playIconWrapper">
 			<div :class="$style.playIcon">
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import bytes from '@/filters/bytes.js';
@@ -74,6 +74,27 @@ const emit = defineEmits<{
 
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss
 const hide = ref(shouldHideFileByDefault(props.video));
+
+// A metadata request can download much of a video when the source lacks range support.
+const playerEl = useTemplateRef('playerEl');
+const nearViewport = ref(typeof IntersectionObserver === 'undefined');
+let observer: IntersectionObserver | undefined;
+
+onMounted(() => {
+	if (props.video.thumbnailUrl) {
+		nearViewport.value = true;
+		return;
+	}
+	if (nearViewport.value || !playerEl.value) return;
+	observer = new IntersectionObserver(entries => {
+		if (!entries.some(entry => entry.isIntersecting)) return;
+		nearViewport.value = true;
+		observer?.disconnect();
+	}, { rootMargin: '400px 0px' });
+	observer.observe(playerEl.value);
+});
+
+onBeforeUnmount(() => observer?.disconnect());
 
 function measurePoster(event: Event) {
 	const el = event.currentTarget as HTMLImageElement | HTMLVideoElement;

@@ -17,12 +17,10 @@ import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
 import { store } from '@/store.js';
-import { reactionPicker } from '@/utility/reaction-picker.js';
 import { isSetupEntry } from '@/utility/first-steps.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement, claimedAchievements } from '@/utility/achievements.js';
 import { initializeSw } from '@/utility/initialize-sw.js';
-import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mainRouter } from '@/router.js';
 import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
@@ -63,9 +61,6 @@ export async function mainBoot() {
 
 		return createApp(rootComponent);
 	});
-
-	reactionPicker.init();
-	emojiPicker.init();
 
 	try {
 		if (prefer.s.enableSeasonalScreenEffect) {

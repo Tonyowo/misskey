@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import type { Ref } from 'vue';
 import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
 import { popup } from '@/os.js';
@@ -21,21 +21,17 @@ class EmojiPicker {
 	private anchorElement: Ref<HTMLElement | null> = ref(null);
 	private preferType: Ref<EmojiPickerStyle | null> = ref(null);
 	private manualShowing = ref(false);
-	private emojisRef = ref<string[]>([]);
+	private emojisRef = computed(() => {
+		const id = prefer.r.emojiPaletteForMain.value;
+		const palettes = prefer.r.emojiPalettes.value;
+		return (id == null ? palettes[0] : palettes.find(palette => palette.id === id))?.emojis ?? [];
+	});
 	private onChosen?: (emoji: string) => void;
 	private onClosed?: () => void;
 
-	constructor() {
-		// nop
-	}
+	private registered = false;
 
-	public init() {
-		watch([prefer.r.emojiPaletteForMain, prefer.r.emojiPalettes], ([newId, newPalettes]) => {
-			this.emojisRef.value = newId == null ? newPalettes[0].emojis : newPalettes.find(palette => palette.id === newId)?.emojis ?? [];
-		}, {
-			immediate: true,
-		});
-
+	private registerPopup() {
 		popup(MkEmojiPickerDialog, {
 			anchorElement: this.anchorElement,
 			preferType: this.preferType,
@@ -45,15 +41,19 @@ class EmojiPicker {
 			choseAndClose: false,
 		}, {
 			done: emoji => {
-				if (this.onChosen) this.onChosen(emoji);
+				if (this.manualShowing.value) this.onChosen?.(emoji);
 			},
 			close: () => {
 				this.manualShowing.value = false;
+				this.onChosen = undefined;
 			},
 			closed: () => {
+				if (this.manualShowing.value) return;
+				const callback = this.onClosed;
+				this.onClosed = undefined;
 				this.anchorElement.value = null;
 				this.preferType.value = null;
-				if (this.onClosed) this.onClosed();
+				callback?.();
 			},
 		});
 	}
@@ -66,11 +66,19 @@ class EmojiPicker {
 			preferType?: EmojiPickerStyle;
 		},
 	) {
+		const previous = this.onClosed;
 		this.anchorElement.value = anchorElement;
 		this.preferType.value = options?.preferType ?? null;
 		this.manualShowing.value = true;
 		this.onChosen = onChosen;
 		this.onClosed = onClosed;
+
+		// Mount synchronously on the first gesture so mobile browsers can focus the picker.
+		if (!this.registered) {
+			this.registerPopup();
+			this.registered = true;
+		}
+		previous?.();
 	}
 }
 

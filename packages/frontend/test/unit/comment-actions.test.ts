@@ -34,8 +34,11 @@ vi.mock('@/composables/use-note.js', async () => {
 			isDeleted: ref(false),
 			renoteCollapsed: ref(false),
 			collapsed: ref(false),
-			parsed: [],
-			urls: [],
+			parsed: props.note.text ? [{ type: 'text', props: { text: props.note.text } }] : [],
+			isLong: ref(false),
+			displayText: ref(props.note.text),
+			previews: ref([]),
+			previewReady: vi.fn(),
 			canRenote: true,
 			...actions,
 		};

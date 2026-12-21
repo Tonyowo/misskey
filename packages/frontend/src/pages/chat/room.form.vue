@@ -6,7 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	v-if="!sessionChanged"
-	ref="rootEl"
 	:class="$style.root"
 	@dragover.stop="onDragover"
 	@drop.stop="onDrop"
@@ -39,15 +38,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:class="$style.editor"
 			:aria-label="textareaPlaceholder"
 			:placeholder="textareaPlaceholder"
-			:readonly="textareaReadOnly || isSpeakMuted"
+			:readonly="isSpeakMuted"
+			@focusin="emojiOpen = false"
 			@keydown="onKeydown"
 			@paste="onPaste"
 		/>
-		<button class="_button" :class="$style.button" :aria-label="i18n.ts.emoji" :disabled="isSpeakMuted" @pointerdown.prevent="preserveTextSelection" @click="openEmoji"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
+		<button class="_button" :class="$style.button" data-emoji-toggle :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" :disabled="emojiDisabled" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-smile'" aria-hidden="true"></i></button>
 		<button class="_button" :class="[$style.button, $style.send]" :disabled="!canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @pointerdown.prevent @click="send()">
 			<i v-if="!sending" class="ti ti-send" aria-hidden="true"></i><MkLoading v-else :em="true"/>
 		</button>
 	</div>
+	<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
 	<input ref="fileEl" style="display: none;" type="file" @change="onChangeFile"/>
 </div>
 </template>
@@ -68,7 +69,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
-import { emojiPicker } from '@/utility/emoji-picker.js';
+import { ComposerEmojiPicker, useComposerEmoji } from '@/composables/use-composer-emoji.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 import MkPostFormTextEditor from '@/components/MkPostFormTextEditor.vue';
 
@@ -82,7 +83,6 @@ const props = defineProps<{
 	room?: Misskey.entities.ChatRoom | null;
 }>();
 
-const rootEl = useTemplateRef<HTMLElement>('rootEl');
 const textEditorEl = useTemplateRef<InstanceType<typeof MkPostFormTextEditor>>('textEditorEl');
 const fileEl = shallowRef<HTMLInputElement>();
 
@@ -186,10 +186,14 @@ function revealCaret() {
 }
 
 watch(text, revealCaret, { flush: 'post' });
-const textareaReadOnly = ref(false);
+const { emojiOpen, pinnedEmojis, toggleEmoji, chooseEmoji, dismissEmoji } = useComposerEmoji(textEditorEl, text);
 let autocompleteInstance: Autocomplete | null = null;
 
 const isSpeakMuted = computed(() => props.room?.isSpeakMuted ?? false);
+const emojiDisabled = computed(() => isSpeakMuted.value || sending.value);
+watch(emojiDisabled, disabled => {
+	if (disabled) emojiOpen.value = false;
+});
 const canSend = computed(() => !pending.value && !isSpeakMuted.value && !replyUnavailable.value && (!!text.value.trim() || file.value != null));
 const textareaPlaceholder = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : props.room ? i18n.ts._messageCenter.typeGroup : i18n.ts._messageCenter.typeMessage);
 const sendButtonTitle = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : i18n.ts._groupChat.send);
@@ -396,6 +400,7 @@ async function send(retry = false) {
 	if (!retry) {
 		pending.value = attempt;
 		cancelReply();
+		emojiOpen.value = false;
 		text.value = '';
 		file.value = null;
 		persistDraft();
@@ -485,42 +490,6 @@ function getTextSelectionRange() {
 	};
 }
 
-function openEmoji(ev: MouseEvent) {
-	ev.preventDefault();
-	ev.stopPropagation();
-	preserveTextSelection();
-
-	const anchorElement = ev.currentTarget instanceof HTMLElement ? ev.currentTarget : rootEl.value;
-	if (anchorElement == null) return;
-
-	textareaReadOnly.value = true;
-
-	const selection = getTextSelectionRange();
-	let pos = selection.start;
-	let posEnd = selection.end;
-	textEditorEl.value?.getRootEl()?.blur();
-
-	emojiPicker.show(
-		anchorElement,
-		emoji => {
-			const textBefore = text.value.substring(0, pos);
-			const textAfter = text.value.substring(posEnd);
-			text.value = textBefore + emoji + textAfter;
-			pos += emoji.length;
-			posEnd = pos;
-		},
-		() => {
-			textareaReadOnly.value = false;
-			nextTick(() => {
-				textEditorEl.value?.focus();
-				textEditorEl.value?.setSelectionRange(pos, posEnd);
-				revealCaret();
-			});
-		},
-		{ preferType: 'popup' },
-	);
-}
-
 function preserveTextSelection() {
 	textEditorEl.value?.rememberSelection();
 }
@@ -582,6 +551,14 @@ defineExpose({
 	background: var(--MI_THEME-bg);
 	@container (min-width: 581px) { padding: 18px; }
 }
+
+.emojiPanel {
+	margin-top: 8px;
+	border-radius: 16px;
+	border: 1px solid var(--MI_THEME-divider);
+}
+
+.button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 
 .pending {
 	display: flex;

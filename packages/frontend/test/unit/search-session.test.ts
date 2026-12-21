@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { localHistory } from '@/utility/community-history.js';
-import { readSearch, saveSearch } from '@/utility/search-session.js';
+import { quickSearchTopics, readSearch, saveSearch } from '@/utility/search-session.js';
 
 const tabs = [{ key: 'notes' }];
 afterEach(() => {
@@ -35,4 +35,34 @@ test('opting out invalidates old history references, even after opting in again'
 	expect(readSearch('a', store.add('漫画').items, tabs)).toBeNull();
 	saveSearch('a', 'unknown:notes:invalid');
 	expect(readSearch('a', store.read().items, tabs)).toBeNull();
+});
+
+test('quick topics expire and never cross accounts', async () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+	const load = vi.fn(async () => ['夏天']);
+	const { signal } = new AbortController();
+	try {
+		await quickSearchTopics('a', load, signal);
+		await quickSearchTopics('a', load, signal);
+		expect(load).toHaveBeenCalledTimes(1);
+		clock.mockReturnValue(30100);
+		await quickSearchTopics('a', load, signal);
+		await quickSearchTopics('b', load, signal);
+		expect(load).toHaveBeenCalledTimes(3);
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+test('aborted and failed quick topics are retried', async () => {
+	const abort = new AbortController();
+	const load = vi.fn(async () => ['夏天']);
+	const request = quickSearchTopics('c', load, abort.signal);
+	abort.abort();
+	await request;
+	const { signal } = new AbortController();
+	load.mockRejectedValueOnce(new Error('offline'));
+	await expect(quickSearchTopics('c', load, signal)).rejects.toThrow('offline');
+	await quickSearchTopics('c', load, signal);
+	expect(load).toHaveBeenCalledTimes(3);
 });

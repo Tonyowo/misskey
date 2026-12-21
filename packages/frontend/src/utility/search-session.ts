@@ -43,3 +43,13 @@ export function takeSearch(route: object) {
 	pending.delete(route);
 	return term;
 }
+
+// Only keep public topic names in memory. Never cache typed searches or user results.
+let suggestions: { account: string; expires: number; tags: string[] } | undefined;
+
+export async function quickSearchTopics(account: string, load: () => Promise<string[]>, signal: AbortSignal) {
+	if (suggestions?.account === account && performance.now() < suggestions.expires) return suggestions.tags;
+	const tags = await load();
+	if (!signal.aborted) suggestions = { account, expires: performance.now() + 30000, tags };
+	return tags;
+}

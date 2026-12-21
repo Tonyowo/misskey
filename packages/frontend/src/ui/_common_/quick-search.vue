@@ -58,7 +58,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import MkA from '@/components/global/MkA.vue';
 import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { stageSearch } from '@/utility/search-session.js';
+import { quickSearchTopics, stageSearch } from '@/utility/search-session.js';
 
 const props = defineProps<{ tags: string[]; mobile?: boolean }>();
 const emit = defineEmits<{ cancel: []; navigate: [path: string] }>();
@@ -95,9 +95,14 @@ onMounted(() => {
 	if (!$i) return;
 	const controller = new AbortController();
 	onBeforeUnmount(() => controller.abort());
-	void misskeyApi('hashtags/discover', {}, undefined, controller.signal).then(rows => {
+	void quickSearchTopics($i.id, async () => {
+		const rows = await misskeyApi('hashtags/discover', {}, undefined, controller.signal);
+		return topicBoards(rows, []).hot.map(row => row.tag);
+	}, controller.signal).then(tags => {
+		if (controller.signal.aborted) return;
 		const hidden = miLocalStorage.getItemAsJson(`topicPicks:${$i?.id}`)?.hidden;
-		mobileTags.value = topicBoards(rows, Array.isArray(hidden) ? topicNames(hidden) : []).hot.map(row => row.tag);
+		const excluded = new Set(Array.isArray(hidden) ? topicNames(hidden) : []);
+		mobileTags.value = tags.filter(tag => !excluded.has(tag));
 	}).catch(() => { mobileTags.value = []; });
 });
 

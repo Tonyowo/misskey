@@ -89,6 +89,7 @@ async function _close(draftBox = false) {
 }
 
 function onEsc() {
+	if (form.value?.dismissEmoji()) return;
 	_close();
 }
 

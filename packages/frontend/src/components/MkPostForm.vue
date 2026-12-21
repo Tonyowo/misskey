@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<button class="_button" :class="$style.backToEditor" @click="uploadsCollapsed = true">{{ i18n.ts._communityViewing.backToEditor }}</button>
 	</section>
-	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="revealCaret">
+	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
 		<div v-if="dialogMode" :class="$style.identity">
 			<div :class="$style.headerLeft">
 				<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
@@ -121,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 			<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
@@ -176,7 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
 		<div :class="$style.footerLeft" :inert="submitting">
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.media }}</span></button>
-			<button ref="emojiButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="insertEmoji"><i class="ti ti-mood-happy" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.emoji }}</span></button>
+			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
 			<button class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button v-tooltip="i18n.ts._kuping.insertWork" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._kuping.insertWork" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-star" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._kuping.name }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
@@ -193,6 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
+		<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
 		<div :class="$style.feedback">
 			<span role="status">
 				<button v-if="dialogMode && uploader.uploading.value" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.uploading }} {{ uploadProgress }}% <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
@@ -262,7 +263,7 @@ import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement } from '@/utility/achievements.js';
-import { emojiPicker } from '@/utility/emoji-picker.js';
+import { ComposerEmojiPicker, useComposerEmoji } from '@/composables/use-composer-emoji.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
@@ -345,7 +346,7 @@ const hasNotSpecifiedMentions = ref(false);
 const recentHashtags = ref(recentTopics($i.id));
 const imeText = ref('');
 const showingOptions = ref(false);
-const textAreaReadOnly = ref(false);
+const { emojiOpen, pinnedEmojis, toggleEmoji, chooseEmoji, dismissEmoji } = useComposerEmoji(textEditorEl, text);
 const justEndedComposition = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
@@ -494,6 +495,16 @@ const composedText = computed(() => appendTopics(draftText.value, withHashtags.v
 const uploadDetails = computed(() => props.dialogMode && uploader.items.value.some(item => item.uploading || item.uploadFailed));
 const uploadsCollapsed = ref(false);
 const showUploads = computed(() => uploadDetails.value && !uploadsCollapsed.value);
+const emojiDisabled = computed(() => showUploads.value || submitting.value || restoringDraft.value || restoreFailed.value);
+watch(emojiOpen, open => {
+	if (open) showingOptions.value = false;
+});
+watch(showingOptions, open => {
+	if (open) emojiOpen.value = false;
+});
+watch(emojiDisabled, disabled => {
+	if (disabled) emojiOpen.value = false;
+});
 const uploadCount = ref(0);
 const uploadProgress = computed(() => {
 	const pending = uploader.items.value;
@@ -1121,6 +1132,7 @@ function removeVisibleUser(id: string) {
 }
 
 function clear(options: { resetHashtags?: boolean } = {}) {
+	emojiOpen.value = false;
 	essayTitle.value = '';
 	text.value = '';
 	cw.value = null;
@@ -1751,44 +1763,6 @@ async function editReplyVisible(payload: { start: number; end: number; content: 
 	});
 }
 
-const emojiButton = useTemplateRef('emojiButton');
-
-function insertEmoji() {
-	const target = emojiButton.value;
-	if (target == null) return;
-	textAreaReadOnly.value = true;
-
-	// emojiPickerはダイアログが閉じずに投稿フォームとやりとりするので、
-	// focustrapをかけているとエディタ側の選択範囲が変わりやすい
-	// そのため、投稿フォームの純テキストモデルに直接注入する
-	// See: https://github.com/misskey-dev/misskey/pull/14282
-	//      https://github.com/misskey-dev/misskey/issues/14274
-
-	const selection = getTextSelectionRange();
-	let pos = selection.start;
-	let posEnd = selection.end;
-	emojiPicker.show(
-		target,
-		emoji => {
-			const textBefore = text.value.substring(0, pos);
-			const textAfter = text.value.substring(posEnd);
-			text.value = textBefore + emoji + textAfter;
-			pos += emoji.length;
-			posEnd += emoji.length;
-		},
-		() => {
-			textAreaReadOnly.value = false;
-			nextTick(() => {
-				if (textEditorEl.value) {
-					textEditorEl.value.focus();
-					textEditorEl.value.setSelectionRange(pos, posEnd);
-				}
-			});
-		},
-		{ preferType: 'popup' },
-	);
-}
-
 async function insertMfmFunction(ev: PointerEvent) {
 	if (textEditorEl.value == null) return;
 	const selection = getTextSelectionRange();
@@ -2055,7 +2029,7 @@ onMounted(() => {
 	void initializeDraft().then(async () => {
 		await nextTick();
 		if (restoreFailed.value || !textEditorEl.value) return;
-		if (props.autofocus) focus();
+		if (props.autofocus && props.initialAction !== 'emoji') focus();
 		// Open the requested tool only after restoring the account's draft.
 		if (props.initialAction === 'topic') {
 			editingTopics.value = true;
@@ -2063,7 +2037,7 @@ onMounted(() => {
 			await nextTick();
 			hashtagsInputEl.value?.focus();
 		} else if (props.initialAction === 'emoji') {
-			insertEmoji();
+			toggleEmoji();
 		} else if (props.initialAction === 'media') {
 			chooseFileFromPc();
 		}
@@ -2186,6 +2160,7 @@ async function canClose() {
 }
 
 defineExpose({
+	dismissEmoji,
 	focus,
 	clear,
 	abortUploader: () => uploader.abortAll(),
@@ -2536,6 +2511,12 @@ defineExpose({
 	grid-template-columns: repeat(6, minmax(0, 1fr));
 	padding-top: 6px;
 	border-top: 1px solid var(--MI_THEME-divider);
+}
+
+.footerButton[aria-expanded=true] { color: var(--MI_THEME-accent); }
+
+.dialog .emojiPanel {
+	height: clamp(120px, min(35dvh, var(--compose-viewport, 100dvh) - 270px), 288px);
 }
 
 .quick .footerLeft {

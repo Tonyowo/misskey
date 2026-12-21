@@ -5,7 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.asDrawer]: asDrawer, [$style.asWindow]: asWindow }]"
+	ref="panelEl"
+	:data-emoji-panel="embedded || undefined"
+	:class="[$style.root, { [$style.asDrawer]: asDrawer, [$style.asWindow]: asWindow, [$style.embedded]: embedded }]"
 	:style="rootStyle"
 	@keydown.capture="onPickerKeydown"
 >
@@ -21,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:columns="columns"
 						:itemSize="cellSize"
 						:virtualized="false"
-						:responsive="asDrawer || asWindow"
+						:responsive="asDrawer || asWindow || embedded"
 						:animated="prefer.s.animation"
 						:ariaLabel="homeTitle"
 						@chosen="chosen"
@@ -42,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:disabledItems="activeSectionDisabledEmojis"
 				:columns="columns"
 				:itemSize="cellSize"
-				:responsive="asDrawer || asWindow"
+				:responsive="asDrawer || asWindow || embedded"
 				:animated="prefer.s.animation"
 				:ariaLabel="activeSection.title"
 				@chosen="chosen"
@@ -151,6 +153,7 @@ const props = withDefaults(defineProps<{
 	maxHeight?: number;
 	asDrawer?: boolean;
 	asWindow?: boolean;
+	embedded?: boolean;
 	asReactionPicker?: boolean;
 	targetNote?: Misskey.entities.Note | null;
 }>(), {
@@ -189,12 +192,20 @@ const activeSectionKey = ref(HOME_SECTION_KEY);
 // Keep the grid stable during multi-select. Refresh the history on each opening.
 const homeHistory = ref(recentlyUsedEmojis.value);
 const showHistory = computed(() => prefer.r.showRecentEmoji.value && homeHistory.value.length > 0);
-const homeEmojis = computed(() => showHistory.value ? homeHistory.value : suggestedEmojis);
-const homeTitle = computed(() => showHistory.value ? i18n.ts.recentUsed : i18n.ts._emojiPicker.frequentlyUsed);
+const homeEmojis = computed(() => {
+	if (!props.embedded) return showHistory.value ? homeHistory.value : suggestedEmojis;
+	const recent = showHistory.value ? homeHistory.value : [];
+	return [...new Set([...recent, ...suggestedEmojis, '😋', '🤭', '🥳', '🫶', '💪', '👌', '👋', '💖', '🌸', '🍰', '🐱', '⭐'])];
+});
+const homeTitle = computed(() => !props.embedded && showHistory.value ? i18n.ts.recentUsed : i18n.ts._emojiPicker.frequentlyUsed);
 const size = computed(() => emojiPickerScale.value);
 const width = computed(() => emojiPickerWidth.value);
 const cellSize = computed(() => [40, 45, 50, 55, 60][Math.min(Math.max(size.value - 1, 0), 4)] ?? 45);
-const columns = computed(() => width.value + 4);
+const panelEl = useTemplateRef('panelEl');
+const panelWidth = ref(390);
+const columns = computed(() => props.embedded
+	? Math.max(1, Math.round((panelWidth.value - 16) / Math.max(44, cellSize.value)))
+	: width.value + 4);
 
 const categoryIndex = computed(() => buildCustomEmojiCategoryIndex(customEmojis.value));
 const customSections = computed<PickerSection[]>(() => {
@@ -257,7 +268,7 @@ const activeSectionDisabledEmojis = computed(() => activeSection.value.emojis.fi
 const recentDisabledEmojis = computed(() => homeEmojis.value.filter(emoji => !canReact(emoji)));
 
 const rootStyle = computed(() => ({
-	width: props.asDrawer || props.asWindow ? undefined : `${cellSize.value * columns.value + 16}px`,
+	width: props.asDrawer || props.asWindow || props.embedded ? undefined : `${cellSize.value * columns.value + 16}px`,
 	maxHeight: props.maxHeight ? `${props.maxHeight}px` : undefined,
 	'--emojiPickerCellSize': `${cellSize.value}px`,
 	'--emojiPickerColumns': `${columns.value}`,
@@ -388,10 +399,16 @@ function reset() {
 	recentGrid.value?.reset();
 }
 
-onMounted(() => {
+function updateLayout() {
+	if (props.embedded && panelEl.value) panelWidth.value = panelEl.value.clientWidth;
 	updateRailButtons();
+}
+
+onMounted(() => {
+	updateLayout();
 	if (typeof ResizeObserver !== 'undefined') {
-		railResizeObserver = new ResizeObserver(updateRailButtons);
+		railResizeObserver = new ResizeObserver(updateLayout);
+		if (props.embedded && panelEl.value) railResizeObserver.observe(panelEl.value);
 		const rail = bottomBarTrack.value;
 		if (rail) railResizeObserver.observe(rail);
 	}
@@ -413,6 +430,22 @@ defineExpose({
 	flex-direction: column;
 	min-height: 180px;
 	overflow: hidden;
+}
+
+.embedded {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 0;
+	height: clamp(150px, 35dvh, 288px);
+	background: var(--MI_THEME-panel);
+	border-top: 1px solid var(--MI_THEME-divider);
+
+	.bottomBarTrack { justify-content: space-between; }
+
+	.sectionHeader, .homeSectionTitle {
+		height: 32px;
+		padding-inline: 16px;
+	}
 }
 
 .asDrawer,

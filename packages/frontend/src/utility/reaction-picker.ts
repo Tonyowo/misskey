@@ -4,27 +4,23 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { shallowRef, ref, watch } from 'vue';
+import { shallowRef, computed, ref } from 'vue';
 import MkEmojiPickerDialog from '@/components/MkEmojiPickerDialog.vue';
 import { popup } from '@/os.js';
 import { prefer } from '@/preferences.js';
 
 class ReactionPicker {
-	private reactionsRef = ref<string[]>([]);
+	private reactionsRef = computed(() => {
+		const id = prefer.r.emojiPaletteForReaction.value;
+		const palettes = prefer.r.emojiPalettes.value;
+		return (id == null ? palettes[0] : palettes.find(palette => palette.id === id))?.emojis ?? [];
+	});
 	private anchorElement = shallowRef<HTMLElement | null>(null);
 	private targetNote = shallowRef<Misskey.entities.Note | null>(null);
 	private showing = ref(false);
 	private registered = false;
 	private onChosen?: (reaction: string) => void;
 	private onClosed?: () => void;
-
-	public init() {
-		watch([prefer.r.emojiPaletteForReaction, prefer.r.emojiPalettes], ([newId, newPalettes]) => {
-			this.reactionsRef.value = newId == null ? newPalettes[0].emojis : newPalettes.find(palette => palette.id === newId)?.emojis ?? [];
-		}, {
-			immediate: true,
-		});
-	}
 
 	public show(
 		anchorElement: HTMLElement | null,
@@ -69,6 +65,7 @@ class ReactionPicker {
 				const callback = this.onClosed;
 				this.onClosed = undefined;
 				this.anchorElement.value = null;
+				this.targetNote.value = null;
 				callback?.();
 			},
 		});

@@ -11,34 +11,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onActivated, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 
 const rootEl = useTemplateRef('rootEl');
-const showing = ref(false);
-
-const observer = new IntersectionObserver(
-	(entries) => {
-		if (entries.some((entry) => entry.isIntersecting)) {
-			showing.value = true;
-		}
-	},
-);
+const showing = ref(typeof IntersectionObserver === 'undefined');
+let observer: IntersectionObserver | undefined;
 
 onMounted(() => {
-	nextTick(() => {
-		observer.observe(rootEl.value!);
+	if (showing.value || !rootEl.value) return;
+	observer = new IntersectionObserver(entries => {
+		if (!entries.some(entry => entry.isIntersecting)) return;
+		showing.value = true;
+		observer?.disconnect();
 	});
+	observer.observe(rootEl.value);
 });
 
-onActivated(() => {
-	nextTick(() => {
-		observer.observe(rootEl.value!);
-	});
-});
-
-onBeforeUnmount(() => {
-	observer.disconnect();
-});
+onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <style lang="scss" module>
