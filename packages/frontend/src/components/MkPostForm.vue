@@ -6,6 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	:class="[$style.root, { [$style.dialog]: dialogMode, [$style.quick]: quick }]"
+	:role="dialogMode ? 'dialog' : undefined"
+	:aria-label="dialogMode ? dialogTitle : undefined"
 	@dragover.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
@@ -22,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-show="!showUploads" :class="$style.headerRight">
 			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" data-testid="post-form-submit" @click="post">
+			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" :aria-label="submitText" :aria-busy="submitting" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<template v-if="posted"></template>
 					<template v-else-if="posting"><MkEllipsis/></template>
@@ -119,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="textAreaReadOnly || restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 			<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
@@ -166,7 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="publishUnknown" warn :class="$style.unknown">
 			{{ i18n.ts._community.publishUnknown }}
 			<div :class="$style.checkPost">
-				<a class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myProfile }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+				<a class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<button class="_textButton" @click="confirmPublishChecked">{{ i18n.ts.retry }}</button>
 			</div>
 		</MkInfo>
@@ -179,7 +181,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-tooltip="i18n.ts._kuping.insertWork" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._kuping.insertWork" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-star" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._kuping.name }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
-			<button v-if="dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+			<button v-if="dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
 			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
@@ -1606,7 +1608,7 @@ async function post(ev?: PointerEvent) {
 			publishUnknown.value = typeof err?.code !== 'string' || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
 			saveDraft();
 			os.alert({
-				type: 'error',
+				type: publishUnknown.value ? 'warning' : 'error',
 				text: err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : publishUnknown.value ? i18n.ts._community.publishUnknown : err.message ?? i18n.ts.somethingHappened,
 			});
 		};
@@ -2193,7 +2195,13 @@ defineExpose({
 
 <style lang="scss" module>
 .unknown { margin: 12px var(--compose-pad, 0px); }
-.checkPost { display: flex; gap: 20px; align-items: center; margin-top: 8px; }
+.checkPost {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 20px;
+	align-items: center;
+	> * { display: inline-flex; align-items: center; min-height: 44px; }
+}
 .uploadAction { color: var(--MI_THEME-accent); }
 
 .root {
@@ -2650,7 +2658,18 @@ defineExpose({
 	.heading { grid-column: 2; font-size: 16px; }
 	.closeButton { margin-inline-start: -10px; width: 44px; height: 44px; font-size: 18px; }
 	.headerRight { justify-self: end; align-items: center; }
-	.submit { margin: 0; }
+	.submit {
+		margin: 0;
+		min-height: 44px;
+
+		&:disabled[aria-busy=false] {
+			opacity: 1;
+			.submitInner {
+				color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+				background: var(--MI_THEME-bg);
+			}
+		}
+	}
 	.submitInner {
 		min-width: 82px;
 		border-radius: 24px;
@@ -2692,6 +2711,26 @@ defineExpose({
 	}
 	.text, .cw, .hashtags { padding-inline: var(--compose-pad); font-size: 16px; line-height: 1.75; }
 	.text { min-height: 130px; max-height: none; }
+	.targetNote {
+		padding-inline: var(--compose-pad);
+		[data-media-layout] {
+			max-width: min(100%, 240px);
+			margin-inline: 0;
+		}
+		[data-media-layout="single"] {
+			max-width: min(100%, var(--single-ratio, 1.5) * clamp(90px, 20dvh, 174px));
+		}
+	}
+	.hashtags {
+		width: calc(100% - 2 * var(--compose-pad));
+		margin-inline: var(--compose-pad);
+		border: 0;
+		border-radius: 12px;
+		background: var(--MI_THEME-bg);
+		padding: 8px 14px;
+		&::placeholder { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); opacity: 1; }
+		&:focus { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
+	}
 	.pending { padding: 0 var(--compose-pad); }
 	.topicChips, .trends {
 		display: flex;
@@ -2726,18 +2765,28 @@ defineExpose({
 	.footer { flex: none; padding: 0; }
 	.footerLeft {
 		padding: 0 12px;
-		grid-template-columns: repeat(6, minmax(0, 46px));
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		justify-content: space-between;
 		align-items: center;
 		min-height: 56px;
-		button[aria-pressed=true] { color: var(--MI_THEME-accent); }
+		button[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			background: var(--MI_THEME-accentedBg);
+			border-radius: 24px;
+		}
 	}
 	.footerButton {
 		min-height: 44px;
 		font-size: 15px;
 		span { display: none; }
+		@container (min-width: 540px) {
+			flex-direction: row;
+			gap: 6px;
+			span { display: block; min-width: 0; font-size: 13px; }
+		}
 	}
 	.feedback {
+		button { min-height: 44px; }
 		border-top: 1px solid var(--MI_THEME-divider);
 		background: var(--MI_THEME-bg);
 		padding: 0 var(--compose-pad) env(safe-area-inset-bottom, 0px);
@@ -2757,7 +2806,7 @@ defineExpose({
 		.submitInner { min-width: 68px; line-height: 35px; }
 		.editorBody { padding-block: 18px; }
 		.audience { padding-bottom: 12px; }
-		.text { min-height: 142px; }
+		.text { min-height: clamp(72px, var(--compose-viewport, 100dvh) - 346px, 142px); }
 		.topicChips { margin-block: 13px 16px; }
 		.closeButton { margin: 0 0 0 -11px; }
 	}

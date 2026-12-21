@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader tab="kuping" :tabs="mobile && !featured && !query ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<MkPageHeader v-if="mobile && !featured && !query" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: () => router.push('/search') }]" @update:tab="navigate"/>
+		<MkPageHeader v-if="mobile && !featured && !query" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: openSearch }]" @update:tab="navigate"/>
 		<div v-else :class="[feed.bar, $style.header]">
 			<MkA v-if="featured || query || category" to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
@@ -201,6 +201,7 @@ const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;
 const router = useRouter();
+const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const rail = inject('kupingRail', ref(false));
 const mobile = inject('communityMobileLayout', ref(false));
 const discoveryTabs = [

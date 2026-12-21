@@ -325,6 +325,7 @@ watch(searchQuery, (value) => {
 	&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
 	i { font-size: 18px; }
 	input {
+		&::placeholder { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 		background: transparent;
 		border: none;
 		color: var(--MI_THEME-fg);

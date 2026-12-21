@@ -11,13 +11,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div
 			v-else-if="!input && !select"
-			:class="[$style.icon]"
+			:class="$style.icon"
+			:data-type="type"
 		>
-			<MkSystemIcon v-if="type === 'success'" :class="$style.iconInner" style="width: 45px;" type="success"/>
-			<MkSystemIcon v-else-if="type === 'error'" :class="$style.iconInner" style="width: 45px;" type="error"/>
-			<MkSystemIcon v-else-if="type === 'warning'" :class="$style.iconInner" style="width: 45px;" type="warn"/>
-			<MkSystemIcon v-else-if="type === 'info'" :class="$style.iconInner" style="width: 45px;" type="info"/>
-			<MkSystemIcon v-else-if="type === 'question'" :class="$style.iconInner" style="width: 45px;" type="question"/>
+			<MkSystemIcon v-if="type === 'success'" :class="$style.iconInner" type="success"/>
+			<MkSystemIcon v-else-if="type === 'error'" :class="$style.iconInner" type="error"/>
+			<MkSystemIcon v-else-if="type === 'warning'" :class="$style.iconInner" type="warn"/>
+			<MkSystemIcon v-else-if="type === 'info'" :class="$style.iconInner" type="info"/>
+			<MkSystemIcon v-else-if="type === 'question'" :class="$style.iconInner" type="question"/>
 			<MkLoading v-else-if="type === 'waiting'" :class="$style.iconInner" :em="true"/>
 		</div>
 		<header v-if="title" :class="$style.title" class="_selectable"><Mfm :text="title"/></header>
@@ -215,7 +216,20 @@ function onInputKeydown(evt: KeyboardEvent) {
 	}
 }
 
+.icon[data-type=warning], .icon[data-type=question] {
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	margin-inline: auto;
+	border-radius: 50%;
+	background: var(--MI_THEME-accentedBg);
+	&[data-type=warning] { background: color-mix(in srgb, var(--MI_THEME-warn) 12%, transparent); }
+}
+
 .iconInner {
+	width: 34px;
+	max-width: 100%;
 	display: block;
 	margin: 0 auto;
 }
@@ -231,7 +245,10 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .text {
-	margin: 16px 0 0 0;
+	margin: 16px 0 0;
+	line-height: 1.65;
+	text-wrap: pretty;
+	overflow-wrap: anywhere;
 }
 
 .plainText {

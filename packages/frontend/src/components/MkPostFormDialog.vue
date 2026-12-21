@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkPostForm
 		ref="form"
 		:class="$style.form"
-		:style="bounds"
+		:style="[bounds, { '--compose-viewport': bounds?.height }]"
 		class="_popup"
 		v-bind="props"
 		dialogMode

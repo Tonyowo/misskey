@@ -313,6 +313,7 @@ function onContextmenu(ev: PointerEvent) {
 }
 
 .home {
+	--home-muted: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	--home-ink: color-mix(in srgb, var(--MI_THEME-fg) 88%, var(--MI_THEME-panel));
 	--home-shadow: 0 3px 15px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 3%, transparent);
 	--MI-radius: 14px;

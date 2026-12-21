@@ -15,7 +15,7 @@ import { $i } from '@/i.js';
 
 vi.mock('@/router.js', async () => {
 	const { shallowRef } = await import('vue');
-	return { mainRouter: { currentRef: shallowRef({ props: new Map([['acct', 'alice']]) }), currentRoute: shallowRef({ path: '/' }), push: vi.fn() } };
+	return { mainRouter: { currentRef: shallowRef({ props: new Map([['acct', 'alice']]) }), currentRoute: shallowRef({ path: '/' }), getCurrentFullPath: () => '/', push: vi.fn() } };
 });
 vi.mock('@/os.js', () => ({ post: vi.fn() }));
 vi.mock('@/navbar.js', async () => {

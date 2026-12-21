@@ -1094,7 +1094,7 @@ defineExpose({
 
 	&[data-empty='true']::before {
 		content: attr(data-placeholder);
-		color: color(from var(--MI_THEME-fg) srgb r g b / 0.5);
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		pointer-events: none;
 	}
 }

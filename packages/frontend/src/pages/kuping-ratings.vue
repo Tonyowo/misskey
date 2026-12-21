@@ -469,7 +469,7 @@ void load();
 	strong { font-size: 24px; color: color-mix(in srgb, var(--MI_THEME-fg) 35%, var(--MI_THEME-warn)); }
 	small { font-size: 13px; }
 }
-.unrated span { font-size: 17px; color: var(--home-muted, var(--MI_THEME-fg)); opacity: .65; }
+.unrated span { font-size: 17px; color: var(--home-muted, var(--MI_THEME-fg)); }
 .stars {
 	white-space: nowrap;
 	display: inline-block;

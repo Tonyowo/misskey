@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:zPriority="'high'"
 	:anchorElement="anchorElement"
 	:transparentBg="true"
-	:preferType="menuTitle && compact && prefer.s.menuStyle === 'auto' ? 'drawer' : 'auto'"
+	:preferType="compact && prefer.s.menuStyle === 'auto' ? 'drawer' : 'auto'"
 	:returnFocusTo="returnFocusTo"
 	@click="click"
 	@close="onModalClose"

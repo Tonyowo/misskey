@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
 	<div :class="feed.feed">
-		<MkPagination v-slot="{items}" :paginator="paginator" class="_gaps">
-			<article v-for="announcement in items" :key="announcement.id" class="_panel" :class="$style.card">
+		<MkPagination v-slot="{items}" :paginator="paginator">
+			<article v-for="announcement in items" :key="announcement.id" :class="$style.card">
 				<MkA :to="'/announcements/' + announcement.id" :class="$style.link">
 					<div :class="$style.text">
 						<div :class="$style.meta">
@@ -82,27 +82,34 @@ definePage(() => ({
 
 <style lang="scss" module>
 .card {
-	box-shadow: var(--home-shadow);
-	> button { margin: 0 20px 14px; min-height: 36px; }
+	--inset: 20px;
+	& + & { border-top: 1px solid var(--MI_THEME-divider); }
+	@media (max-width: 600px) { --inset: 6px; }
+	> button { margin: -8px var(--inset) 6px; min-height: 44px; }
 }
 
 .link {
 	display: flex;
 	align-items: center;
 	gap: 14px;
-	padding: 20px;
+	padding: 18px var(--inset);
 	&:hover { text-decoration: none; }
 	&:hover h2 { color: var(--MI_THEME-accent); }
-	img { width: 23%; aspect-ratio: 1.2; object-fit: cover; border-radius: var(--MI-radius); }
-	> i { opacity: .6; }
+	img { width: min(23%, 128px); aspect-ratio: 1.2; object-fit: cover; border-radius: var(--MI-radius); }
+	> i { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	@media (max-width: 600px) {
+		gap: 10px;
+		img { width: 22%; border-radius: 10px; }
+		> i { display: none; }
+	}
 }
 
 .text {
 	min-width: 0;
 	flex: 1;
 	overflow-wrap: anywhere;
-	h2 { margin: 8px 0; font-size: 1.12rem; }
-	p { margin: 0; opacity: .78; line-height: 1.65; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+	h2 { margin: 6px 0; font-size: 1.06rem; line-height: 1.45; text-wrap: balance; }
+	p { margin: 0; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); line-height: 1.65; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 
 .meta {

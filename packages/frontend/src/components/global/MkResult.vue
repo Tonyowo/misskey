@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition :name="prefer.s.animation ? '_transition_zoom' : ''" appear>
-	<div :class="$style.root" class="_gaps" :role="type === 'error' ? 'alert' : 'status'">
+	<div :class="$style.root" class="_gaps_s" :role="type === 'error' ? 'alert' : 'status'">
 		<img v-if="image && image !== failedImage" :src="image" alt="" draggable="false" :class="$style.img" @error="failedImage = image"/>
 		<i v-else :class="['ti', icon, $style.icon]" aria-hidden="true"></i>
 
@@ -60,6 +60,28 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 	padding: clamp(24px, 6vh, 48px) 18px;
 	overflow-wrap: anywhere;
 
+	> :global(._link) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		align-self: center;
+		gap: 4px;
+		min-height: 44px;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding-inline: 18px;
+		margin-inline: auto;
+		border-radius: 99px;
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+		font-weight: 600;
+
+		&:hover {
+			text-decoration: none;
+			background: color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-panel));
+		}
+	}
+
 	> button {
 		min-height: 44px;
 		margin-inline: auto;
@@ -70,6 +92,7 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 .message {
 	color: var(--MI_THEME-fg);
 	max-width: 32em;
+	text-wrap: balance;
 	margin-inline: auto;
 	line-height: 1.65;
 }
@@ -84,7 +107,13 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 
 .icon {
 	color: var(--MI_THEME-accent);
-	font-size: 28px;
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	background: var(--MI_THEME-accentedBg);
+	font-size: 25px;
 	margin: 0 auto;
 }
 </style>

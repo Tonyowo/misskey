@@ -40,6 +40,25 @@ describe('menu and uploader regressions', () => {
 		assert.equal(getUploadName({ name: 'undefined.png', suffix: '' }), 'undefined.png');
 	});
 
+	test('drawer announces the current switch and radio states', async () => {
+		const enabled = ref(false);
+		const menu = render(MkMenu, {
+			props: {
+				asDrawer: true,
+				items: [
+					{ type: 'switch', text: 'Alerts', ref: enabled },
+					{ type: 'radioOption', text: 'Selected', active: true, action: vi.fn() },
+					{ type: 'radioOption', text: 'Other', action: vi.fn() },
+				],
+			},
+		});
+		const toggle = menu.getByRole('menuitemcheckbox');
+		assert.equal(toggle.getAttribute('aria-checked'), 'false');
+		await fireEvent.click(toggle);
+		assert.equal(toggle.getAttribute('aria-checked'), 'true');
+		assert.deepEqual(menu.getAllByRole('menuitemradio').map(item => item.getAttribute('aria-checked')), ['true', 'false']);
+	});
+
 	test('drawer parent menu items open their child menu on tap', async () => {
 		const Wrapper = defineComponent({
 			components: {

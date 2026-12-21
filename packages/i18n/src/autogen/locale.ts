@@ -11786,7 +11786,7 @@ export interface Locale extends ILocale {
          */
         "clipboard": string;
         /**
-         * まだ保存した投稿はありません。投稿の星を押すとここに保存されます。
+         * まだ保存した投稿はありません。投稿のブックマークアイコンを押すとここに保存されます。
          */
         "saved": string;
         /**

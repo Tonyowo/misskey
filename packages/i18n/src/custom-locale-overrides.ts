@@ -1590,7 +1590,7 @@ export const customLocaleOverrides = {
 		},
 		_viewFeedback: {
 			clipboard: 'Could not copy. Check clipboard permissions.',
-			saved: 'No saved posts yet. Tap the star on a post to save it here.',
+			saved: 'No saved posts yet. Tap the bookmark icon on a post to save it here.',
 			retryPage: 'Loading failed. Try again',
 			ok: 'Done',
 			failed: 'Could not load this content. Try again shortly.',
@@ -3874,7 +3874,7 @@ export const customLocaleOverrides = {
 		},
 		_viewFeedback: {
 			clipboard: '复制失败，请检查浏览器的剪贴板权限。',
-			saved: '还没有收藏帖子。点帖子下方的星标，就能在这里找到它。',
+			saved: '还没有收藏帖子。点帖子下方的书签图标，就能在这里找到它。',
 			retryPage: '加载失败，点此重试',
 			ok: '操作成功',
 			failed: '暂时无法加载，请稍后重试。',
@@ -5209,7 +5209,7 @@ export const customLocaleOverrides = {
 		},
 		_viewFeedback: {
 			clipboard: '複製失敗，請檢查瀏覽器的剪貼簿權限。',
-			saved: '還沒有收藏貼文。點貼文下方的星號，就能在這裡找到它。',
+			saved: '還沒有收藏貼文。點貼文下方的書籤圖示，就能在這裡找到它。',
 			retryPage: '載入失敗，點此重試',
 			ok: '操作成功',
 			failed: '暫時無法載入，請稍後重試。',

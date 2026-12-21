@@ -434,12 +434,12 @@ void trends();
 	box-shadow: var(--home-shadow);
 
 	strong i { color: var(--MI_THEME-accent); margin-inline-end: 5px; font-size: 1.15em; }
-	> .row { min-height: 38px; }
-	> .row button { min-height: 38px; }
-	.refresh { width: 38px; color: var(--MI_THEME-fgTransparentWeak); }
+	> .row { min-height: 44px; }
+	> .row button { min-height: 44px; }
+	.refresh { width: 44px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: 17px; }
 
 	small {
-		opacity: .75;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
 }
 
@@ -479,7 +479,7 @@ void trends();
 		text-align: start;
 		border-radius: 10px;
 		&:hover { background: var(--MI_THEME-bg); }
-		b { flex: none; width: 24px; text-align: center; color: var(--MI_THEME-fgTransparentWeak); }
+		b { flex: none; width: 24px; text-align: center; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 		&:nth-child(-n+3) b { color: var(--MI_THEME-accent); }
 		span { flex: 1; min-width: 0; }
 		small { flex: none; }

@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="error" @retry="load"/>
-	<MkResult v-else-if="!posts.length" type="empty" :text="labels.empty">
+	<MkResult v-else-if="!posts.length" class="_panel" type="empty" emptyIcon="ti-flame" :text="labels.empty">
 		<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 	</MkResult>
 	<MkNote v-for="post in posts" v-else :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" :homeCard="homeCard" withHardMute/>
@@ -71,6 +71,7 @@ onUnmounted(() => request?.abort());
 <style lang="scss" module>
 .controls {
 	padding: 6px 12px;
+	container-type: inline-size;
 	box-shadow: var(--home-shadow);
 
 	button.rule {
@@ -81,7 +82,8 @@ onUnmounted(() => request?.abort());
 	}
 
 	.rule + button {
-		min-width: 42px;
+		min-width: 44px;
+		font-size: 17px;
 	}
 
 	div {
@@ -93,7 +95,7 @@ onUnmounted(() => request?.abort());
 	button {
 		border-radius: 20px;
 		padding: 8px 10px;
-		min-height: 42px;
+		min-height: 44px;
 
 		&[aria-pressed=true] {
 			background: var(--MI_THEME-accentedBg);
@@ -102,10 +104,18 @@ onUnmounted(() => request?.abort());
 		}
 	}
 
+	@container (max-width: 330px) {
+		div { gap: 0; }
+		button {
+			padding-inline: 6px;
+			font-size: .93rem;
+		}
+	}
+
 	small {
 		display: block;
 		padding: 6px 10px;
-		opacity: .8;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		line-height: 1.6;
 	}
 }

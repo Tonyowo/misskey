@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.inputs">
 				<MkButton style="margin-left: auto" @click="resetQuery">{{ i18n.ts.reset }}</MkButton>
 			</div>
-			<div :class="$style.inputs">
+			<div :class="[$style.inputs, $style.filters]">
 				<MkSelect v-model="sort" :items="sortDef" style="flex: 1;">
 					<template #label>{{ i18n.ts.sort }}</template>
 				</MkSelect>
@@ -165,13 +165,13 @@ const headerActions = computed(() => [{
 	handler: searchUser,
 }, {
 	asFullButton: true,
-	icon: 'ti ti-plus',
+	icon: 'ti ti-user-plus',
 	text: i18n.ts.addUser,
 	handler: addUser,
 }, {
 	asFullButton: true,
-	icon: 'ti ti-search',
-	text: i18n.ts.lookup,
+	icon: 'ti ti-user-search',
+	text: i18n.ts.usernameOrUserId,
 	handler: lookupUser,
 }]);
 
@@ -200,9 +200,18 @@ definePage(() => ({
 	flex-wrap: wrap;
 }
 
+@media (max-width: 480px) {
+	.filters {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+
+		> :first-child { grid-column: 1 / -1; }
+	}
+}
+
 .users {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
 	grid-gap: 12px;
 
 	> .user:hover {

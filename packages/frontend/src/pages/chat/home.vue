@@ -441,7 +441,16 @@ if (!props.side) definePage(() => ({
 		gap: 16px;
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		background: var(--MI_THEME-bg);
-		i { font-size: 36px; }
+		i {
+			display: grid;
+			place-items: center;
+			width: 64px;
+			height: 64px;
+			border-radius: 50%;
+			font-size: 30px;
+			background: var(--MI_THEME-accentedBg);
+			color: var(--MI_THEME-accent);
+		}
 		button { color: var(--MI_THEME-accent); min-height: 44px; }
 	}
 }
@@ -458,8 +467,7 @@ if (!props.side) definePage(() => ({
 	align-items: center;
 	justify-content: center;
 	min-height: 68px;
-	padding-inline: 8px 44px;
-	&:has(.action + .action) { padding-inline: 48px; }
+	padding-inline: 48px;
 	@media (max-width: 960px) { min-height: 56px; }
 }
 
@@ -470,6 +478,7 @@ if (!props.side) definePage(() => ({
 	white-space: nowrap;
 	min-height: 56px;
 	min-width: 48px;
+	align-self: stretch;
 	&[aria-pressed=true] {
 		color: var(--MI_THEME-accent);
 		font-weight: 600;

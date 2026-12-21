@@ -113,6 +113,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-else-if="item.type === 'switch'"
 				role="menuitemcheckbox"
+				:aria-checked="unref(item.ref)"
 				tabindex="0"
 				:class="['_button', $style.item]"
 				:disabled="unref(item.disabled)"
@@ -155,6 +156,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-else-if="item.type === 'radioOption'"
 				role="menuitemradio"
+				:aria-checked="unref(item.active) ?? false"
 				tabindex="0"
 				:class="['_button', $style.item, $style.radio, { [$style.active]: unref(item.active) }]"
 				@click.prevent="unref(item.active) ? null : clicked(item.action, $event, false)"
@@ -582,7 +584,8 @@ function guardMouseMove(ev: MouseEvent) {
 
 	&:not(.asDrawer):not(.widthSpecified) {
 		> .menu {
-			max-width: 400px;
+			min-width: min(232px, 100vw - 16px);
+			max-width: min(400px, 100vw - 16px);
 		}
 	}
 
@@ -611,7 +614,10 @@ function guardMouseMove(ev: MouseEvent) {
 
 			> .item {
 				font-size: 1em;
-				padding: 12px 24px;
+				min-height: 50px;
+				padding: 10px 20px;
+				white-space: normal;
+				overflow-wrap: anywhere;
 
 				&::before {
 					width: calc(100% - 24px);
@@ -625,7 +631,7 @@ function guardMouseMove(ev: MouseEvent) {
 			}
 
 			> .divider {
-				margin: 12px 0;
+				margin: 4px 18px;
 			}
 		}
 	}
@@ -648,11 +654,12 @@ function guardMouseMove(ev: MouseEvent) {
 	display: flex;
 	align-items: center;
 	position: relative;
-	padding: 5px 16px;
+	min-height: 38px;
+	padding: 6px 16px;
 	width: 100%;
 	box-sizing: border-box;
 	white-space: nowrap;
-	font-size: 0.9em;
+	font-size: 0.95em;
 	line-height: 20px;
 	text-align: left;
 	overflow: hidden;
@@ -740,7 +747,8 @@ function guardMouseMove(ev: MouseEvent) {
 }
 
 .item_content {
-	width: 100%;
+	min-width: 0;
+	flex: 1;
 	max-width: 100vw;
 	display: flex;
 	align-items: center;
@@ -750,6 +758,7 @@ function guardMouseMove(ev: MouseEvent) {
 }
 
 .item_content_text {
+	min-width: 0;
 	max-width: calc(100vw - 4rem);
 }
 
@@ -776,7 +785,8 @@ function guardMouseMove(ev: MouseEvent) {
 }
 
 .icon {
-	margin-right: 8px;
+	flex: none;
+	margin-right: 10px;
 	line-height: 1;
 }
 
@@ -859,26 +869,22 @@ function guardMouseMove(ev: MouseEvent) {
 	}
 }
 
-.titled > .menu {
-	.item_content_text_caption { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.root.titled > .menu {
+	.item_content_text { white-space: normal; overflow-wrap: anywhere; }
 	padding-top: 0;
 	> .item { min-height: 44px; }
-	> .item > .icon { color: var(--MI_THEME-accent); }
+	> .item:not(.danger, :active, .active) > .icon { color: var(--MI_THEME-accent); }
 	> .item > .avatar { width: 36px; height: 36px; flex: none; }
 }
-.titled.asDrawer > .menu {
+.root.titled.asDrawer > .menu {
 	background: var(--MI_THEME-panel);
-	> .item {
-		min-height: 56px;
-		border-bottom: 1px solid var(--MI_THEME-divider);
-	}
-	> .item:has(.item_content_text_caption) { min-height: 74px; }
-	> .divider { margin: 0; }
+	> .item { min-height: 50px; }
+	> .item:has(.item_content_text_caption) { min-height: 68px; }
 }
 .heading {
 	position: sticky;
 	inset-block-start: 0;
-	z-index: 1;
+	z-index: 11;
 	display: grid;
 	grid-template-columns: 48px 1fr 48px;
 	align-items: center;
