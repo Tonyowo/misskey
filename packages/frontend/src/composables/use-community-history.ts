@@ -44,6 +44,7 @@ export function useCommunityHistory(userId: string | undefined, kind: HistoryKin
 		items, enabled, failed,
 		add: (value: string) => sync(store => store.add(value)),
 		remove: (value: string) => sync(store => store.remove(value)),
+		removeEntries: (entries: readonly HistoryEntry[]) => sync(store => store.removeEntries(entries)),
 		toggle: () => sync(store => store.toggle()),
 		async clear(text: string) {
 			if (!(await os.confirm({ type: 'warning', danger: true, okText: i18n.ts.clear, text })).canceled) sync(store => store.clear());

@@ -63,6 +63,11 @@ export function localHistory(userId: string, kind: HistoryKind) {
 		remove: (value: string) => update(state => {
 			state.items = state.items.filter(item => item.value !== value);
 		}),
+		removeEntries: (entries: readonly HistoryEntry[]) => update(state => {
+			// A second tab may have revisited the same post during confirmation.
+			const selected = new Map(entries.map(entry => [entry.value, entry.time]));
+			state.items = state.items.filter(entry => selected.get(entry.value) !== entry.time);
+		}),
 		toggle: () => update(state => {
 			state.enabled = !state.enabled;
 			// A later opt-in must not reactivate old browser history entries.

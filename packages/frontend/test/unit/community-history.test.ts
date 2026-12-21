@@ -68,3 +68,12 @@ test('search history merges width, spacing and case variants without changing vi
 	views.add('Ab');
 	expect(views.add('ab').items).toHaveLength(2);
 });
+
+test('batch removal keeps revisits made while confirming and preserves paused history', () => {
+	const views = localHistory('a', 'views');
+	views.add('first');
+	const entries = views.add('second').items;
+	views.toggle();
+	const snapshot = entries.map(entry => entry.value === 'first' ? { ...entry, time: entry.time - 1 } : entry);
+	expect(views.removeEntries(snapshot)).toEqual({ enabled: false, items: [entries[1]] });
+});

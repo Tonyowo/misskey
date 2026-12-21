@@ -125,6 +125,7 @@ const banner = computed(() => {
 
 const labels = i18n.ts._communityProfile;
 const activity = [
+	{ tab: 'posts', icon: 'ti ti-notes', title: i18n.ts._community.topicMine },
 	{ tab: 'likes', icon: 'ti ti-heart', title: labels.liked },
 	{ tab: 'comments', icon: 'ti ti-message-circle', title: labels.commented },
 	{ tab: 'history', icon: 'ti ti-history', title: i18n.ts._communitySearch.history },
@@ -204,6 +205,8 @@ definePage(() => ({
 }
 
 .activity {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	font-size: clamp(12px, 3.4vw, .93rem);
 	padding: 12px 0 18px;
 	> * { min-height: 46px; }
 	> * + * { border-left: 1px solid var(--MI_THEME-divider); }

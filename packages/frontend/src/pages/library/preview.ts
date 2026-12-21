@@ -8,6 +8,7 @@ import { $i } from '@/i.js';
 import { checkNoteWordMute } from '@/composables/use-note.js';
 import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
 import { shouldHideFileByDefault } from '@/utility/sensitive-file.js';
+import { normalizeQuery } from '@/utility/community-history.js';
 import { getPluginHandlers } from '@/plugin.js';
 
 // Compact rows and covers cannot reproduce the full note's reveal controls.
@@ -23,4 +24,15 @@ export function canPreview(note: entities.Note): boolean {
 export function previewFile(note?: entities.Note | null) {
 	if (!note || !canPreview(note)) return;
 	return note.files?.find(file => file.type.startsWith('image/') && !file.isSensitive && !shouldHideFileByDefault(file));
+}
+
+export function matchesEntry(note: entities.Note, input: string, comment = false) {
+	const query = normalizeQuery(input).toLowerCase();
+	if (!query) return true;
+	if (!canPreview(note)) return false;
+	const authors = [note.user];
+	if (comment && note.reply && canPreview(note.reply)) authors.push(note.reply.user);
+	const names = authors.flatMap(author => [author.name, '@' + author.username + (author.host ? '@' + author.host : '')]);
+	const text = normalizeQuery([note.text, ...names].join(' ')).toLowerCase();
+	return query.split(' ').every(word => text.includes(word));
 }

@@ -8,7 +8,7 @@ import { nextTick, ref } from 'vue';
 import type { entities } from 'misskey-js';
 import { useLibraryFilters } from '@/pages/library/filters.js';
 import { dayLabel, differentDay } from '@/pages/library/dates.js';
-import { canPreview, previewFile } from '@/pages/library/preview.js';
+import { canPreview, matchesEntry, previewFile } from '@/pages/library/preview.js';
 import { i18n } from '@/i18n.js';
 
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: () => false }));
@@ -53,4 +53,21 @@ test('closing active filters resets query, direction and time in a single refres
 	expect(paginator.order.value).toBe('newest');
 	expect(paginator.initialDate).toBeNull();
 	expect(paginator.reload).toHaveBeenCalledOnce();
+});
+
+test('library filtering matches multiple terms without disclosing hidden text', () => {
+	const note = { text: 'Blue sky #随手拍', user: { username: 'bob', name: '小夏', host: 'example.org' } } as entities.Note;
+	expect(matchesEntry(note, 'ＢＬＵＥ ＠bob@example.org 小夏 ＃随手拍')).toBe(true);
+	expect(matchesEntry(note, 'blue sea')).toBe(false);
+	expect(matchesEntry({ ...note, cw: 'warning' }, 'sky')).toBe(false);
+	expect(matchesEntry({ ...note, isHidden: true }, '小夏')).toBe(false);
+});
+
+test('reply filters include the displayed recipient but never the parent text or hidden author', () => {
+	const reply = { text: 'parent', user: { username: 'recipient' } } as entities.Note;
+	const note = { text: 'answer', user: { username: 'writer' }, reply } as entities.Note;
+	expect(matchesEntry(note, 'recipient answer', true)).toBe(true);
+	expect(matchesEntry(note, 'recipient', false)).toBe(false);
+	expect(matchesEntry(note, 'parent', true)).toBe(false);
+	expect(matchesEntry({ ...note, reply: { ...reply, isHidden: true } }, 'recipient', true)).toBe(false);
 });

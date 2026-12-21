@@ -17993,6 +17993,50 @@ export interface Locale extends ILocale {
     };
     "_communityLibrary": {
         /**
+         * 投稿
+         */
+        "posts": string;
+        /**
+         * いいね
+         */
+        "likes": string;
+        /**
+         * 返信
+         */
+        "comments": string;
+        /**
+         * 履歴
+         */
+        "views": string;
+        /**
+         * 一覧表示
+         */
+        "compact": string;
+        /**
+         * 読み込み済みの投稿・作者・タグを絞り込む
+         */
+        "find": string;
+        /**
+         * 読み込み済みの項目に一致するものはありません
+         */
+        "noMatch": string;
+        /**
+         * 選択した {n} 件をこの端末の履歴から削除しますか？
+         */
+        "removeViews": ParameterizedString<"n">;
+        /**
+         * 履歴から削除
+         */
+        "removeOne": string;
+        /**
+         * リアクションを取り消す
+         */
+        "undoEmoji": string;
+        /**
+         * 画像・動画
+         */
+        "withMedia": string;
+        /**
          * 新規作成
          */
         "newFolder": string;
