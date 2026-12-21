@@ -52,7 +52,7 @@ export async function fetchCustomEmojis(force = false) {
 	} else {
 		const lastFetchedAt = await get('lastEmojisFetchedAt');
 		if (lastFetchedAt && (now - lastFetchedAt) < 1000 * 60 * 60) return;
-		res = await misskeyApiGet('emojis', {});
+		res = await misskeyApiGet('emojis', {}, AbortSignal.timeout?.(10000));
 	}
 
 	customEmojis.value = res.emojis;

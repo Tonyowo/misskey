@@ -31,6 +31,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		noteId: { type: 'string', format: 'misskey:id' },
+		conversationId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceId: { type: 'string', format: 'misskey:id' },
 		oldestFirst: { type: 'boolean', default: false },
@@ -79,7 +80,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const execute = async <T>(sql: string, extra = {}) => {
 					const [query, parameters] = this.db.driver.escapeQueryWithParameters(sql, {
 						...visible.getParameters(), rootId: ps.noteId, viewerId: me?.id ?? null,
-						untilId: ps.untilId, sinceId: ps.sinceId, fetchLimit: ps.limit + 1, ...extra,
+						conversationId: ps.conversationId, untilId: ps.untilId, sinceId: ps.sinceId, fetchLimit: ps.limit + 1, ...extra,
 					});
 					return await manager.query(query, parameters) as T[];
 				};
@@ -99,15 +100,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						&& shouldHideNoteByTime(policy.makeNotesFollowersOnlyBefore, date)
 						&& (!me || (policy.replyUserId !== me.id && !policy.mentions.includes(me.id) && !policy.follows));
 				}).map(policy => policy.id);
+				// Only a path in the permission-pruned tree may identify ancestors.
+				// Apply this before pagination so siblings never consume a page.
+				const branch = ps.conversationId ? `AND (
+					:conversationId = ANY(thread.path)
+					OR id IN (SELECT unnest(target.path) FROM thread target WHERE target.id = :conversationId)
+				)` : '';
 				// Return the depth limit even if no matching author is in the visible page.
 				return execute<{ ids: string[]; truncated: boolean }>(`${cte(true)}
 					SELECT ARRAY(
-						SELECT id FROM thread WHERE depth > 0 ${ps.untilId ? 'AND id < :untilId' : ''}
+						SELECT id FROM thread WHERE depth > 0 ${branch} ${ps.untilId ? 'AND id < :untilId' : ''}
 						${ps.sinceId ? 'AND id > :sinceId' : ''}
 						${ps.authorOnly ? 'AND "userId" = (SELECT "userId" FROM note WHERE id = :rootId)' : ''}
 						ORDER BY id ${ps.oldestFirst ? 'ASC' : 'DESC'} LIMIT :fetchLimit
 					) AS ids, EXISTS (SELECT 1 FROM thread edge JOIN note child ON child."replyId" = edge.id
-						WHERE edge.depth = 100 AND NOT child.id = ANY(edge.path) AND NOT child.id = ANY(:hiddenIds)
+						WHERE edge.depth = 100 ${ps.conversationId ? 'AND :conversationId = ANY(edge.path)' : ''}
+						AND NOT child.id = ANY(edge.path) AND NOT child.id = ANY(:hiddenIds)
 						AND EXISTS (${visible.getQuery()})) AS truncated`, { hiddenIds });
 			});
 			const selected = ids.slice(0, ps.limit);

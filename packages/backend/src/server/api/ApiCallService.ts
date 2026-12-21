@@ -89,6 +89,14 @@ async function writeMultipartFileToTemp(file: Readable, path: string): Promise<E
 	return null;
 }
 
+// Guest access is independent of federation settings. New community APIs
+// require sign-in unless explicitly needed by the entrance or account flow.
+const guestEndpoints = new Set([
+	'meta', 'emojis', 'emoji', 'ping', 'notes/local-timeline',
+	'username/available', 'email-address/available', 'verify-email',
+	'request-reset-password', 'reset-password', 'auth/session/generate', 'auth/session/userkey',
+]);
+
 @Injectable()
 export class ApiCallService implements OnApplicationShutdown {
 	private logger: Logger;
@@ -454,7 +462,9 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		if (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin) {
+		const setup = ep.name === 'admin/accounts/create' && this.meta.rootUserId == null;
+		if (user?.isSuspended || ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin ||
+			(!setup && !guestEndpoints.has(ep.name))) {
 			if (user == null) {
 				throw new ApiError({
 					message: 'Credential required.',
@@ -462,7 +472,7 @@ export class ApiCallService implements OnApplicationShutdown {
 					id: '1384574d-a912-4b81-8601-c7b1c4085df1',
 					httpStatusCode: 401,
 				});
-			} else if (user!.isSuspended) {
+			} else if (user.isSuspended) {
 				throw new ApiError({
 					message: 'Your account has been suspended.',
 					code: 'YOUR_ACCOUNT_SUSPENDED',

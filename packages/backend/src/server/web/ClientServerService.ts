@@ -429,6 +429,19 @@ export class ClientServerService {
 			}));
 		};
 
+		// The SPA authenticates after loading. Do not embed community content in
+		// anonymous HTML, feed readers or iframes. ActivityPub has separate routes.
+		fastify.addHook('onRequest', async (request, reply) => {
+			const path = request.routeOptions.url;
+			if (!path) return;
+			if (path.startsWith('/embed/') || /^\/@:user\.(atom|rss|json)$/u.test(path)) {
+				return reply.code(404).send();
+			}
+			if (path.startsWith('/@:') || /^\/(users|notes|play|clips|gallery|reversi|announcements|tags|user-tags)\//u.test(path)) {
+				return await renderBase(reply, { noindex: true });
+			}
+		});
+
 		// URL preview endpoint
 		fastify.get<{ Querystring: { url: string; lang: string; } }>('/url', (request, reply) => this.urlPreviewService.handle(request, reply));
 

@@ -1094,6 +1094,7 @@ export const customLocaleOverrides = {
 		},
 		_communityLayout: {
 			poweredBy: 'Powered by',
+			signinToPost: 'Sign in to return to this post.',
 			publicTestingNotice: 'Public testing is ongoing. Some features are still in progress.',
 			pickTopics: 'Choose a few topics. You can change them later.',
 			categories: 'Anime Illustration Manga Fanart Gaming Photography Cosplay Daily Travel Music',
@@ -3344,6 +3345,7 @@ export const customLocaleOverrides = {
 		},
 		_communityLayout: {
 			poweredBy: 'Powered by',
+			signinToPost: '登录后将自动返回这条帖子。',
 			publicTestingNotice: '公开测试中，功能未完善',
 			pickTopics: '挑几个感兴趣的话题，之后随时可以调整。',
 			categories: '番剧讨论 原创绘画 漫画 同人创作 游戏联机 摄影 COS 日常 旅行 音乐',

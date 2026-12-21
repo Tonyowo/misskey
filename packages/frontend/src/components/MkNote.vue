@@ -9,12 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button
 		v-if="!hidden && !isDeleted && !hardMuted && !hideByPlugin && muted === false && appearNote.text && canPreviewReply"
 		type="button" class="_button" :class="$style.miniReply" aria-expanded="false" :aria-description="i18n.tsx._community.expandReplies({ count: 1 })"
-		@click.stop="emit('expandReply')"
+		@click.stop="emit('expandReply', $event.detail === 0)"
 	>
 		<span>
 			<b><MkUserName :user="appearNote.user"/></b>
 			<small v-if="appearNote.userId === postAuthorId">{{ i18n.ts._community.author }}</small>
-			<Mfm :text="appearNote.text" :plain="true" :author="appearNote.user" :emojiUrls="appearNote.emojis"/>
+			<Mfm :text="previewText" :plain="true" :author="appearNote.user" :emojiUrls="appearNote.emojis"/>
 		</span>
 	</button>
 </template>
@@ -62,15 +62,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" :role="visitorPreview ? 'article' : 'link'" :tabindex="visitorPreview ? undefined : 0" :aria-label="i18n.ts.note" @click="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
-		<MkAvatar :class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
+		<MkAvatar :class="[$style.avatar, !compact && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">
 			<MkNoteHeader :class="$style.cardHeader" :note="appearNote" :noteUrl="replyUrl" :comment="compact" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId">
 				<template #replyTarget>
 					<MkA v-if="interactionLabel" :class="$style.interactionLabel" :to="replyUrl ?? '/notes/' + appearNote.id">{{ interactionLabel }}</MkA>
-					<button v-if="showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" type="button" class="_button _link _nowrap" :class="$style.replyTarget" @click.stop="emit('locateParent', appearNote.replyId)">
-						{{ i18n.ts.reply }} @<MkUserName :user="appearNote.reply.user" :nowrap="true"/>
-					</button>
 					<button v-if="returnToChild" type="button" class="_button _link" :class="$style.replyTarget" @click.stop="emit('returnToReply')">{{ i18n.ts._messageCenter.returnToReply }}</button>
+
 				</template>
 				<template v-if="styledCard && !visitorPreview" #actions>
 					<button ref="menuButton" data-timeline-menu type="button" :class="$style.previewMenu" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()"><i class="ti ti-dots" aria-hidden="true"></i></button>
@@ -94,9 +92,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div ref="bodyText" :class="[$style.text, { [$style.contentCollapsed]: isLong && collapsed }]" @focusin="revealFocusedLink">
 						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
+						<button v-if="replyTarget && appearNote.replyId" type="button" class="_button _nowrap" :class="$style.inlineTarget" :title="trackConversation ? i18n.ts.loadConversation : undefined" @click.stop="trackConversation ? emit('track') : emit('locateParent', appearNote.replyId)">
+							{{ i18n.ts.reply }} <MkUserName :user="replyTarget" :nowrap="true"/><template v-if="bodyNodes?.length">：</template>
+						</button>
 						<Mfm
-							v-if="displayText && parsed?.length"
-							:parsedNodes="parsed"
+							v-if="displayText && bodyNodes?.length"
+							:parsedNodes="bodyNodes"
+							:commentMention="compact ? commentName : undefined"
 							:text="displayText"
 							:author="appearNote.user"
 							:nyaize="'respect'"
@@ -109,7 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkLoading v-if="translating" mini/>
 							<div v-else-if="translation">
 								<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
-								<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
+								<Mfm :text="translation.text" :commentMention="compact ? commentName : undefined" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 							</div>
 						</div>
 					</div>
@@ -134,8 +136,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
 						<template v-for="{ link, path } in previews" :key="link">
-							<MkWorkCard v-if="path" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
-							<MkUrlPreview v-else :url="link" compact :class="$style.urlPreview" @available="previewReady(link, $event)"/>
+							<MkWorkCard v-if="path && !visitorPreview" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
+							<MkUrlPreview v-else-if="!path" :url="link" compact :class="$style.urlPreview" @available="previewReady(link, $event)"/>
 						</template>
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote" data-note-click-ignore><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
@@ -164,29 +166,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<span v-if="appearNote.canFederate" :title="i18n.ts._communityViewing.limited" :aria-label="i18n.ts._communityViewing.limited" role="img"><i class="ti ti-world" aria-hidden="true"></i></span>
 				<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
-				<button
-					v-if="!archived"
-					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.previewLike]: styledCard, [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
-					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
-					@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
-					@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event, onMockReaction)"
-				>
-					<template v-if="selectedEmoji">
-						<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
-						<span :class="$style.actionLabel">{{ i18n.ts._communityContent.changeReaction }}</span>
-					</template>
-					<template v-else>
-						<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
-						<span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
-						<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
-					</template>
-				</button>
 				<MkA v-if="visitorPreview || archived" :to="discussion ? replyLocation(appearNote.id, discussion.latest) : '/notes/' + appearNote.id + '/replies'" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click.stop>
 					<i class="ti ti-message-circle" aria-hidden="true"></i>
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
 				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" @click="reply()">
-					<i class="ti" :class="compact ? 'ti-arrow-back-up' : 'ti-message-circle'"></i><span :class="compact ? $style.replyLabel : $style.actionLabel">{{ compact ? i18n.ts.reply : i18n.ts._community.comment }}</span>
+					<i class="ti ti-message-circle" aria-hidden="true"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
 				<button
@@ -203,23 +188,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-ban"></i>
 				</button>
 				<button
+					v-if="!archived"
+					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
+					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
+					@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
+					@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event, onMockReaction)"
+				>
+					<template v-if="selectedEmoji">
+						<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
+						<span :class="$style.actionLabel">{{ i18n.ts._communityContent.changeReaction }}</span>
+					</template>
+					<template v-else>
+						<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
+						<span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
+						<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+					</template>
+				</button>
+				<button
 					v-if="$i && !mock && !compact"
-					v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved, [$style.previewEnd]: homeCard }]" class="_button" type="button"
+					v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
 					:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
 					:disabled="saving" @click.stop="saveNote"
 				>
 					<MkFavoriteIcon :saved="saved"/>
 				</button>
-				<button v-if="$i && !compact && prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="[$style.footerButton, $style.clipShortcut, { [$style.previewEnd]: homeCard }]" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
+				<button v-if="$i && !compact && prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="[$style.footerButton, $style.clipShortcut]" class="_button" :aria-label="i18n.ts.clip" @click.stop="clip()">
 					<i class="ti ti-folder-heart"></i>
 				</button>
-				<button v-if="visitorPreview && !$i" type="button" class="_button" :class="[$style.footerButton, $style.previewEnd]" :aria-label="i18n.ts._community.savePrivate" @click.stop="pleaseLogin({ noteId: appearNote.id, action: 'favorite' })">
+				<button v-if="visitorPreview && !$i" type="button" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.savePrivate" @click.stop="pleaseLogin({ noteId: appearNote.id, action: 'favorite' })">
 					<MkFavoriteIcon :saved="false"/>
 				</button>
-				<button v-if="styledCard" type="button" class="_button" :class="[$style.footerButton, $style.previewEnd]" :aria-label="i18n.ts.share" @click.stop="shareNote(appearNote.id)">
-					<i class="ti ti-share" aria-hidden="true"></i>
-				</button>
-				<button v-else ref="menuButton" data-timeline-menu :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+				<button v-if="!styledCard" ref="menuButton" data-timeline-menu :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()">
 					<i class="ti ti-dots"></i>
 				</button>
 			</footer>
@@ -267,7 +266,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { useEpisodeWarning } from '@/composables/use-watchlist.js';
 import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
-import { inject, watch, ref, useTemplateRef, provide, computed } from 'vue';
+import * as mfm from 'mfm-js';
+import { inject, shallowRef, unref, watch, ref, useTemplateRef, provide, computed } from 'vue';
 import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
@@ -275,7 +275,6 @@ import { prefer } from '@/preferences.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { observeDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useTemporaryHide } from '@/utility/temporary-hide.js';
-import { shareNote } from '@/utility/share-url.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { missingNoteLabel } from '@/utility/archived-content.js';
 import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
@@ -287,6 +286,8 @@ import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
 import number from '@/filters/number.js';
+import { accountKey, lookupMention, withoutReplyMention } from '@/utility/comment-mentions.js';
+import { host as localHost } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import MkFavoriteIcon from '@/components/MkFavoriteIcon.vue';
 import { replyLocation } from '@/utility/community-content.js';
@@ -326,6 +327,7 @@ const props = withDefaults(defineProps<{
 	postAuthorId?: string;
 	showReplyTarget?: boolean;
 	returnToChild?: boolean;
+	trackConversation?: boolean;
 }>(), {
 	mock: false,
 });
@@ -333,9 +335,10 @@ const props = withDefaults(defineProps<{
 const styledCard = computed(() => props.visitorPreview || props.homeCard);
 
 const emit = defineEmits<{
-	(ev: 'expandReply'): void;
+	(ev: 'expandReply', keyboard: boolean): void;
 	(ev: 'locateParent', id: string): void;
 	(ev: 'returnToReply'): void;
+	(ev: 'track'): void;
 	(ev: 'reaction', emoji: string): void;
 	(ev: 'removeReaction', emoji: string): void;
 }>();
@@ -464,6 +467,48 @@ function toggleBody() {
 
 const canPreviewReply = computed(() => !hasCw.value && !appearNote.isHidden && !appearNote.deletedAt
 	&& !appearNote.hasReplyVisibleContent && !appearNote.channel?.isSensitive && !appearNote.files?.some(file => file.isSensitive));
+
+const replyTarget = computed(() => props.showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt ? appearNote.reply.user : null);
+const bodyNodes = computed(() => {
+	const nodes = unref(parsed);
+	return nodes && replyTarget.value ? withoutReplyMention(nodes, appearNote.user.host, replyTarget.value) : nodes;
+});
+
+const names = shallowRef(new Map<string, string>());
+if (props.compact) {
+	watch(() => !appearNote.isHidden && !appearNote.deletedAt && appearNote.text?.includes('@') ? appearNote.mentions : undefined, async (ids, _, onCleanup) => {
+		let active = true;
+		onCleanup(() => { active = false; });
+		const accounts = new Map<string, string>();
+		const missing = new Set(ids);
+		for (const user of [appearNote.user, appearNote.reply?.user, $i]) {
+			if (user && missing.delete(user.id) && user.name) accounts.set(accountKey(user.username, user.host), user.name);
+		}
+		names.value = accounts;
+		if (!missing.size) return;
+		const users = await Promise.all([...missing].map(lookupMention));
+		if (!active) return;
+		const resolved = new Map(accounts);
+		for (const user of users) {
+			if (user?.name) resolved.set(accountKey(user.username, user.host), user.name);
+		}
+		names.value = resolved;
+	}, { immediate: true });
+}
+
+function commentName(username: string, domain: string) {
+	return names.value.get(accountKey(username, domain)) ?? username;
+}
+
+const previewText = computed(() => {
+	const text = appearNote.text ?? '';
+	if (!text.includes('@')) return text;
+	return mfm.toString(mfm.parse(text).map(node => {
+		if (node.type !== 'mention') return node;
+		const domain = node.props.host ?? appearNote.user.host ?? localHost;
+		return mfm.TEXT('@' + commentName(node.props.username, domain) + (domain === localHost ? '' : '@' + domain));
+	}));
+});
 
 const replyUrl = computed(() => props.locateReply && appearNote.replyId ? replyLocation(appearNote.replyId, appearNote.id) : undefined);
 
@@ -998,16 +1043,13 @@ const keymap = {
 
 }
 
-.cardHeader:has(.replyTarget + .replyTarget) {
-	flex-wrap: wrap;
-	> :first-child { flex: 1 1 0; min-width: 0; }
-	.replyTarget {
-		order: 1;
-		flex-basis: auto;
-		max-width: 54%;
-		margin-block-start: 4px;
-		+ .replyTarget { margin-inline-start: auto; max-width: 43%; white-space: nowrap; }
-	}
+.inlineTarget {
+	display: inline-block;
+	vertical-align: bottom;
+	max-width: 100%;
+	color: var(--MI_THEME-accent);
+	font-size: .94em;
+	&:hover { text-decoration: underline; }
 }
 
 .replyTarget {
@@ -1114,14 +1156,6 @@ const keymap = {
 		}
 	}
 
-	.previewLike {
-		order: 1;
-	}
-
-	.previewEnd {
-		order: 2;
-	}
-
 	.footerButton .actionLabel {
 		display: none;
 	}
@@ -1196,31 +1230,20 @@ const keymap = {
 }
 
 .root.compact {
-	.replyLabel {
-		font-size: .92em;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.footerButton:has(.replyLabel) { flex-basis: 58px; }
-	@container (width < 250px) {
-		.replyLabel { display: none; }
-		.footerButton:has(.replyLabel) { flex-basis: 44px; }
-	}
 	.article {
 		display: flex;
-		padding: 12px var(--inset, 16px);
+		padding: var(--comment-padding, 12px var(--inset, 16px));
+	}
+	.avatar {
+		width: var(--comment-avatar, 36px);
+		height: var(--comment-avatar, 36px);
+		margin-inline-end: var(--comment-gap, 12px);
 	}
 	.main {
 		display: block;
 		container-type: inline-size;
 	}
 	.main > .cardHeader { margin-bottom: 4px; }
-
-	.avatar {
-		width: 36px;
-		height: 36px;
-		margin-right: 12px;
-	}
 
 	@container (max-width: 330px) {
 		.cardHeader:has(.replyTarget) {
@@ -1236,19 +1259,28 @@ const keymap = {
 		}
 	}
 
-	@container (max-width: 250px) {
-		.footer { margin-inline-start: -48px; }
-		.footerButton:has(.footerButtonCount) {
-			flex-direction: row;
-			gap: 2px;
-			padding-inline: 0;
-			font-size: 1rem;
-		}
+	.footer {
+		margin-block: 0 -8px;
+		max-width: 220px;
+		margin-inline-start: -8px;
+		font-size: .94em;
 	}
 
-	.footer {
-		margin-bottom: -8px;
-		max-width: 340px;
+	.footerButton {
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		> i { font-size: 1.15rem; }
+		&.liked { color: var(--MI_THEME-love); }
+		&.reacted { color: var(--MI_THEME-accent); }
+	}
+
+	.footerButton:has(.footerButtonCount) {
+		flex-direction: row;
+		gap: 3px;
+		padding-inline: 0;
+	}
+
+	@container (max-width: 200px) {
+		.footer { margin-inline-start: calc(-1 * (var(--comment-avatar, 36px) + var(--comment-gap, 12px))); }
 	}
 }
 

@@ -156,23 +156,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div :class="$style.footer">
 					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
-					<button
-						v-if="!archived"
-						ref="likeButton" class="_button" :class="[$style.footerButton, $style.like, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
-						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
-						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
-						@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event)"
-					>
-						<template v-if="selectedEmoji">
-							<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
-							<span :class="$style.actionLabel">{{ i18n.ts._communityContent.changeReaction }}</span>
-						</template>
-						<template v-else>
-							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
-							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
-							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
-						</template>
-					</button>
 					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
 						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 						<p v-if="commentCount > 0" :class="$style.footerButtonCount">{{ commentCount > 999 ? '999+' : number(commentCount) }}</p>
@@ -191,8 +174,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-ban"></i>
 					</button>
 					<button
+						v-if="!archived"
+						ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
+						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
+						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
+						@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event)"
+					>
+						<template v-if="selectedEmoji">
+							<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
+							<span :class="$style.actionLabel">{{ i18n.ts._communityContent.changeReaction }}</span>
+						</template>
+						<template v-else>
+							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
+							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
+							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+						</template>
+					</button>
+					<button
 						v-if="$i"
-						v-observe-favorite="appearNote.id" :class="[$style.footerButton, $style.favorite, { [$style.saved]: saved }]" class="_button" type="button"
+						v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
 						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
 						:disabled="saving" @click.stop="saveNote"
 					>
@@ -201,10 +201,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
 						<i class="ti ti-folder-heart"></i>
 					</button>
-					<button v-if="standalone" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.share" @click="shareNote(appearNote.id)">
-						<i class="ti ti-share" aria-hidden="true"></i>
-					</button>
-					<button v-else ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+					<button v-if="!standalone" ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" @click.stop="showMenu()">
 						<i class="ti ti-dots"></i>
 					</button>
 				</div>
@@ -213,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p v-if="hasCw && !showContent && appearNote.tags?.some(tag => parseEpisode(tag))" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
 		<template v-else>
 			<div :class="$style.tabs">
-				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-arrow-back-up"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
+				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
 				<button class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
 				<button class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}<span v-if="$appearNote.reactionCount > 0" :class="$style.tabCount">{{ number($appearNote.reactionCount) }}</span></button>
 			</div>
@@ -317,7 +314,6 @@ import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { userPage } from '@@/js/user.js';
-import { shareNote } from '@/utility/share-url.js';
 import { notePage } from '@@/js/note.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -407,6 +403,7 @@ const {
 	clipButton,
 }, {
 	forceCapture: true,
+	commentOnPost: true,
 });
 const { hidden, reveal } = useTemporaryHide(() => note);
 
@@ -859,10 +856,13 @@ const keymap = {
 
 .located {
 	scroll-margin-block: 80px 180px;
-	margin: 8px 12px;
-	border-radius: var(--MI-radius);
-	border-inline-start: 3px solid var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel));
+	margin-top: 8px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	> .context {
+		padding-inline: var(--inset);
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	}
 }
 
 .startDiscussion {
@@ -1099,8 +1099,6 @@ const keymap = {
 		padding-inline: 6px;
 		.actionLabel { display: none; }
 	}
-	.like { order: 1; }
-	.favorite, .clipShortcut, .footerButton:last-child { order: 2; }
 
 	.tabs {
 		margin-top: var(--home-gap, 16px);

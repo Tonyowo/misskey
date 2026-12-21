@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { accountSessionChanged } from '@/utility/account-session.js';
+import { accountSessionChanged, matchesSession } from '@/utility/account-session.js';
 
 const account = (id: string, token: string) => JSON.stringify({ id, token, username: id });
 
@@ -22,4 +22,13 @@ test('detects account switches and sign-in state changes', () => {
 test('treats malformed snapshots as an unavailable session', () => {
 	expect(accountSessionChanged('{bad json', null)).toBe(false);
 	expect(accountSessionChanged('{bad json', account('one', 'token'))).toBe(true);
+});
+
+test('blocks stale tabs even when a new session belongs to the same account', () => {
+	const owner = { id: 'one', token: 'first' };
+	expect(matchesSession(owner, () => ({ ...owner }))).toBe(true);
+	expect(matchesSession(owner, () => ({ ...owner, token: 'second' }))).toBe(false);
+	expect(matchesSession(owner, () => ({ ...owner, id: 'two' }))).toBe(false);
+	expect(matchesSession(owner, () => null)).toBe(false);
+	expect(matchesSession(owner, () => JSON.parse('{'))).toBe(false);
 });

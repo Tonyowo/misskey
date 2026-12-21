@@ -9,7 +9,7 @@ import multipart from '@fastify/multipart';
 import { ModuleRef } from '@nestjs/core';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { Config } from '@/config.js';
-import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
+import type { AccessTokensRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
@@ -30,9 +30,6 @@ export class ApiServerService {
 
 		@Inject(DI.config)
 		private config: Config,
-
-		@Inject(DI.instancesRepository)
-		private instancesRepository: InstancesRepository,
 
 		@Inject(DI.accessTokensRepository)
 		private accessTokensRepository: AccessTokensRepository,
@@ -158,37 +155,22 @@ export class ApiServerService {
 
 		fastify.post<{ Body: { code: string; } }>('/signup-pending', (request, reply) => this.signupApiService.signupPending(request, reply));
 
-		fastify.get('/v1/instance/peers', async (request, reply) => {
-			const instances = await this.instancesRepository.find({
-				select: { host: true },
-				where: {
-					suspensionState: 'none',
-				},
-			});
-
-			return instances.map(instance => instance.host);
-		});
+		// Keep the compatibility route without publishing the federation directory.
+		fastify.get('/v1/instance/peers', async () => []);
 
 		fastify.post<{ Params: { session: string; } }>('/miauth/:session/check', async (request, reply) => {
-			const token = await this.accessTokensRepository.findOneBy({
-				session: request.params.session,
+			const tokens = await this.accessTokensRepository.find({
+				where: { session: request.params.session }, take: 2,
 			});
+			const [token] = tokens;
+			if (tokens.length !== 1 || token.fetched) return { ok: false };
 
-			if (token && token.session != null && !token.fetched) {
-				this.accessTokensRepository.update(token.id, {
-					fetched: true,
-				});
-
-				return {
-					ok: true,
-					token: token.token,
-					user: await this.userEntityService.pack(token.userId, null, { schema: 'UserDetailedNotMe' }),
-				};
-			} else {
-				return {
-					ok: false,
-				};
-			}
+			const user = await this.userEntityService.pack(token.userId, null, { schema: 'UserDetailedNotMe' });
+			const claimed = await this.accessTokensRepository.update({
+				id: token.id, session: request.params.session, fetched: false,
+			}, { fetched: true });
+			if (claimed.affected !== 1) return { ok: false };
+			return { ok: true, token: token.token, user };
 		});
 
 		fastify.route({

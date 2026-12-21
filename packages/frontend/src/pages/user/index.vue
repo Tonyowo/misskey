@@ -80,7 +80,8 @@ const XRaw = defineAsyncComponent(() => import('./raw.vue'));
 const CTX_USER = !$i && assertServerContext(serverContext, 'user') ? serverContext.user : null;
 
 const props = withDefaults(defineProps<{
-	acct: string;
+	acct?: string;
+	userId?: string;
 	page?: string;
 }>(), {
 	page: 'home',
@@ -117,6 +118,15 @@ const error = ref<any>(null);
 
 // 初回読込時専用（使える場合はサーバーコンテキストから取得する）
 function fetchUser(): void {
+	if (props.userId) {
+		const id = props.userId;
+		void misskeyApi('users/show', { userId: id }).then(account => {
+			if (props.userId === id) router.replaceByPath(userPage(account));
+		}).catch(err => {
+			if (props.userId === id) error.value = err;
+		});
+		return;
+	}
 	if (props.acct == null) return;
 
 	hasMedia.value = null;
@@ -142,7 +152,7 @@ function fetchUser(): void {
 	});
 }
 
-watch(() => props.acct, fetchUser, {
+watch([() => props.acct, () => props.userId], fetchUser, {
 	immediate: true,
 });
 

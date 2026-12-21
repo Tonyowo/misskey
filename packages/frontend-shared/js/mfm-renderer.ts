@@ -34,6 +34,7 @@ export type MfmBaseProps = {
 	emojiUrls?: Record<string, string>;
 	rootScale?: number;
 	nyaize?: boolean | 'respect';
+	commentMention?: (username: string, domain: string) => string;
 	parsedNodes?: mfm.MfmNode[] | null;
 };
 
@@ -424,8 +425,10 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 				}
 
 				case 'mention': {
+					const domain = token.props.host ?? props.author?.host ?? host;
 					return [h(Mention, {
-						host: (token.props.host == null && props.author && props.author.host != null ? props.author.host : token.props.host) ?? host,
+						host: domain,
+						...(props.commentMention && { commentName: props.commentMention(token.props.username, domain) }),
 						username: token.props.username,
 						...linkProps,
 					})];

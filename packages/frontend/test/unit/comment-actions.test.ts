@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import type { entities } from 'misskey-js';
 import { note as fakeNote } from '../../.storybook/fakes.js';
+import { conversationPath } from '@/utility/comment-branches.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNote from '@/components/MkNote.vue';
 import { i18n } from '@/i18n.js';
@@ -98,12 +99,14 @@ describe('comment actions', () => {
 		expect(push).toHaveBeenCalledWith('/notes/:noteId/:initialTab?', { params: { noteId: 'comment' } });
 	});
 
-	test('keeps the reply action but removes the arrow before comment text', async () => {
+	test('keeps comment actions in post order with an accessible reply bubble', async () => {
 		const view = render(MkNote, { ...options, props: { note: comment(), compact: true } });
 		const reply = view.getByRole('button', { name: i18n.ts.reply });
 		expect(view.container.querySelector('a .ti-arrow-back-up')).toBeNull();
-		expect(reply.querySelector('.ti-arrow-back-up')).not.toBeNull();
-		expect(reply.textContent?.trim()).toBe(i18n.ts.reply);
+		expect(reply.querySelector('.ti-message-circle')).not.toBeNull();
+		expect(Array.from(view.container.querySelectorAll('footer button'), button => button.getAttribute('aria-label'))).toEqual([
+			i18n.ts.reply, i18n.ts._community.reposts, i18n.ts._community.like, i18n.ts.more,
+		]);
 		expect(view.queryByTestId('parent-preview')).toBeNull();
 		expect(states.get('comment').options.forceCapture).toBe(true);
 
@@ -133,7 +136,10 @@ describe('comment actions', () => {
 		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'short reply' };
 		api.mockResolvedValueOnce(response([child]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment(), preview: true } });
-		await fireEvent.click(await view.findByRole('button', { name: /short reply/ }));
+		const preview = await view.findByRole('button', { name: /short reply/ });
+		preview.focus();
+		await fireEvent.click(preview, { detail: 0 });
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('child'));
 		expect(view.getAllByRole('button', { name: i18n.ts.reply })).toHaveLength(2);
 		handlers.get('noteUpdated')!({ ...child, text: 'edited reply' });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.collapseReplies }));
@@ -153,6 +159,18 @@ describe('comment actions', () => {
 		expect(api).toHaveBeenCalledOnce();
 	});
 
+	test('keyboard expansion focuses the first reply and places collapse after the conversation', async () => {
+		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'answer' }]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		const toggle = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) });
+		toggle.focus();
+		await fireEvent.keyDown(toggle, { key: 'Enter' });
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('child'));
+		expect(view.container.textContent!.indexOf('answer')).toBeLessThan(view.container.textContent!.indexOf(i18n.ts._community.collapseReplies));
+		await fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+	});
+
 	test('reads nested conversations in order even when top-level comments are ranked', async () => {
 		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'answer' };
 		const next = { ...comment(), id: 'next', replyId: 'first', text: 'follow-up', repliesCount: 7 };
@@ -167,6 +185,65 @@ describe('comment actions', () => {
 		handlers.get('noteDeleted')!('first');
 		await nextTick();
 		expect(view.queryByRole('button', { name: i18n.ts._community.collapseReplies })).toBeNull();
+	});
+
+	test('tracks only ancestors and descendants, including interleaved replies', () => {
+		const items = [['a', 'root'], ['b', 'a'], ['c', 'a'], ['d', 'b'], ['e', 'c'], ['f', 'd'], ['g', 'b']].map(([id, replyId]) => ({ id, replyId }));
+		expect(conversationPath(items, 'b').map(row => row.id)).toEqual(['a', 'b', 'd', 'f', 'g']);
+		expect(conversationPath(items.slice(1), 'b').map(row => row.id)).toEqual(['b', 'd', 'f', 'g']);
+	});
+
+	test('keeps the author badge out of the reply prefix', async () => {
+		const parent = comment();
+		const note = { ...comment(), id: 'nested', replyId: parent.id, reply: parent };
+		const view = render(MkNote, { ...options, props: { note, compact: true, showReplyTarget: true, postAuthorId: parent.user.id } });
+		const label = '（' + i18n.ts._community.author + '）';
+		expect(view.container.querySelector('button mk-user-name-stub')).toBeTruthy();		expect(view.container.textContent).not.toContain(label);
+		await view.rerender({ postAuthorId: 'other' });
+		expect(view.container.textContent).not.toContain(label);
+	});
+
+	test('traces six levels without unrelated answers to the same user', () => {
+		const path = ['root', 'a', 'b', 'c', 'd', 'e'];
+		const rows = path.map((id, index) => ({ id, replyId: path[index - 1] }));
+		rows.push({ id: 'sibling', replyId: 'b' });
+		expect(conversationPath(rows, 'd').map(row => row.id)).toEqual(path);
+	});
+
+	test('keeps two levels in reading order and expands without a second request', async () => {
+		const rows = [['a', 'comment'], ['b', 'comment'], ['c', 'a'], ['d', 'b'], ['e', 'c'], ['f', 'e'], ['g', 'a']];
+		api.mockResolvedValueOnce(response(rows.map(([id, replyId]) => ({ ...comment(), id, replyId, text: 'body ' + id }))));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		await view.findByText('body c');
+		const ids = () => [...view.container.querySelectorAll('[data-comment-id]')].map(el => el.getAttribute('data-comment-id'));
+		expect(ids()).toEqual(['comment', 'a', 'b', 'c']);
+		expect(view.getByRole('button', { name: i18n.ts._community.collapseReplies })).toBeTruthy();
+		const more = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 4 }) });
+		await fireEvent.click(more);
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('d'));
+		expect(ids()).toEqual(['comment', 'a', 'b', 'c', 'd', 'e', 'f', 'g']);
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.collapseReplies }));
+		expect(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 7 }) })).toBeTruthy();
+		expect(api).toHaveBeenCalledOnce();
+	});
+
+	test('loads a separate conversation cursor without consuming the surrounding thread', async () => {
+		const parent = { ...comment(), id: 'parent', replyId: 'comment' };
+		const child = { ...comment(), id: 'child', replyId: parent.id, reply: parent, text: 'selected reply' };
+		const later = { ...comment(), id: 'later', replyId: child.id, text: 'next page' };
+		api.mockResolvedValueOnce({ ...response([parent, child]), hasMore: true, nextCursor: 'thread-cursor' })
+			.mockResolvedValueOnce({ ...response([parent, child]), hasMore: true, nextCursor: 'path-cursor' })
+			.mockResolvedValueOnce(response([later]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		await fireEvent.click(await view.findByTitle(i18n.ts.loadConversation));
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts.showMore }));
+		await view.findByText('next page');
+		expect(api.mock.calls[2][1]).toMatchObject({ conversationId: 'child', sinceId: 'path-cursor', oldestFirst: true });
+		await fireEvent.click(view.getByText(i18n.ts._messageCenter.returnToReply));
+		expect(view.queryByText('next page')).toBeNull();
+		expect(view.getByRole('button', { name: i18n.ts._community.olderReplies })).toBeTruthy();
 	});
 
 	test('does not restore a deleted reply from an in-flight page', async () => {

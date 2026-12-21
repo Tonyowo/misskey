@@ -20,11 +20,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span class="_nowrap"><i v-if="pending.replyId" class="ti ti-corner-up-left" :aria-label="i18n.ts.reply"></i> {{ pending.text || pending.file?.name }}</span>
 		<template v-if="!sending">
 			<button v-if="pending.text" class="_textButton" @click="copyPending">{{ i18n.ts.copyContent }}</button>
-			<button v-if="!cannotRetry" class="_textButton" :disabled="isSpeakMuted || composing" @click="send(true)">{{ i18n.ts.retry }}</button>
+			<button v-if="!cannotRetry" class="_textButton" :disabled="offline || isSpeakMuted || composing" @click="send(true)">{{ i18n.ts.retry }}</button>
 			<button class="_textButton" @click="dismissPending">{{ i18n.ts._communityContent.stopRetry }}</button>
 		</template>
 	</div>
-	<div v-if="sendError && !(isSpeakMuted && sendError === i18n.ts._communityContent.chatMuted)" role="alert">{{ sendError }}</div>
+	<div v-if="offline && !isSpeakMuted" :class="$style.offline" role="status">
+		<i class="ti ti-wifi-off" aria-hidden="true"></i>
+		{{ draftFailed || (!text && !file && !pending) ? i18n.ts._communityRecovery.offline : i18n.ts._communityContent.chatOffline }}
+	</div>
+	<div v-else-if="sendError && !(isSpeakMuted && sendError === i18n.ts._communityContent.chatMuted)" :class="$style.sendError" role="alert">{{ sendError }}</div>
 	<button v-if="file" class="_button" :class="$style.file" :aria-label="i18n.ts.remove + ' ' + file.name" @click="file = null">
 		<img v-if="thumbnail" :src="thumbnail" alt="">
 		<i v-else class="ti ti-paperclip" aria-hidden="true"></i>
@@ -44,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@paste="onPaste"
 		/>
 		<button class="_button" :class="$style.button" data-emoji-toggle :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" :disabled="emojiDisabled" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-smile'" aria-hidden="true"></i></button>
-		<button class="_button" :class="[$style.button, $style.send]" :disabled="!canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @pointerdown.prevent @click="send()">
+		<button class="_button" :class="[$style.button, $style.send]" :disabled="offline || !canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @pointerdown.prevent @click="send()">
 			<i v-if="!sending" class="ti ti-send" aria-hidden="true"></i><MkLoading v-else :em="true"/>
 		</button>
 	</div>
@@ -65,6 +69,8 @@ import { toASCII } from 'punycode.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
+import { matchesSession } from '@/utility/account-session.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
@@ -86,7 +92,8 @@ const props = defineProps<{
 const textEditorEl = useTemplateRef<InstanceType<typeof MkPostFormTextEditor>>('textEditorEl');
 const fileEl = shallowRef<HTMLInputElement>();
 
-const ownerId = ensureSignin().id;
+const owner = ensureSignin();
+const ownerId = owner.id;
 const draft = messageDraft(ownerId, props.user ? { type: 'user', id: props.user.id } : { type: 'room', id: props.room!.id });
 const initial = draft.read();
 const replyId = ref(initial?.replyId);
@@ -186,6 +193,7 @@ function revealCaret() {
 }
 
 watch(text, revealCaret, { flush: 'post' });
+const offline = useComposerOffline();
 const { emojiOpen, pinnedEmojis, toggleEmoji, chooseEmoji, dismissEmoji } = useComposerEmoji(textEditorEl, text);
 let autocompleteInstance: Autocomplete | null = null;
 
@@ -228,11 +236,7 @@ function dismissPending() {
 
 function checkSession() {
 	if (sessionChanged.value || unmounted) return;
-	try {
-		if (miLocalStorage.getItemAsJson('account')?.id === ownerId) return;
-	} catch {
-		// A corrupt session must not send or display the previous account's draft.
-	}
+	if (matchesSession(owner, () => miLocalStorage.getItemAsJson('account'))) return;
 	sessionChanged.value = true;
 	window.location.reload();
 }
@@ -388,7 +392,7 @@ function onChangeFile() {
 }
 
 async function send(retry = false) {
-	if (sending.value || composing.value || cannotRetry.value || isSpeakMuted.value || (retry ? !pending.value : !canSend.value)) return;
+	if (unmounted || sending.value || composing.value || cannotRetry.value || isSpeakMuted.value || (retry ? !pending.value : !canSend.value)) return;
 	checkSession();
 	if (sessionChanged.value) return;
 	if (!window.navigator.onLine) {
@@ -559,6 +563,16 @@ defineExpose({
 }
 
 .button[aria-expanded=true] { color: var(--MI_THEME-accent); }
+
+.offline, .sendError {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 10px 8px;
+	line-height: 1.5;
+	font-size: 13px;
+	color: var(--MI_THEME-fgTransparentStrong);
+}
 
 .pending {
 	display: flex;

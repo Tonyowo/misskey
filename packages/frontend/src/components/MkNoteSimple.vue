@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkCwButton v-model="showContent" :text="note.text" :files="note.files" :poll="note.poll"/>
 			</p>
 			<div v-if="!hasCw || showContent">
-				<MkSubNoteContent :class="$style.text" :note="note" :omitFiles="quote"/>
+				<MkSubNoteContent :class="$style.text" :note="note" :omitFiles="quote" :hideReplyLink="replyPreview"/>
 				<MkMediaList v-if="media.images.length" data-note-click-ignore :class="$style.images" :mediaList="media.images" :user="note.user"/>
 				<details v-if="media.other.length" data-note-click-ignore :open="filesOpen" :class="$style.files" @toggle="onToggle">
 					<summary>
@@ -65,6 +65,7 @@ const props = defineProps<{
 	note: Misskey.entities.Note | null;
 	live?: boolean;
 	quote?: boolean;
+	replyPreview?: boolean;
 }>();
 
 const router = useRouter();

@@ -16,6 +16,10 @@ html {
 	left: 0;
 	width: 100vw;
 	height: 100vh;
+	height: 100dvh;
+	--splash-size: clamp(84px, 11vmin, 132px);
+	--spinner-size: clamp(24px, 3.2vmin, 34px);
+	--splash-gap: clamp(14px, 2vmin, 22px);
 	cursor: wait;
 	background-color: var(--MI_THEME-bg);
 	opacity: 1;
@@ -29,8 +33,10 @@ html {
 	bottom: 0;
 	left: 0;
 	margin: auto;
-	width: 64px;
-	height: 64px;
+	width: var(--splash-size);
+	height: var(--splash-size);
+	object-fit: contain;
+	transform: translateY(calc((var(--splash-gap) + var(--spinner-size)) / -2));
 	border-radius: 10px;
 	pointer-events: none;
 }
@@ -43,9 +49,9 @@ html {
 	left: 0;
 	margin: auto;
 	display: inline-block;
-	width: 28px;
-	height: 28px;
-	transform: translateY(70px);
+	width: var(--spinner-size);
+	height: var(--spinner-size);
+	transform: translateY(calc((var(--splash-size) + var(--splash-gap)) / 2));
 	color: var(--MI_THEME-accent);
 }
 
@@ -53,8 +59,8 @@ html {
 	position: absolute;
 	top: 0;
 	left: 0;
-	width: 28px;
-	height: 28px;
+	width: var(--spinner-size);
+	height: var(--spinner-size);
 	fill-rule: evenodd;
 	clip-rule: evenodd;
 	stroke-linecap: round;

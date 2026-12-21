@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
 			</template>
 		</component>
-		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
+		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
 			<div v-if="!paginator.fetchingOlder.value">{{ paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}</div>
 			<MkLoading v-else :inline="true"/>
 		</button>
@@ -230,7 +230,7 @@ const POLLING_INTERVAL =
 	prefer.s.pollingInterval === 3 ? MIN_POLLING_INTERVAL :
 	MIN_POLLING_INTERVAL;
 
-if (!store.s.realtimeMode && !props.smartUpdates) {
+if (!props.visitorPreview && !store.s.realtimeMode && !props.smartUpdates) {
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
 		paginator.fetchNewer({
@@ -298,8 +298,8 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 	}
 }
 
-const stream = store.s.realtimeMode ? useStream() : null;
-if (props.smartUpdates) useLiveFeed(rootEl, paginator, stream, POLLING_INTERVAL);
+const stream = !props.visitorPreview && store.s.realtimeMode ? useStream() : null;
+if (!props.visitorPreview && props.smartUpdates) useLiveFeed(rootEl, paginator, stream, POLLING_INTERVAL);
 
 const connections = {
 	antenna: null as Misskey.IChannelConnection<Misskey.Channels['antenna']> | null,
@@ -490,14 +490,29 @@ function loadOnAppear() {
 		margin-top: var(--home-gap, 16px);
 	}
 
-	.note:not(:empty), .date, .ad, & + .more {
+	.note:not(:empty), .ad, & + .more {
 		background: var(--MI_THEME-panel);
 		border: 0;
 		border-radius: var(--MI-radius);
 		box-shadow: var(--home-shadow, 0 5px 20px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 12%, transparent));
 	}
 
-	.date, .ad, & + .more {
+	.date {
+		margin-block: 12px;
+		padding: 0 12px;
+		border: 0;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-variant-numeric: tabular-nums;
+
+		&::before, &::after {
+			content: "";
+			flex: 1;
+			height: 1px;
+			background: var(--MI_THEME-divider);
+		}
+	}
+
+	.ad, & + .more {
 		margin-block: 12px;
 	}
 }

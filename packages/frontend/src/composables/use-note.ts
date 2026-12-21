@@ -70,6 +70,7 @@ export interface UseNoteOptions {
 	currentClip?: Ref<Misskey.entities.Clip | null> | null;
 	currentAntenna?: Ref<Misskey.entities.Antenna | null> | null;
 	forceCapture?: boolean;
+	commentOnPost?: boolean;
 }
 
 export function checkNoteWordMute(
@@ -293,6 +294,10 @@ export function useNote(
 		subscribeManuallyToNoteCapture();
 		os.post({
 			reply: appearNote,
+			commentContext: props.compact || options.commentOnPost || !appearNote.replyId ? {
+				targetId: appearNote.id,
+				topLevel: !props.compact && (!!options.commentOnPost || !appearNote.replyId),
+			} : undefined,
 			initialAction,
 			channel: appearNote.channel,
 		}).then(() => {
@@ -421,7 +426,7 @@ export function useNote(
 		if (props.mock || els.menuButton == null) return;
 		const menu = getNoteMenu({
 			note: rawNote,
-			footer: { share: !!(props.homeCard || props.visitorPreview || props.standalone), clip: !!els.clipButton?.value?.getClientRects().length, compact: !!props.compact },
+			footer: { clip: !!els.clipButton?.value?.getClientRects().length, compact: !!props.compact },
 			translating,
 			translation,
 			currentClip: currentClip?.value,

@@ -191,7 +191,7 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 
 export function getNoteMenu(props: {
 	hideTranslation?: boolean;
-	footer?: { share: boolean; clip: boolean; compact: boolean };
+	footer?: { clip: boolean; compact: boolean };
 	note: Misskey.entities.Note;
 	translation: Ref<Misskey.entities.NotesTranslateResponse | null>;
 	translating: Ref<boolean>;
@@ -315,6 +315,13 @@ export function getNoteMenu(props: {
 			action: copyContent,
 		});
 		menuItems.push(getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink));
+		if (isSupportShare()) {
+			menuItems.push({
+				icon: 'ti ti-share',
+				text: i18n.ts.share,
+				action: share,
+			});
+		}
 	}
 
 	function openDetail(): void {
@@ -413,14 +420,6 @@ export function getNoteMenu(props: {
 			if (embedMenu != null) {
 				menuItems.push(embedMenu);
 			}
-		}
-
-		if (!props.footer?.share && !props.footer?.compact && isSupportShare()) {
-			menuItems.push({
-				icon: 'ti ti-share',
-				text: i18n.ts.share,
-				action: share,
-			});
 		}
 
 		if (!props.hideTranslation && ((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable))) {

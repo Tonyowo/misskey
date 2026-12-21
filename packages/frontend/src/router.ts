@@ -15,7 +15,9 @@ import { DI } from '@/di.js';
 export type Router = Nirax<typeof ROUTE_DEF>;
 
 export function createRouter(fullPath: string): Router {
-	return new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/login-required.vue')));
+	return new Nirax(ROUTE_DEF, fullPath, !!$i, page(() => import('@/pages/welcome.vue')), new Set([
+		'/', '/reset-password/:token?', '/signup-complete/:code', '/verify-email/:code',
+	]));
 }
 
 export const mainRouter = createRouter(window.location.pathname + window.location.search + window.location.hash);

@@ -94,6 +94,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.withReplies && ps.withFiles) throw new ApiError(meta.errors.bothWithRepliesAndWithFiles);
 
+			if (!me) {
+				if (untilId || sinceId || this.serverSettings.ugcVisibilityForVisitor === 'none' ||
+					this.serverSettings.clientOptions.showTimelineForVisitor === false) return [];
+				const preview = await this.getFromDb({
+					untilId: null, sinceId: null, limit: Math.min(ps.limit, 10),
+					withFiles: false, withReplies: false, groupReplies: false, withRenotes: false,
+				}, null);
+				const packed = await this.noteEntityService.packMany(preview, null);
+				return packed.filter(note => !note.isHidden && !note.files?.some(file => file.isSensitive)).map(note => {
+					const files = (note.files ?? []).flatMap(file => {
+						if (!file.thumbnailUrl || file.thumbnailUrl === file.url) return [];
+						return [{
+							...file, url: file.thumbnailUrl, name: 'media', md5: '', folderId: null, userId: null,
+							properties: { width: file.properties.width, height: file.properties.height },
+						}];
+					});
+					return { ...note, files, fileIds: files.map(file => file.id) };
+				}).filter(note => note.text || note.files.length > 0);
+			}
+
 			if (!this.serverSettings.enableFanoutTimeline) {
 				const timeline = await this.getFromDb({
 					untilId,
@@ -176,6 +196,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.leftJoinAndSelect('reply.user', 'replyUser')
 			.leftJoinAndSelect('renote.user', 'renoteUser');
 
+		if (!me) {
+			query.andWhere('note.replyId IS NULL AND note.renoteId IS NULL AND note.cw IS NULL')
+				.andWhere("note.replyVisibleContents = '[]'::jsonb")
+				.andWhere('note.hasPoll = FALSE AND cardinality(note.mentions) = 0')
+				.andWhere('user.requireSigninToViewContents = FALSE AND user.isSuspended = FALSE AND user.isDeleted = FALSE')
+				.andWhere('NOT EXISTS (SELECT 1 FROM drive_file f WHERE f.id = ANY(note."fileIds") AND f."isSensitive")');
+		}
 		this.queryService.restrictDiscoveryNotes(query);
 		this.queryService.generateVisibilityQuery(query, me);
 		this.queryService.generateBaseNoteFilteringQuery(query, me);

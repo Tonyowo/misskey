@@ -133,3 +133,19 @@ describe('[NIRAX] フォールバック', () => {
 		assert.strictEqual(router.getCurrentFullPath(), '/nested/abc?invite=example');
 	});
 });
+
+test('entrance policy hides public routes and nested props while retaining the login destination', () => {
+	const defs = [{ path: '/', component: privateComponent }, { path: '/notes/:id', component: privateComponent }];
+	const path = '/notes/abc?comment=xyz';
+	const router = new Nirax(defs, path, false, loginFallbackComponent, new Set(['/']));
+	router.init();
+	assert.equal('component' in router.current.route && router.current.route.component, loginFallbackComponent);
+	assert.equal(router.current.props.size, 0);
+	assert.equal(router.getCurrentFullPath(), path);
+	router.replaceByPath('/');
+	assert.equal('component' in router.current.route && router.current.route.component, privateComponent);
+	router.pushByPath(path);
+	assert.equal('component' in router.current.route && router.current.route.component, loginFallbackComponent);
+	const member = new Nirax(defs, path, true, loginFallbackComponent, new Set(['/']));
+	assert.equal(member.current.props.get('id'), 'abc');
+});

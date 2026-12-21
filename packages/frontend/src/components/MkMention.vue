@@ -4,7 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA v-user-preview="canonical" :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
+<MkA v-if="commentName != null" v-user-preview="canonical" :class="$style.inline" :to="url" :title="canonical" :behavior="navigationBehavior">
+	<bdi>@{{ commentName }}<template v-if="host !== localHost">@{{ toUnicode(host) }}</template></bdi>
+</MkA>
+<MkA v-else v-user-preview="canonical" :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
 	<img :class="$style.icon" :src="avatarUrl" alt="">
 	<span>
 		<span>@{{ username }}</span>
@@ -24,6 +27,7 @@ import { prefer } from '@/preferences.js';
 
 const props = defineProps<{
 	username: string;
+	commentName?: string;
 	host: string;
 	navigationBehavior?: MkABehavior;
 }>();
@@ -43,6 +47,14 @@ const avatarUrl = computed(() => prefer.s.disableShowingAnimatedImages || prefer
 </script>
 
 <style lang="scss" module>
+.inline {
+	color: var(--MI_THEME-accent);
+	overflow-wrap: anywhere;
+	font-weight: 500;
+
+	&:not(:hover, :focus-visible) { text-decoration: none; }
+}
+
 .root {
 	display: inline-block;
 	padding: 4px 8px 4px 4px;

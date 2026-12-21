@@ -76,7 +76,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : (
 						<>
-							<link rel="stylesheet" href="/vite/loader/style.css" />
+							<link rel="stylesheet" href="/vite/loader/splash-v2.css" />
 							<link rel="stylesheet" href="/static-assets/misc/error.css" />
 						</>
 					)}

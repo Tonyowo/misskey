@@ -34,6 +34,7 @@ describe('community upgrade', () => {
 	const idService = new IdService(loadConfig());
 	let alice: Misskey.entities.SignupResponse;
 	let bob: Misskey.entities.SignupResponse;
+	let observer: Misskey.entities.SignupResponse;
 	beforeAll(async () => {
 		db = await initTestDb(true);
 		const { MediaScan1797501181098 } = await import('../../migration/1797501181098-MediaScan.js');
@@ -42,6 +43,7 @@ describe('community upgrade', () => {
 		redis = new Redis(loadConfig().redis);
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
+		observer = await signup({ username: 'observer' });
 	});
 
 	afterAll(async () => { await redis.quit(); await db.destroy(); });
@@ -90,7 +92,7 @@ describe('community upgrade', () => {
 		await post(bob, { text: '#' + tag });
 		const newer = await post(alice, { text: '#' + tag });
 		const params = { query: [[tag]], mine: true, limit: 1 };
-		expect((await api('notes/search-by-tag', params)).body).toEqual([]);
+		expect((await api('notes/search-by-tag', params, observer)).body).toEqual([]);
 		expect((await api('notes/search-by-tag', params, alice)).body.map(n => n.id)).toEqual([newer.id]);
 		expect((await api('notes/search-by-tag', { ...params, untilId: newer.id }, alice)).body.map(n => n.id)).toEqual([older.id]);
 	});
@@ -203,11 +205,10 @@ describe('community upgrade', () => {
 		const episode = await post(artist, { text: event.text + ' #夏日_ep6 结局', fileIds });
 		const page = await fetch('http://localhost:' + port + '/notes/' + episode.id);
 		const html = await page.text();
-		// Public note data still hydrates the client. Only preview metadata is folded.
-		const metadata = html.match(/<meta [^>]+>/g)?.join(' ');
-		expect(metadata).toContain('property="og:description" content="🙈"');
-		expect(metadata).not.toContain('结局');
-		expect(metadata).not.toContain(episode.files![0].url);
+		// Anonymous HTML must not carry the post, even as hydration data.
+		expect(html).toContain('noindex');
+		expect(html).not.toContain('结局');
+		expect(html).not.toContain(episode.files![0].url);
 		await post(artist, { text: event.text, fileIds, visibility: 'followers' });
 		const list = async (mode: 'show' | 'mine' | 'review', user = reader) => {
 			const result = await api('announcements/album', { announcementId, mode }, user);
@@ -479,13 +480,13 @@ describe('community upgrade', () => {
 		const mod = await role(rootUser, { isModerator: true, canEditMembersByModerator: true });
 		const params = { userId: staff.id, roleId: mod.id };
 		expect((await api('admin/roles/assign', params, rootUser)).status).toBe(204);
-		expect((await api('users/show', { userId: staff.id })).body.isStaff).toBe(true);
+		expect((await api('users/show', { userId: staff.id }, observer)).body.isStaff).toBe(true);
 		expect((await api('admin/roles/assign', { ...params, userId: bob.id }, staff)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
 		const note = await post(alice, { text: '帖子' });
 		const comment = await post(alice, { text: '回复', replyId: note.id });
 		for (const noteId of [comment.id, note.id]) expect((await api('notes/delete', { noteId }, staff)).status).toBe(204);
 		expect((await api('admin/roles/unassign', params, rootUser)).status).toBe(204);
-		expect((await api('users/show', { userId: staff.id })).body.isStaff).toBe(false);
+		expect((await api('users/show', { userId: staff.id }, observer)).body.isStaff).toBe(false);
 	});
 
 	test('profile display requires earned public achievements, independently of roles', async () => {
@@ -523,7 +524,8 @@ describe('community upgrade', () => {
 		const hidden = await save(['profileFilled'], saved.body.honorSettings!.revision, ['notes1']);
 		expect(await worn()).toEqual(['profileFilled']);
 		const app = { token: await createAppToken(member, ['read:notifications']) };
-		for (const viewer of [undefined, bob, app]) {
+		expect((await api('users/achievements', { userId })).status).toBe(401);
+		for (const viewer of [observer, bob, app]) {
 			const result = (await api('users/achievements', { userId }, viewer)).body;
 			expect(result.map(item => item.name)).not.toContain('notes1');
 		}
@@ -537,14 +539,14 @@ describe('community upgrade', () => {
 		const cleared = await save([], hidden.body.honorSettings!.revision);
 		expect(cleared.status).toBe(200);
 		expect(await worn()).toEqual([]);
-		expect((await api('users/achievements', { userId })).body).toHaveLength(4);
+		expect((await api('users/achievements', { userId }, observer)).body).toHaveLength(4);
 	});
 
 	test('verification is local, administrator-only, versioned and independent of roles', async () => {
 		const target = await signup({ username: 'verifiedreader' });
 		const userId = target.id;
 		const params = { userId, revision: null, kind: 'personal', description: '插画师' } as const;
-		const show = async () => (await api('users/show', { userId })).body;
+		const show = async () => (await api('users/show', { userId }, observer)).body;
 		const list = async () => (await api('admin/show-users', { state: 'verified', origin: 'local' }, rootUser)).body;
 		const token = await createAppToken(rootUser, ['write:admin:meta']);
 		expect((await api('admin/update-verification', params, target)).status).not.toBe(204);
@@ -586,9 +588,9 @@ describe('community upgrade', () => {
 		const last = (await api('gallery/posts/create', { ...params, title: '第二章' }, alice)).body;
 		await api('gallery/posts/create', { ...params, fileIds: [(await uploadFile(bob)).body!.id] }, bob);
 		const series = { userId: alice.id, series: '夜行' };
-		expect((await api('users/gallery/posts', series)).body.map(p => p.id)).toEqual([last.id, first.id]);
-		expect((await api('users/gallery/posts', { ...series, sinceId: first.id })).body[0].id).toBe(last.id);
-		expect((await api('gallery/posts', { topic: '星海_澪' })).body).toHaveLength(3);
+		expect((await api('users/gallery/posts', series, observer)).body.map(p => p.id)).toEqual([last.id, first.id]);
+		expect((await api('users/gallery/posts', { ...series, sinceId: first.id }, observer)).body[0].id).toBe(last.id);
+		expect((await api('gallery/posts', { topic: '星海_澪' }, observer)).body).toHaveLength(3);
 		expect((await api('gallery/posts/update', { postId: first.id, title: '新标题' }, alice)).body.creation).toEqual(creation);
 		expect((await api('gallery/posts/update', { postId: first.id, creation: { ...creation, credit: '' } }, alice)).status).toBe(400);
 	});
@@ -706,7 +708,7 @@ describe('community upgrade', () => {
 		const eventTarget = 'channel:' + channel.id;
 		const event = { title: '【活动】【绘画】夏天', text: '#other', imageUrl: 'https://example.test/art.jpg', silence: true, eventTarget };
 		const { id } = (await api('admin/announcements/create', event, rootUser)).body;
-		const detail = async () => (await api('announcements/show', { announcementId: id })).body;
+		const detail = async () => (await api('announcements/show', { announcementId: id }, observer)).body;
 		expect(await detail()).toMatchObject({ eventActive: true, eventTarget });
 		await api('channels/update', { channelId: channel.id, isArchived: true }, alice);
 		expect(await detail()).toMatchObject({ eventActive: false, eventTarget: 'unavailable' });
@@ -727,45 +729,45 @@ describe('community upgrade', () => {
 		};
 		expect(await save(false, { ...work, total: 1 })).toBe(400);
 		expect(await save(false, work)).toBe(204);
-		const result = (await api('works/search', { query: 'Ｓｕｍｍｅｒ_100%', category: 'anime', featured: true })).body;
-		expect((await api('works/search', { query: '\0' })).status).toBe(400);
-		expect((await api('works/search', { category: '\0' })).status).toBe(400);
+		const result = (await api('works/search', { query: 'Ｓｕｍｍｅｒ_100%', category: 'anime', featured: true }, observer)).body;
+		expect((await api('works/search', { query: '\0' }, observer)).status).toBe(400);
+		expect((await api('works/search', { category: '\0' }, observer)).status).toBe(400);
 		expect(result).toHaveLength(1);
-		expect((await api('works/search', { query: '小满 夏天' })).body).toEqual(result);
-		expect((await api('works/search', { query: '《夏天》' })).body).toEqual(result);
-		expect((await api('works/search', { query: '《夏天》（2020）' })).body).toEqual([]);
+		expect((await api('works/search', { query: '小满 夏天' }, observer)).body).toEqual(result);
+		expect((await api('works/search', { query: '《夏天》' }, observer)).body).toEqual(result);
+		expect((await api('works/search', { query: '《夏天》（2020）' }, observer)).body).toEqual([]);
 		const workId = result[0].id;
 		expect(result[0]).toMatchObject({ tag: 'abc', title: work.title, total: 12, episodes: 2 });
 		expect(result[0]).not.toHaveProperty('searchText');
-		expect((await api('works/search', { query: '小满' })).body).toEqual(result);
-		expect((await api('works/search', { query: '小%' })).body).toEqual([]);
-		expect((await api('works/search', { offset: 1 })).body).toEqual([]);
+		expect((await api('works/search', { query: '小满' }, observer)).body).toEqual(result);
+		expect((await api('works/search', { query: '小%' }, observer)).body).toEqual([]);
+		expect((await api('works/search', { offset: 1 }, observer)).body).toEqual([]);
 		const event = { title: '【活动】【影视】夏天', text: '#other #Summer', imageUrl: null, silence: true, eventTarget: 'work:' + workId + ':2' };
 		for (const eventTarget of ['topic:abc_ep3', 'channel:unknown', 'work:' + workId + ':3', 'topic:foo #bar']) {
 			expect((await api('admin/announcements/create', { ...event, eventTarget }, rootUser)).status).toBe(400);
 		}
 		const { id } = (await api('admin/announcements/create', event, rootUser)).body;
-		const detail = async () => (await api('announcements/show', { announcementId: id })).body;
+		const detail = async () => (await api('announcements/show', { announcementId: id }, observer)).body;
 		expect(await detail()).toMatchObject({ eventActive: true, eventTarget: 'episode:abc_ep2' });
 		expect((await api('admin/announcements/update', { id, eventTarget: 'work:' + workId + ':4' }, rootUser)).status).toBe(400);
 		expect(await save(true, work)).toBe(204);
 		expect(await detail()).toMatchObject({ eventActive: false, eventTarget: 'unavailable' });
 		expect((await api('admin/announcements/update', { id, isActive: false }, rootUser)).status).toBe(204);
-		expect((await api('works/search', {})).body).toEqual([]);
-		expect((await api('works/show', { workId })).status).toBe(400);
+		expect((await api('works/search', {}, observer)).body).toEqual([]);
+		expect((await api('works/show', { workId }, observer)).status).toBe(400);
 		expect(await save(false, { ...work, title: '夏天 2' })).toBe(204);
-		expect((await api('works/show', { workId })).body).toMatchObject({ title: '夏天 2', tag: 'abc' });
+		expect((await api('works/show', { workId }, observer)).body).toMatchObject({ title: '夏天 2', tag: 'abc' });
 		expect(await detail()).toMatchObject({ eventActive: false, eventTarget: 'episode:abc_ep2' });
 		expect(await save(false, null)).toBe(204);
-		expect((await api('works/show', { workId })).status).toBe(400);
+		expect((await api('works/show', { workId }, observer)).status).toBe(400);
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		expect((await api('admin/update-meta', {
 			interestRevision,
 			interestCategories: [{ ...category, id: 'tv', name: '电视剧', works: [{ ...work, tag: '海港剧场', title: '海港剧场' }] }],
 		}, rootUser)).status).toBe(204);
-		const drama = (await api('works/search', { query: '海港剧场' })).body[0];
+		const drama = (await api('works/search', { query: '海港剧场' }, observer)).body[0];
 		const second = await api('admin/announcements/create', { ...event, title: '【活动】海港剧场', eventTarget: 'work:' + drama.id + ':1' }, rootUser);
-		expect((await api('announcements/show', { announcementId: second.body.id })).body.eventTarget).toBe('episode:海港剧场_ep1');
+		expect((await api('announcements/show', { announcementId: second.body.id }, observer)).body.eventTarget).toBe('episode:海港剧场_ep1');
 		expect(await save(false, null)).toBe(204);
 	});
 
@@ -813,7 +815,7 @@ describe('community upgrade', () => {
 			await repo.upsert({ provider: 'bangumi', enabled: true, hours: 6, keywords: '', nextRun: new Date(0), revision: randomUUID() }, ['provider']);
 			await Promise.all([service.run(), service.run()]);
 		};
-		const search = async () => (await api('works/search', { query: '春天' })).body;
+		const search = async () => (await api('works/search', { query: '春天' }, observer)).body;
 		try {
 			await run();
 			const [work] = await search();
@@ -823,15 +825,15 @@ describe('community upgrade', () => {
 			const scope = ['client', 'community', 'work_calendar'];
 			await api('i/registry/set', { scope, key: work.id, value: true }, alice);
 			const calendar = async () => (await api('works/calendar', { workId: work.id }, alice)).body.items[0];
-			const detail = async () => (await api('works/show', { workId: work.id })).body;
+			const detail = async () => (await api('works/show', { workId: work.id }, observer)).body;
 			expect((await detail()).cast).toEqual([]);
 			// Existing character links stay readable even though sync no longer fetches cast.
 			const legacy = [{ id: 88, name: '若葉', original: '', summary: '', image: '', main: true, actors: [{ key: 'bgm-12', name: '青空声优', image: '' }] }];
 			await db.query('UPDATE community_work SET "castData" = $2, "castIds" = $3, "castSearch" = $4 WHERE id = $1', [work.id, JSON.stringify(legacy), [88], '青空声优']);
 			expect((await detail()).cast).toMatchObject([{ id: 88, name: '若葉', actors: [{ name: '青空声优' }] }]);
-			expect((await api('works/search', { query: '青空声优' })).body.map(x => x.id)).toContain(work.id);
+			expect((await api('works/search', { query: '青空声优' }, observer)).body.map(x => x.id)).toContain(work.id);
 			const sequel = randomUUID();
-			const related = async (characterId: number) => (await api('works/show', { workId: work.id, characterId })).body.relatedWorks;
+			const related = async (characterId: number) => (await api('works/show', { workId: work.id, characterId }, observer)).body.relatedWorks;
 			await db.query(`INSERT INTO community_work
 				(id, tag, category, parent, "categoryName", title, aliases, cover, description, year, total, episodes, characters, featured, visible, "searchText", position, "castIds")
 				SELECT $1, 'spring_sequel', category, parent, "categoryName", '续作', aliases, cover, description, year, total, episodes, characters, featured, true, "searchText", position, "castIds"
@@ -916,7 +918,7 @@ describe('community upgrade', () => {
 		try {
 			await repo.insert({ provider: 'neodb', enabled: true, hours: 3, keywords: entries[0].title, nextRun: new Date(0), revision: randomUUID() });
 			await service.run();
-			const search = async () => (await api('works/search', { query: movie.title })).body.map(w => w.title).sort();
+			const search = async () => (await api('works/search', { query: movie.title }, observer)).body.map(w => w.title).sort();
 			expect(await search()).toEqual([entries[0].title, entries[1].title]);
 			offline = true;
 			await repo.update({ provider: 'neodb' }, { cursor: 4, nextRun: new Date(0) });
@@ -947,7 +949,7 @@ describe('community upgrade', () => {
 				return { json: async () => entries.find(item => url.endsWith(item.uuid)) };
 			},
 		} as unknown as HttpRequestService, redis);
-		const search = async () => (await api('works/search', { query: '春川' })).body;
+		const search = async () => (await api('works/search', { query: '春川' }, observer)).body;
 		try {
 			await repo.insert({ provider: 'neodb', enabled: true, hours: 3, keywords: '春川', nextRun: new Date(0), revision: randomUUID() });
 			await service.run();
@@ -1004,7 +1006,7 @@ describe('community upgrade', () => {
 			const partial = await run();
 			expect(partial.history[0]).toMatchObject({ added: 1, skipped: 1, failed: 0 });
 			expect(partial.nextRun.getTime() - Date.now()).toBeLessThanOrEqual(300000);
-			expect((await api('works/search', { query: game.title })).body.map(w => w.title)).toEqual([entries[0].title]);
+			expect((await api('works/search', { query: game.title }, observer)).body.map(w => w.title)).toEqual([entries[0].title]);
 			for (let i = 1; i <= 3; i++) {
 				const retry = await run();
 				expect(retry.failures).toBe(i);
@@ -1044,7 +1046,7 @@ describe('community upgrade', () => {
 		try {
 			await repo.insert({ provider: 'neodb', cursor: 2, enabled: true, hours: 2, keywords: '海风', nextRun: new Date(0), revision: randomUUID() });
 			await service.run();
-			expect((await api('works/search', { query: '海风剧集', category: 'anime' })).body.map(w => w.title)).toEqual(['海风剧集K']);
+			expect((await api('works/search', { query: '海风剧集', category: 'anime' }, observer)).body.map(w => w.title)).toEqual(['海风剧集K']);
 			const row = await repo.findOneByOrFail({ provider: 'neodb' });
 			expect(row.cursor).toBe(3);
 			expect(row.history[0]).toMatchObject({ added: 1, failed: 2, skipped: 1 });
@@ -1053,7 +1055,7 @@ describe('community upgrade', () => {
 			await repo.update({ provider: 'neodb' }, { nextRun: new Date(0) });
 			await service.run();
 			expect((await repo.findOneByOrFail({ provider: 'neodb' })).history[0]).toMatchObject({ added: 0, skipped: 1, retry: [] });
-			expect((await api('works/search', { query: '海风剧集', category: 'anime' })).body.map(w => w.title)).toEqual(['海风剧集K']);
+			expect((await api('works/search', { query: '海风剧集', category: 'anime' }, observer)).body.map(w => w.title)).toEqual(['海风剧集K']);
 		} finally {
 			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [seasons.map(id => 'https://neodb.social/tv/season/' + id)]);
 			await repo.delete({ provider: 'neodb' });
@@ -1067,12 +1069,12 @@ describe('community upgrade', () => {
 			works: ['榜单甲', '榜单乙', '榜单丙', '榜单丁'].map(tag => ({ tag, characters: [], episodes: 0, description: '' })),
 		};
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
-		const works = (await api('works/search', { category: 'film' })).body;
+		const works = (await api('works/search', { category: 'film' }, observer)).body;
 		const voters = [alice, bob, rootUser, await signup({ username: 'rankfour' }), await signup({ username: 'rankfive' })];
 		const rate = (index: number, user: number, score: number, version: string | null = null) =>
 			api('works/rate', { workId: works[index].id, status: 'none', review: '', spoiler: false, version, score }, voters[user]);
 		const ranking = async (board: 'month' | 'year' | 'top' | 'hot', periodOffset = 0) =>
-			(await api('works/ranking', { board, category: 'film', periodOffset })).body;
+			(await api('works/ranking', { board, category: 'film', periodOffset }, observer)).body;
 		for (const i of [0, 1, 2, 3, 4]) {
 			if (i < 3) expect((await rate(0, i, 10)).status).toBe(200);
 			expect((await rate(1, i, i < 2 ? 10 : 9)).status).toBe(200);
@@ -1084,7 +1086,7 @@ describe('community upgrade', () => {
 		expect((await ranking('month')).items).toHaveLength(3);
 		expect((await ranking('year')).items).toHaveLength(3);
 		expect((await ranking('month', 1)).items).toHaveLength(0);
-		expect((await api('works/ranking', { board: 'top', category: 'anime' })).body.items).toHaveLength(0);
+		expect((await api('works/ranking', { board: 'top', category: 'anime' }, observer)).body.items).toHaveLength(0);
 		const token = await createAppToken(alice, ['read:account']);
 		await db.query('INSERT INTO work_award_vote (year, category, "userId", "workId") VALUES ($1, $2, $3, $4)', [new Date(Date.now() + 28800000).getUTCFullYear(), 'film', alice.id, works[0].id]);
 		expect((await api('works/awards', {}, alice)).body.ballots).toHaveLength(1);
@@ -1155,7 +1157,7 @@ describe('community upgrade', () => {
 			works: [{ tag: '酷评复核测试', characters: [], episodes: 0, description: '' }],
 		};
 		await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser);
-		const workId = (await api('works/search', { query: '酷评复核测试' })).body[0].id;
+		const workId = (await api('works/search', { query: '酷评复核测试' }, observer)).body[0].id;
 		const voters = [alice, bob, rootUser, await signup({ username: 'reviewfour' }), await signup({ username: 'reviewfive' })];
 		const vote = { workId, status: 'none', review: '', spoiler: false, version: null, score: 10 } as const;
 		const old = (await api('works/rate', { ...vote, score: 8 }, alice)).body;
@@ -1178,15 +1180,15 @@ describe('community upgrade', () => {
 		expect((await api('admin/review-work-score', { ...action, reason: ' ' }, rootUser)).status).toBe(400);
 		const own = pending.find(row => row.username === rootUser.username)!;
 		expect((await api('admin/review-work-score', { ...action, eventId: own.eventId }, rootUser)).status).toBe(400);
-		const ratings = async () => (await api('works/ratings', { workId })).body;
+		const ratings = async () => (await api('works/ratings', { workId }, observer)).body;
 		expect((await ratings()).count).toBe(5);
 		const decisions = await Promise.all([0, 1].map(() => api('admin/review-work-score', action, rootUser)));
 		expect(decisions.map(r => r.status).sort()).toEqual([204, 400]);
 		expect(await ratings()).toMatchObject({ count: 4, average: 10, distribution: [0, 0, 0, 0, 4], reviews: [{ score: 0, review: edit.review }] });
-		expect((await api('works/show', { workId })).body.count).toBe(4);
+		expect((await api('works/show', { workId }, observer)).body.count).toBe(4);
 		expect((await api('works/library', { workId }, alice)).body.items[0].score).toBe(10);
 		for (const board of ['top', 'month', 'year'] as const) {
-			const ranks = (await api('works/ranking', { board })).body.items;
+			const ranks = (await api('works/ranking', { board }, observer)).body.items;
 			expect(ranks.find(r => r.work.id === workId)?.work).toMatchObject({ count: 4, average: 10 });
 		}
 		const rows = async () => (await api('admin/work-scores', { ...query, state: 'all' }, rootUser)).body;
@@ -1217,7 +1219,7 @@ describe('community upgrade', () => {
 		const interestCategories = [category('anime', '晴空物语'), category('game', '时空旅程')];
 		expect((await api('admin/update-meta', { interestRevision, interestCategories }, rootUser)).status).toBe(204);
 		const add = async (query: string, score: number) => {
-			const workId = (await api('works/search', { query })).body[0].id;
+			const workId = (await api('works/search', { query }, observer)).body[0].id;
 			const rating = await api('works/rate', { workId, score, review: '公开短评', version: null, spoiler: false, status: 'doing' }, reader);
 			return { workId, version: rating.body.version!, status: 'paused' as const };
 		};
@@ -1270,7 +1272,7 @@ describe('community upgrade', () => {
 		const category = { id: 'anime', parent: '', name: '动画', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false, works };
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
-		const list = (await api('works/search', { query: '星舟' })).body;
+		const list = (await api('works/search', { query: '星舟' }, observer)).body;
 		const ids = tags.map(tag => list.find(w => w.tag === tag)!.id);
 		expect(new Set(ids).size).toBe(4);
 		const watch = (key: string, watched: number) => api('i/registry/set', { scope: ['client', 'community', 'watchlist'], key, value: { watched } }, viewer);
@@ -1374,7 +1376,7 @@ describe('community upgrade', () => {
 		expect(hidden).toHaveLength(2);
 		expect((await api('works/recommendations', { hiddenOffset: 1 }, viewer)).body).toMatchObject({ hidden: hidden.slice(1), hiddenMore: false });
 		expect((await get(peer)).items).toHaveLength(5);
-		expect((await api('works/show', { workId: first.id })).status).toBe(200);
+		expect((await api('works/show', { workId: first.id }, observer)).status).toBe(200);
 		for (const item of [first, second]) await set({ action: 'restore', workId: item.id });
 		await set({ action: 'less', category: 'film' });
 		expect((await get()).items[0].category).toBe('anime');
@@ -1416,7 +1418,7 @@ describe('community upgrade', () => {
 			works: ['同好甲', '同好乙', '同好丙', '同好丁'].map(tag => ({ tag, characters: [], episodes: 0, description: '' })),
 		};
 		await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser);
-		const works = (await api('works/search', { query: '同好' })).body;
+		const works = (await api('works/search', { query: '同好' }, observer)).body;
 		const rate = async (index: number, user: typeof viewer, score: number, review = '', version: string | null = null) =>
 			(await api('works/rate', { workId: works[index].id, score, review, version, status: 'want', spoiler: true }, user)).body;
 		const peers = async () => (await api('works/peers', {}, viewer)).body;
@@ -1453,7 +1455,8 @@ describe('community upgrade', () => {
 		await api('following/create', { userId: peer.id }, viewer);
 		expect(await peers()).toEqual([]);
 		expect(await friends()).toMatchObject({ count: 2, average: 9.5, followingVotes: 1, followingReviews: 1, followingAverage: 10, reviews: [{ user: { id: peer.id }, spoiler: true }] });
-		for (const user of [undefined, { token }]) {
+		expect((await api('works/ratings', filter)).status).toBe(401);
+		for (const user of [observer, { token }]) {
 			expect((await api('works/ratings', filter, user)).body).toMatchObject({ followingVotes: 0, followingReviews: 0, reviews: [] });
 		}
 		await api('mute/create', { userId: peer.id }, viewer);
@@ -1480,7 +1483,7 @@ describe('community upgrade', () => {
 			expect((await api('admin/update-meta', { interestRevision, interestCategories: [{ ...category, hidden }] }, rootUser)).status).toBe(204);
 		};
 		await save(false);
-		const workId = (await api('works/search', { query: '月下幻境' })).body[0].id;
+		const workId = (await api('works/search', { query: '月下幻境' }, observer)).body[0].id;
 		const entry = { workId, version: null, status: 'doing', score: 9, review: ' 结局很意外 ', spoiler: true } as const;
 		const saveReview = (await api('works/rate', entry, alice)).body;
 		const profile = () => api('works/showcase', { userId: alice.id }, bob);
@@ -1552,7 +1555,7 @@ describe('community upgrade', () => {
 		}));
 		const child = { ...category, id: 'film', parent: category.id, name: '电影', works };
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category, child] }, rootUser)).status).toBe(204);
-		const get = async () => (await api('works/discover', { category: child.id })).body;
+		const get = async () => (await api('works/discover', { category: child.id }, observer)).body;
 		const shelves = await get();
 		expect(shelves.hot).toEqual([]);
 		expect(shelves.categories).toEqual([{ id: child.id, count: 5 }]);
@@ -1573,7 +1576,7 @@ describe('community upgrade', () => {
 			expect((await api('admin/update-meta', { interestRevision, interestCategories: [{ ...category, hidden }] }, rootUser)).status).toBe(204);
 		};
 		await save(false);
-		const workId = (await api('works/search', { query: '逐月冒险' })).body[0].id;
+		const workId = (await api('works/search', { query: '逐月冒险' }, observer)).body[0].id;
 		const entry = { workId, version: null, status: 'doing', score: 9, review: ' 结局很意外 ', spoiler: true } as const;
 		expect((await api('works/rate', entry)).status).not.toBe(200);
 		expect((await api('works/library', {})).status).not.toBe(200);
@@ -1588,14 +1591,14 @@ describe('community upgrade', () => {
 		const version = library.items[0].version;
 		const other = await api('works/rate', { ...entry, score: 6, review: '', status: 'none' }, bob);
 		expect(other.status).toBe(200);
-		const discovery = (await api('works/discover', { category: 'game' })).body;
+		const discovery = (await api('works/discover', { category: 'game' }, observer)).body;
 		expect(discovery.hot).toMatchObject([{ id: workId, average: 7.5, count: 2 }]);
 		expect(discovery.reviews).toMatchObject([{ user: { id: alice.id }, spoiler: true, review: '' }]);
-		expect((await api('works/discover', { category: 'film' })).body.hot).toHaveLength(0);
-		expect((await api('works/search', { query: '逐月冒险' })).body).toMatchObject([{ average: 7.5, count: 2 }]);
+		expect((await api('works/discover', { category: 'film' }, observer)).body.hot).toHaveLength(0);
+		expect((await api('works/search', { query: '逐月冒险' }, observer)).body).toMatchObject([{ average: 7.5, count: 2 }]);
 		expect((await api('works/score-history', { workId })).status).not.toBe(200);
 		expect((await api('works/score-history', { workId }, bob)).body).toMatchObject([{ score: 6, baseline: false }]);
-		const summary = (await api('works/ratings', { workId })).body;
+		const summary = (await api('works/ratings', { workId }, observer)).body;
 		expect(summary).toMatchObject({ average: 7.5, count: 2, distribution: [0, 0, 1, 0, 1], reviews: [{ spoiler: true, user: { id: alice.id } }] });
 		expect(summary.reviews[0]).not.toHaveProperty('status');
 		expect(summary.reviews[0]).not.toHaveProperty('version');
@@ -1616,7 +1619,8 @@ describe('community upgrade', () => {
 		]);
 		await db.manager.update(MiUser, { id: alice.id }, { requireSigninToViewContents: true });
 		try {
-			expect((await api('works/ratings', { workId })).body.reviews).toMatchObject([{ user: { id: bob.id } }]);
+			expect((await api('works/ratings', { workId })).status).toBe(401);
+			expect((await api('works/ratings', { workId }, observer)).body.reviews).toHaveLength(2);
 		} finally {
 			await db.manager.update(MiUser, { id: alice.id }, { requireSigninToViewContents: false });
 		}
@@ -1624,15 +1628,15 @@ describe('community upgrade', () => {
 		const update = await api('works/rate', { ...entry, score: 0, review: '', version: mark.body.version }, alice);
 		expect(update.status).toBe(200);
 		expect((await api('works/score-history', { workId }, alice)).body).toMatchObject([{ score: 0 }, { score: 9 }]);
-		expect((await api('works/ratings', { workId })).body).toMatchObject({ count: 1, average: 6, reviews: [] });
+		expect((await api('works/ratings', { workId }, observer)).body).toMatchObject({ count: 1, average: 6, reviews: [] });
 		expect((await api('works/library', { filter: 'rated' }, alice)).body.items).toHaveLength(0);
 		const remove = { ...entry, score: 0, review: '', status: 'none', version: update.body.version } as const;
 		expect((await api('works/rate', remove, alice)).body.version).toBeNull();
 		expect((await api('works/library', {}, alice)).body.items).toHaveLength(0);
 		await save(true);
-		expect((await api('works/discover', {})).body).toEqual({ hot: [], reviews: [], daily: [], season: [], fresh: [], categories: [] });
+		expect((await api('works/discover', {}, observer)).body).toEqual({ hot: [], reviews: [], daily: [], season: [], fresh: [], categories: [] });
 		expect((await api('works/score-history', { workId }, alice)).status).toBe(400);
-		expect((await api('works/ratings', { workId })).status).toBe(400);
+		expect((await api('works/ratings', { workId }, observer)).status).toBe(400);
 		expect((await api('works/rate', entry, alice)).status).toBe(400);
 		expect((await api('works/library', {}, bob)).body.items).toHaveLength(0);
 	});
@@ -1670,19 +1674,19 @@ describe('community upgrade', () => {
 			expect(await service.lookup(alice.id, 'bangumi', '星海新篇 2024')).toEqual([]);
 			const ticket = candidates![0].ticket;
 			expect(await service.importWork(bob.id, ticket)).toBeNull();
-			expect((await api('works/search', { query: subject.name_cn })).body).toHaveLength(0);
+			expect((await api('works/search', { query: subject.name_cn }, observer)).body).toHaveLength(0);
 			await repo.update({ provider: 'bangumi' }, { onDemand: false });
 			expect(await service.importWork(alice.id, ticket)).toBeNull();
 			await repo.update({ provider: 'bangumi' }, { onDemand: true });
 			const ids = await Promise.all([service.importWork(alice.id, ticket), service.importWork(alice.id, ticket)]);
 			expect(ids[0]).toBeTruthy();
 			expect(ids[1]).toBe(ids[0]);
-			expect((await api('works/search', { query: subject.name_cn })).body).toHaveLength(1);
+			expect((await api('works/search', { query: subject.name_cn }, observer)).body).toHaveLength(1);
 			expect((await service.lookup(alice.id, 'bangumi', '星海'))![0].workId).toBe(ids[0]);
 			subject.nsfw = true;
 			await repo.update({ provider: 'bangumi' }, { nextRun: new Date(0) });
 			await service.run();
-			expect((await api('works/search', { query: subject.name_cn })).body).toHaveLength(0);
+			expect((await api('works/search', { query: subject.name_cn }, observer)).body).toHaveLength(0);
 		} finally {
 			await repo.delete({ provider: 'bangumi' });
 		}
@@ -1764,7 +1768,7 @@ describe('community upgrade', () => {
 			const results = await service.lookup(alice.id, provider, '星辰');
 			return service.importWork(alice.id, results![0].ticket);
 		};
-		const search = async (query: string) => (await api('works/search', { query })).body;
+		const search = async (query: string) => (await api('works/search', { query }, observer)).body;
 		try {
 			for (const provider of ['bangumi', 'neodb'] as const) {
 				await repo.upsert({ provider, enabled: false, onDemand: true, hours: 6, keywords: '', nextRun: new Date(), revision: randomUUID() }, ['provider']);
@@ -1780,14 +1784,14 @@ describe('community upgrade', () => {
 			const [link] = (await api('admin/work-links', { state: 'linked' }, rootUser)).body;
 			expect(link.explicit).toBe(true);
 			const workId = link.work.id;
-			const detail = (await api('works/show', { workId })).body;
+			const detail = (await api('works/show', { workId }, observer)).body;
 			expect(detail.id).toBe(primary);
 			expect(detail.linkedSources).toEqual(['https://neodb.social/tv/season/' + neo.uuid]);
 			expect(detail.mediaInfo).toBe('制作：星空 · 类型：animation');
 			const vote = { workId, version: null, score: 8, status: 'want', review: '', spoiler: false } as const;
 			expect((await api('works/rate', vote, alice)).status).toBe(200);
 			expect((await api('works/rate', { ...vote, workId: detail.id }, alice)).status).toBe(400);
-			expect((await api('works/ratings', { workId: detail.id })).body).toMatchObject({ count: 1, average: 8 });
+			expect((await api('works/ratings', { workId: detail.id }, observer)).body).toMatchObject({ count: 1, average: 8 });
 			expect((await api('works/library', { workId: detail.id }, alice)).body.items).toMatchObject([{ score: 8 }]);
 			expect((await api('works/library', { query: '《星辰旅途》 2025' }, alice)).body.items).toMatchObject([{ score: 8 }]);
 			const split = { workId, targetId: link.target!.id, expected: 'linked', action: 'separate' } as const;
@@ -1795,10 +1799,10 @@ describe('community upgrade', () => {
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(204);
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(400);
 			expect(await search('星辰')).toHaveLength(2);
-			expect((await api('works/show', { workId })).body.id).toBe(workId);
-			expect((await api('works/show', { workId: detail.id })).body).toMatchObject({ mediaInfo: '制作：星空', fieldSources: [] });
-			expect((await api('works/ratings', { workId })).body.count).toBe(0);
-			expect((await api('works/ratings', { workId: detail.id })).body.count).toBe(1);
+			expect((await api('works/show', { workId }, observer)).body.id).toBe(workId);
+			expect((await api('works/show', { workId: detail.id }, observer)).body).toMatchObject({ mediaInfo: '制作：星空', fieldSources: [] });
+			expect((await api('works/ratings', { workId }, observer)).body.count).toBe(0);
+			expect((await api('works/ratings', { workId: detail.id }, observer)).body.count).toBe(1);
 			const original = (await api('works/rate', vote, bob)).body;
 			const reader = await signup({ username: 'linkreader' });
 			await api('works/preference', { workId, action: 'hide' }, reader);
@@ -1815,7 +1819,7 @@ describe('community upgrade', () => {
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(204);
 			expect((await api('works/score-history', { workId }, bob)).body).toMatchObject([{ score: 8 }]);
 			expect((await api('works/library', { workId }, bob)).body.items).toMatchObject([{ score: 8, status: 'done' }]);
-			expect((await api('works/ratings', { workId: detail.id })).body.count).toBe(1);
+			expect((await api('works/ratings', { workId: detail.id }, observer)).body.count).toBe(1);
 			const first = (await api('works/rate', { ...vote, workId: detail.id, score: 6, review: '最初的星辰' }, rootUser)).body;
 			const thread = { workId: detail.id, reviewId: first.reviewId! };
 			expect((await api('works/update-library', { items: [{ workId: detail.id, version: first.version!, status: 'want', memo: '保留原版本笔记' }] }, rootUser)).status).toBe(204);
@@ -1827,7 +1831,7 @@ describe('community upgrade', () => {
 			expect((await api('admin/review-work-link', split, rootUser)).status).toBe(204);
 			expect((await api('works/replies', thread, alice)).body).toMatchObject([{ body: '喜欢这部作品' }]);
 			expect((await api('admin/review-work-link', relink, rootUser)).status).toBe(204);
-			const month = async () => (await api('works/ranking', { board: 'month', category: 'anime' })).body.items;
+			const month = async () => (await api('works/ranking', { board: 'month', category: 'anime' }, observer)).body.items;
 			expect(await month()).toMatchObject([{ work: { id: detail.id, average: 8.3, count: 3 } }]);
 			const cleared = await api('works/rate', { ...vote, review: '星辰', score: 0, version: edited.body.version }, rootUser);
 			expect(cleared.status).toBe(200);
@@ -1842,13 +1846,13 @@ describe('community upgrade', () => {
 			expect(await add('neodb')).toBe('pending');
 			const [pending] = (await api('admin/work-links', { state: 'pending' }, rootUser)).body;
 			expect(await search('星辰第三季')).toHaveLength(0);
-			expect((await api('works/show', { workId: pending.work.id })).status).toBe(400);
+			expect((await api('works/show', { workId: pending.work.id }, observer)).status).toBe(400);
 			expect((await api('admin/review-work-link', { ...split, workId: pending.work.id, expected: 'pending' }, rootUser)).status).toBe(204);
 			expect(await search('星辰第三季')).toHaveLength(1);
 			const rebind = { workId, expected: 'separate', previousId: link.target!.id, action: 'linked', targetId: pending.work.id } as const;
 			expect((await api('admin/review-work-link', { ...rebind, previousId: workId }, rootUser)).status).toBe(400);
 			expect((await api('admin/review-work-link', rebind, rootUser)).status).toBe(204);
-			expect((await api('works/show', { workId })).body.id).toBe(pending.work.id);
+			expect((await api('works/show', { workId }, observer)).body.id).toBe(pending.work.id);
 
 			bgm.id++;
 			bgm.name_cn = '星辰月光';
@@ -1864,7 +1868,7 @@ describe('community upgrade', () => {
 			const schedule = { checkedAt: new Date().toISOString(), dates: [{ n: 1, day: '2025-02-03' }] };
 			await db.query('UPDATE community_work SET "castData" = $2, "episodeSchedule" = $3 WHERE id = $1', [source.id, JSON.stringify([role]), schedule]);
 			await db.query('UPDATE community_work SET "castData" = $2 WHERE id = $1', [second, '[]']);
-			const show = async (id: string) => (await api('works/show', { workId: id, characterId: role.id })).body;
+			const show = async (id: string) => (await api('works/show', { workId: id, characterId: role.id }, observer)).body;
 			const combined = await show(source.id);
 			expect(combined).toEqual(await show(second!));
 			expect(combined).toMatchObject({ id: second, cast: [role], mediaInfo: '类型：animation · 制作：星空' });
@@ -1879,7 +1883,7 @@ describe('community upgrade', () => {
 			await db.query('UPDATE community_work SET "lockedFields" = $2 WHERE id = $1', [second, []]);
 			await db.query('UPDATE community_work SET visible = false WHERE id = $1', [source.id]);
 			expect(await show(second!)).toMatchObject({ mediaInfo: '', linkedSources: [], fieldSources: [], cast: [], schedule: [] });
-			expect((await api('works/show', { workId: source.id })).status).toBe(400);
+			expect((await api('works/show', { workId: source.id }, observer)).status).toBe(400);
 			await db.query('UPDATE community_work SET visible = true WHERE id = $1', [source.id]);
 			expect((await show(second!)).mediaInfo).toBe('制作：星空');
 			bgm.infobox = [{ key: '导演', value: '星河' }];
@@ -1939,7 +1943,7 @@ describe('community upgrade', () => {
 			subject.eps = 16;
 			subject.name_cn = '来源更新';
 			await run();
-			const [record] = (await api('works/search', { query: edit.aliases })).body;
+			const [record] = (await api('works/search', { query: edit.aliases }, observer)).body;
 			expect(record).toMatchObject({ title: edit.title, total: 16, id: workId, tag: '夜航记' });
 			expect(record).not.toHaveProperty('lockedFields');
 			const curated = { ...edit, total: 12, cover: 'https://lain.bgm.tv/curated.jpg', lockedFields: ['year', 'description', 'title', 'aliases', 'mediaInfo'] as const };
@@ -1950,10 +1954,10 @@ describe('community upgrade', () => {
 			subject.summary = '来源简介';
 			subject.images.large = 'https://lain.bgm.tv/imported.jpg';
 			await run();
-			expect((await api('works/show', { workId })).body).toMatchObject({
+			expect((await api('works/show', { workId }, observer)).body).toMatchObject({
 				id: workId, year: 2021, releaseDate: '2021-04-05', total: 12, cover: curated.cover, description: edit.description,
 			});
-			expect((await api('works/search', { query: edit.mediaInfo })).body).toMatchObject([{ id: workId, mediaInfo: edit.mediaInfo }]);
+			expect((await api('works/search', { query: edit.mediaInfo }, observer)).body).toMatchObject([{ id: workId, mediaInfo: edit.mediaInfo }]);
 			await repo.update({ provider: 'bangumi' }, { onDemand: true });
 			expect(await service.lookup(alice.id, 'bangumi', subject.name_cn)).toMatchObject([{ workId, title: edit.title, year: edit.year }]);
 			expect((await api('admin/update-work', { workId, revision: (await admin()).revision, hidden: true }, rootUser)).status).toBe(204);
@@ -1961,8 +1965,8 @@ describe('community upgrade', () => {
 			expect(await directory(false)).toBe(204);
 			expect(await directory(false, true)).toBe(400);
 			expect(await service.lookup(alice.id, 'bangumi', subject.name_cn)).toEqual([]);
-			expect((await api('works/search', { query: edit.aliases })).body).toHaveLength(0);
-			expect((await api('works/show', { workId })).status).toBe(400);
+			expect((await api('works/search', { query: edit.aliases }, observer)).body).toHaveLength(0);
+			expect((await api('works/show', { workId }, observer)).status).toBe(400);
 			const endpoint = new UpdateWork(db, service);
 			const user = await db.manager.findOneByOrFail(MiUser, { id: rootUser.id }) as MiLocalUser;
 			const restore = async () => endpoint.exec({ workId, revision: (await admin(true)).revision, hidden: false }, user, null);
@@ -1975,7 +1979,7 @@ describe('community upgrade', () => {
 			await restore();
 			expect((await api('admin/update-work', { workId, revision: (await admin()).revision, edit: { ...edit, cover: curated.cover } }, rootUser)).status).toBe(204);
 			await run();
-			expect((await api('works/show', { workId })).body).toMatchObject({
+			expect((await api('works/show', { workId }, observer)).body).toMatchObject({
 				title: subject.name_cn, year: 2022, releaseDate: subject.date, total: 16, cover: subject.images.large, description: subject.summary,
 			});
 		} finally {
@@ -2024,10 +2028,11 @@ describe('community upgrade', () => {
 		const query = '日常权限测试';
 		const visible = await post(member, { text: query });
 		const hidden = await post(member, { text: query, visibility: 'specified', visibleUserIds: [bob.id] });
-		const guestResults = (await api('notes/search', { query })).body.map(note => note.id);
-		expect(guestResults).toContain(visible.id);
-		expect(guestResults).not.toContain(hidden.id);
-		expect((await api('notes/search', { query: '  ' })).status).toBe(400);
+		expect((await api('notes/search', { query })).status).toBe(401);
+		const memberResults = (await api('notes/search', { query }, observer)).body.map(note => note.id);
+		expect(memberResults).toContain(visible.id);
+		expect(memberResults).not.toContain(hidden.id);
+		expect((await api('notes/search', { query: '  ' }, observer)).status).toBe(400);
 		for (const user of [member, moderator, admin, rootUser]) {
 			const account = (await api('i', {}, user)).body;
 			expect(account.isAdmin).toBe(user === admin || user === rootUser);
@@ -2310,7 +2315,7 @@ describe('community upgrade', () => {
 		const last = await post(bob, { text: 'last', replyId: locked.id });
 		await post(bob, { text: 'ordinary', replyId: normal.id });
 		expect((await read()).text).toContain('hidden');
-		expect((await api('notes/show', { noteId: locked.id })).body.text).not.toContain('hidden');
+		expect((await api('notes/show', { noteId: locked.id }, observer)).body.text).not.toContain('hidden');
 		await expect.poll(async () => (await read()).repliesCount).toBe(3);
 		for (const byTag of [true, false]) {
 			const page = async (untilId?: string, untilScore?: number) => {
@@ -2339,6 +2344,7 @@ describe('community upgrade', () => {
 		const thread = await api('notes/replies-thread', { noteId: note.id }, bob);
 		expect(thread.body.items.find(item => item.id === reply.id)?.reply?.text).toContain('secret-after');
 		const anonymousThread = await api('notes/replies-thread', { noteId: note.id });
+		expect(anonymousThread.status).toBe(401);
 		expect(JSON.stringify(anonymousThread.body)).not.toContain('secret-after');
 		const history = await api('notes/history', { noteId: note.id }, bob);
 		expect(JSON.stringify(history.body)).not.toContain('secret-');
@@ -2375,6 +2381,19 @@ describe('community upgrade', () => {
 		expect(JSON.stringify([firstPage.body, next.body])).not.toContain(bridged.id);
 
 		const nested = await post(alice, { text: 'nested', replyId: third.id });
+		const sibling = await post(bob, { text: 'other branch', replyId: second.id });
+		const branch = { noteId: first.id, conversationId: third.id, oldestFirst: true, limit: 2 };
+		const context = await api('notes/replies-thread', branch, bob);
+		expect(context.body.items.map(item => item.id)).toEqual([second.id, third.id]);
+		expect(context.body.hasMore).toBe(true);
+		const continuation = await api('notes/replies-thread', { ...branch, sinceId: context.body.nextCursor! }, bob);
+		expect(continuation.body.items.map(item => item.id)).toEqual([nested.id]);
+		expect(continuation.body.hasMore).toBe(false);
+		for (const conversationId of [hidden.id, bridged.id, root.id]) {
+			const unavailable = await api('notes/replies-thread', { ...branch, conversationId }, bob);
+			expect(unavailable.body.items).toEqual([]);
+		}
+		expect((await api('notes/replies-thread', { ...branch, conversationId: sibling.id }, bob)).body.items.map(item => item.id)).toEqual([second.id, sibling.id]);
 		const oldest = await api('notes/replies-thread', { noteId: first.id, limit: 1, authorOnly: true, oldestFirst: true }, bob);
 		expect(oldest.body.items.map(item => item.id)).toEqual([second.id]);
 		expect(oldest.body.hasMore).toBe(true);
@@ -2425,9 +2444,8 @@ describe('community upgrade', () => {
 		try {
 			await repository.update(alice.id, { requireSigninToViewContents: true });
 			const anonymous = await api('notes/replies-thread', { noteId: root.id });
-			expect(anonymous.status).toBe(200);
-			expect(anonymous.body.items).toEqual([]);
-			expect((await api('notes/replies', { noteId: root.id, targetId: privateNode.id })).body).toEqual([]);
+			expect(anonymous.status).toBe(401);
+			expect((await api('notes/replies', { noteId: root.id, targetId: privateNode.id })).status).toBe(401);
 			await repository.update(alice.id, { requireSigninToViewContents: false, makeNotesHiddenBefore: Math.floor(Date.now() / 1000) + 60 });
 			expect((await api('notes/replies', { noteId: root.id, targetId: privateNode.id }, bob)).body).toEqual([]);
 			expect((await api('notes/replies-thread', { noteId: root.id }, bob)).body.items).toEqual([]);
@@ -2472,16 +2490,21 @@ describe('community upgrade', () => {
 	});
 
 	test('updated streams pack hidden content for each viewer and revoke a deleted direct comment', async () => {
-		const carol = await signup({ username: 'stream-carol' });
+		const carol = await signup({ username: 'stream_carol' });
 		const note = await post(alice, { text: 'public $[replyVisible stream-secret-before]' });
 		const direct = await post(bob, { text: 'unlock', replyId: note.id });
 		await post(carol, { text: 'reply to comment', replyId: direct.id });
-		const viewers = [alice.token, bob.token, carol.token, ''];
+		const guest = new WebSocket(`ws://127.0.0.1:${port}/streaming`);
+		await expect(new Promise<void>((resolve, reject) => {
+			guest.once('open', resolve);
+			guest.once('error', reject);
+		})).rejects.toThrow('403');
+		const viewers = [alice.token, bob.token, carol.token];
 		const sockets: WebSocket[] = [];
 		const updates: Misskey.entities.Note[][] = viewers.map(() => []);
 		try {
 			for (const [index, token] of viewers.entries()) {
-				const socket = new WebSocket(`ws://127.0.0.1:${port}/streaming${token ? `?i=${token}` : ''}`);
+				const socket = new WebSocket(`ws://127.0.0.1:${port}/streaming?i=${token}`);
 				sockets.push(socket);
 				socket.on('message', data => {
 					const message = JSON.parse(data.toString());

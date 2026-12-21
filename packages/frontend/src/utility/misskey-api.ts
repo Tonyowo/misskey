@@ -21,14 +21,14 @@ export function misskeyApi<
 ): Promise<_ResT> {
 	if (endpoint.includes('://')) throw new Error('invalid endpoint');
 	return new Promise<_ResT>((resolve, reject) => {
-		// Append a credential
-		if ($i) data.i = $i.token;
-		if (token !== undefined) data.i = token;
+		// Keep credentials out of reactive state, drafts and reused request objects.
+		const credential = token === undefined ? $i?.token : token;
+		const payload = credential === undefined ? data : { ...data, i: credential };
 
 		// Send request
 		window.fetch(`${apiUrl}/${endpoint}`, {
 			method: 'POST',
-			body: JSON.stringify(data),
+			body: JSON.stringify(payload),
 			// Only same-origin authentication flows use the browser recognition cookie.
 			credentials: ['signin-flow', 'signin-with-passkey', 'signup-pending'].includes(endpoint) ? 'same-origin' : 'omit',
 			cache: 'no-cache',
@@ -45,7 +45,7 @@ export function misskeyApi<
 			} else if (res.status === 204) {
 				resolve(undefined as _ResT); // void -> undefined
 			} else {
-				reject(body.error);
+				reject(body?.error ?? new Error(`HTTP ${res.status}`));
 			}
 		}).catch(reject);
 	});
@@ -62,7 +62,9 @@ export function misskeyApiGet<
 	data: P = {} as any,
 	signal?: AbortSignal,
 ): Promise<_ResT> {
+	if (endpoint.includes('://')) throw new Error('invalid endpoint');
 	const query = new URLSearchParams(data as any);
+	query.delete('i');
 
 	return new Promise<_ResT>((resolve, reject) => {
 		// Send request
@@ -70,7 +72,8 @@ export function misskeyApiGet<
 			method: 'GET',
 			signal,
 			credentials: 'omit',
-			cache: 'default',
+			headers: $i ? { Authorization: `Bearer ${$i.token}` } : {},
+			cache: $i ? 'no-store' : 'default',
 		}).then(async (res) => {
 			const body = res.status === 204 ? null : await res.json();
 
@@ -79,7 +82,7 @@ export function misskeyApiGet<
 			} else if (res.status === 204) {
 				resolve(undefined as _ResT); // void -> undefined
 			} else {
-				reject(body.error);
+				reject(body?.error ?? new Error(`HTTP ${res.status}`));
 			}
 		}).catch(reject);
 	});

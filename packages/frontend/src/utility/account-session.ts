@@ -18,3 +18,15 @@ function sessionKey(value: string | null): string | null {
 export function accountSessionChanged(previous: string | null, next: string | null): boolean {
 	return sessionKey(previous) !== sessionKey(next);
 }
+
+/** Recheck the active tab identity before a write, including after awaiting a dialog. */
+export function matchesSession(account: { id: string; token: string }, read: () => unknown): boolean {
+	try {
+		const current = read();
+		return current != null && typeof current === 'object' &&
+			'id' in current && current.id === account.id &&
+			'token' in current && current.token === account.token && !!account.token;
+	} catch {
+		return false;
+	}
+}

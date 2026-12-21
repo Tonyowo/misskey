@@ -18417,6 +18417,10 @@ export interface Locale extends ILocale {
          */
         "tagline": string;
         /**
+         * ログインするとこの投稿に戻ります。
+         */
+        "signinToPost": string;
+        /**
          * 現在は公開テスト中です。一部の機能は開発中のため、ぜひ登録してお試しいただき、ご意見をお寄せください。
          */
         "publicTestingNotice": string;

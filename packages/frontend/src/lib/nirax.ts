@@ -228,7 +228,7 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 
 	public navHook: ((fullPath: string, flag?: RouterFlag) => boolean) | null = null;
 
-	constructor(routes: DEF, currentFullPath: Nirax<DEF>['currentFullPath'], isLoggedIn: boolean, loginPageComponent: Component) {
+	constructor(routes: DEF, currentFullPath: Nirax<DEF>['currentFullPath'], isLoggedIn: boolean, loginPageComponent: Component, private readonly guestRoutes?: ReadonlySet<string>) {
 		super();
 
 		this.routes = routes;
@@ -412,6 +412,15 @@ export class Nirax<DEF extends RouteDef[]> extends EventEmitter<RouterEvents> {
 	// Route definitions are shared between views. Never replace their components in place.
 	private forViewer(res: PathResolvedResult): PathResolvedResult {
 		if (this.isLoggedIn) return res;
+		// Keep the original URL for a fresh, authenticated resolution after login.
+		if (this.guestRoutes && !this.guestRoutes.has(res.route.path)) {
+			return {
+				...res,
+				route: { path: res.route.path, name: 'index', component: this.loginPageComponent },
+				props: new Map(),
+				child: undefined,
+			};
+		}
 		for (let match: PathResolvedResult | undefined = res; match; match = match.child) {
 			if (match.route.loginRequired && 'component' in match.route) {
 				return {

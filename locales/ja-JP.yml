@@ -4885,6 +4885,7 @@ _communityLayout:
   networkFailure: "通信できません。接続を確認してください。"
   poweredBy: "Powered by"
   tagline: "好きをシェアして、仲間と出会おう。"
+  signinToPost: "ログインするとこの投稿に戻ります。"
   publicTestingNotice: "現在は公開テスト中です。一部の機能は開発中のため、ぜひ登録してお試しいただき、ご意見をお寄せください。"
   about: "コミュニティについて"
   register: "登録"

@@ -108,7 +108,7 @@ export class HtmlTemplateService {
 			embedBootCss,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/splash-v2.css'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.css'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.js'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),

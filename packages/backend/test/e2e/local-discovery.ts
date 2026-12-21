@@ -83,15 +83,13 @@ test('local discovery filters before pagination while keeping historical convers
 		} finally {
 			stream.close();
 		}
-		for (const viewer of [undefined, reader]) {
-			expect((await api('users/search', { query: 'sora' }, viewer)).body.map(u => u.id)).toEqual([local.id]);
-			expect((await api('users/search-by-username-and-host', { username: 'sora' }, viewer)).body.map(u => u.id)).toEqual([local.id]);
-			expect((await api('users/search-by-username-and-host', { username: 'sora', host: 'away.invalid' }, viewer)).body).toEqual([]);
-			expect((await api('hashtags/search', { query: 'sora' }, viewer)).body).toEqual(['soratopic']);
-			expect((await api('hashtags/list', { sort: '+mentionedUsers' }, viewer)).body.map(t => t.tag)).not.toContain('soraaway');
-			expect((await api('notes/search-by-tag', { tag: 'soratopic', limit: 1 }, viewer)).body.map(n => n.id)).toEqual([original.id]);
-			expect((await api('notes/search', { query: '夏日' }, viewer)).body.map(n => n.id)).toEqual([quote.id, original.id]);
-		}
+		expect((await api('users/search', { query: 'sora' }, reader)).body.map(u => u.id)).toEqual([local.id]);
+		expect((await api('users/search-by-username-and-host', { username: 'sora' }, reader)).body.map(u => u.id)).toEqual([local.id]);
+		expect((await api('users/search-by-username-and-host', { username: 'sora', host: 'away.invalid' }, reader)).body).toEqual([]);
+		expect((await api('hashtags/search', { query: 'sora' }, reader)).body).toEqual(['soratopic']);
+		expect((await api('hashtags/list', { sort: '+mentionedUsers' }, reader)).body.map(t => t.tag)).not.toContain('soraaway');
+		expect((await api('notes/search-by-tag', { tag: 'soratopic', limit: 1 }, reader)).body.map(n => n.id)).toEqual([original.id]);
+		expect((await api('notes/search', { query: '夏日' }, reader)).body.map(n => n.id)).toEqual([quote.id, original.id]);
 		for (const fanout of [false, true]) {
 			await setMode('none', fanout);
 			expect((await api('i', {}, reader)).body).toMatchObject({ notesCount: 1, followersCount: 2, followingCount: 2 });
@@ -103,8 +101,8 @@ test('local discovery filters before pagination while keeping historical convers
 			expect((await api('users/following', { userId: reader.id, untilId: first[0].id }, reader)).body.map(f => f.followeeId)).toEqual([local.id]);
 			expect((await api('users/followers', { userId: reader.id }, local)).body.map(f => f.followerId)).toEqual([remote.id, local.id]);
 			expect((await api('users/following', { userId: reader.id, mutualOnly: true }, reader)).body.map(f => f.followeeId)).toEqual([remote.id, local.id]);
-			expect((await api('users/show', { userId: reader.id })).body).toMatchObject({ followersCount: 1, followingCount: 1 });
-			expect((await api('users/followers', { userId: reader.id })).body.map(f => f.followerId)).toEqual([local.id]);
+			expect((await api('users/show', { userId: reader.id })).status).toBe(401);
+			expect((await api('users/followers', { userId: reader.id })).status).toBe(401);
 			expect((await api('users/notes', { userId: reader.id, profileView: 'posts', limit: 1 }, local)).body.map(n => n.id)).toEqual([quote.id]);
 			expect((await api('users/notes', { userId: reader.id, profileView: 'replies' }, local)).body.map(n => n.id)).toEqual([comment.id]);
 			expect((await api('users/notes', { userId: reader.id, withReplies: true }, reader)).body.map(n => n.id)).not.toContain(boost.id);
@@ -128,12 +126,10 @@ test('local discovery filters before pagination while keeping historical convers
 		expect((await api('users/show', { username: 'missing', host: 'away.invalid' }, reader)).status).toBe(404);
 		for (const ugcVisibilityForVisitor of ['all', 'none', 'local'] as const) {
 			expect((await api('admin/update-meta', { ugcVisibilityForVisitor }, root)).status).toBe(204);
-			const visible = ugcVisibilityForVisitor === 'all';
-			const count = visible ? 2 : 1;
-			expect((await api('users/show', { userId: reader.id })).body).toMatchObject({ followersCount: count, followingCount: count });
-			expect((await api('users/following', { userId: reader.id })).body).toHaveLength(count);
-			expect((await api('users/show', { userId: remote.id })).status).toBe(visible ? 200 : 404);
-			expect((await api('users/followers', { userId: remote.id })).body).toHaveLength(visible ? 2 : 0);
+			expect((await api('users/show', { userId: reader.id })).status).toBe(401);
+			expect((await api('users/following', { userId: reader.id })).status).toBe(401);
+			expect((await api('users/show', { userId: remote.id })).status).toBe(401);
+			expect((await api('users/followers', { userId: remote.id })).status).toBe(401);
 		}
 		const outsider = await signup({ username: 'outsider' });
 		const base = loadConfig().url;

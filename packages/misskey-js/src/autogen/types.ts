@@ -37017,6 +37017,8 @@ export interface operations {
                     /** Format: misskey:id */
                     noteId: string;
                     /** Format: misskey:id */
+                    conversationId?: string;
+                    /** Format: misskey:id */
                     untilId?: string;
                     /** Format: misskey:id */
                     sinceId?: string;

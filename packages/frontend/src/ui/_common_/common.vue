@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </component>
 
-<XStreamIndicator/>
+<XStreamIndicator v-if="$i"/>
 
 <div id="iosBlurFix"></div>
 

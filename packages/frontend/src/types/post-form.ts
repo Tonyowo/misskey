@@ -21,6 +21,7 @@ export interface PostFormProps {
 	initialText?: string;
 	initialHashtags?: string;
 	workEssay?: { title: string; footer: string; onPublished: () => void };
+	commentContext?: { targetId: string; topLevel: boolean };
 	initialAction?: 'media' | 'emoji' | 'topic';
 	initialCw?: string;
 	initialVisibility?: (typeof Misskey.noteVisibilities)[number];

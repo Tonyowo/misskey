@@ -106,15 +106,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: session.userId,
 			});
 
-			// Delete session
-			this.authSessionsRepository.delete(session.id);
-
-			return {
-				accessToken: accessToken.token,
-				user: await this.userEntityService.pack(session.userId, null, {
-					schema: 'UserDetailedNotMe',
-				}),
-			};
+			const user = await this.userEntityService.pack(session.userId, null, { schema: 'UserDetailedNotMe' });
+			const claimed = await this.authSessionsRepository.delete({ id: session.id, userId: session.userId, appId: app.id });
+			if (claimed.affected !== 1) throw new ApiError(meta.errors.noSuchSession);
+			return { accessToken: accessToken.token, user };
 		});
 	}
 }

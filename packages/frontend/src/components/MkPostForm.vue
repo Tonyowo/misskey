@@ -24,12 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-show="!showUploads" :class="$style.headerRight">
 			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="!canPost" :aria-label="submitText" :aria-busy="submitting" data-testid="post-form-submit" @click="post">
+			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="offline || !canPost" :aria-label="submitText" :aria-busy="submitting" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<template v-if="posted"></template>
 					<template v-else-if="posting"><MkEllipsis/></template>
 					<template v-else>{{ submitText }}</template>
-					<i v-if="!dialogMode || posted" style="margin-left: 6px;" :class="submitIcon"></i>
+					<i v-if="!dialogMode || posted || (replyTargetNote && !posting)" aria-hidden="true" style="margin-left: 6px;" :class="submitIcon"></i>
 				</div>
 			</button>
 			<button v-if="!fixed && !dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
@@ -80,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="!privateAudience && (effectiveLocalOnly || replyTargetNote?.canFederate) && (instance.federation !== 'none' || replyTargetNote?.canFederate)" v-tooltip.top="disableFederationTooltip">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}</span>
 		</div>
 		<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
-		<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote"/>
+		<MkNoteSimple v-if="replyTargetNote" :class="$style.targetNote" :note="replyTargetNote" replyPreview/>
 		<div v-if="renoteTargetNote" :class="$style.targetNote"><MkNoteSimple :key="renoteTargetNote.id" :note="renoteTargetNote" quote/></div>
 		<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
 		<div v-if="visibility === 'specified' && !privateAudience" :class="$style.toSpecified">
@@ -198,6 +198,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span role="status">
 				<button v-if="dialogMode && uploader.uploading.value" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.uploading }} {{ uploadProgress }}% <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				<button v-else-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
+				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftStatus === 'saved' && hasDraftContent"> · {{ labels.saved }}</template></template>
 				<button v-else-if="canOpenGallery" class="_button" @click="openGallery"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</button>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<button v-else-if="uploadDetails" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.failedToUpload }} · {{ i18n.ts._communityViewing.uploadRetry }}</button>
@@ -261,6 +262,8 @@ import { localReactionAcceptance, restrictAudience, splitAudience } from '@/util
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
+import { matchesSession } from '@/utility/account-session.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { ComposerEmojiPicker, useComposerEmoji } from '@/composables/use-composer-emoji.js';
@@ -346,6 +349,7 @@ const hasNotSpecifiedMentions = ref(false);
 const recentHashtags = ref(recentTopics($i.id));
 const imeText = ref('');
 const showingOptions = ref(false);
+const offline = useComposerOffline();
 const { emojiOpen, pinnedEmojis, toggleEmoji, chooseEmoji, dismissEmoji } = useComposerEmoji(textEditorEl, text);
 const justEndedComposition = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
@@ -446,6 +450,14 @@ const placeholder = computed((): string => {
 	if (renoteTargetNote.value) {
 		return i18n.ts._postForm.quotePlaceholder;
 	} else if (replyTargetNote.value) {
+		const context = props.commentContext;
+		const target = replyTargetNote.value;
+		if (context && context.targetId === target.id && !target.isHidden && !target.deletedAt) {
+			if (context.topLevel) return i18n.ts._community.writeComment;
+			const name = target.user.name?.trim() || target.user.username;
+			const domain = target.user.host ? '@' + target.user.host : '';
+			return i18n.ts.reply + ' ' + name + domain + '…';
+		}
 		return i18n.ts._postForm.replyPlaceholder;
 	} else if (targetChannel.value) {
 		return i18n.ts._postForm.channelPlaceholder;
@@ -485,7 +497,7 @@ const dialogTitle = computed(() => {
 });
 
 const submitIcon = computed((): string => {
-	return posted.value ? 'ti ti-check' : scheduledAt.value != null ? 'ti ti-calendar-time' : isEditing.value ? 'ti ti-edit' : replyTargetNote.value ? 'ti ti-arrow-back-up' : renoteTargetNote.value ? 'ti ti-quote' : 'ti ti-send';
+	return posted.value ? 'ti ti-check' : scheduledAt.value != null ? 'ti ti-calendar-time' : isEditing.value ? 'ti ti-edit' : replyTargetNote.value ? 'ti ti-send' : renoteTargetNote.value ? 'ti ti-quote' : 'ti ti-send';
 });
 
 const labels = i18n.ts._communityContent;
@@ -1405,8 +1417,16 @@ async function uploadFiles() {
 	}
 }
 
+function readyToPublish() {
+	if (!matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) {
+		window.location.reload();
+		return false;
+	}
+	return !offline.value && window.navigator.onLine !== false;
+}
+
 async function post(ev?: PointerEvent) {
-	if (!canPost.value) return;
+	if (!canPost.value || !readyToPublish()) return;
 	saveDraft();
 	if (postAccount.value && (scheduledAt.value != null || serverDraftId.value != null)) {
 		await os.alert({ type: 'warning', text: labels.switchDraftAccount });
@@ -1437,7 +1457,14 @@ async function post(ev?: PointerEvent) {
 				}
 			}
 
-			await postAsScheduled();
+			if (!readyToPublish()) return;
+			try {
+				await postAsScheduled();
+			} catch {
+				// apiWithDialog reports the failure. Keep the draft for manual verification.
+				saveDraft();
+				return;
+			}
 			clear();
 			await nextTick();
 			deleteDraft();
@@ -1535,6 +1562,7 @@ async function post(ev?: PointerEvent) {
 			}
 		}
 
+		if (!readyToPublish()) return;
 		posting.value = true;
 		const handleSuccess = (updatedNote?: Misskey.entities.Note, createdNote?: Misskey.entities.Note) => {
 			if (props.freezeAfterPosted) {

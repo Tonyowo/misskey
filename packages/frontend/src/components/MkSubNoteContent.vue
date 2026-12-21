@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div>
 		<span v-if="note.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 		<span v-if="note.deletedAt" style="opacity: 0.5">({{ i18n.ts.deletedNote }})</span>
-		<MkA v-if="note.replyId" :class="$style.reply" :to="`/notes/${note.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
+		<MkA v-if="note.replyId && !hideReplyLink" :aria-label="i18n.ts._communityContent.replyContext" :class="$style.reply" :to="`/notes/${note.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 		<Mfm v-if="note.text" :text="note.text" :author="note.user" :nyaize="'respect'" :emojiUrls="note.emojis"/>
 		<MkA v-if="note.renoteId" :class="$style.rp" :to="`/notes/${note.renoteId}`"><i class="ti ti-quote" aria-hidden="true"></i> {{ i18n.ts.quote }}</MkA>
 	</div>
@@ -51,6 +51,7 @@ import { i18n } from '@/i18n.js';
 const props = defineProps<{
 	note: Misskey.entities.Note;
 	omitFiles?: boolean;
+	hideReplyLink?: boolean;
 }>();
 
 const isLong = shouldCollapsed(props.note, [], false);

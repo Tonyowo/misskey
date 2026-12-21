@@ -25,6 +25,7 @@ export function useStream(): Misskey.IStream {
 	if (timeoutHeartBeat) window.clearTimeout(timeoutHeartBeat);
 	timeoutHeartBeat = window.setTimeout(heartbeat, HEART_BEAT_INTERVAL);
 
+	window.addEventListener('online', heartbeat);
 	// send heartbeat right now when last send time is over HEART_BEAT_INTERVAL
 	window.document.addEventListener('visibilitychange', () => {
 		if (
@@ -41,8 +42,8 @@ export function useStream(): Misskey.IStream {
 function heartbeat(): void {
 	if (stream != null && window.document.visibilityState === 'visible') {
 		stream.heartbeat();
+		lastHeartbeatCall = Date.now();
 	}
-	lastHeartbeatCall = Date.now();
 	if (timeoutHeartBeat) window.clearTimeout(timeoutHeartBeat);
 	timeoutHeartBeat = window.setTimeout(heartbeat, HEART_BEAT_INTERVAL);
 }

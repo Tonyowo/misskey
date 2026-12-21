@@ -8,11 +8,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="user.host == null || instance.federation !== 'none' || isFollowing || hasPendingFollowRequestFromYou"
 	class="_button"
 	:class="[$style.root, { [$style.wait]: wait, [$style.active]: isFollowing || hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large, [$style.suggested]: suggested, [$style.relation]: relation }]"
-	:aria-label="relation || (suggested && !full) ? suggestionLabel : undefined"
-	:disabled="wait"
+	:aria-label="retryRelation ? i18n.ts.retry : checking ? i18n.ts.loading : relation || (suggested && !full) ? suggestionLabel : undefined"
+	:disabled="wait || checking"
 	@click="onClick"
 >
-	<template v-if="!wait">
+	<template v-if="retryRelation">
+		<span v-if="full" :class="$style.text">{{ i18n.ts.retry }}</span><i class="ti ti-refresh" aria-hidden="true"></i>
+	</template>
+	<template v-else-if="!wait && !checking">
 		<template v-if="hasPendingFollowRequestFromYou && user.isLocked">
 			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequestPending }}</span><i class="ti ti-hourglass-empty"></i>
 		</template>
@@ -71,6 +74,8 @@ const emit = defineEmits<{
 const isFollowing = ref(props.user.isFollowing);
 const hasPendingFollowRequestFromYou = ref(props.user.hasPendingFollowRequestFromYou);
 const wait = ref(false);
+const checking = ref(false);
+const retryRelation = ref(false);
 const followLabel = computed(() => props.user.isFollowed ? i18n.ts._socialHub.back : i18n.ts.follow);
 const suggestionLabel = computed(() => {
 	const action = isFollowing.value ? i18n.ts.unfollow
@@ -81,24 +86,43 @@ const suggestionLabel = computed(() => {
 const connection = useStream().useChannel('main');
 
 let revision = 0;
-watch(() => props.user, user => {
-	if (user.isFollowing == null) return;
+watch(() => props.user, (user, previous) => {
+	if (user.isFollowing == null) {
+		if (user.id !== previous.id) {
+			revision++;
+			isFollowing.value = undefined;
+			hasPendingFollowRequestFromYou.value = undefined;
+			if ($i) void refreshRelation();
+		}
+		return;
+	}
 	revision++;
+	checking.value = retryRelation.value = false;
 	isFollowing.value = user.isFollowing;
 	hasPendingFollowRequestFromYou.value = user.hasPendingFollowRequestFromYou;
 });
 if (props.user.isFollowing == null && $i) void refreshRelation();
 
 async function refreshRelation() {
+	checking.value = true;
+	retryRelation.value = false;
 	const request = ++revision;
-	const result = await misskeyApi('users/relation', { userId: props.user.id }).catch(() => null);
+	const userId = props.user.id;
+	const result = await misskeyApi('users/relation', { userId }, undefined, AbortSignal.timeout?.(15000)).catch(() => null);
 	const relation = Array.isArray(result) ? result[0] : result;
-	if (request === revision && relation) onFollowChange({ ...props.user, ...relation });
+	if (request !== revision || userId !== props.user.id) return;
+	checking.value = false;
+	if (relation?.isFollowing == null) {
+		retryRelation.value = true;
+		return;
+	}
+	onFollowChange({ ...props.user, ...relation });
 }
 
 function onFollowChange(user: Misskey.entities.UserDetailed) {
 	if (user.id === props.user.id && user.isFollowing != null) {
 		revision++;
+		checking.value = retryRelation.value = false;
 		isFollowing.value = user.isFollowing;
 		emit('update:user', {
 			...props.user,
@@ -111,21 +135,27 @@ function onFollowChange(user: Misskey.entities.UserDetailed) {
 	}
 }
 
+let disposed = false;
+
 async function onClick() {
-	if (wait.value) return;
-	const isLoggedIn = await pleaseLogin({
-		openOnRemote: {
-			type: 'web',
-			path: `/@${props.user.username}@${props.user.host ?? host}`,
-		},
-	});
-	if (!isLoggedIn) return;
-
+	if (wait.value || checking.value) return;
+	if (retryRelation.value) {
+		await refreshRelation();
+		return;
+	}
+	const userId = props.user.id;
+	const stale = () => disposed || props.user.id !== userId;
 	wait.value = true;
-
-	haptic();
-
 	try {
+		const isLoggedIn = await pleaseLogin({
+			openOnRemote: {
+				type: 'web',
+				path: `/@${props.user.username}@${props.user.host ?? host}`,
+			},
+		});
+		if (!isLoggedIn || stale()) return;
+		haptic();
+
 		if (isFollowing.value) {
 			const { canceled } = await os.confirm({
 				type: 'warning',
@@ -135,14 +165,12 @@ async function onClick() {
 				okText: i18n.ts.unfollow,
 			});
 
-			if (canceled) {
-				wait.value = false;
-				return;
-			}
+			if (canceled) return;
 
+			if (stale()) return;
 			await misskeyApi('following/delete', {
-				userId: props.user.id,
-			});
+				userId,
+			}, undefined, AbortSignal.timeout?.(30000));
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
@@ -151,14 +179,12 @@ async function onClick() {
 				cancelText: i18n.ts.no,
 			});
 
-			if (canceled) {
-				wait.value = false;
-				return;
-			}
+			if (canceled) return;
 
+			if (stale()) return;
 			await misskeyApi('following/requests/cancel', {
-				userId: props.user.id,
-			});
+				userId,
+			}, undefined, AbortSignal.timeout?.(30000));
 		} else {
 			if (prefer.s.alwaysConfirmFollow) {
 				const { canceled } = await os.confirm({
@@ -166,16 +192,14 @@ async function onClick() {
 					text: i18n.tsx.followConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
 				});
 
-				if (canceled) {
-					wait.value = false;
-					return;
-				}
+				if (canceled) return;
 			}
 
+			if (stale()) return;
 			await misskeyApi('following/create', {
-				userId: props.user.id,
+				userId,
 				withReplies: prefer.s.defaultFollowWithReplies,
-			});
+			}, undefined, AbortSignal.timeout?.(30000));
 
 			if ($i == null) {
 				wait.value = false;
@@ -197,21 +221,32 @@ async function onClick() {
 				claimAchievement('following300');
 			}
 		}
+		if (stale()) return;
 		await refreshRelation();
-		emit('changed');
+		if (!stale()) emit('changed');
 	} catch {
+		if (stale()) return;
+		if ($i) void refreshRelation();
 		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
 	} finally {
 		wait.value = false;
 	}
 }
 
+function recoverRelation() {
+	if (retryRelation.value && !wait.value) void refreshRelation();
+}
+
 onMounted(() => {
+	window.addEventListener('online', recoverRelation);
 	connection.on('follow', onFollowChange);
 	connection.on('unfollow', onFollowChange);
 });
 
 onBeforeUnmount(() => {
+	window.removeEventListener('online', recoverRelation);
+	disposed = true;
+	revision++;
 	connection.dispose();
 });
 </script>

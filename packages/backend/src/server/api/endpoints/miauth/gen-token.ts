@@ -4,6 +4,8 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { ApiError } from '@/server/api/error.js';
+import { MiAccessToken } from '@/models/AccessToken.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
@@ -59,8 +61,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const now = new Date();
 
-			// Insert access token doc
-			await this.accessTokensRepository.insert({
+			const record = {
 				id: this.idService.gen(now.getTime()),
 				lastUsedAt: now,
 				session: ps.session,
@@ -71,7 +72,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				description: ps.description,
 				iconUrl: ps.iconUrl,
 				permission: ps.permission,
-			});
+			};
+
+			if (ps.session == null) {
+				await this.accessTokensRepository.insert(record);
+			} else {
+				const session = ps.session;
+				await this.accessTokensRepository.manager.transaction(async manager => {
+					await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`miauth:${session}`]);
+					if (await manager.existsBy(MiAccessToken, { session })) {
+						throw new ApiError({
+							message: 'This authorization session has already been used.',
+							code: 'SESSION_ALREADY_USED',
+							id: 'a4a74d35-183e-44be-940f-180184556786',
+						});
+					}
+					await manager.insert(MiAccessToken, record);
+				});
+			}
 
 			// アクセストークンが生成されたことを通知
 			this.notificationService.createNotification(me.id, 'createToken', {});
