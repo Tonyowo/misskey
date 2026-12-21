@@ -869,7 +869,7 @@ describe('community upgrade', () => {
 			offline = true;
 			await run();
 			expect((await detail()).schedule).toEqual([{ n: 3, day: '2036-05-21' }]);
-			expect((await repo.findOneByOrFail({ provider: 'bangumi' })).history[0].retry).toContain(work.sourceUrl);
+			expect((await repo.findOneByOrFail({ provider: 'bangumi' })).history[0].retry).toContainEqual({ source: work.sourceUrl, kind: 'refresh', attempts: 1 });
 			const log = (await api('admin/work-sync', {}, rootUser)).body[0].history[0];
 			expect(log.scheduleFailed).toBe(1);
 			expect(log).not.toHaveProperty('retry');
@@ -929,19 +929,72 @@ describe('community upgrade', () => {
 		}
 	});
 
+	test('catalogue retries preserve keyword and ranking checks across rotation and stop after three retries', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const category = { id: 'game', parent: '', name: '游戏', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		const repo = db.getRepository(MiWorkSync);
+		const game = { type: 'Game', title: '潮汐试炼', cover_image_url: 'https://neodb.social/game.jpg' };
+		const entries = ['X', 'Y', 'Z'].map(c => ({ ...game, uuid: c.repeat(22), title: game.title + c }));
+		let first = true;
+		let outages = 0;
+		const service = new WorkSyncService(db, {
+			async send(url: string) {
+				if (url.includes('/search?')) return { json: async () => ({ data: first ? [entries[0]] : [] }) };
+				if (url.includes('/trending/')) return { json: async () => first ? entries.slice(1) : [] };
+				const entry = entries.find(item => url.endsWith(item.uuid))!;
+				if (entry === entries[2]) outages++;
+				if (first || entry === entries[2]) throw new Error('unavailable');
+				return { json: async () => ({ ...entry, year: entry === entries[1] ? null : 2026 }) };
+			},
+		} as unknown as HttpRequestService, redis);
+		try {
+			await repo.insert({ provider: 'neodb', enabled: true, cursor: 1, hours: 3, keywords: '其他,潮汐', nextRun: new Date(0), revision: randomUUID() });
+			const run = async () => {
+				await repo.update({ provider: 'neodb' }, { nextRun: new Date(0) });
+				await service.run();
+				return repo.findOneByOrFail({ provider: 'neodb' });
+			};
+			const failed = await run();
+			expect(failed.history[0]).toMatchObject({ failed: 3, added: 0 });
+			expect(failed.history[0].retry).toHaveLength(3);
+			expect(failed.nextRun.getTime() - Date.now()).toBeGreaterThan(290000);
+			first = false;
+			expect(failed.cursor).toBe(2);
+			const partial = await run();
+			expect(partial.history[0]).toMatchObject({ added: 1, skipped: 1, failed: 0 });
+			expect(partial.nextRun.getTime() - Date.now()).toBeLessThanOrEqual(300000);
+			expect((await api('works/search', { query: game.title })).body.map(w => w.title)).toEqual([entries[0].title]);
+			for (let i = 1; i <= 3; i++) {
+				const retry = await run();
+				expect(retry.failures).toBe(i);
+				expect(retry.nextRun.getTime() - Date.now()).toBeGreaterThan(300000 * 2 ** (i - 1) - 10000);
+			}
+			const recovered = await run();
+			expect(outages).toBe(4);
+			expect(recovered.history[0].retry).toEqual([]);
+			expect(recovered.failures).toBe(0);
+		} finally {
+			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [entries.map(entry => 'https://neodb.social/game/' + entry.uuid)]);
+			await repo.delete({ provider: 'neodb' });
+		}
+	});
+
 	test('discovers verified seasons during a search outage and rejects a mismatched series', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const category = { id: 'tv', parent: '', name: '剧集', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
 		const repo = db.getRepository(MiWorkSync);
 		const show = { type: 'TVShow', uuid: 'S'.repeat(22) };
-		const seasons = ['K', 'L'].map(c => c.repeat(22));
+		const seasons = ['K', 'L', 'M'].map(c => c.repeat(22));
+		let first = true;
 		const service = new WorkSyncService(db, {
 			async send(url: string) {
 				if (url.includes('/search?')) throw new Error('unavailable');
 				if (url.includes('/trending/')) return { json: async () => [show] };
 				if (url.endsWith(show.uuid)) return { json: async () => ({ ...show, season_uuids: seasons }) };
 				const uuid = seasons.find(id => url.endsWith(id));
+				if (first && uuid === seasons[2]) throw new Error('timeout');
 				return { json: async () => ({
 					type: 'TVSeason', uuid, parent_uuid: uuid === seasons[0] ? show.uuid : 'wrong',
 					year: 2026, cover_image_url: 'https://neodb.social/cover.jpg', title: '海风剧集' + uuid?.[0],
@@ -954,7 +1007,13 @@ describe('community upgrade', () => {
 			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
 			const row = await repo.findOneByOrFail({ provider: 'neodb' });
 			expect(row.cursor).toBe(3);
-			expect(row.history[0]).toMatchObject({ added: 1, failed: 1, skipped: 1 });
+			expect(row.history[0]).toMatchObject({ added: 1, failed: 2, skipped: 1 });
+			expect(row.history[0].retry).toMatchObject([{ kind: 'ranking', parent: show.uuid }]);
+			first = false;
+			await repo.update({ provider: 'neodb' }, { nextRun: new Date(0) });
+			await service.run();
+			expect((await repo.findOneByOrFail({ provider: 'neodb' })).history[0]).toMatchObject({ added: 0, skipped: 1, retry: [] });
+			expect((await api('works/search', { query: '海风剧集' })).body.map(w => w.title)).toEqual(['海风剧集K']);
 		} finally {
 			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [seasons.map(id => 'https://neodb.social/tv/season/' + id)]);
 			await repo.delete({ provider: 'neodb' });

@@ -14,7 +14,7 @@ import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { MiCommunityWorkCredit } from '@/models/CommunityWorkCredit.js';
 import { MiCommunityPerson } from '@/models/CommunityPerson.js';
 import { MiMeta } from '@/models/Meta.js';
-import type { Provider } from '@/models/WorkSync.js';
+import type { Provider, WorkRetry } from '@/models/WorkSync.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import { workSearchText } from '@/misc/community-works.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
@@ -565,23 +565,45 @@ export class WorkSyncService {
 			}
 		}
 		// Filter before taking slots. The FIFO refresh below remains independent of discovery.
-		const pool = [...new Set([...primary, ...candidates])];
+		const pending = new Map<string, WorkRetry>();
+		for (const entry of row.enabled ? row.history[0]?.retry ?? [] : []) {
+			// Legacy URLs lack discovery constraints. Only refresh existing entries.
+			const retry: WorkRetry = typeof entry === 'string' ? { source: entry, kind: 'refresh', attempts: 1 } : entry;
+			if (retry.kind === 'keyword' && !terms.includes(retry.term)) continue;
+			pending.set(retry.source, retry);
+		}
+		const pool = [...new Set([...primary, ...candidates, ...pending.keys()])];
 		const known = pool.length ? await worksRepo.find({ where: { sourceUrl: In(pool) }, select: { sourceUrl: true, visible: true } }) : [];
+		const visible = new Set(known.filter(work => work.visible).map(work => work.sourceUrl));
 		const seen = new Set(known.map(work => work.sourceUrl));
+		for (const [source, retry] of pending) {
+			if (!visible.has(source) && (retry.kind === 'refresh' || seen.has(source))) pending.delete(source);
+		}
 		const fresh = [...new Set(primary)].filter(url => !seen.has(url));
 		const supplemental = new Set(candidates.filter(url => !seen.has(url)));
 		const urls = [...new Set([...fresh.slice(0, 4), ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
 		// Keep a rotating slot for airing series even after the entire calendar is known.
-		const airing = bgm && primary.find(url => known.some(work => work.sourceUrl === url && work.visible));
+		const airing = bgm && primary.find(url => visible.has(url));
 		if (airing) urls.push(airing);
 		// A failed calendar/search must not disable independent rankings or stall their rotation.
 		if (discoveryFailed && urls.length) discoveryFailed = false;
 		for (const work of existing) if (work.sourceUrl) urls.push(work.sourceUrl);
 		// Keep a bounded retry list in the same transaction as the lease history.
 		// Two priority slots leave room for normal rotation even during an outage.
-		const pending = new Set(bgm && row.enabled ? row.history[0]?.retry ?? [] : []);
-		urls.unshift(...[...pending].slice(0, 2));
+		const retries = new Map(pending);
+		const defer = (entry: WorkRetry) => {
+			pending.delete(entry.source);
+			if (entry.attempts < 3) pending.set(entry.source, { ...entry, attempts: entry.attempts + 1 });
+		};
+		urls.unshift(...[...pending.keys()].slice(0, 2));
 		for (const source of new Set(urls)) {
+			const prior = retries.get(source);
+			const attemptsSoFar = prior?.attempts ?? 0;
+			const context: WorkRetry = visible.has(source) || existing.some(work => work.sourceUrl === source)
+				? { source, attempts: attemptsSoFar, kind: 'refresh' }
+				: prior ?? (supplemental.has(source)
+					? { source, attempts: 0, kind: 'ranking', category: feed.category, year: feed.year, parent: parents.get(source) }
+					: bgm ? { source, attempts: 0, kind: 'calendar' } : { source, attempts: 0, kind: 'keyword', term });
 			attempts.push(source);
 			await setTimeout(350);
 			try {
@@ -590,20 +612,17 @@ export class WorkSyncService {
 				if (record(data).nsfw === true || record(data).sensitive === true) blocked.push(source);
 				const item = readWork(row.provider, data);
 				responses.set(source, data);
-				const parent = parents.get(source);
-				if (parent && record(data).parent_uuid !== parent) {
+				const parent = context.kind === 'ranking' ? context.parent ?? parents.get(source) : parents.get(source);
+				if (!item || item.sourceUrl !== source || !inCatalogue(item.category) ||
+					(parent && record(data).parent_uuid !== parent) ||
+					(context.kind === 'keyword' && !matchesWorkTerm(context.term, item)) ||
+					(context.kind === 'ranking' && (item.category !== context.category || !item.year || !item.cover || (context.year && item.year !== context.year)))) {
 					report.skipped++;
 					continue;
 				}
-				if (item?.sourceUrl === source && inCatalogue(item.category) && (supplemental.has(source)
-					? item.category === feed.category && item.year && item.cover && (!feed.year || item.year === feed.year)
-					: bgm || existing.some(work => work.sourceUrl === source) || matchesWorkTerm(term, item))) items.push(item);
-				else report.skipped++;
+				items.push(item);
 			} catch {
-				if (bgm && row.enabled) {
-					pending.delete(source);
-					pending.add(source);
-				}
+				if (row.enabled) defer(context);
 				if (++report.failed >= 3) break;
 			}
 		}
@@ -611,7 +630,7 @@ export class WorkSyncService {
 		if (bgm && row.enabled) {
 			for (const item of items) {
 				if (item.category !== 'anime') continue;
-				pending.add(item.sourceUrl);
+				defer({ source: item.sourceUrl, kind: 'refresh', attempts: retries.get(item.sourceUrl)?.attempts ?? 0 });
 				if (report.scheduleFailed >= 3) continue;
 				try {
 					const subject = item.sourceUrl.split('/').pop()!;
@@ -703,10 +722,11 @@ export class WorkSyncService {
 				if (update.affected) report.schedules++;
 			}
 			const failures = report.failed || report.scheduleFailed ? row.failures + 1 : 0;
-			const interval = failures ? Math.min(5 * 2 ** Math.min(failures - 1, 10), row.hours * 60) : row.hours * 60;
+			const interval = failures ? Math.min(5 * 2 ** Math.min(failures - 1, 10), row.hours * 60) : pending.size ? 5 : row.hours * 60;
 			await manager.update(MiWorkSync, { provider: row.provider }, {
-				cursor: row.cursor + (discoveryFailed || (report.failed && !items.length) ? 0 : 1), failures, nextRun: new Date(Date.now() + interval * minute),
-				history: [{ ...report, retry: [...pending].slice(0, 32) }, ...row.history.map(({ retry, ...entry }) => entry)].slice(0, 12),
+				// Detail failures have their own queue, so rotate past a broken keyword result.
+				cursor: row.cursor + (discoveryFailed ? 0 : 1), failures, nextRun: new Date(Date.now() + interval * minute),
+				history: [{ ...report, retry: [...pending.values()].slice(0, 32) }, ...row.history.map(({ retry, ...entry }) => entry)].slice(0, 12),
 			});
 		});
 	}
