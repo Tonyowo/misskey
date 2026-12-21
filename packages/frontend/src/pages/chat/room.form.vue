@@ -26,8 +26,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</div>
 	<div v-if="sendError && !(isSpeakMuted && sendError === i18n.ts._communityContent.chatMuted)" role="alert">{{ sendError }}</div>
-	<button v-if="file" class="_button _nowrap" :class="$style.file" :aria-label="i18n.ts.remove + ' ' + file.name" @click="file = null">
-		<i class="ti ti-paperclip" aria-hidden="true"></i> {{ file.name }} <i class="ti ti-x" aria-hidden="true"></i>
+	<button v-if="file" class="_button" :class="$style.file" :aria-label="i18n.ts.remove + ' ' + file.name" @click="file = null">
+		<img v-if="thumbnail" :src="thumbnail" alt="">
+		<i v-else class="ti ti-paperclip" aria-hidden="true"></i>
+		<span class="_nowrap">{{ file.name }}</span><i class="ti ti-x" aria-hidden="true"></i>
 	</button>
 	<div :class="$style.bar" @compositionstart="composing = true" @compositionend="finishComposition">
 		<button class="_button" :disabled="isSpeakMuted" :aria-label="i18n.ts.selectFile" :class="$style.button" @click="chooseFile"><i class="ti ti-photo" aria-hidden="true"></i></button>
@@ -89,17 +91,20 @@ const draft = messageDraft(ownerId, props.user ? { type: 'user', id: props.user.
 const initial = draft.read();
 const replyId = ref(initial?.replyId);
 const replyLabel = ref('');
+const replyUnavailable = ref(false);
 const { hidden: replyHidden } = useTemporaryHide(() => replyId.value ?? null);
 
 function cancelReply() {
+	replyUnavailable.value = false;
 	replyId.value = undefined;
 	replyLabel.value = '';
 }
 
-function replyTo(message: Pick<Misskey.entities.ChatMessage, 'id' | 'text' | 'fromUser'>) {
+function replyTo(message: Pick<Misskey.entities.ChatMessage, 'id' | 'text' | 'fromUser' | 'file'>) {
 	if (isSpeakMuted.value || !message.fromUser) return;
+	replyUnavailable.value = false;
 	replyId.value = message.id;
-	replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || i18n.ts.file);
+	replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || (message.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file));
 	textEditorEl.value?.focus();
 }
 
@@ -108,6 +113,7 @@ let replyVersion = 0;
 function replyDeleted(id: string) {
 	if (replyId.value !== id) return;
 	replyVersion++;
+	replyUnavailable.value = true;
 	replyLabel.value = i18n.ts._communityContent.chatReplyUnavailable;
 }
 
@@ -122,7 +128,7 @@ function refreshReply() {
 			(message.fromUserId === ownerId && message.toUserId === props.user?.id) ||
 			(message.toUserId === ownerId && message.fromUserId === props.user?.id));
 		if (sameChat && message.fromUser) {
-			replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || i18n.ts.file);
+			replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || (message.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file));
 		} else {
 			replyDeleted(messageId);
 		}
@@ -135,7 +141,15 @@ function refreshReply() {
 
 refreshReply();
 const text = ref(initial?.text ?? '');
-const file = ref(initial?.file ?? null);
+type Attachment = Pick<Misskey.entities.DriveFile, 'id' | 'name'> & Partial<Pick<Misskey.entities.DriveFile, 'type' | 'thumbnailUrl' | 'isSensitive'>>;
+const file = ref<Attachment | null>(initial?.file ?? null);
+const thumbnail = computed(() => file.value?.type?.startsWith('image/') && file.value.isSensitive === false ? file.value.thumbnailUrl : null);
+if (initial?.file) {
+	const restored = file.value;
+	misskeyApi('drive/files/show', { fileId: initial.file.id }).then(info => {
+		if (!unmounted && file.value === restored) file.value = info;
+	}).catch(() => { /* Keep the saved filename if the preview is unavailable. */ });
+}
 const draftFailed = ref(false);
 const sessionChanged = ref(false);
 const pending = ref(initial?.pending ?? null);
@@ -176,7 +190,7 @@ const textareaReadOnly = ref(false);
 let autocompleteInstance: Autocomplete | null = null;
 
 const isSpeakMuted = computed(() => props.room?.isSpeakMuted ?? false);
-const canSend = computed(() => !pending.value && !isSpeakMuted.value && ((text.value != null && text.value !== '') || file.value != null));
+const canSend = computed(() => !pending.value && !isSpeakMuted.value && !replyUnavailable.value && (!!text.value.trim() || file.value != null));
 const textareaPlaceholder = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : props.room ? i18n.ts._messageCenter.typeGroup : i18n.ts._messageCenter.typeMessage);
 const sendButtonTitle = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : i18n.ts._groupChat.send);
 const canMentionAll = computed(() => props.room?.myRole === 'owner' || props.room?.myRole === 'admin');
@@ -235,36 +249,28 @@ watch(isSpeakMuted, muted => {
 	}
 });
 
-async function onPaste(ev: ClipboardEvent) {
+function onPaste(ev: ClipboardEvent) {
 	if (isSpeakMuted.value || !ev.clipboardData) return;
 
-	const pastedFileName = 'yyyy-MM-dd HH-mm-ss [{{number}}]';
-
-	const clipboardData = ev.clipboardData;
-	const items = clipboardData.items;
-
-	if (items.length === 1) {
-		if (items[0].kind === 'file') {
-			ev.preventDefault();
-			const pastedFile = items[0].getAsFile();
-			if (!pastedFile) return;
-			const lio = pastedFile.name.lastIndexOf('.');
-			const ext = lio >= 0 ? pastedFile.name.slice(lio) : '';
-			const formattedName = formatTimeString(new Date(pastedFile.lastModified), pastedFileName).replace(/{{number}}/g, '1') + ext;
-			const renamedFile = new File([pastedFile], formattedName, { type: pastedFile.type });
-			os.launchUploader([renamedFile], { multiple: false }).then(driveFiles => {
-				file.value = driveFiles[0];
-			});
-		}
-	} else {
-		if (items[0].kind === 'file') {
-			ev.preventDefault();
-			os.alert({
-				type: 'error',
-				text: i18n.ts._groupChat.oneFile,
-			});
-		}
+	const files = Array.from(ev.clipboardData.items).filter(item => item.kind === 'file');
+	if (!files.length) return;
+	ev.preventDefault();
+	if (files.length > 1) {
+		os.alert({ type: 'error', text: i18n.ts._groupChat.oneFile });
+		return;
 	}
+	const pasted = files[0].getAsFile();
+	if (!pasted) return;
+	const dot = pasted.name.lastIndexOf('.');
+	const ext = dot >= 0 ? pasted.name.slice(dot) : '';
+	const name = formatTimeString(new Date(pasted.lastModified), 'yyyy-MM-dd HH-mm-ss') + ext;
+	uploadFile(new File([pasted], name, { type: pasted.type }));
+}
+
+function uploadFile(source: File) {
+	os.launchUploader([source], { multiple: false }).then(files => {
+		if (!unmounted && files[0]) file.value = files[0];
+	});
 }
 
 function onDragover(ev: DragEvent) {
@@ -308,9 +314,7 @@ function onDrop(ev: DragEvent): void {
 	// ファイルだったら
 	if (ev.dataTransfer.files.length === 1) {
 		ev.preventDefault();
-		os.launchUploader([Array.from(ev.dataTransfer.files)[0]], { multiple: false }).then(driveFiles => {
-			file.value = driveFiles[0];
-		});
+		uploadFile(ev.dataTransfer.files[0]);
 		return;
 	} else if (ev.dataTransfer.files.length > 1) {
 		ev.preventDefault();
@@ -325,7 +329,8 @@ function onDrop(ev: DragEvent): void {
 	{
 		const droppedData = getDragData(ev, 'driveFiles');
 		if (droppedData != null) {
-			file.value = droppedData[0];
+			if (droppedData.length === 1) file.value = droppedData[0];
+			else os.toast(i18n.ts._groupChat.oneFile);
 			ev.preventDefault();
 		}
 	}
@@ -366,7 +371,7 @@ function chooseFile(ev: PointerEvent) {
 		multiple: false,
 		label: i18n.ts._groupChat.chooseFile,
 	}).then(selectedFile => {
-		file.value = selectedFile;
+		if (!unmounted && selectedFile) file.value = selectedFile;
 	});
 }
 
@@ -374,9 +379,7 @@ function onChangeFile() {
 	if (fileEl.value == null || fileEl.value.files == null) return;
 
 	if (fileEl.value.files[0]) {
-		os.launchUploader(Array.from(fileEl.value.files), { multiple: false }).then(driveFiles => {
-			file.value = driveFiles[0];
-		});
+		uploadFile(fileEl.value.files[0]);
 	}
 }
 
@@ -530,6 +533,7 @@ onMounted(() => {
 		});
 	}
 
+	window.visualViewport?.addEventListener('resize', revealCaret);
 	window.addEventListener('online', onOnline);
 	window.addEventListener('storage', onStorage);
 	window.addEventListener('pageshow', checkSession);
@@ -537,6 +541,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	unmounted = true;
+	window.visualViewport?.removeEventListener('resize', revealCaret);
 	window.removeEventListener('online', onOnline);
 	window.removeEventListener('storage', onStorage);
 	window.removeEventListener('pageshow', checkSession);
@@ -636,8 +641,18 @@ defineExpose({
 }
 
 .file {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	max-width: 100%;
-	padding: 10px;
+	min-height: 44px;
+	padding: 4px 12px 4px 6px;
+	margin-bottom: 6px;
+	border-radius: 12px;
+	background: var(--MI_THEME-panel);
+	font-size: .9em;
+	img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+	span { min-width: 0; }
 }
 
 .button {
@@ -659,6 +674,16 @@ defineExpose({
 	border: 4px solid transparent;
 	&:hover { background-color: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent)); }
 	&:disabled { opacity: .72; }
+}
+
+@container chat-pane (max-width: 360px) {
+	.button { width: 39px; }
+}
+
+@container chat-pane (max-height: 510px) {
+	.editor { max-height: 20cqh; }
+	.file img { width: 32px; height: 32px; }
+	.file, .reply { margin-bottom: 3px; }
 }
 
 @container chat-pane (max-height: 300px) {

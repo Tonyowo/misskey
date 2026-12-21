@@ -18553,6 +18553,22 @@ export interface Locale extends ILocale {
     };
     "_messageCenter": {
         /**
+         * 返信の流れ
+         */
+        "replyChain": string;
+        /**
+         * 返信に戻る
+         */
+        "returnToReply": string;
+        /**
+         * 最新へ
+         */
+        "jumpLatest": string;
+        /**
+         * 検索結果に戻る
+         */
+        "backToResults": string;
+        /**
          * 投稿にコメントしました
          */
         "commented": string;

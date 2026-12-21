@@ -8,6 +8,7 @@ import '../setup.unit.js';
 import { globalEvents } from '@/events.js';
 import {
 	applyChatRoomPatch,
+	chatReplyChain,
 	emitChatHomeInvalidated,
 	insertChatMessage,
 	emitChatRoomCollectionsInvalidated,
@@ -135,5 +136,25 @@ describe('chat state helpers', () => {
 			roomId: 'room-a',
 			scopes: ['joiningRooms', 'counts'],
 		});
+	});
+});
+
+describe('chat reply chains', () => {
+	const link = (id: string, replyId: string) => ({ id, replyId, replyPreview: { author: replyId, text: replyId } });
+	const sources = new Map(['a', 'b', 'c', 'd', 'e'].map((id, index, ids) => [id, link(id, ids[index - 1] ?? 'a')]));
+
+	test('shows at most four levels, oldest first', () => {
+		expect(chatReplyChain(link('f', 'e'), sources, new Set()).map(row => row.id)).toEqual(['b', 'c', 'd', 'e']);
+	});
+
+	test('stops before a hidden message and does not reveal older ancestors', () => {
+		expect(chatReplyChain(link('f', 'e'), sources, new Set(['d'])).map(row => row.id)).toEqual(['e']);
+		expect(chatReplyChain(link('f', 'e'), sources, new Set(['e']))).toEqual([]);
+	});
+
+	test('stops at deleted or unloaded sources and cycles', () => {
+		expect(chatReplyChain({ id: 'b', replyId: 'a', replyPreview: null }, sources, new Set())).toEqual([]);
+		expect(chatReplyChain(link('b', 'a'), sources, new Set())).toHaveLength(1);
+		expect(chatReplyChain(link('f', 'e'), new Map(), new Set())).toHaveLength(1);
 	});
 });

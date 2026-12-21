@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.thread" :data-comment-thread="note.id">
+<div ref="thread" :class="$style.thread" :data-comment-thread="note.id">
 	<MkNote v-if="!authorOnly" :data-comment-id="note.id" :note="note" :postAuthorId="postAuthorId" compact>
 		<template #replyPreview>
 			<MkNote
@@ -19,7 +19,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: replyCount }) }}
 	</button>
 	<div v-if="loaded && !showPreview" v-show="expanded && (authorOnly || canExpand)" :class="{ [$style.replies]: !authorOnly }">
-		<MkNote v-for="reply in orderComments(visibleReplies, authorOnly && !!popular)" :key="reply.id" :class="{ [$style.selected]: reply.id === resumeReplyId }" :data-comment-id="reply.id" :note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id" compact/>
+		<MkNote
+			v-for="reply in orderComments(visibleReplies, authorOnly && !!popular)" :key="reply.id"
+			:class="{ [$style.selected]: reply.id === (focusId ?? resumeReplyId) }" :data-comment-id="reply.id"
+			:note="reply" :postAuthorId="postAuthorId" :showReplyTarget="reply.replyId !== note.id"
+			:returnToChild="reply.id === trail.at(-1)?.parent" compact
+			@locateParent="locateParent($event, reply.id)" @returnToReply="returnToReply"
+		/>
 		<MkInfo v-if="missingTarget" :warn="!hasMore && !truncated">
 			<span v-if="!hasMore && !truncated">{{ i18n.ts._communityContent.replyMissing }} </span>
 			<MkA class="_link" :to="'/notes/' + resumeReplyId">{{ i18n.ts._communityContent.findComment }}</MkA>
@@ -34,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { orderComments, otherComments } from '@/utility/community-content.js';
 import MkNote from '@/components/MkNote.vue';
@@ -42,6 +48,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { useRouter } from '@/router.js';
 import { useGlobalEvent } from '@/events.js';
 
 const props = defineProps<{
@@ -54,6 +61,32 @@ const props = defineProps<{
 	oldestFirst?: boolean;
 	popular?: boolean;
 }>();
+const thread = useTemplateRef('thread');
+const router = useRouter();
+const focusId = ref<string>();
+const trail = ref<{ parent: string; child: string }[]>([]);
+
+function focusReply(id: string) {
+	const target = thread.value?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(id)}"]`);
+	if (!target) return false;
+	focusId.value = id;
+	void nextTick(() => {
+		target.focus({ preventScroll: true });
+		target.scrollIntoView({ block: 'center', behavior: 'instant' });
+	});
+	return true;
+}
+
+function locateParent(parent: string, child: string) {
+	if (focusReply(parent)) trail.value.push({ parent, child });
+	else router.push('/notes/:noteId/:initialTab?', { params: { noteId: parent } });
+}
+
+function returnToReply() {
+	const step = trail.value.pop();
+	if (step) focusReply(step.child);
+}
+
 const expanded = ref(false);
 const replies = ref<entities.Note[]>([]);
 const visibleReplies = computed(() => otherComments(replies.value, props.excludedId));
@@ -79,6 +112,8 @@ onMounted(() => {
 });
 
 function toggleReplies() {
+	trail.value = [];
+	focusId.value = undefined;
 	if (error.value && !expanded.value) void loadReplies();
 	else if (loaded.value) expanded.value = !expanded.value;
 	else void loadReplies();
@@ -92,6 +127,8 @@ useGlobalEvent('noteUpdated', updated => {
 
 useGlobalEvent('noteDeleted', id => {
 	if (loading.value) deleted.add(id);
+	if (focusId.value === id) focusId.value = undefined;
+	trail.value = trail.value.filter(step => step.parent !== id && step.child !== id);
 	const index = replies.value.findIndex(reply => reply.id === id);
 	if (index !== -1) replies.value.splice(index, 1);
 });

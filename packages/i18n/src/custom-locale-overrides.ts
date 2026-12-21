@@ -1173,6 +1173,10 @@ export const customLocaleOverrides = {
 			next: 'Next image',
 		},
 		_messageCenter: {
+			replyChain: 'Reply chain',
+			returnToReply: 'Back to reply',
+			jumpLatest: 'Latest messages',
+			backToResults: 'Back to results',
 			commented: 'commented on your post',
 			replied: 'replied to you',
 			mentioned: 'mentioned you',
@@ -3374,6 +3378,10 @@ export const customLocaleOverrides = {
 			next: '下一张',
 		},
 		_messageCenter: {
+			replyChain: '展开对话',
+			returnToReply: '回到刚才',
+			jumpLatest: '回到最新',
+			backToResults: '返回搜索结果',
 			commented: '评论了你的帖子',
 			replied: '回复了你',
 			mentioned: '提到了你',
@@ -4433,6 +4441,10 @@ export const customLocaleOverrides = {
 		},
 		_widgets: { communitySearch: '社群搜尋' },
 		_messageCenter: {
+			replyChain: '查看回覆串',
+			returnToReply: '返回回覆',
+			jumpLatest: '回到最新',
+			backToResults: '返回搜尋結果',
 			commented: '評論了你的貼文',
 			replied: '回覆了你',
 			mentioned: '提到了你',

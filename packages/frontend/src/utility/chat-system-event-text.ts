@@ -25,6 +25,7 @@ type ChatMessageLike = {
 	type?: string | null;
 	text?: string | null;
 	fileId?: string | null;
+	file?: { type: string } | null;
 	toRoomId?: string | null;
 	fromUser?: UserLike | null;
 	systemEvent?: ChatSystemEventLike | null;
@@ -133,6 +134,7 @@ export function formatChatMessagePreviewText(message: ChatMessageLike): string {
 	}
 
 	const text = message.text?.trim();
+	if (message.file?.type.startsWith('image/')) return text ? `[${i18n.ts.image}] ${text}` : i18n.ts.image;
 	if (text) return text;
 	if (message.fileId != null) return i18n.ts._groupChat.file;
 	return i18n.ts._groupChat.empty;

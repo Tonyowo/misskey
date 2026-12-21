@@ -33,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div :class="$style.line">
 				<span class="_nowrap">
+					<i v-if="item.message.replyId && !hiddenMessages.has(item.message.id)" class="ti ti-corner-up-left" :aria-label="i18n.ts.reply"></i>
 					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}: </span>
 					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}: </span>
 					{{ hiddenMessages.has(item.message.id) ? i18n.ts._communitySafety.hidden : formatChatMessagePreviewText(item.message) }}
@@ -643,6 +644,10 @@ watch(() => props.filter, () => {
 		background: transparent;
 		contain-intrinsic-size: 74px;
 		&:hover { background: var(--MI_THEME-bg); }
+		&.isUnread {
+			.line:last-child { color: var(--MI_THEME-fg); }
+			time { color: var(--MI_THEME-accent); font-weight: 600; }
+		}
 		&.selected { background: var(--MI_THEME-accentedBg); }
 	}
 
@@ -672,6 +677,7 @@ watch(() => props.filter, () => {
 }
 
 .dot {
+	flex: none;
 	width: 9px;
 	height: 9px;
 	border-radius: 50%;

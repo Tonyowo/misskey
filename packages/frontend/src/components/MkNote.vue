@@ -67,9 +67,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkNoteHeader :class="$style.cardHeader" :note="appearNote" :noteUrl="replyUrl" :comment="compact" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId">
 				<template #replyTarget>
 					<MkA v-if="interactionLabel" :class="$style.interactionLabel" :to="replyUrl ?? '/notes/' + appearNote.id">{{ interactionLabel }}</MkA>
-					<MkA v-if="showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" class="_link _nowrap" :class="$style.replyTarget" :to="`/notes/${appearNote.replyId}`">
+					<button v-if="showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" type="button" class="_button _link _nowrap" :class="$style.replyTarget" @click.stop="emit('locateParent', appearNote.replyId)">
 						{{ i18n.ts.reply }} @<MkUserName :user="appearNote.reply.user" :nowrap="true"/>
-					</MkA>
+					</button>
+					<button v-if="returnToChild" type="button" class="_button _link" :class="$style.replyTarget" @click.stop="emit('returnToReply')">{{ i18n.ts._messageCenter.returnToReply }}</button>
 				</template>
 				<template v-if="styledCard && !visitorPreview" #actions>
 					<button ref="menuButton" data-timeline-menu type="button" :class="$style.previewMenu" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()"><i class="ti ti-dots" aria-hidden="true"></i></button>
@@ -326,6 +327,7 @@ const props = withDefaults(defineProps<{
 	replyPreview?: boolean;
 	postAuthorId?: string;
 	showReplyTarget?: boolean;
+	returnToChild?: boolean;
 }>(), {
 	mock: false,
 });
@@ -334,6 +336,8 @@ const styledCard = computed(() => props.visitorPreview || props.homeCard);
 
 const emit = defineEmits<{
 	(ev: 'expandReply'): void;
+	(ev: 'locateParent', id: string): void;
+	(ev: 'returnToReply'): void;
 	(ev: 'reaction', emoji: string): void;
 	(ev: 'removeReaction', emoji: string): void;
 }>();
@@ -991,6 +995,18 @@ const keymap = {
 
 }
 
+.cardHeader:has(.replyTarget + .replyTarget) {
+	flex-wrap: wrap;
+	> :first-child { flex: 1 1 0; min-width: 0; }
+	.replyTarget {
+		order: 1;
+		flex-basis: auto;
+		max-width: 54%;
+		margin-block-start: 4px;
+		+ .replyTarget { margin-inline-start: auto; max-width: 43%; white-space: nowrap; }
+	}
+}
+
 .replyTarget {
 	display: block;
 	flex-shrink: 0;
@@ -1200,7 +1216,7 @@ const keymap = {
 		margin-right: 12px;
 	}
 
-	@container (max-width: 250px) {
+	@container (max-width: 330px) {
 		.cardHeader:has(.replyTarget) {
 			flex-wrap: wrap;
 			> :first-child { flex: 1 1 0; min-width: 0; }
@@ -1210,8 +1226,18 @@ const keymap = {
 			flex-basis: 100%;
 			max-width: 100%;
 			margin: 4px 0 0;
+			text-align: start;
 		}
+	}
+
+	@container (max-width: 250px) {
 		.footer { margin-inline-start: -48px; }
+		.footerButton:has(.footerButtonCount) {
+			flex-direction: row;
+			gap: 2px;
+			padding-inline: 0;
+			font-size: 1rem;
+		}
 	}
 
 	.footer {

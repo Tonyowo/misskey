@@ -30,17 +30,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAcct v-if="isSearchResult || message.fromUser.host" :class="$style.senderAcct" :user="message.fromUser"/>
 			</template>
 		</div>
-		<button
-			v-if="message.replyId"
-			class="_button" :class="$style.quote" :disabled="!canLocate || !message.replyPreview || !!replyHidden"
-			:title="i18n.ts._communityContent.chatShowOriginal"
-			@click="emit('locate', message.replyId)"
-		>
-			<i class="ti ti-corner-up-left" aria-hidden="true"></i>
-			<span v-if="message.replyPreview && !replyHidden" class="_nowrap"><bdi>{{ message.replyPreview.author }}</bdi> · {{ message.replyPreview.text || i18n.ts.file }}</span>
-			<span v-else class="_nowrap">{{ i18n.ts._communityContent.chatReplyUnavailable }}</span>
-		</button>
-		<div v-if="message.text || isMentionAll" :class="$style.bubble">
+		<div v-if="message.text || isMentionAll || message.replyId" :class="$style.bubble">
+			<div v-if="message.replyId" :class="$style.quote">
+				<button v-if="chain.length > 1" class="_button" :class="$style.expand" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+					{{ expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain }}
+				</button>
+				<button v-for="source in expanded ? chain : chain.slice(-1)" :key="source.id" class="_button" :class="$style.source" :disabled="!canLocate" :title="i18n.ts._communityContent.chatShowOriginal" @click="emit('locate', source.id)">
+					<bdi class="_nowrap">{{ source.author }}</bdi>
+					<span>{{ source.text || (sources?.get(source.id)?.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file) }}</span>
+				</button>
+				<span v-if="!chain.length">{{ i18n.ts._communityContent.chatReplyUnavailable }}</span>
+			</div>
 			<div v-if="isMentionAll" :class="$style.mentionAll">
 				<i class="ti ti-speakerphone"></i>
 				<span>@{{ i18n.ts._groupChat.everyone }}</span>
@@ -59,6 +60,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMediaList v-if="message.file" :class="$style.media" :mediaList="[message.file]" :user="message.fromUser"/>
 		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
 		<div :class="$style.footer">
+			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="new Date(message.createdAt).toLocaleString()">{{ time }}</time>
+			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @pointerdown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
 			<button class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
 			<button v-if="isSearchResult && canLocate" class="_button _link" @click="emit('locate', message.id)">{{ i18n.ts._roomDaily.showContext }}</button>
@@ -72,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="prefer.s.animation ? $style.transition_reaction_move : ''"
 			tag="div" :class="$style.reactions"
 		>
-			<div v-for="record in message.reactions" :key="record.reaction + record.user.id" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
+			<button v-for="record in message.reactions" :key="record.reaction + record.user.id" class="_button" :aria-pressed="record.user.id === $i.id" :disabled="$i.policies.chatAvailability !== 'available'" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
 				<MkAvatar :user="record.user" :link="false" :class="$style.reactionAvatar"/>
 				<MkReactionIcon
 					:withTooltip="true"
@@ -80,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:noStyle="true"
 					:class="$style.reactionIcon"
 				/>
-			</div>
+			</button>
 		</TransitionGroup>
 	</div>
 </div>
@@ -88,7 +91,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, provide } from 'vue';
+import { computed, provide, ref } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
@@ -98,7 +101,8 @@ import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkContentHidden from '@/components/MkContentHidden.vue';
-import { useTemporaryHide } from '@/utility/temporary-hide.js';
+import { chatReplyChain } from './state.js';
+import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -124,6 +128,7 @@ const props = defineProps<{
 	ownerId?: string;
 	canReply?: boolean;
 	canLocate?: boolean;
+	sources?: ReadonlyMap<string, NormalizedChatMessage>;
 	allowPin?: boolean;
 	isPinned?: boolean;
 }>();
@@ -138,7 +143,11 @@ const emit = defineEmits<{
 
 const isSystemMessage = computed(() => isSystemChatMessage(props.message));
 const systemEventText = computed(() => formatChatSystemEventText(props.message));
-const { hidden: replyHidden } = useTemporaryHide(() => props.message.replyId ?? null);
+const expanded = ref(false);
+const rules = hideList();
+const chain = computed(() => chatReplyChain(props.message, props.sources ?? new Map(),
+	new Set(rules?.rules.value.filter(rule => rule.kind === 'message').map(rule => rule.value))));
+const time = computed(() => new Date(props.message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 const { hidden, reveal } = useTemporaryHide(() => props.message.id);
 const isMe = computed(() => props.message.fromUserId === $i.id);
 const isMentionAll = computed(() => (props.message as { mentionAll?: boolean }).mentionAll === true);
@@ -427,30 +436,46 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .quote {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	max-width: 100%;
-	min-width: 0;
-	min-height: 36px;
-	margin-bottom: 5px;
-	padding: 6px 10px;
-	border-inline-start: 3px solid var(--MI_THEME-accent);
-	border-radius: 8px;
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-fg);
+	margin-bottom: 6px;
+	padding-inline-start: 9px;
+	border-inline-start: 2px solid var(--MI_THEME-accent);
+	font-size: .86rem;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	&:last-child { margin-bottom: 0; }
+}
+
+.source, .expand {
+	display: block;
+	width: 100%;
 	text-align: start;
-	font-size: 13px;
-	> i { color: var(--MI_THEME-accent); }
-	> span { min-width: 0; }
-	&:enabled:hover { background: var(--MI_THEME-buttonHoverBg); }
+	&:enabled:hover { color: var(--MI_THEME-accent); }
+}
+
+.expand, .source bdi {
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+
+.expand { min-height: 30px; }
+.source {
+	padding-block: 3px;
+	+ .source { border-top: 1px solid var(--MI_THEME-divider); }
+	bdi { display: block; }
+	span {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		opacity: .8;
+	}
 }
 
 .body {
 	position: relative;
 	margin-inline: 10px;
 	min-width: 0;
-	max-width: min(78%, calc(100% - 84px));
+	max-width: min(82%, calc(100% - 60px));
 	&.fullWidth { width: min(100%, 240px); }
 }
 
@@ -487,7 +512,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	text-align: start;
-	font-size: 1.07rem;
+	font-size: 1rem;
 	line-height: 1.55;
 	overflow-wrap: anywhere;
 	box-shadow: 0 2px 6px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
@@ -549,24 +574,18 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .root:not(.result) .footer {
-	position: absolute;
-	inset-inline-start: 100%;
-	bottom: 0;
-}
-
-.root.isMe:not(.result) .footer {
-	inset-inline-start: auto;
-	inset-inline-end: 100%;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.root:not(.result, :hover, :focus-within) .footer { opacity: 0; }
+	gap: 0;
+	time { margin-inline: 6px; font-variant-numeric: tabular-nums; }
+	button { height: 32px; width: 36px; font-size: 16px; }
+	@media (pointer: coarse) {
+		button { height: 40px; width: 44px; }
+	}
 }
 
 @container (max-width: 580px) {
 	.bubble { padding: 9px 13px; }
 	.body.fullWidth { width: min(100%, 240px); }
-	.media { max-width: 50cqi; .isMe & { margin-inline-start: auto; } }
+	.media { max-width: 100%; .isMe & { margin-inline-start: auto; } }
 }
 
 .mentionAll {

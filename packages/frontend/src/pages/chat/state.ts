@@ -89,3 +89,19 @@ export function applyChatRoomPatch<T extends {
 		},
 	};
 }
+
+type ReplyLink = { id: string; replyId?: string | null; replyPreview?: { author: string; text?: string | null } | null };
+
+// Only traverse visible, already loaded messages from this conversation.
+export function chatReplyChain(item: ReplyLink, sources: ReadonlyMap<string, ReplyLink>, hidden: ReadonlySet<string>) {
+	const chain: { id: string; author: string; text?: string | null }[] = [];
+	const seen = new Set([item.id]);
+	let cursor: ReplyLink | undefined = item;
+	while (cursor?.replyId && cursor.replyPreview && chain.length < 4 && !seen.has(cursor.replyId) && !hidden.has(cursor.replyId)) {
+		const id: string = cursor.replyId;
+		seen.add(id);
+		chain.unshift({ id, author: cursor.replyPreview.author, text: cursor.replyPreview.text });
+		cursor = sources.get(id);
+	}
+	return chain;
+}

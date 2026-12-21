@@ -4922,6 +4922,10 @@ _communityViewing:
   next: "次の画像"
 
 _messageCenter:
+  replyChain: "返信の流れ"
+  returnToReply: "返信に戻る"
+  jumpLatest: "最新へ"
+  backToResults: "検索結果に戻る"
   commented: "投稿にコメントしました"
   replied: "返信しました"
   mentioned: "あなたに言及しました"

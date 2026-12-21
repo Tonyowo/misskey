@@ -121,18 +121,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template v-for="item in timeline.toReversed()" :key="item.id">
 									<div
 										v-if="item.type === 'item'"
-										:ref="setMessageRef(item.data.id)"
+										:ref="setMessageRef(item.data.id)" :data-message-id="item.data.id"
 										:class="[$style.messageItem, highlightedMessageId === item.data.id ? $style.messageItemHighlighted : null]"
 									>
 										<XMessage
-											:message="item.data"
+											:message="item.data" :sources="messageIndex"
 											:canReply="canUseChatForm && !room?.isSpeakMuted"
 											canLocate
 											:ownerId="room?.ownerId"
 											:allowPin="canUseChatForm && !!room?.canPinMessages"
 											:isPinned="room?.pinnedMessageId === item.data.id"
-											@reply="formEl?.replyTo(item.data)"
-											@locate="ensureMessageVisible" @deleted="onDeleted"
+											@reply="startReply(item.data)"
+											@locate="ensureMessageVisible($event, item.data.id)" @deleted="onDeleted"
 											@togglePin="togglePinnedMessage"
 											@mentionUser="mentionUser"
 										/>
@@ -181,11 +181,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</button>
 				</section>
 
-				<div v-else-if="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
+				<div v-if="(tab === 'search' || fromSearch) && (user || room?.isJoined)" v-show="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
 					<XSearch :userId="userId" :roomId="roomId" :deletedIds="deletedMessageIds" @deleted="onDeleted" @locate="ensureMessageVisible"/>
 				</div>
 
-				<div v-else-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
+				<div v-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
 					<XMembers v-if="room != null" :room="room" @inviteUser="inviteUser" @updated="onRoomUpdated"/>
 				</div>
 
@@ -196,17 +196,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #footer>
 					<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
 					<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
-					<div v-if="tab === 'chat' && canUseChatForm" :class="$style.footer">
-						<div class="_gaps">
+					<div v-if="tab === 'chat'" :class="$style.footer">
+						<div :class="$style.composer">
 							<Transition name="fade">
-								<div v-show="showIndicator" :class="$style.new">
-									<button class="_buttonPrimary" :class="$style.newButton" @click="onIndicatorClick">
-										<i class="ti ti-arrow-down" aria-hidden="true" :class="$style.newIcon"></i>{{ i18n.ts._chat.newMessage }}
+								<div v-show="showIndicator || awayFromLatest || returnStack.length || fromSearch" :class="$style.new">
+									<button v-if="returnStack.length" class="_button" :class="[$style.newButton, $style.returnButton]" @click="returnToReply">
+										{{ i18n.ts._messageCenter.returnToReply }}
+									</button>
+									<button v-else-if="fromSearch" class="_button" :class="[$style.newButton, $style.returnButton]" @click="tab = 'search'; fromSearch = false">{{ i18n.ts._messageCenter.backToResults }}</button>
+									<button v-if="showIndicator || awayFromLatest" class="_buttonPrimary" :class="$style.newButton" @click="onIndicatorClick">
+										<i class="ti ti-arrow-down" aria-hidden="true" :class="$style.newIcon"></i>{{ showIndicator ? i18n.ts._chat.newMessage : i18n.ts._messageCenter.jumpLatest }}
 									</button>
 								</div>
 							</Transition>
 							<MkInfo v-if="room?.isSpeakMuted" role="status" warn>{{ speakMuteNotice }}</MkInfo>
-							<XForm v-if="initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onMessage" @permissionChanged="refreshPermission"/>
+							<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onMessage" @permissionChanged="refreshPermission"/>
 						</div>
 					</div>
 				</template>
@@ -288,6 +292,10 @@ const user = ref<Misskey.entities.UserDetailed | null>(null);
 const room = ref<Misskey.entities.ChatRoom | null>(null);
 const pinnedMessage = ref<Misskey.entities.ChatMessage | null>(null);
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
+const messageIndex = computed(() => new Map(messages.value.map(item => [item.id, item])));
+const returnStack = ref<string[]>([]);
+const awayFromLatest = ref(false);
+const fromSearch = ref(false);
 const showIndicator = ref(false);
 const timelineEl = useTemplateRef('timelineEl');
 const formEl = useTemplateRef<InstanceType<typeof XForm>>('formEl');
@@ -358,7 +366,9 @@ let pendingRead: string | null = null;
 
 function catchUp() {
 	const scroller = getScrollContainer(timelineEl.value);
-	if (!scroller || !nearLatest(scroller.scrollTop) || !isActivated || window.document.hidden || tab.value !== 'chat') return;
+	if (!scroller || locating) return;
+	awayFromLatest.value = !nearLatest(scroller.scrollTop);
+	if (awayFromLatest.value || !isActivated || window.document.hidden || tab.value !== 'chat') return;
 	if (pendingRead) connection.value?.send('read', { id: pendingRead });
 	pendingRead = null;
 	showIndicator.value = false;
@@ -433,11 +443,17 @@ async function scrollToMessage(messageId: string) {
 
 let locating = false;
 
-async function ensureMessageVisible(messageId: string) {
+async function returnToReply() {
+	const id = returnStack.value.pop();
+	if (id) await scrollToMessage(id);
+}
+
+async function ensureMessageVisible(messageId: string, originId?: string) {
 	if (!messageId || locating) return;
 	locating = true;
 	const current = messages.value;
-	const valid = () => current === messages.value && !disposed && isActivated && (!props.roomId || room.value?.isJoined);
+	const startTab = tab.value;
+	const valid = () => startTab === tab.value && current === messages.value && !disposed && isActivated && (!props.roomId || room.value?.isJoined);
 	try {
 		const source = await misskeyApi('chat/messages/show', { messageId });
 		if (!valid() || !belongsToCurrentContext(source)) return;
@@ -456,6 +472,11 @@ async function ensureMessageVisible(messageId: string) {
 		}
 		if (!valid()) return;
 		if (current.some(message => message.id === messageId)) {
+			if (tab.value === 'search') returnStack.value = [];
+			if (originId && messageIndex.value.has(originId)) {
+				returnStack.value = [...returnStack.value.filter(id => id !== originId && id !== messageId), originId].slice(-12);
+			}
+			fromSearch.value = tab.value === 'search' || fromSearch.value;
 			await scrollToMessage(messageId);
 		} else {
 			os.toast(i18n.ts._communityContent.chatReplyUnavailable);
@@ -470,6 +491,7 @@ async function ensureMessageVisible(messageId: string) {
 		}
 	} finally {
 		locating = false;
+		if (!disposed && current === messages.value) window.requestAnimationFrame(catchUp);
 	}
 }
 
@@ -492,6 +514,8 @@ async function initialize() {
 	pinnedMessage.value = null;
 	messages.value = [];
 	deletedMessageIds.clear();
+	returnStack.value = [];
+	fromSearch.value = awayFromLatest.value = false;
 	showIndicator.value = false;
 	pendingRead = null;
 	connection.value?.dispose();
@@ -714,6 +738,9 @@ async function refreshRoomState() {
 		room.value = updatedRoom;
 		emitChatRoomUpdated(updatedRoom.id, updatedRoom);
 		if (!updatedRoom.isJoined) {
+			returnStack.value = [];
+			fromSearch.value = awayFromLatest.value = showIndicator.value = false;
+			pendingRead = null;
 			connection.value?.dispose();
 			connection.value = null;
 		}
@@ -741,18 +768,20 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 
 	const scroller = getScrollContainer(timelineEl.value);
-	if (message.fromUserId !== $i.id) {
+	if (message.fromUserId !== $i.id && messages.value[0]?.id === message.id) {
 		pendingRead = message.id;
 		showIndicator.value = true;
 	}
-	if (scroller && isActivated && tab.value === 'chat' && (message.fromUserId === $i.id || nearLatest(scroller.scrollTop))) {
-		void nextTick(onIndicatorClick);
+	if (scroller && isActivated && !window.document.hidden && tab.value === 'chat' && (message.fromUserId === $i.id || nearLatest(scroller.scrollTop))) {
+		if (message.fromUserId === $i.id) void nextTick(onIndicatorClick);
+		else void nextTick(catchUp);
 	}
 }
 
 function onDeleted(id: string) {
 	if (deletedMessageIds.has(id)) return;
 	deletedMessageIds.add(id);
+	returnStack.value = returnStack.value.filter(key => key !== id);
 	formEl.value?.replyDeleted(id);
 	for (const item of messages.value) {
 		if (item.replyId === id) item.replyPreview = null;
@@ -796,9 +825,16 @@ function onUnreact(ctx: Parameters<Misskey.Channels['chatUser']['events']['unrea
 	}
 }
 
+function startReply(message: NormalizedChatMessage) {
+	formEl.value?.replyTo(message);
+	if (messages.value[0]?.id === message.id) void nextTick(onIndicatorClick);
+}
+
 function onIndicatorClick() {
 	const scroller = getScrollContainer(timelineEl.value);
 	if (!scroller) return;
+	returnStack.value = [];
+	fromSearch.value = false;
 	scroller.scrollTop = 0;
 	catchUp();
 }
@@ -1397,13 +1433,13 @@ definePage(computed(() => {
 
 .stamp { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .86rem; text-align: center; }
 .stream { padding: 18px 24px; }
-.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; }
+.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 
 @container (max-width: 580px) {
 	.bar { min-height: 56px; padding-inline: 4px; }
 	.bulletin { padding-inline: 16px; }
 	.stream { padding: 16px 14px; }
-	.messages { gap: 14px; }
+	.messages { gap: 6px; }
 }
 
 .details {
@@ -1469,14 +1505,27 @@ definePage(computed(() => {
 	position: relative;
 }
 
+.composer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
 .new {
-	position: absolute;
-	bottom: 100%;
-	z-index: 1;
-	pointer-events: none;
-	width: 100%;
-	padding-bottom: 8px;
+	padding-block: 4px;
+	background: var(--MI_THEME-bg);
 	text-align: center;
+}
+
+@container chat-pane (max-height: 510px) {
+	.new { padding-block: 0; }
+	.new .newButton { min-height: 34px; }
+}
+
+.newButton.returnButton {
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-accent);
+	box-shadow: 0 2px 8px var(--MI_THEME-divider);
+	margin-inline-end: 6px;
 }
 
 .newButton {
