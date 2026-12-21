@@ -12,8 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
 			<strong>{{ featured ? kp.featured : kp.name }}</strong>
 			<div :class="$style.tools">
-				<MkA v-if="$i" to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
-				<MkA v-if="$i" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
+				<MkA v-if="$i && !rail" to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
+				<MkA v-if="$i && !rail" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
 				<button class="_button" :aria-label="i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
 		</div>
@@ -193,6 +193,7 @@ const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;
 const router = useRouter();
+const rail = inject('kupingRail', ref(false));
 const mobile = inject('communityMobileLayout', ref(false));
 const discoveryTabs = [
 	{ key: 'hot', title: i18n.ts._communitySearch.popular },

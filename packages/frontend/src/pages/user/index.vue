@@ -43,7 +43,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, watch, ref, useTemplateRef } from 'vue';
+import type { ShallowRef } from 'vue';
+import { defineAsyncComponent, computed, watch, ref, useTemplateRef, inject, watchEffect, onActivated, onDeactivated } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useRelationshipRefresh } from './relationship-cache.js';
 import feed from '../community-feed.module.scss';
@@ -52,7 +53,7 @@ import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { shareUrl } from '@/utility/share-url.js';
 import * as os from '@/os.js';
-import { useRouter } from '@/router.js';
+import { mainRouter, useRouter } from '@/router.js';
 import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
@@ -91,6 +92,18 @@ const showSort = ref(false);
 const timelineControls = ref(false);
 const hasMedia = ref<boolean | null>(null);
 const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
+const profileOwner = inject<ShallowRef<Misskey.entities.User | null> | null>('profileOwner', null);
+const active = ref(true);
+onActivated(() => { active.value = true; });
+onDeactivated(() => { active.value = false; });
+watchEffect(onCleanup => {
+	if (!profileOwner || router !== mainRouter || !active.value || !user.value) return;
+	const current = user.value;
+	profileOwner.value = current;
+	onCleanup(() => {
+		if (profileOwner.value === current) profileOwner.value = null;
+	});
+});
 const local = computed(() => instance.federation === 'none' && user.value?.host == null);
 const tab = computed({
 	get: () => allTabs.value.some(t => t.key === props.page) ? props.page : 'home',

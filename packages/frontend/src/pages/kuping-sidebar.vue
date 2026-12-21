@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<form :class="$style.search" role="search" @submit.prevent="submit">
+	<form v-if="path !== '/works'" :class="$style.search" role="search" @submit.prevent="submit">
 		<i class="ti ti-search" aria-hidden="true"></i>
 		<input v-model="query" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 	</form>
@@ -18,18 +18,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</section>
 	<section v-if="path === '/works/ranking'" class="_panel" :class="$style.panel">
-		<MkA to="/works/ranking" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></MkA>
+		<div :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></div>
 		<MkA v-for="row in boards" :key="row.id" :to="'/works/ranking?board=' + row.id" :class="$style.heading">
 			<i class="ti" :class="row.icon" aria-hidden="true"></i>{{ row.label }}
 		</MkA>
 	</section>
 	<section v-if="$i" class="_panel" :class="$style.panel">
-		<MkA to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-if="path !== '/works/library'" to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-if="stats" to="/works/library" :class="$style.stats">
 			<span v-for="(label, key) in labels" :key="key"><strong>{{ stats[key] }}</strong>{{ label }}</span>
 		</MkA>
-		<MkA to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		<MkA to="/explore#subscriptions" :class="$style.heading">
+		<MkA v-if="path !== '/works/calendar'" to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-if="tracking.length" to="/explore#subscriptions" :class="$style.heading">
 			<i class="ti ti-rss" aria-hidden="true"></i>
 			<strong>{{ kp.track }}</strong>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -45,7 +45,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<progress :aria-label="work.title || work.tag" :value="work.watched" :max="work.episodes"></progress>
 				</div>
 			</MkA>
-			<MkA v-if="!tracking.length" class="_link" to="/works">{{ kp.explore }}</MkA>
 		</template>
 	</section>
 	<section v-if="ranked.length" class="_panel" :class="$style.panel">
@@ -58,12 +57,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 	</section>
 	<section class="_panel" :class="$style.panel">
-		<MkA to="/works" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
-		<MkA v-if="$i" to="/works/peers">{{ kp.peersTitle }}</MkA>
-		<MkA to="/works/awards">{{ kp.awards }}</MkA>
-		<MkA v-if="path !== '/works/ranking' && !ranked.length" to="/works/ranking">{{ kp.ranking }}</MkA>
-		<MkA v-if="featured" to="/works?featured=1">{{ kp.featured }}</MkA>
-		<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+		<MkA v-if="path !== '/works'" to="/works" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
+		<MkA v-if="$i && path !== '/works/peers'" to="/works/peers" :class="$style.heading"><i class="ti ti-user-heart" aria-hidden="true"></i>{{ kp.peersTitle }}</MkA>
+		<MkA v-if="path !== '/works/awards'" to="/works/awards" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i>{{ kp.awards }}</MkA>
+		<MkA v-if="path !== '/works/ranking' && !ranked.length" to="/works/ranking" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i>{{ kp.ranking }}</MkA>
+		<MkA v-if="featured && !router.currentRef.value.props.get('featured')" to="/works?featured=1" :class="$style.heading"><i class="ti ti-sparkles" aria-hidden="true"></i>{{ kp.featured }}</MkA>
+		<MkA to="/explore#topics" :class="$style.heading"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._community.findTopics }}</MkA>
 	</section>
 </div>
 </template>
@@ -169,8 +168,9 @@ if ($i) refreshProgress();
 .panel {
 	display: flex;
 	flex-direction: column;
-	padding: 20px;
-	gap: 16px;
+	padding: 14px 18px;
+	gap: 8px;
+	box-shadow: var(--home-shadow);
 }
 .emptyScore {
 	display: grid;
@@ -180,6 +180,8 @@ if ($i) refreshProgress();
 	color: var(--MI_THEME-fgTransparent);
 	i { font-size: 28px; color: var(--MI_THEME-accent); opacity: .72; }
 }
+.heading { min-height: 36px; }
+.panel a:hover { color: var(--MI_THEME-accent); }
 .heading, .item {
 	display: flex;
 	align-items: center;

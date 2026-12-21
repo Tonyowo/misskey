@@ -182,7 +182,7 @@ import XCreditSource from './kuping-credit-source.vue';
 import { isVerifiedVoiceEdition, voiceEditionLabels } from './kuping-voice.js';
 import { instance } from '@/instance.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { catalogueName, categoryIcon, findWork } from '@/utility/interest-directory.js';
+import { catalogueName, categoryIcon, discussionWorks, findWork } from '@/utility/interest-directory.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
@@ -270,11 +270,14 @@ watch([tagName, followed, revision], async ([tag], _, onCleanup) => {
 watch(tagName, () => { expanded.value = false; managing.value = false; overview.value = undefined; });
 const work = computed(() => overview.value?.work);
 const description = computed(() => overview.value?.description || work.value?.description || (!match.value?.character && !episode.value && (match.value?.work.description || cover.value?.description)));
+const topicRail = inject('topicRail', ref(false));
 const related = computed(() => {
 	if (props.role || !tagName.value || episode.value || match.value?.character) return [];
 	const category = match.value?.category ?? instance.interestCategories?.find(row => topicNames([row.name, ...row.topics]).includes(tagName.value!));
 	if (!category) return [];
-	return topicNames([category.name, ...category.topics, ...(category.works ?? []).map(item => item.tag)]).filter(item => item !== tagName.value).slice(0, 4);
+	const posters = topicRail.value && router === mainRouter ? discussionWorks(instance.interestCategories ?? [], [tagName.value]) : [];
+	return topicNames([category.name, ...category.topics, ...(category.works ?? []).map(item => item.tag)])
+		.filter(item => item !== tagName.value && !posters.some(work => topicName(work.tag) === item)).slice(0, 4);
 });
 const image = computed(() => cover.value?.image || match.value?.work.cover || match.value?.category.cover);
 const broken = ref<string>();

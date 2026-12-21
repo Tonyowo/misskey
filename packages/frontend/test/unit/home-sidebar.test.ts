@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { nextTick } from 'vue';
+import { nextTick, ref } from 'vue';
 import { globalEvents } from '@/events.js';
 import HomeSidebar from '@/ui/_common_/home-sidebar.vue';
 import { i18n } from '@/i18n.js';
@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe('community home sidebar', () => {
 	test('retains follow state across batches, including the last incomplete batch', async () => {
-		getUsers.mockResolvedValueOnce({ 'tag:art': 'art' }).mockResolvedValue(['alice', 'bob', 'carol', 'dave'].map(username => ({ user: { id: username, username, host: null }, tag: null, note: null })));
+		getUsers.mockImplementation(async endpoint => endpoint === 'hashtags/discover' ? [{ tag: '春の旅', authors: 4, posts: 6 }] : endpoint === 'i/registry/get-all' ? { 'tag:art': 'art' } : ['alice', 'bob', 'carol', 'dave'].map(username => ({ user: { id: username, username, host: null }, tag: null, note: null })));
 		getTrends.mockResolvedValue([{ tag: '春の旅', usersCount: 4 }]);
 		const view = render(HomeSidebar, options);
 		await nextTick();
@@ -57,7 +57,7 @@ describe('community home sidebar', () => {
 		expect(view.getByRole('button', { name: 'dave' })).toBeTruthy();
 		await fireEvent.click(next);
 		expect(view.getByRole('button', { name: 'alice' }).getAttribute('aria-pressed')).toBe('true');
-		expect(getUsers).toHaveBeenCalledTimes(2);
+		expect(getUsers).toHaveBeenCalledTimes(3);
 		expect(getUsers).toHaveBeenLastCalledWith('users/discovery', expect.objectContaining({ interests: ['art'] }), undefined, expect.anything());
 		expect(view.getByText('春の旅').closest('a')?.getAttribute('href')).toBe('/tags/' + encodeURIComponent('春の旅'));
 	});
@@ -66,7 +66,7 @@ describe('community home sidebar', () => {
 		const user = { id: 'artist', username: 'artist', host: null };
 		const note = { id: 'post1', user, userId: user.id, text: 'sketch', tags: ['art'] };
 		getTrends.mockResolvedValue([]);
-		getUsers.mockResolvedValueOnce({}).mockResolvedValueOnce([{ user, tag: null, note: null }])
+		getUsers.mockResolvedValueOnce([]).mockResolvedValueOnce({}).mockResolvedValueOnce([{ user, tag: null, note: null }])
 			.mockResolvedValue([{ user, tag: 'art', note }]);
 		const view = render(HomeSidebar, options);
 		await view.findByRole('button', { name: 'artist' });
@@ -97,6 +97,29 @@ describe('community home sidebar', () => {
 		expect(view.queryByText('Drawing')).toBeNull();
 	});
 
+	test('only recommends matching creators and removes the current topic from subscriptions', async () => {
+		const sidebarTopic = ref('art');
+		getUsers.mockImplementation(async endpoint => endpoint === 'i/registry/get-all' ? { a: 'art', b: 'anime' } : []);
+		const view = render(HomeSidebar, { props: { discovering: true }, global: { ...options.global, provide: { sidebarTopic } } });
+		await view.findByText('#anime');
+		expect(view.queryByText('#art')).toBeNull();
+		expect(getUsers).toHaveBeenCalledWith('users/discovery', expect.objectContaining({ interests: ['art'], onlyInterests: true }), undefined, expect.anything());
+		sidebarTopic.value = 'anime';
+		await view.findByText('#art');
+		expect(view.queryByText('#anime')).toBeNull();
+	});
+
+	test('removes post links when the visible note changes', async () => {
+		const readingContext = ref<{ userId: string; tags: string[] } | null>({ userId: 'viewer', tags: ['art'] });
+		getUsers.mockResolvedValue(null);
+		const view = render(HomeSidebar, { global: { ...options.global, provide: { readingNote: ref(true), readingContext } } });
+		await view.findByText('#art');
+		readingContext.value = null;
+		await nextTick();
+		expect(view.queryByText('#art')).toBeNull();
+		expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'hashtags/discover')).toBe(false);
+	});
+
 	test('keeps discovery links when either request fails', async () => {
 		getUsers.mockRejectedValue(new Error('offline'));
 		getTrends.mockRejectedValue(new Error('offline'));
@@ -107,4 +130,18 @@ describe('community home sidebar', () => {
 			expect(view.container.querySelector('a[href="' + href + '"]')).toBeTruthy();
 		}
 	});
+});
+
+test('profile shortcuts use only the current account and keep subscriptions private to the owner', async () => {
+	const sidebarProfile = ref({ id: 'viewer', username: 'bob', host: null as string | null });
+	getUsers.mockResolvedValue({ 'tag:art': 'art' });
+	const view = render(HomeSidebar, { global: { ...options.global, provide: { sidebarProfile } } });
+	await view.findByText('#art');
+	expect(view.container.querySelector('a[href="/@bob/achievements"]')).toBeTruthy();
+	sidebarProfile.value = { id: 'remote', username: 'alice', host: 'example.org' };
+	await nextTick();
+	expect(view.container.querySelector('a[href="/@alice@example.org/about"]')).toBeTruthy();
+	expect(view.container.querySelector('a[href$="/achievements"]')).toBeNull();
+	expect(view.queryByText('#art')).toBeNull();
+	expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'users/discovery')).toBe(false);
 });

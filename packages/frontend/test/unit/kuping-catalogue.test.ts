@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { catalogueCategories, starterCategories, workCategories } from '@/utility/interest-directory.js';
+import { catalogueCategories, discussionWorks, starterCategories, workCategories } from '@/utility/interest-directory.js';
 
 test('Kuping shows four ordered media categories without changing community interests', () => {
 	const rows = starterCategories();
@@ -15,4 +15,15 @@ test('Kuping shows four ordered media categories without changing community inte
 	expect(workCategories.neodb).toEqual(ids);
 	expect(catalogueCategories(rows.map(row => ({ ...row, hidden: row.id === 'tv' }))).map(row => row.id))
 		.toEqual(['film', 'anime', 'game']);
+});
+
+test('discussion posters skip the active work, other post tags, hidden categories and missing covers', () => {
+	const anime = starterCategories().find(row => row.id === 'anime')!;
+	const works = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(tag => ({
+		tag, title: tag, cover: tag === 'c' ? '' : 'cover', characters: [], description: '', featured: false, episodes: 1,
+	}));
+	const row = { ...anime, works };
+	expect(discussionWorks([row], ['a', 'b']).map(work => work.tag)).toEqual(['d', 'e', 'f']);
+	expect(discussionWorks([{ ...row, hidden: true }], ['a'])).toEqual([]);
+	expect(discussionWorks([row], [])).toEqual([]);
 });

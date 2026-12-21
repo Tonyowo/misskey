@@ -151,7 +151,7 @@ const canGoBack = ref(false);
 
 const router = useRouter();
 const post = useTemplateRef('post');
-const author = inject<Ref<string | null> | null>('readingAuthor', null);
+const context = inject<Ref<{ userId: string; tags: string[] } | null> | null>('readingContext', null);
 const mountedPage = ref(true);
 const discussionReply = computed(() => props.discussionId && /^[a-z0-9_-]{1,64}$/i.test(props.discussionId) && props.discussionId !== targetId.value ? props.discussionId : undefined);
 
@@ -186,11 +186,12 @@ watchEffect(onCleanup => {
 onActivated(() => { mountedPage.value = true; });
 onDeactivated(() => { mountedPage.value = false; });
 watchEffect(onCleanup => {
-	if (!author || router !== mainRouter || !mountedPage.value || !post.value?.visible || !note.value) return;
-	const id = (getAppearNote(note.value) ?? note.value).userId;
-	author.value = id;
+	if (!context || router !== mainRouter || !mountedPage.value || !post.value?.visible || !original.value) return;
+	const { userId, tags, cw, visibility, user } = original.value;
+	const current = { userId, tags: post.value.readable && !user.host && visibility === 'public' && cw == null ? tags ?? [] : [] };
+	context.value = current;
 	onCleanup(() => {
-		if (author.value === id) author.value = null;
+		if (context.value === current) context.value = null;
 	});
 });
 

@@ -11,7 +11,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
 import { checkNoteWordMute } from '@/composables/use-note.js';
 
-export function useCreatorSuggestions(source: () => readonly string[] | null, onlyInterests = false) {
+export function useCreatorSuggestions(source: () => readonly string[] | null, strict: boolean | (() => boolean) = false) {
 	const items = shallowRef<entities.UsersDiscoveryResponse>([]);
 	const busy = ref(false);
 	const error = ref(false);
@@ -34,6 +34,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, on
 		if (!background) items.value = [];
 		error.value = false;
 		busy.value = false;
+		const onlyInterests = typeof strict === 'function' ? strict() : strict;
 		if (!$i || !active || !interests.value || (onlyInterests && !interests.value.length)) return;
 		const controller = new AbortController();
 		request = controller;

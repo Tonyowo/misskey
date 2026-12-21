@@ -28,6 +28,13 @@ export function findWork(rows: Category[], tag: string | null) {
 	return undefined;
 }
 
+export function discussionWorks(rows: Category[], tags: string[]) {
+	const categories = catalogueCategories(rows);
+	const category = tags.map(tag => findWork(categories, tag)?.category).find(Boolean)
+		?? categories.find(row => tags.includes(topicName(row.name) ?? ''));
+	return (category?.works ?? []).filter(work => work.cover && !tags.includes(topicName(work.tag) ?? '')).slice(0, 3);
+}
+
 export function validWorks(rows: Category[]) {
 	const seen = new Set<string>();
 	return rows.every(row => (row.works?.length ?? 0) <= 12 && row.works?.every(work => {

@@ -38,6 +38,7 @@ import { defineAsyncComponent, useTemplateRef, provide, shallowRef, onBeforeUnmo
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XCommon from './_common_/common.vue';
+import type { entities } from 'misskey-js';
 import type { PageMetadata } from '@/page.js';
 import XMobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
 import XReloadSuggestion from '@/ui/_common_/ReloadSuggestion.vue';
@@ -86,8 +87,13 @@ const isTopic = computed(() => mainRouter.currentRoute.value.path.startsWith('/t
 const reading = computed(() => mainRouter.currentRoute.value.path.startsWith('/notes/'));
 provide(sidebarScoreKey, shallowRef());
 provide('readingNote', reading);
-provide('readingAuthor', ref<string | null>(null));
 const pageMetadata = ref<null | PageMetadata>(null);
+provide('readingContext', shallowRef(null));
+provide('sidebarTopic', computed(() => isTopic.value ? String(mainRouter.currentRef.value.props.get('tag') ?? '') : ''));
+const profileOwner = shallowRef<entities.User | null>(null);
+provide('profileOwner', profileOwner);
+provide('sidebarProfile', computed(() => mainRouter.currentRoute.value.path === '/@:acct/:page?' ? profileOwner.value : undefined));
+
 const discoveryDetail = computed(() => {
 	const route = mainRouter.currentRef.value;
 	return (route.route.path === '/explore' && route.props.get('initialTab') === 'events')
@@ -137,6 +143,8 @@ const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
 provide('communitySearchRail', useTemplateRef<HTMLDivElement>('searchRail'));
+provide('topicRail', computed(() => showWidgetsSide.value && communityHome.value && isTopic.value && prefer.r.communitySidebar.value));
+provide('kupingRail', computed(() => showWidgetsSide.value && isKuping.value && prefer.r.communitySidebar.value));
 provide('communityHotPage', computed(() => mainRouter.currentRoute.value.path === '/explore' && hotPage.value));
 provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value && mainRouter.currentRoute.value.path !== '/search'));
 const widgetsShowing = ref(false);
