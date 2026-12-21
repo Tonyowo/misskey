@@ -41467,6 +41467,8 @@ export interface operations {
                     untilId?: string;
                     sinceDate?: number;
                     untilDate?: number;
+                    /** @description Match a display name, account or domain within this list. */
+                    search?: string;
                     /** @default 10 */
                     limit?: number;
                 };
@@ -41546,6 +41548,8 @@ export interface operations {
                     untilId?: string;
                     sinceDate?: number;
                     untilDate?: number;
+                    /** @description Match a display name, account or domain within this list. */
+                    search?: string;
                     /** @default 10 */
                     limit?: number;
                     /** @description Only mutual follows. Available for your own account only. */

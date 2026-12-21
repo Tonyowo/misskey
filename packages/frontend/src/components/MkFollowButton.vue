@@ -37,8 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import { acct } from '@@/js/user.js';
 import { host } from '@@/js/config.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -75,11 +76,17 @@ const suggestionLabel = computed(() => {
 	const action = isFollowing.value ? i18n.ts.unfollow
 		: hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestPending
 		: props.user.isLocked ? i18n.ts.followRequest : followLabel.value;
-	return action + ' @' + props.user.username;
+	return action + ' @' + acct(props.user);
 });
 const connection = useStream().useChannel('main');
 
 let revision = 0;
+watch(() => props.user, user => {
+	if (user.isFollowing == null) return;
+	revision++;
+	isFollowing.value = user.isFollowing;
+	hasPendingFollowRequestFromYou.value = user.hasPendingFollowRequestFromYou;
+});
 if (props.user.isFollowing == null && $i) void refreshRelation();
 
 async function refreshRelation() {
@@ -122,7 +129,7 @@ async function onClick() {
 		if (isFollowing.value) {
 			const { canceled } = await os.confirm({
 				type: 'warning',
-				text: i18n.tsx.unfollowConfirm({ name: props.user.name || props.user.username }),
+				text: i18n.tsx.unfollowConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
 			});
 
 			if (canceled) {
@@ -136,7 +143,7 @@ async function onClick() {
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
-				text: i18n.tsx.cancelFollowRequestConfirm({ name: props.user.name || props.user.username }),
+				text: i18n.tsx.cancelFollowRequestConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
 				okText: i18n.ts.yes,
 				cancelText: i18n.ts.no,
 			});
@@ -153,7 +160,7 @@ async function onClick() {
 			if (prefer.s.alwaysConfirmFollow) {
 				const { canceled } = await os.confirm({
 					type: 'question',
-					text: i18n.tsx.followConfirm({ name: props.user.name || props.user.username }),
+					text: i18n.tsx.followConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
 				});
 
 				if (canceled) {

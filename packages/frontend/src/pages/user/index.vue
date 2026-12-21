@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
-	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
+	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :timelineControls="timelineControls" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
 		<template v-if="!prefer.s.showPageTabBarBottom" #tabs>
 			<div :class="[feed.tabs, { [$style.local]: local }]">
 				<button v-for="item in headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="item.onClick ? item.onClick($event) : tab = item.key">
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 			</div>
 		</template>
-		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab" :user="user" :view="tab"/>
+		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab" :withControl="timelineControls" :user="user" :view="tab"/>
 		<XNotes v-else-if="tab === 'notes'" :user="user"/>
 		<template v-else-if="tab === 'files' || tab === 'gallery'">
 			<div v-if="!local && user.host == null" :class="feed.tabs">
@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, computed, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
+import { useRelationshipRefresh } from './relationship-cache.js';
 import feed from '../community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import { instance } from '@/instance.js';
@@ -87,6 +88,7 @@ const props = withDefaults(defineProps<{
 const router = useRouter();
 const labels = i18n.ts._communityLayout;
 const showSort = ref(false);
+const timelineControls = ref(false);
 const hasMedia = ref<boolean | null>(null);
 const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
 const local = computed(() => instance.federation === 'none' && user.value?.host == null);
@@ -106,6 +108,7 @@ function fetchUser(): void {
 
 	hasMedia.value = null;
 	showSort.value = false;
+	timelineControls.value = false;
 	error.value = null;
 	const account = props.acct;
 	const { username, host } = Misskey.acct.parse(account);
@@ -142,6 +145,15 @@ async function refreshUser(): Promise<void> {
 	]);
 	if (props.acct === account) user.value = updated;
 }
+
+const me = $i;
+if (me) watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields], () => {
+	if (user.value?.id === me.id) void refreshUser().catch(() => undefined);
+});
+
+if ($i) useRelationshipRefresh(() => {
+	if (user.value) void refreshUser().catch(() => undefined);
+});
 
 const allTabs = computed(() => user.value ? [{
 	key: 'home',
@@ -211,11 +223,11 @@ const headerTabs = computed(() => {
 		onClick: (ev: PointerEvent) => {
 			if (!user.value) return;
 			const account = user.value;
-			os.popupMenu([...(tab.value === 'files' ? [{
+			os.popupMenu([...(tab.value === 'files' || (local.value && ['home', 'replies', 'featured'].includes(tab.value)) ? [{
 				type: 'switch' as const,
 				icon: 'ti ti-arrows-sort',
 				text: i18n.ts.sort,
-				ref: showSort,
+				ref: tab.value === 'files' ? showSort : timelineControls,
 			}] : []), ...more.map(item => ({
 				type: 'link' as const,
 				icon: item.icon,
@@ -230,11 +242,11 @@ definePage(() => ({
 	title: i18n.ts.user,
 	icon: 'ti ti-user',
 	...user.value ? {
-		title: user.value.name ? `${user.value.name} (@${user.value.username})` : `@${user.value.username}`,
+		title: user.value.name ? `${user.value.name} (@${getAcct(user.value)})` : `@${getAcct(user.value)}`,
 		subtitle: `@${getAcct(user.value)}`,
 		userName: user.value,
 		avatar: user.value,
-		path: `/@${user.value.username}`,
+		path: userPage(user.value),
 		share: {
 			title: user.value.name,
 		},

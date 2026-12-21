@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="profile _gaps">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
 					<MkRemoteCaution v-if="user.host != null" :limited="user.canFederate" :href="user.url ?? user.uri!"/>
-					<button v-if="user.canFederate" class="_textButton" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
+					<button v-if="user.canFederate && !user.isBlocking && !user.isBlocked" class="_textButton" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 						<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityViewing.contact }}
 					</button>
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
@@ -26,8 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<button class="_button" :class="card.action" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 								<MkA v-if="$i?.id === user.id" to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
 								<template v-else>
-									<MkA v-if="$i?.policies.chatAvailability === 'available' && user.canChat && user.host == null && !user.isBlocking && !user.isBlocked" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
-									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested class="follow"/>
+									<MkA v-if="canChat" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
 								</template>
 							</div>
 						</div>
@@ -103,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<slot name="tabs"/>
 				<slot/>
 				<div v-if="aboutOnly" class="_panel _gaps" :class="$style.details">
-					<button v-if="$i && !isEditingMemo && !memoDraft" class="_textButton" @click="showMemoTextarea">
+					<button v-if="$i && $i.id !== user.id && !isEditingMemo && !memoDraft" class="_textButton" @click="showMemoTextarea">
 						<i class="ti ti-edit"></i> {{ i18n.ts.addMemo }}
 					</button>
 					<div class="fields system">
@@ -137,12 +137,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
 					</div>
-					<template v-if="narrow">
-						<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
-					</template>
 					<div v-if="!disableNotes">
 						<MkLazy>
-							<XTimeline ref="timelineEl" :user="user"/>
+							<XTimeline ref="timelineEl" :withControl="timelineControls" :user="user"/>
 						</MkLazy>
 					</div>
 				</div>
@@ -176,6 +173,8 @@ import MkButton from '@/components/MkButton.vue';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { instance } from '@/instance.js';
+import { invalidateRelationships } from './relationship-cache.js';
+import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -220,6 +219,7 @@ const props = withDefaults(defineProps<{
 	disableNotes?: boolean;
 	aboutOnly?: boolean;
 	showTimeline?: boolean;
+	timelineControls?: boolean;
 }>(), {
 	refreshUser: undefined,
 	disableNotes: false,
@@ -234,6 +234,23 @@ const emit = defineEmits<{
 const router = useRouter();
 
 const user = ref(props.user);
+const canChat = computed(() => $i && canWriteInDirectChat({
+	user: user.value,
+	myChatAvailability: $i.policies.chatAvailability,
+	hasApprovalFromOtherUser: false,
+}));
+
+function onRelationshipChange() {
+	invalidateRelationships();
+	void props.refreshUser?.().catch(() => undefined);
+}
+
+watch(() => [user.value, user.value.isBlocking, user.value.isFollowed] as const, ([current], [previous]) => {
+	if (current === previous) {
+		void props.refreshUser?.().catch(() => undefined);
+	}
+});
+
 const titles = i18n.ts._achievements._types;
 const showcase = computed(() => {
 	const profile = $i?.id === user.value.id ? $i : user.value;
@@ -399,9 +416,13 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 }
 
 .ftskorzw .profile .main .follow {
-	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
-	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	&.invite {
+		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+		color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	}
 	min-width: 66px;
+	max-width: none;
+	min-height: 34px;
 	height: 34px;
 	padding: 0 11px;
 	font-size: .9rem;

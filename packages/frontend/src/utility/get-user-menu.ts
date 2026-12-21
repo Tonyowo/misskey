@@ -6,6 +6,9 @@
 import { toUnicode } from 'punycode.js';
 import { defineAsyncComponent, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import { acct } from '@@/js/user.js';
+import { invalidateRelationships } from '@/pages/user/relationship-cache.js';
+import { canWriteInDirectChat } from '@/pages/chat/direct-chat-availability.js';
 import { host, url } from '@@/js/config.js';
 import type { Router } from '@/router.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -24,7 +27,7 @@ import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 
-type ProtectionTarget = Pick<Misskey.entities.UserDetailed, 'id' | 'username' | 'isMuted' | 'isBlocking' | 'isRenoteMuted'>;
+type ProtectionTarget = Pick<Misskey.entities.UserDetailed, 'id' | 'username' | 'host' | 'isMuted' | 'isBlocking' | 'isRenoteMuted'>;
 
 export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 	const protection = i18n.ts._communityProtection;
@@ -84,7 +87,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 	async function toggleBlock() {
 		const { canceled } = await os.confirm({
 			type: 'warning',
-			title: '@' + user.username,
+			title: '@' + acct(user),
 			text: user.isBlocking ? protection.undoBlock : protection.blockConfirm,
 		});
 		if (canceled) return;
@@ -93,6 +96,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 			userId: user.id,
 		}).then(() => {
 			user.isBlocking = !user.isBlocking;
+			invalidateRelationships();
 			authorFilter.setBlocked(user.id, user.isBlocking);
 			if (user.isBlocking) globalEvents.emit('authorExcluded', user.id);
 		}).catch(() => { /* apiWithDialog reports failures */ });
@@ -141,7 +145,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	async function getConfirmed(text: string): Promise<boolean> {
 		const confirm = await os.confirm({
 			type: 'warning',
-			title: '@' + user.username,
+			title: '@' + acct(user),
 			text,
 		});
 
@@ -160,7 +164,8 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		os.apiWithDialog('following/invalidate', {
 			userId: user.id,
 		}).then(() => {
-			user.isFollowed = !user.isFollowed;
+			user.isFollowed = false;
+			invalidateRelationships();
 		});
 	}
 
@@ -433,7 +438,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			});
 		}
 
-		if (!profile && canInteract && $i.policies.chatAvailability === 'available' && user.canChat && user.host == null) {
+		if (!profile && canInteract && canWriteInDirectChat({ user, myChatAvailability: $i.policies.chatAvailability, hasApprovalFromOtherUser: false })) {
 			menuItems.push({
 				type: 'link',
 				icon: 'ti ti-messages',

@@ -1004,6 +1004,7 @@ export const customLocaleOverrides = {
 			spam: 'Spam',
 		},
 		_communityRelations: {
+			search: 'Search name, account or domain',
 			mutual: 'Mutuals',
 			requests: 'Requests',
 			approve: 'Accept',
@@ -3209,6 +3210,7 @@ export const customLocaleOverrides = {
 			spam: '垃圾广告',
 		},
 		_communityRelations: {
+			search: '搜索昵称、账号或域名',
 			mutual: '互关',
 			requests: '申请',
 			approve: '通过',
@@ -5581,6 +5583,7 @@ export const customLocaleOverrides = {
 			spam: '垃圾廣告',
 		},
 		_communityRelations: {
+			search: '搜尋暱稱、帳號或網域',
 			mutual: '互相關注',
 			requests: '申請',
 			approve: '通過',

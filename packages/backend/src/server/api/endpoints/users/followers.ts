@@ -78,6 +78,7 @@ export const paramDef = {
 				untilId: { type: 'string', format: 'misskey:id' },
 				sinceDate: { type: 'integer' },
 				untilDate: { type: 'integer' },
+				search: { type: 'string', maxLength: 320, description: 'Match a display name, account or domain within this list.' },
 				limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 			},
 		},
@@ -137,7 +138,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('following.followeeId = :userId', { userId: user.id })
 				.innerJoinAndSelect('following.follower', 'follower');
-			this.queryService.restrictProfileRelations(query, 'follower', user, me);
+			this.queryService.restrictProfileRelations(query, 'follower', user, me, ps.search);
 
 			const followings = await query
 				.limit(ps.limit)

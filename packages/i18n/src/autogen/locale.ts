@@ -17913,6 +17913,10 @@ export interface Locale extends ILocale {
     };
     "_communityRelations": {
         /**
+         * 表示名、ユーザー名、ドメインで検索
+         */
+        "search": string;
+        /**
          * 相互フォロー
          */
         "mutual": string;

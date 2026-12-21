@@ -85,6 +85,7 @@ export const paramDef = {
 				untilId: { type: 'string', format: 'misskey:id' },
 				sinceDate: { type: 'integer' },
 				untilDate: { type: 'integer' },
+				search: { type: 'string', maxLength: 320, description: 'Match a display name, account or domain within this list.' },
 				limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 				mutualOnly: { type: 'boolean', description: 'Only mutual follows. Available for your own account only.' },
 				birthday: { ...birthdaySchema, nullable: true, description: '@deprecated use get-following-users-by-birthday instead.' },
@@ -150,7 +151,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('following.followerId = :userId', { userId: user.id })
 				.innerJoinAndSelect('following.followee', 'followee');
-			this.queryService.restrictProfileRelations(query, 'followee', user, me);
+			this.queryService.restrictProfileRelations(query, 'followee', user, me, ps.search);
 
 			if (ps.mutualOnly) {
 				query.innerJoin(this.followingsRepository.metadata.targetName, 'reciprocal',

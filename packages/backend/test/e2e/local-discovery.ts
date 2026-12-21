@@ -49,6 +49,10 @@ test('local discovery filters before pagination while keeping historical convers
 		expect((await api('i', {}, root)).body).toMatchObject({ followingCount: 1, followersCount: 0 });
 		expect((await api('users/following', { userId: root.id }, root)).body.map(f => f.followeeId)).toEqual([remote.id]);
 		expect((await api('users/following', { userId: root.id, mutualOnly: true }, root)).body).toEqual([]);
+		expect((await api('users/following', { userId: root.id, search: ' @SoraRemote@away.invalid ' }, root)).body.map(f => f.followeeId)).toEqual([remote.id]);
+		expect((await api('users/followers', { userId: local.id, search: 'reader', limit: 1 }, local)).body.map(f => f.followerId)).toEqual([reader.id]);
+		expect((await api('users/followers', { userId: local.id, search: 'away.invalid' }, local)).body.map(f => f.followerId)).toEqual([remote.id]);
+		expect((await api('users/following', { userId: reader.id, search: '%' }, reader)).body).toEqual([]);
 		expect((await api('users/show', { userId: local.id }, reader)).body).toMatchObject({ followingCount: 1, followersCount: 2 });
 		expect((await api('users/followers', { userId: local.id }, local)).body.map(f => f.followerId)).toEqual([remote.id, reader.id]);
 		const sorted = await api('users', { sort: '+follower', origin: 'local' }, reader);

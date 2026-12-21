@@ -4753,6 +4753,7 @@ _communityProtection:
   spam: "スパム"
 
 _communityRelations:
+  search: "表示名、ユーザー名、ドメインで検索"
   mutual: "相互フォロー"
   requests: "申請"
   approve: "承認"

@@ -422,6 +422,14 @@ describe('FF visibility', () => {
 		}
 	});
 
+	test('search cannot bypass private relationship lists', async () => {
+		await api('i/update', { followingVisibility: 'private', followersVisibility: 'private' }, alice);
+		for (const endpoint of ['users/following', 'users/followers'] as const) {
+			const result = await api(endpoint, { userId: alice.id, search: 'bob' }, bob);
+			assert.strictEqual(result.status, 400);
+		}
+	});
+
 	test('followingVisibility, followersVisibility がともに private なユーザーのフォロー/フォロワーを自分で見れる', async () => {
 		await api('i/update', {
 			followingVisibility: 'private',

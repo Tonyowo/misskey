@@ -44,7 +44,7 @@ export function getHideMenu(note: entities.Note): MenuItem {
 			const result = await misskeyApi('users/relation', { userId: note.userId }).catch(() => null);
 			const relation = Array.isArray(result) ? result[0] : result;
 			const controls: MenuItem[] = relation && relation.id === note.userId
-				? getProtectionMenu({ ...relation, username: note.user.username })
+				? getProtectionMenu({ ...relation, username: note.user.username, host: note.user.host })
 				: [{ type: 'link', icon: 'ti ti-user', text: i18n.ts._messageCenter.viewProfile, to: userPage(note.user) }];
 			await os.popupMenu([
 				...controls,

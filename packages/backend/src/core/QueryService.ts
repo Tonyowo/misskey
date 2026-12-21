@@ -89,7 +89,12 @@ export class QueryService {
 		if (this.meta.federation === 'none') query.andWhere(keepProfileNote);
 	}
 
-	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser, viewer: MiUser | null): void {
+	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser, viewer: MiUser | null, search?: string): void {
+		const term = search?.trim();
+		if (term) {
+			// Literal substring, including underscores in usernames. Filter before pagination.
+			query.andWhere(`(strpos(lower(concat('@', ${peer}.username, CASE WHEN ${peer}.host IS NOT NULL THEN concat('@', ${peer}.host) END)), lower(:term)) > 0 OR strpos(lower(${peer}.name), lower(:term)) > 0)`, { term });
+		}
 		if (this.meta.federation !== 'none') return;
 		const localOnly = localPeersOnly(this.meta.ugcVisibilityForVisitor, viewer);
 		if (user.host != null) {
