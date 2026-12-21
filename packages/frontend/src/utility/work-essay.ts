@@ -26,3 +26,11 @@ export function withEssayFooter(body: string, footer?: string) {
 export function essayBody(text: string, footer?: string) {
 	return footer && text.endsWith(footer) ? text.slice(0, -footer.length) : text;
 }
+
+export function discussionQuery(tag: string) {
+	return { query: [[tag]], publicOnly: true, reply: false, renote: false };
+}
+
+export function isEssay(tags?: readonly string[]) {
+	return tags?.includes(essayTag) ?? false;
+}

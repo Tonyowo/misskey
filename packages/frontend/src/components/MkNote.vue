@@ -95,9 +95,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 						<Mfm
-							v-if="appearNote.text"
+							v-if="displayText"
 							:parsedNodes="parsed"
-							:text="appearNote.text"
+							:text="displayText"
 							:author="appearNote.user"
 							:nyaize="'respect'"
 							:emojiUrls="appearNote.emojis"
@@ -320,6 +320,7 @@ const props = withDefaults(defineProps<{
 	groupReplies?: boolean;
 	visitorPreview?: boolean;
 	homeCard?: boolean;
+	workEssayFooter?: string;
 	discussion?: { count: number; latest: string };
 	mock?: boolean;
 	withHardMute?: boolean;
@@ -379,6 +380,7 @@ const {
 	hardMuted,
 	collapsed,
 	renoteCollapsed,
+	displayText,
 	parsed,
 	urls,
 	isLong,

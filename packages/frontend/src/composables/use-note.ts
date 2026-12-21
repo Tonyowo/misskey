@@ -20,6 +20,7 @@ import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import * as os from '@/os.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
+import { essayBody } from '@/utility/work-essay.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
@@ -43,6 +44,7 @@ import { notePage } from '@@/js/note.js';
 export interface UseNoteProps {
 	compact?: boolean;
 	homeCard?: boolean;
+	workEssayFooter?: string;
 	visitorPreview?: boolean;
 	standalone?: boolean;
 	note: Misskey.entities.Note;
@@ -169,7 +171,11 @@ export function useNote(
 	// 導出値
 	// 編集イベントで本文が変わるため導出値を再計算する
 	const isMyRenote = $i != null && ($i.id === rawNote.userId);
-	const parsed = computed(() => appearNote.text ? mfm.parse(appearNote.text) : null);
+	// Only the matching work page omits the generated footer. Keep the full note for moderation, editing and sharing.
+	const displayText = computed(() => props.workEssayFooter && appearNote.text
+		? essayBody(appearNote.text, props.workEssayFooter) || appearNote.text
+		: appearNote.text);
+	const parsed = computed(() => displayText.value ? mfm.parse(displayText.value) : null);
 	const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
 	const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? [], false));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
@@ -487,6 +493,7 @@ export function useNote(
 		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike,
 		// 導出値
 		isMyRenote,
+		displayText,
 		parsed,
 		urls,
 		isLong,

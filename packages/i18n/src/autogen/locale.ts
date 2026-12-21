@@ -14713,6 +14713,18 @@ export interface Locale extends ILocale {
          */
         "essays": string;
         /**
+         * 折りたたむ
+         */
+        "collapseDetails": string;
+        /**
+         * 短評を書く
+         */
+        "writeShortReview": string;
+        /**
+         * 短評を編集
+         */
+        "editShortReview": string;
+        /**
          * レビューを書く
          */
         "writeEssay": string;

@@ -10,11 +10,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div>
 			<slot name="intro"/>
 			<div :class="$style.scores">
-				<button v-if="score.count" :disabled="!summary || failed" class="_button" :aria-expanded="expanded" :aria-label="kp.histogram + ' · ' + score.average.toFixed(1) + ' · ' + i18n.tsx._kuping.voters({ n: score.count })" @click="expanded = !expanded">
+				<component :is="inlineScore ? 'button' : 'div'" v-if="score.count" :class="[$style.mean, { _button: inlineScore }]" :aria-expanded="inlineScore ? expanded : undefined" :aria-label="kp.histogram + ' · ' + score.average.toFixed(1) + ' · ' + i18n.tsx._kuping.voters({ n: score.count })" @click="inlineScore && (expanded = !expanded)">
 					<strong>{{ score.average.toFixed(1) }}</strong>
 					<span :class="$style.stars" aria-hidden="true"><span :style="{ width: score.average * 10 + '%' }">★★★★★</span>★★★★★</span>
-					<small>{{ i18n.tsx._kuping.voters({ n: score.count }) }} <i v-if="summary && !failed" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
-				</button>
+					<small>{{ i18n.tsx._kuping.voters({ n: score.count }) }} <i v-if="inlineScore" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
+				</component>
 				<small v-else :class="$style.unrated"><span aria-hidden="true">☆☆☆☆☆</span> {{ kp.noScore }}</small>
 			</div>
 		</div>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="failed" @retry="load"/>
 	<template v-else-if="summary">
-		<XDistribution v-if="expanded && summary.count" :ratings="summary"/>
+		<XDistribution v-if="inlineScore && expanded && summary.count" :ratings="summary"/>
 		<button v-if="$i && summary.followingReviews" class="_button" :class="$style.friends" :disabled="busy || loading" @click="showFriends">
 			<i class="ti ti-users" aria-hidden="true"></i>
 			<span>{{ i18n.tsx._kuping.friendsTotal({ n: summary.followingReviews }) }}</span>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</label>
 				<strong>{{ draft.score ? draft.score.toFixed(1) : '—' }}</strong>
 			</div>
-			<textarea v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
+			<textarea ref="reviewInput" v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
 			<div :class="$style.line">
 				<label><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
 				<small :class="{ [$style.over]: length > 500 }">{{ length }} / 500</small>
@@ -93,9 +93,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<slot name="description"/>
 </section>
 <slot/>
-<section v-if="summary" ref="thread" class="_panel" :class="[$style.panel, $style.thread]">
-	<div :class="$style.line">
-		<strong>{{ kp.threadTitle }}</strong>
+<div ref="thread" :class="[feed.tabs, $style.thread]" role="group" :aria-label="kp.name">
+	<button v-for="(label, key) in sections" :key="key" class="_button" :aria-pressed="section === key" @click="section = key">{{ label }}</button>
+</div>
+<XEssays v-if="section !== 'short'" :key="section" :work="work" :discussion="section === 'discussion'"/>
+<section v-if="summary" v-show="section === 'short'" class="_panel" :class="$style.panel">
+	<div :class="[$style.line, $style.reviewActions]">
+		<button class="_button" :class="feed.pill" :disabled="busy || stale || loading || failed" @click="writeShortReview"><i class="ti ti-pencil" aria-hidden="true"></i> {{ entry.review ? kp.editShortReview : kp.writeShortReview }}</button>
 		<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 	</div>
 	<div v-if="sort === 'following'" :class="$style.hint">
@@ -137,10 +141,16 @@ import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 
 import { openJournal } from './kuping-journal.js';
+import XEssays from './kuping-essays.vue';
+import feed from './community-feed.module.scss';
 import XCover from './kuping-cover.vue';
 import XDistribution from './kuping-distribution.vue';
 import XInteractions from './kuping-interactions.vue';
 
+const kp = i18n.ts._kuping;
+const sections = { short: kp.threadTitle, essays: kp.essays, discussion: kp.discussion };
+const section = ref<keyof typeof sections>('short');
+const reviewInput = ref<HTMLTextAreaElement>();
 const expanded = ref(false);
 const share = ref(false);
 const sorts = ['latest', 'hot', 'following'] as const;
@@ -148,7 +158,6 @@ const visibleSorts = $i ? sorts : sorts.slice(0, 2);
 const thread = shallowRef<HTMLElement | null>(null);
 const sort = ref<typeof sorts[number]>('latest');
 const props = defineProps<{ work: entities.WorksShowResponse; review?: string; reply?: string }>();
-const kp = i18n.ts._kuping;
 const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following: kp.friendsTab };
 const states = ['want', 'doing', 'done'] as const;
 const labels = computed(() => {
@@ -271,6 +280,7 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 		entry.value = { ...data, version };
 		if (editing.value && !refresh) draft.value.version = version;
 		if (refresh) {
+			if (data.review) section.value = 'short';
 			editing.value = false;
 			history.value = [];
 			if (publish && $i) {
@@ -304,6 +314,13 @@ async function edit() {
 	editing.value = !editing.value;
 }
 
+async function writeShortReview() {
+	if (!editing.value) await edit();
+	await nextTick();
+	reviewInput.value?.focus({ preventScroll: true });
+	reviewInput.value?.scrollIntoView({ block: 'center' });
+}
+
 async function submit() {
 	if (stale.value || length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
 	if (entry.value.review && !draft.value.review.trim() && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
@@ -317,6 +334,7 @@ async function remove() {
 }
 
 async function showFriends() {
+	section.value = 'short';
 	await changeSort('following');
 	await nextTick();
 	if (sort.value === 'following') thread.value?.scrollIntoView({ block: 'start' });
@@ -324,6 +342,8 @@ async function showFriends() {
 
 const returnToFriends = ref(false);
 const sidebar = inject(sidebarScoreKey, null);
+const rail = inject('kupingRail', ref(false));
+const inlineScore = computed(() => !!summary.value && !failed.value && !(rail.value && sidebar?.value?.id === workId));
 const active = ref(true);
 if (sidebar && useRouter() === mainRouter) {
 	watchEffect(onCleanup => {
@@ -419,8 +439,8 @@ void load();
 }
 .scores {
 	margin-top: 8px;
-	button, .unrated { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; min-height: 36px; line-height: 1.5; }
-	button { width: 100%; }
+	.mean, .unrated { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; min-height: 36px; line-height: 1.5; }
+	.mean { width: 100%; }
 	strong { font-size: 24px; color: color-mix(in srgb, var(--MI_THEME-fg) 35%, var(--MI_THEME-warn)); }
 	small { font-size: 13px; }
 }
@@ -437,7 +457,7 @@ void load();
 @media (max-width: 600px) {
 	.scores {
 		margin-top: 3px;
-		button { gap: 0 4px; }
+		.mean { gap: 0 4px; }
 		strong { font-size: 20px; }
 		small { font-size: 12px; }
 	}
@@ -463,7 +483,14 @@ void load();
 		&[aria-pressed=true] { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
 	}
 }
-.submit { justify-content: flex-end; }
+.submit {
+	justify-content: flex-end;
+	@media (max-width: 480px) {
+		gap: 6px;
+		> button { min-width: 0; padding-inline: 10px; font-size: 13px; min-height: 40px; }
+		> button:first-child:nth-last-child(3) { margin-inline-end: auto; }
+	}
+}
 .editor {
 	border-block: 1px solid var(--MI_THEME-divider);
 	padding-block: 14px;
@@ -490,7 +517,20 @@ void load();
 	small { display: block; margin-bottom: 7px; }
 	> div { padding-block: 5px; }
 }
-.thread { scroll-margin-top: 68px; }
+.thread.thread {
+	scroll-margin-top: 68px;
+	min-height: 48px;
+	button { padding-inline: clamp(8px, 3vw, 22px); font-size: 15px; }
+}
+.reviewActions {
+	flex-wrap: wrap;
+	justify-content: end;
+	button { min-height: 38px; }
+	@media (max-width: 420px) {
+		gap: 3px;
+		button { font-size: 13px; padding-inline: 7px; }
+	}
+}
 .friends {
 	margin: 10px 0;
 	display: grid;
@@ -560,6 +600,7 @@ void load();
 	strong { margin-left: 10px; font-size: 19px; color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); }
 }
 .focus {
+	scroll-margin-block: 70px;
 	background: var(--MI_THEME-accentedBg);
 	border-radius: 12px;
 	padding: 10px;

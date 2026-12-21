@@ -9,13 +9,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-search" aria-hidden="true"></i>
 		<input v-model="query" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 	</form>
-	<section v-if="score && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
+	<section v-if="score?.count && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
 		<div :class="$style.heading"><i class="ti ti-chart-bar" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
-		<XDistribution v-if="score.count" :ratings="score"/>
-		<div v-else :class="$style.emptyScore">
-			<i class="ti ti-chart-bar" aria-hidden="true"></i>
-			<small>{{ kp.noScore }}</small>
-		</div>
+		<XDistribution :ratings="score"/>
 	</section>
 	<section v-if="path === '/works/ranking'" class="_panel" :class="$style.panel">
 		<div :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i><strong>{{ kp.ranking }}</strong></div>
@@ -192,14 +188,6 @@ if ($i) refreshProgress();
 	padding: 14px 18px;
 	gap: 8px;
 	box-shadow: var(--home-shadow);
-}
-.emptyScore {
-	display: grid;
-	justify-items: center;
-	gap: 8px;
-	padding: 8px 0 4px;
-	color: var(--MI_THEME-fgTransparent);
-	i { font-size: 28px; color: var(--MI_THEME-accent); opacity: .72; }
 }
 .heading { min-height: 36px; }
 .panel a:hover { color: var(--MI_THEME-accent); }

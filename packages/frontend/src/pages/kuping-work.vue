@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.intro">
 					<h1>{{ work.title }}</h1>
 					<small v-if="work.aliases && work.aliases !== work.title" :title="work.aliases">{{ work.aliases }}</small>
-					<p>{{ [work.releaseDate || work.year || '', ...profile.summary, work.total && count ? fmt.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</p>
+					<p v-if="metadata">{{ metadata }}</p>
 					<small v-if="profile.subtitle">{{ profile.subtitle }}</small>
 				</div>
 			</template>
@@ -38,12 +38,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small v-if="work.nextEpisodeDate">{{ fmt.calendarPlan({ n: work.episodes + 1 }) }} · {{ work.nextEpisodeDate }}</small>
 				<p v-if="work.description" :class="$style.description">
 					{{ shortened && !expanded ? preview + '…' : work.description }}
-					<button v-if="shortened" class="_button _link" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
+					<button v-if="shortened" class="_button _link" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? kp.collapseDetails : i18n.ts.showMore }}</button>
 				</p>
-				<div :class="$style.sources">
-					<span v-if="sources.length">{{ kp.source }}</span>
+				<details v-if="profile.rows.length" :class="$style.team">
+					<summary><i class="ti" :class="team.icon" aria-hidden="true"></i> {{ team.name }} <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
+					<dl :class="$style.credits">
+						<div v-for="row in profile.rows" :key="row.label">
+							<dt>{{ row.label }}</dt>
+							<dd>{{ row.value }}</dd>
+						</div>
+					</dl>
+				</details>
+				<div v-if="sources.length" :class="$style.sources">
+					<span>{{ kp.source }}</span>
 					<a v-for="url in sources" :key="url" :href="url" target="_blank" rel="noopener noreferrer" class="_link">{{ url.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB' }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
-					<MkA :class="$style.button" :to="topicPath(work.tag)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
 				</div>
 			</template>
 			<XProgress v-if="$i && (game || reading)" :key="work.id" :workId="work.id" :game="game" :platforms="profile.platforms"/>
@@ -58,18 +66,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<small>{{ kp.lastChecked }} · <MkTime :time="work.scheduleCheckedAt"/></small>
-				<button v-if="plans.length > 3" class="_textButton" :aria-expanded="allPlans" @click="allPlans = !allPlans">{{ allPlans ? i18n.ts.showLess : i18n.ts.showMore }}</button>
+				<button v-if="plans.length > 3" class="_textButton" :aria-expanded="allPlans" @click="allPlans = !allPlans">{{ allPlans ? kp.collapseDetails : i18n.ts.showMore }}</button>
 			</section>
-			<section v-if="profile.rows.length" class="_panel" :class="$style.panel">
-				<h2><i class="ti" :class="team.icon" aria-hidden="true"></i> {{ team.name }}</h2>
-				<dl :class="$style.credits">
-					<div v-for="row in profile.rows" :key="row.label">
-						<dt>{{ row.label }}</dt>
-						<dd>{{ row.value }}</dd>
-					</div>
-				</dl>
-			</section>
-			<XEssays :key="work.id" :work="work"/>
 		</XRatings>
 	</div>
 </PageWithHeader>
@@ -79,7 +77,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { catalogueName } from '@/utility/interest-directory.js';
 import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
-import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { useInterval } from '@@/js/use-interval.js';
 import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
@@ -91,7 +88,6 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { watchlist } from '@/composables/use-watchlist.js';
 import { episodeCount } from '@/utility/watchlist.js';
-import { topicPath } from '@/utility/community-topics.js';
 import XRatings from './kuping-ratings.vue';
 import XEpisodes from './kuping-episodes.vue';
 import { url } from '@@/js/config.js';
@@ -121,6 +117,11 @@ const preview = computed(() => Array.from(work.value?.description ?? '').slice(0
 const shortened = computed(() => preview.value.length < (work.value?.description.length ?? 0));
 const sources = computed(() => work.value ? [...new Set([...(work.value.sourceUrl ? [work.value.sourceUrl] : []), ...(work.value.linkedSources ?? [])])] : []);
 const count = computed(() => work.value ? episodeCount(work.value) : 0);
+const metadata = computed(() => {
+	const item = work.value;
+	if (!item) return '';
+	return [item.releaseDate || item.year, ...profile.value.summary, item.total && count.value ? fmt.episodes({ n: item.total }) : ''].filter(Boolean).join(' · ');
+});
 const loading = ref(true);
 const failed = ref(false);
 let request: AbortController | undefined;
@@ -217,7 +218,8 @@ definePage(() => ({ title: work.value?.title ?? kp.name, icon: 'ti ti-star' }));
 }
 .description {
 	white-space: pre-line;
-	margin: 8px 0 0;
+	margin: 10px 0 0;
+	font-size: .95rem;
 	line-height: 1.8;
 	button { padding: 4px; font-size: .93em; }
 }
@@ -252,13 +254,24 @@ definePage(() => ({ title: work.value?.title ?? kp.name, icon: 'ti ti-star' }));
 	gap: 0 10px;
 	font-size: 13px;
 	color: var(--home-muted, var(--MI_THEME-fg));
-	margin: 6px 0 -6px;
+	margin: 0 0 -6px;
 	a { display: inline-flex; align-items: center; min-height: 36px; gap: 4px; }
 }
-.button {
-	margin-inline-start: auto;
-	color: var(--MI_THEME-accent);
-	font-weight: 600;
+.team {
+	border-top: 1px solid var(--MI_THEME-divider);
+	margin-top: 12px;
+	summary {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 42px;
+		font-size: 14px;
+		font-weight: 600;
+		i { color: var(--MI_THEME-accent); }
+		i:last-child { margin-inline-start: auto; }
+		&::-webkit-details-marker { display: none; }
+	}
+	&[open] summary i:last-child { transform: rotate(180deg); }
 }
 @media (max-width: 600px) {
 	.panel { padding: 15px; }
