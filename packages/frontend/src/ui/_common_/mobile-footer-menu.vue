@@ -69,8 +69,14 @@ function publish() {
 	os.post();
 }
 
+function goHome() {
+	// Re-tapping the active plaza should scroll up even after switching tabs.
+	if (mainRouter.getCurrentFullPath() === '/#local') mainRouter.push('/', { hash: 'local' });
+	else mainRouter.push('/');
+}
+
 const primaryItems = [
-	{ key: 'home', label: i18n.ts._community.home, icon: 'ti ti-home', action: () => mainRouter.push('/') },
+	{ key: 'home', label: i18n.ts._community.home, icon: 'ti ti-home', action: goHome },
 	{ key: 'discover', label: i18n.ts._community.discover, icon: 'ti ti-compass', action: () => mainRouter.push('/explore') },
 	{ key: 'publish', label: i18n.ts._community.publish, icon: 'ti ti-plus', action: publish },
 	{ key: 'messages', label: i18n.ts._community.messages, icon: 'ti ti-messages', action: () => mainRouter.push('/my/messages') },

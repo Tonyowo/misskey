@@ -40,6 +40,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:video="media"
+					:cover="count > 1"
+					@ratio="videoPoster = { id: media.id, ratio: $event }"
 					@mediaClick="onMediaClick(media, $event)"
 				/>
 				<XImage
@@ -65,7 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { computed, ref, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import type { MediaComponentExposes } from '@/types/media-component.js';
@@ -108,9 +110,16 @@ const count = computed(() => medias.value.previewable.length);
 const visibleMediaList = computed(() => medias.value.previewable.slice(0, 9));
 const overflowCount = computed(() => Math.max(0, count.value - visibleMediaList.value.length));
 const markerId = genId();
+const videoPoster = ref<{ id: string; ratio: number }>();
 const singleRatio = computed(() => {
 	const file = medias.value.previewable[0];
-	if (count.value !== 1 || !file.type.startsWith('image/') || prefer.s.mediaListWithOneImageAppearance !== 'expand') return null;
+	if (count.value !== 1 || prefer.s.mediaListWithOneImageAppearance !== 'expand') return null;
+	if (file.type.startsWith('video/')) {
+		const { width, height } = file.properties;
+		if (width && height && width > 0 && height > 0) return width / height;
+		return videoPoster.value?.id === file.id ? videoPoster.value.ratio : 16 / 9;
+	}
+	if (!file.type.startsWith('image/')) return null;
 	const { width, height } = file.properties;
 	if (!width || !height || width <= 0 || height <= 0 || isTallImage(file.properties)) return null;
 	return width / height;
@@ -275,7 +284,7 @@ defineExpose({
 	}
 
 	&.n3, &.nMany {
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 
 		> .media {
 			aspect-ratio: 1;

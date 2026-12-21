@@ -106,7 +106,54 @@ test('returning to the top explicitly cancels delayed reading restoration', asyn
 	const listener = vi.mocked(mainRouter.on).mock.calls.at(-1);
 	expect(listener?.[0]).toBe('same');
 	(listener?.[1] as () => void)();
+	expect(window.history.state.communityPosition).toBeUndefined();
 	root.value!.scrollTop = 0;
 	resize();
 	expect(root.value!.scrollTop).toBe(0);
+});
+
+test('remembers each feed across footer navigation and cache eviction, and forgets the top', () => {
+	let resize!: () => void;
+	vi.stubGlobal('ResizeObserver', class {
+		constructor(callback: () => void) {
+			resize = callback;
+		}
+
+		observe() {}
+		disconnect() {}
+	});
+	const mount = (scope: string) => {
+		window.history.replaceState({ fromApp: true }, '', '/');
+		const root = ref<HTMLElement | null>(null);
+		const view = render(defineComponent({
+			setup() {
+				useReadingPosition(root, () => scope);
+				return () => h('div', { ref: root }, [h('div', { 'data-scroll-anchor': scope })]);
+			},
+		}));
+		const el = root.value!;
+		const card = el.firstElementChild as HTMLElement;
+		Object.defineProperty(card, 'offsetHeight', { value: 200 });
+		card.getBoundingClientRect = () => new DOMRect(0, 100 - el.scrollTop, 320, 200);
+		resize();
+		return { el, leave: () => {
+			document.body.dispatchEvent(new Event('pointerdown'));
+			view.unmount();
+		} };
+	};
+	const plaza = mount('local');
+	plaza.el.scrollTop = 250;
+	plaza.leave();
+	expect(window.history.state.fromApp).toBe(true);
+	const following = mount('home');
+	expect(following.el.scrollTop).toBe(0);
+	following.el.scrollTop = 390;
+	following.leave();
+	const again = mount('local');
+	expect(again.el.scrollTop).toBe(250);
+	again.el.dispatchEvent(new Event('wheel'));
+	again.el.scrollTop = 0;
+	again.leave();
+	expect(mount('local').el.scrollTop).toBe(0);
+	expect(mount('home').el.scrollTop).toBe(390);
 });

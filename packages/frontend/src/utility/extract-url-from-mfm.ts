@@ -4,7 +4,6 @@
  */
 
 import * as mfm from 'mfm-js';
-import { unique } from '@/utility/array.js';
 
 // unique without hash
 // [ http://a/#1, http://a/#2, http://b/#3 ] => [ http://a/#1, http://b/#3 ]
@@ -22,11 +21,46 @@ export function extractUrlFromMfm(nodes: mfm.MfmNode[], respectSilentFlag = true
 	const urlNodes = mfm.extract(nodes, (node) => {
 		return (node.type === 'url') || (node.type === 'link' && (!respectSilentFlag || !node.props.silent));
 	}) as mfm.MfmUrl[];
-	const urls: string[] = unique(urlNodes.map(x => x.props.url));
+	const seen = new Set<string>();
+	const urls: string[] = [];
+	for (const { props } of urlNodes) {
+		const key = removeHash(props.url);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		urls.push(props.url);
+	}
+	return urls;
+}
 
-	return urls.reduce((array, url) => {
-		const urlWithoutHash = removeHash(url);
-		if (!array.map(x => removeHash(x)).includes(urlWithoutHash)) array.push(url);
-		return array;
-	}, [] as string[]);
+// Remove only standalone, exact URL lines represented by a working card.
+// Nested MFM, named links, fragments and prose must keep their destinations.
+export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<string>): mfm.MfmNode[] {
+	if (!ready.size) return nodes;
+	const result: mfm.MfmNode[] = [];
+	let trimNext = false;
+	for (const [i, node] of nodes.entries()) {
+		const prev = nodes[i - 1];
+		const next = nodes[i + 1];
+		if (node.type === 'url' && ready.has(node.props.url) &&
+			(!prev || (prev.type === 'text' && /(?:^|\n)[ \t]*$/u.test(prev.props.text) && (i === 1 || prev.props.text.includes('\n')))) &&
+			(!next || (next.type === 'text' && /^[ \t]*(?:\r?\n|$)/u.test(next.props.text) && (i === nodes.length - 2 || next.props.text.includes('\n'))))) {
+			trimNext = true;
+			continue;
+		}
+		if (trimNext && node.type === 'text') {
+			const text = node.props.text.replace(/^[ \t]*(?:\r?\n)?/u, '');
+			trimNext = false;
+			if (text) result.push(mfm.TEXT(text));
+		} else {
+			result.push(node);
+		}
+	}
+	if (result.length === nodes.length) return nodes;
+	const tail = result.at(-1);
+	if (tail?.type === 'text') {
+		const text = tail.props.text.trimEnd();
+		result.pop();
+		if (text) result.push(mfm.TEXT(text));
+	}
+	return result;
 }

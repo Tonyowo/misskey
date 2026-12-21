@@ -357,7 +357,7 @@ export const PREF_DEF = definePreferences({
 		default: false,
 	},
 	enableHorizontalSwipe: {
-		default: false,
+		default: DEFAULT_DEVICE_KIND === 'smartphone' || window.matchMedia?.('(pointer: coarse) and (max-width: 700px)').matches === true,
 	},
 	enablePullToRefresh: {
 		default: true,

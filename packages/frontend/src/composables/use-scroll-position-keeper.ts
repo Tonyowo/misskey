@@ -9,7 +9,13 @@ import type { Ref } from 'vue';
 
 // note render skippingがオンだとズレるため、遷移直前にスクロール範囲に表示されているdata-scroll-anchor要素を特定して、復元時に当該要素までスクロールするようにする
 
-// TODO: data-scroll-anchor がひとつも存在しない場合、または手動で useAnchor みたいなフラグをfalseで呼ばれた場合、単純にスクロール位置を使用する処理にフォールバックするようにする
+// Most touches land on a visible card. Avoid measuring the offscreen tail
+// of a long feed. Gaps, overlays and non-list layouts use the normal scan.
+export function visibleScrollAnchor(container: HTMLElement, rect: DOMRect): HTMLElement | null {
+	const hit = window.document.elementFromPoint?.(rect.left + rect.width / 2, rect.top + rect.height / 2);
+	const anchor = hit?.closest<HTMLElement>('[data-scroll-anchor]');
+	return anchor && container.contains(anchor) ? anchor : null;
+}
 
 export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | null | undefined>): void {
 	let anchorId: string | null = null;
@@ -44,7 +50,8 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 			const scrollContainerRect = el.getBoundingClientRect();
 			const viewPosition = scrollContainerRect.top + scrollContainerRect.height / 2;
 
-			const anchorEls = el.querySelectorAll<HTMLElement>('[data-scroll-anchor]');
+			const visible = visibleScrollAnchor(el, scrollContainerRect);
+			const anchorEls = visible ? [visible] : el.querySelectorAll<HTMLElement>('[data-scroll-anchor]');
 			for (let i = anchorEls.length - 1; i > -1; i--) { // 下から見た方が速い
 				const anchorEl = anchorEls[i];
 				const anchorTop = anchorEl.getBoundingClientRect().top;

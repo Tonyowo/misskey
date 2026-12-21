@@ -90,12 +90,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;"/>
 				</p>
-				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="isLong && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined" :class="[{ [$style.contentCollapsed]: collapsed }]">
-					<div :class="$style.text">
+				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="isLong && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined">
+					<div ref="bodyText" :class="[$style.text, { [$style.contentCollapsed]: isLong && collapsed }]" @focusin="revealFocusedLink">
 						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 						<Mfm
-							v-if="displayText"
+							v-if="displayText && parsed?.length"
 							:parsedNodes="parsed"
 							:text="displayText"
 							:author="appearNote.user"
@@ -113,6 +113,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</div>
 					</div>
+					<button v-if="isLong" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
+						{{ collapsed ? i18n.ts.showMore : i18n.ts._kuping.collapseDetails }}
+						<i class="ti" :class="collapsed ? 'ti-chevron-down' : 'ti-chevron-up'" aria-hidden="true"></i>
+					</button>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0" data-note-click-ignore :class="$style.media">
 						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
@@ -128,19 +132,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
-					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview" data-inline-previews>
-						<template v-for="(link, index) in urls" :key="link">
-							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)" :data-preview-url="link"/>
-							<MkUrlPreview v-else-if="isEnabledUrlPreview && !workPath(link)" :url="link" :compact="true" :detail="false" :class="$style.urlPreview"/>
+					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
+						<template v-for="{ link, path } in previews" :key="link">
+							<MkWorkCard v-if="path" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
+							<MkUrlPreview v-else :url="link" compact :class="$style.urlPreview" @available="previewReady(link, $event)"/>
 						</template>
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote" data-note-click-ignore><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
-					<button v-if="isLong && collapsed" :class="$style.collapsed" class="_button" @click="collapsed = false">
-						<span :class="$style.collapsedLabel">{{ i18n.ts.showMore }}</span>
-					</button>
-					<button v-else-if="isLong && !collapsed" :class="$style.showLess" class="_button" @click="collapsed = true">
-						<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
-					</button>
 				</div>
 				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
 			</div>
@@ -268,7 +266,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { useEpisodeWarning } from '@/composables/use-watchlist.js';
-import { inject, ref, useTemplateRef, provide, computed } from 'vue';
+import { getScrollContainer, getStickyTop } from '@@/js/scroll.js';
+import { inject, watch, ref, useTemplateRef, provide, computed } from 'vue';
 import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useNote } from '@/composables/use-note.js';
@@ -286,7 +285,6 @@ import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
-import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
 import number from '@/filters/number.js';
 import { $i } from '@/i.js';
@@ -306,7 +304,6 @@ import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import MkWorkCard from '@/components/MkWorkCard.vue';
-import { workPath } from '@/utility/work-path.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 
@@ -382,8 +379,8 @@ const {
 	renoteCollapsed,
 	displayText,
 	parsed,
-	urls,
-	isLong,
+	previews, previewReady,
+	isLong: longCandidate,
 	showTicker,
 	canRenote,
 
@@ -432,6 +429,38 @@ const reactionLabel = computed(() => selectedEmoji.value
 const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, props.initiallySaved, clip);
 const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
 const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
+
+const bodyText = useTemplateRef('bodyText');
+const overflows = ref(true);
+const isLong = computed(() => longCandidate.value && overflows.value);
+watch([bodyText, longCandidate], ([body, candidate], _, cleanup) => {
+	if (!body || !candidate) return;
+	overflows.value = true;
+	const observer = new ResizeObserver(() => {
+		if (!body.clientWidth) return;
+		const line = Number.parseFloat(window.getComputedStyle(body).lineHeight);
+		overflows.value = body.scrollHeight > line * 8 + 1;
+	});
+	observer.observe(body);
+	cleanup(() => observer.disconnect());
+}, { flush: 'post' });
+
+function revealFocusedLink(event: FocusEvent) {
+	if (!collapsed.value || !bodyText.value || !(event.target instanceof HTMLElement)) return;
+	if (event.target.getBoundingClientRect().bottom > bodyText.value.getBoundingClientRect().bottom - 20) collapsed.value = false;
+}
+
+function toggleBody() {
+	const el = rootEl.value;
+	if (!collapsed.value && el) {
+		const pane = getScrollContainer(el);
+		if (pane) {
+			const delta = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - getStickyTop(el, pane) - 8;
+			if (delta < 0) pane.scrollTop += delta;
+		}
+	}
+	collapsed.value = !collapsed.value;
+}
 
 const canPreviewReply = computed(() => !hasCw.value && !appearNote.isHidden && !appearNote.deletedAt
 	&& !appearNote.hasReplyVisibleContent && !appearNote.channel?.isSensitive && !appearNote.files?.some(file => file.isSensitive));
@@ -528,7 +557,7 @@ const keymap = {
 		} else if (hasCw.value) {
 			showContent.value = !showContent.value;
 		} else if (isLong.value) {
-			collapsed.value = !collapsed.value;
+			toggleBody();
 		}
 	},
 	'esc': {
@@ -785,50 +814,22 @@ const keymap = {
 	overflow-wrap: break-word;
 }
 
-.showLess {
-	width: 100%;
-	margin-top: 14px;
-	position: sticky;
-	bottom: calc(var(--MI-stickyBottom, 0px) + 14px);
-}
+.fold {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--MI_THEME-accent);
+	font-size: .94em;
+	min-height: 36px;
+	font-weight: 500;
 
-.showLessLabel {
-	display: inline-block;
-	background: var(--MI_THEME-popup);
-	padding: 6px 10px;
-	font-size: 0.8em;
-	border-radius: 999px;
-	box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+	&:hover { text-decoration: underline; }
 }
 
 .contentCollapsed {
-	position: relative;
-	max-height: 9em;
+	max-height: 8lh;
 	overflow: clip;
-}
-
-.collapsed {
-	display: block;
-	position: absolute;
-	bottom: 0;
-	left: 0;
-	z-index: 2;
-	width: 100%;
-	height: 64px;
-	background: linear-gradient(0deg, var(--MI_THEME-panel), color(from var(--MI_THEME-panel) srgb r g b / 0));
-
-	&:hover > .collapsedLabel {
-		background: var(--MI_THEME-panelHighlight);
-	}
-}
-
-.collapsedLabel {
-	display: inline-block;
-	background: var(--MI_THEME-panel);
-	padding: 6px 10px;
-	font-size: 0.8em;
-	border-radius: 999px;
-	box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+	mask-image: linear-gradient(to bottom, black 85%, transparent);
 }
 
 .text {
@@ -1064,6 +1065,9 @@ const keymap = {
 		}
 
 		a[href^="/tags/"] {
+			font-weight: 500;
+			overflow-wrap: anywhere;
+			margin-inline-end: .18em;
 			display: inline-block;
 			max-width: 100%;
 			vertical-align: bottom;

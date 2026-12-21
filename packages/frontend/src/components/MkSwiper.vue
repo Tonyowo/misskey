@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@touchstart.passive="touchStart"
 	@touchmove.passive="touchMove"
 	@touchend.passive="touchEnd"
+	@touchcancel.passive="resetSwipe"
 >
 	<Transition
 		:class="[$style.transitionChildren, { [$style.swiping]: isSwipingForClass }]"
@@ -26,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 </template>
 <script lang="ts" setup>
-import { ref, useTemplateRef, computed, nextTick, watch } from 'vue';
+import { ref, useTemplateRef, computed, onBeforeUnmount, onDeactivated, watch } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import { isHorizontalSwipeSwiping as isSwiping } from '@/utility/touch.js';
 import { prefer } from '@/preferences.js';
@@ -43,151 +44,70 @@ const emit = defineEmits<{
 	(ev: 'swiped', newKey: string, direction: 'left' | 'right'): void;
 }>();
 
-const shouldAnimate = computed(() => prefer.r.enableHorizontalSwipe.value || prefer.r.animation.value);
-
-// ▼ しきい値 ▼ //
-
-// スワイプと判定される最小の距離
-const MIN_SWIPE_DISTANCE = 20;
-
-// スワイプ時の動作を発火する最小の距離
-const SWIPE_DISTANCE_THRESHOLD = 70;
-
-// スワイプできる最大の距離
-const MAX_SWIPE_DISTANCE = 120;
-
-// スワイプ方向を判定する角度の許容範囲（度数）
-const SWIPE_DIRECTION_ANGLE_THRESHOLD = 50;
-
-// ▲ しきい値 ▲ //
-
-let startScreenX: number | null = null;
-let startScreenY: number | null = null;
-
+const shouldAnimate = computed(() => prefer.r.animation.value);
 const currentTabIndex = computed(() => props.tabs.findIndex(tab => tab.key === tabModel.value));
-
 const pullDistance = ref(0);
 const isSwipingForClass = ref(false);
-let swipeAborted = false;
-let swipeDirectionLocked: 'horizontal' | 'vertical' | null = null;
+const EDGE = 24;
+let start: Touch | undefined;
+
+function resetSwipe() {
+	start = undefined;
+	if (isSwipingForClass.value) isSwiping.value = false;
+	isSwipingForClass.value = false;
+	pullDistance.value = 0;
+}
+
+onBeforeUnmount(resetSwipe);
+onDeactivated(resetSwipe);
 
 function touchStart(event: TouchEvent) {
-	if (!prefer.r.enableHorizontalSwipe.value) return;
+	resetSwipe();
+	if (!prefer.r.enableHorizontalSwipe.value || event.touches.length !== 1 || currentTabIndex.value < 0) return;
+	const point = event.touches[0];
+	// Let the browser own edge navigation and zoomed-page panning.
+	if (point.clientX < EDGE || point.clientX > window.innerWidth - EDGE || (window.visualViewport?.scale ?? 1) > 1) return;
+	if (event.target === rootEl.value || hasSomethingToDoWithXSwipe(event.target as HTMLElement)) return;
+	start = point;
+}
 
-	if (event.touches.length !== 1) return;
-
-	if (hasSomethingToDoWithXSwipe(event.target as HTMLElement)) return;
-
-	startScreenX = event.touches[0].screenX;
-	startScreenY = event.touches[0].screenY;
-	swipeDirectionLocked = null; // スワイプ方向をリセット
+function neighbour(dx: number) {
+	const tab = props.tabs[currentTabIndex.value + (dx > 0 ? -1 : 1)];
+	return tab && !tab.onClick ? tab : null;
 }
 
 function touchMove(event: TouchEvent) {
-	if (!prefer.r.enableHorizontalSwipe.value) return;
-
-	if (event.touches.length !== 1) return;
-
-	if (startScreenX == null || startScreenY == null) return;
-
-	if (swipeAborted) return;
-
-	if (hasSomethingToDoWithXSwipe(event.target as HTMLElement)) return;
-
-	let distanceX = event.touches[0].screenX - startScreenX;
-	let distanceY = event.touches[0].screenY - startScreenY;
-
-	// スワイプ方向をロック
-	if (!swipeDirectionLocked) {
-		const angle = Math.abs(Math.atan2(distanceY, distanceX) * (180 / Math.PI));
-		if (angle > 90 - SWIPE_DIRECTION_ANGLE_THRESHOLD && angle < 90 + SWIPE_DIRECTION_ANGLE_THRESHOLD) {
-			swipeDirectionLocked = 'vertical';
-		} else {
-			swipeDirectionLocked = 'horizontal';
-		}
+	if (!start) return;
+	if (event.touches.length !== 1) return resetSwipe();
+	const dx = event.touches[0].clientX - start.clientX;
+	const dy = event.touches[0].clientY - start.clientY;
+	if (!isSwipingForClass.value) {
+		if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
+		if (Math.abs(dx) < Math.abs(dy) * 1.4 || !neighbour(dx)) return resetSwipe();
+		isSwiping.value = true;
+		isSwipingForClass.value = true;
 	}
-
-	// 縦方向のスワイプの場合は中断
-	if (swipeDirectionLocked === 'vertical') {
-		swipeAborted = true;
-		pullDistance.value = 0;
-		isSwiping.value = false;
-		window.setTimeout(() => {
-			isSwipingForClass.value = false;
-		}, 400);
-		return;
-	}
-
-	if (Math.abs(distanceX) < MIN_SWIPE_DISTANCE) return;
-	if (Math.abs(distanceX) > MAX_SWIPE_DISTANCE) return;
-
-	if (currentTabIndex.value === 0 || props.tabs[currentTabIndex.value - 1].onClick) {
-		distanceX = Math.min(distanceX, 0);
-	}
-	if (currentTabIndex.value === props.tabs.length - 1 || props.tabs[currentTabIndex.value + 1].onClick) {
-		distanceX = Math.max(distanceX, 0);
-	}
-	if (distanceX === 0) return;
-
-	isSwiping.value = true;
-	isSwipingForClass.value = true;
-	nextTick(() => {
-		// グリッチを控えるため、1.5px以上の差がないと更新しない
-		if (Math.abs(distanceX - pullDistance.value) < 1.5) return;
-		pullDistance.value = distanceX;
-	});
+	pullDistance.value = neighbour(dx) ? Math.max(-120, Math.min(120, dx)) : 0;
 }
 
 function touchEnd(event: TouchEvent) {
-	if (swipeAborted) {
-		swipeAborted = false;
-		return;
-	}
-
-	if (!prefer.r.enableHorizontalSwipe.value) return;
-
-	if (event.touches.length !== 0) return;
-
-	if (startScreenX == null) return;
-
-	if (!isSwiping.value) return;
-
-	if (hasSomethingToDoWithXSwipe(event.target as HTMLElement)) return;
-
-	const distance = event.changedTouches[0].screenX - startScreenX;
-
-	if (Math.abs(distance) > SWIPE_DISTANCE_THRESHOLD) {
-		if (distance > 0) {
-			if (props.tabs[currentTabIndex.value - 1] && !props.tabs[currentTabIndex.value - 1].onClick) {
-				tabModel.value = props.tabs[currentTabIndex.value - 1].key;
-				emit('swiped', props.tabs[currentTabIndex.value - 1].key, 'right');
-			}
-		} else {
-			if (props.tabs[currentTabIndex.value + 1] && !props.tabs[currentTabIndex.value + 1].onClick) {
-				tabModel.value = props.tabs[currentTabIndex.value + 1].key;
-				emit('swiped', props.tabs[currentTabIndex.value + 1].key, 'left');
-			}
-		}
-	}
-
-	pullDistance.value = 0;
-	isSwiping.value = false;
-	window.setTimeout(() => {
-		isSwipingForClass.value = false;
-	}, 400);
-
-	swipeDirectionLocked = null; // スワイプ方向をリセット
+	if (!start || !isSwipingForClass.value || event.touches.length || !prefer.r.enableHorizontalSwipe.value) return resetSwipe();
+	const dx = event.changedTouches[0].clientX - start.clientX;
+	const dy = event.changedTouches[0].clientY - start.clientY;
+	const tab = neighbour(dx);
+	resetSwipe();
+	if (!tab || Math.abs(dx) < Math.min(70, window.innerWidth * 0.18) || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+	tabModel.value = tab.key;
+	emit('swiped', tab.key, dx > 0 ? 'right' : 'left');
 }
 
-/** 横スワイプに関与する可能性のある要素を調べる */
 function hasSomethingToDoWithXSwipe(el: HTMLElement) {
-	if (['INPUT', 'TEXTAREA'].includes(el.tagName)) return true;
+	if (el.matches('input, textarea, select, video, audio, [role="slider"], [data-no-swipe]')) return true;
 	if (el.isContentEditable) return true;
-	if (el.scrollWidth > el.clientWidth) return true;
 
 	const style = window.getComputedStyle(el);
 	if (['absolute', 'fixed', 'sticky'].includes(style.position)) return true;
-	if (['scroll', 'auto'].includes(style.overflowX)) return true;
+	if (['scroll', 'auto'].includes(style.overflowX) && el.scrollWidth > el.clientWidth) return true;
 	if (style.touchAction === 'pan-x') return true;
 
 	if (el.parentElement && el.parentElement !== rootEl.value) {
@@ -200,6 +120,7 @@ function hasSomethingToDoWithXSwipe(el: HTMLElement) {
 const transitionName = ref<'swipeAnimationLeft' | 'swipeAnimationRight' | undefined>(undefined);
 
 watch(tabModel, (newTab, oldTab) => {
+	resetSwipe();
 	const newIndex = props.tabs.findIndex(tab => tab.key === newTab);
 	const oldIndex = props.tabs.findIndex(tab => tab.key === oldTab);
 
@@ -208,10 +129,6 @@ watch(tabModel, (newTab, oldTab) => {
 	} else {
 		transitionName.value = 'swipeAnimationRight';
 	}
-
-	window.setTimeout(() => {
-		transitionName.value = undefined;
-	}, 400);
 });
 </script>
 
@@ -228,10 +145,14 @@ watch(tabModel, (newTab, oldTab) => {
 	transform: translateX(var(--swipe));
 }
 
+.enableAnimation .transitionChildren:not(.swiping) {
+	transition: transform .18s ease-out;
+}
+
 .enableAnimation .transitionChildren {
 	&.swipeAnimation_enterActive,
 	&.swipeAnimation_leaveActive {
-		transition: transform .3s cubic-bezier(0.65, 0.05, 0.36, 1);
+		transition: transform .24s cubic-bezier(.22, .61, .36, 1);
 	}
 
 	&.swipeAnimationRight_leaveTo,
@@ -243,9 +164,5 @@ watch(tabModel, (newTab, oldTab) => {
 	&.swipeAnimationLeft_leaveTo {
 		transform: translateX(calc(-100% - 24px));
 	}
-}
-
-.swiping {
-	transition: transform .2s ease-out;
 }
 </style>

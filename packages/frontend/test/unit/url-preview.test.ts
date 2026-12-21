@@ -3,13 +3,40 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import * as mfm from 'mfm-js';
 import { describe, test, assert, afterEach } from 'vitest';
 import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import { hasInlinePreview } from '@/utility/extract-url-from-mfm.js';
+import { extractUrlFromMfm, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
+
+describe('standalone note links', () => {
+	const link = 'https://example.org/a';
+	const ready = new Set([link]);
+
+	test('keeps the original MFM and hides exact repeated lines only with a ready card', () => {
+		const original = '正文\n\n#电影 #游戏\n' + link + '\n' + link;
+		const nodes = mfm.parse(original);
+		assert.strictEqual(withoutPreviewLines(nodes, new Set()), nodes);
+		assert.equal(mfm.toString(withoutPreviewLines(nodes, ready)), '正文\n\n#电影 #游戏');
+		assert.equal(mfm.toString(nodes), original);
+		assert.deepEqual(withoutPreviewLines(mfm.parse(link), ready), []);
+		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse('前文\n' + link + '\n后文'), ready)), '前文\n后文');
+	});
+
+	test.each(['来源 ' + link, link + ' 说明', '#电影 ' + link, link + ' #电影', '[电影](' + link + ')', '> ' + link, link + '#chapter', link + '?review=2', '`' + link + '`'])('keeps context in %s', text => {
+		const nodes = mfm.parse(text);
+		assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
+	});
+
+	test('groups fragments for preview requests but keeps separate query destinations', () => {
+		const nodes = mfm.parse([link, link + '#part', link + '?review=1', link + '?review=2'].join('\n'));
+		assert.deepEqual(extractUrlFromMfm(nodes), [link, link + '?review=1', link + '?review=2']);
+		assert.include(mfm.toString(withoutPreviewLines(nodes, ready)), '#part');
+	});
+});
 
 describe('MkUrlPreview', () => {
 	test('only suppresses hover for matching cards within the same note', () => {
@@ -24,7 +51,7 @@ describe('MkUrlPreview', () => {
 		assert.isFalse(hasInlinePreview(link, 'https://example.org/a'));
 	});
 
-	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200): Promise<RenderResult> => {
+	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200, compact = false): Promise<RenderResult> => {
 		if (!summary.player) {
 			summary.player = {
 				url: null,
@@ -45,7 +72,7 @@ describe('MkUrlPreview', () => {
 		});
 
 		const result = render(MkUrlPreview, {
-			props: { url: summary.url! },
+			props: { url: summary.url!, compact },
 			global: { directives, components },
 		});
 
@@ -103,6 +130,25 @@ describe('MkUrlPreview', () => {
 		assert.equal(container.querySelector('footer')?.textContent, 'Example');
 		assert.notExists(container.querySelector('article > p'));
 		assert.exists(container.querySelector('img[src="/logo"]'));
+	});
+
+	test('does not present a verification challenge as an article', async () => {
+		const view = await renderPreviewBy({ url: 'https://example.org/', title: '验证码_哔哩哔哩' });
+		assert.equal(view.container.querySelector('h1')?.textContent, 'example.org');
+		assert.isUndefined(view.emitted('available'));
+	});
+
+	test('keeps the original host and destination on compact preview failure', async () => {
+		const url = 'https://example.org/page?detail=1';
+		const view = await renderPreviewBy({ url }, 503, true);
+		assert.equal(view.container.textContent?.trim(), 'example.org');
+		assert.equal(view.container.querySelector('a')?.getAttribute('href'), url);
+		assert.isUndefined(view.emitted('available'));
+	});
+
+	test('reports a usable title only for a ready preview', async () => {
+		const view = await renderPreviewBy({ url: 'https://example.org/page', title: 'Example story' }, 200, true);
+		assert.deepEqual(view.emitted('available'), [[true]]);
 	});
 
 	test('respects disabled previews without fetching a fallback icon', async () => {

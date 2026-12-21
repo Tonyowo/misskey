@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onActivated, onDeactivated, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { maybeMakeRelative } from '@@/js/url.js';
@@ -114,6 +114,8 @@ const props = withDefaults(defineProps<{
 	showActions: true,
 });
 
+const emit = defineEmits<{ available: [value: boolean] }>();
+let disposed = false;
 const MOBILE_THRESHOLD = 500;
 const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
 
@@ -237,15 +239,17 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 		return null;
 	})
 	.then((info: SummalyResult | null) => {
-		if (!info || info.url == null) {
+		if (disposed) return;
+		if (!info || info.url == null || /^(?:验证码|安全验证|人机验证|just a moment\.{3}|access denied)(?:$|[_ |—-])/iu.test(info.title?.trim() ?? '')) {
 			fetching.value = false;
-			autoExpandTweet();
+			if (!disabled.value) autoExpandTweet();
 			return;
 		}
 
 		fetching.value = false;
 
 		summalyResult.value = info;
+		if (articleTitle.value && !info.sensitive && !player.value.url && !tweetId.value) emit('available', true);
 
 		if (!info.sensitive) {
 			autoExpandTweet();
@@ -287,7 +291,9 @@ function openPlayer(): void {
 
 window.addEventListener('message', adjustTweetHeight);
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+	disposed = true;
+	emit('available', false);
 	window.removeEventListener('message', adjustTweetHeight);
 });
 </script>
@@ -346,7 +352,7 @@ onUnmounted(() => {
 	display: block;
 	font-size: 14px;
 	box-shadow: 0 0 0 1px var(--MI_THEME-divider);
-	border-radius: 8px;
+	border-radius: 12px;
 	overflow: clip;
 	text-align: left;
 
@@ -381,7 +387,7 @@ onUnmounted(() => {
 				text-overflow: ellipsis;
 			}
 
-			&:not(:has(> .text)) .title {
+			.title {
 				display: -webkit-box;
 				-webkit-box-orient: vertical;
 				-webkit-line-clamp: 2;
@@ -501,6 +507,11 @@ onUnmounted(() => {
 }
 
 @container (max-width: 400px) {
+	.link.compact > .body:has(> .text) .title {
+		display: block;
+		white-space: nowrap;
+	}
+
 	.link {
 		--preview-size: 84px;
 		font-size: 12px;

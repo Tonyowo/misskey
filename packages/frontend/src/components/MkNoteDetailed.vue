@@ -93,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
 					<MkA v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 					<Mfm
-						v-if="appearNote.text"
+						v-if="appearNote.text && parsed?.length"
 						:parsedNodes="parsed"
 						:text="appearNote.text"
 						:author="appearNote.user"
@@ -124,10 +124,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:emojiUrls="appearNote.emojis"
 						:class="$style.poll"
 					/>
-					<div v-if="urls?.length && !prefer.r.dataSaver.value.disableUrlPreview" data-inline-previews>
-						<template v-for="(link, index) in urls" :key="link">
-							<MkWorkCard v-if="index < 3 && workPath(link)" :path="workPath(link)" :data-preview-url="link"/>
-							<MkUrlPreview v-else-if="isEnabledUrlPreview && !workPath(link)" :url="link" :compact="true" :detail="true" style="margin-top: 6px;"/>
+					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
+						<template v-for="{ link, path } in previews" :key="link">
+							<MkWorkCard v-if="path" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
+							<MkUrlPreview v-else :url="link" compact detail style="margin-top: 8px;" @available="previewReady(link, $event)"/>
 						</template>
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote"><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
@@ -319,7 +319,6 @@ import { parseEpisode } from '@/utility/watchlist.js';
 import { userPage } from '@@/js/user.js';
 import { shareNote } from '@/utility/share-url.js';
 import { notePage } from '@@/js/note.js';
-import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
@@ -339,7 +338,6 @@ import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import MkWorkCard from '@/components/MkWorkCard.vue';
-import { workPath } from '@/utility/work-path.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -386,7 +384,7 @@ const {
 	canRenote,
 	isMyRenote,
 	parsed,
-	urls,
+	previews, previewReady,
 	showTicker,
 
 	// 関数群
@@ -1072,7 +1070,15 @@ const keymap = {
 		margin: -4px -12px -4px 0;
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
-	.noteContent { line-height: 1.7; color: var(--home-ink, var(--MI_THEME-fg)); }
+	.noteContent {
+		line-height: 1.7;
+		color: var(--home-ink, var(--MI_THEME-fg));
+		a[href^="/tags/"] {
+			font-weight: 500;
+			overflow-wrap: anywhere;
+			margin-inline-end: .18em;
+		}
+	}
 	.gallery {
 		margin-top: 12px;
 	}

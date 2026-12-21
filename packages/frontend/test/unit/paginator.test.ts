@@ -5,7 +5,7 @@
 
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
-import { computed, ref } from 'vue';
+import { computed, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import type { DirectiveBinding } from 'vue';
 import type { MisskeyEntity } from '@/utility/paginator.js';
 import MkPagination from '@/components/MkPagination.vue';
@@ -237,5 +237,46 @@ test('automatic updates respect writing, modal overlays and visible expanded pos
 	} finally {
 		visibleModals.value = 0;
 		root.remove();
+	}
+});
+
+test('a brief live timeline visit skips duplicate requests but recovers on reconnect and long absences', async () => {
+	const { useLiveFeed } = await import('@/composables/use-live-feed.js');
+	const feed = new Paginator('notes/local-timeline', {});
+	feed.fetching.value = false;
+	const fetch = vi.spyOn(feed, 'fetchNewer').mockResolvedValue(undefined);
+	const stream = { state: 'connected', on: vi.fn(), off: vi.fn() };
+	const shown = ref(true);
+	const timeline = defineComponent({
+		setup() {
+			const root = ref<HTMLElement | null>(null);
+			useLiveFeed(root, feed, stream as unknown as Parameters<typeof useLiveFeed>[2], 10000);
+			return () => h('div', { ref: root });
+		},
+	});
+	const toggle = async () => {
+		shown.value = !shown.value;
+		await nextTick();
+	};
+	vi.useFakeTimers();
+	try {
+		render(defineComponent({ setup: () => () => h(KeepAlive, () => shown.value ? h(timeline) : null) }));
+		await toggle();
+		await toggle();
+		await vi.advanceTimersByTimeAsync(500);
+		expect(fetch).not.toHaveBeenCalled();
+		await toggle();
+		stream.on.mock.calls[0][1]();
+		await toggle();
+		await vi.advanceTimersByTimeAsync(500);
+		expect(fetch).toHaveBeenCalledTimes(1);
+		await toggle();
+		await vi.advanceTimersByTimeAsync(11000);
+		await toggle();
+		await vi.advanceTimersByTimeAsync(500);
+		expect(fetch).toHaveBeenCalledTimes(2);
+	} finally {
+		cleanup();
+		vi.useRealTimers();
 	}
 });

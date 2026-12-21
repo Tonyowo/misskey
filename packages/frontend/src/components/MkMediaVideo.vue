@@ -6,12 +6,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	ref="playerEl"
-	tabindex="0"
 	:class="[
 		$style.root,
+		cover && $style.tile,
 		(video.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive,
 	]"
 	@contextmenu.stop="onContextmenu"
+	@keydown.shift.f10.stop.prevent="showMenu"
 >
 	<button v-if="hide" :class="$style.hidden" @click="reveal">
 		<div :class="$style.hiddenTextWrapper">
@@ -29,12 +30,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			loading="lazy"
 			decoding="async"
 			:alt="video.comment ?? undefined"
+			@load="measurePoster"
 		/>
 		<video
 			v-else
 			:class="$style.video"
 			:alt="video.comment"
 			preload="metadata"
+			playsinline
+			@loadedmetadata="measurePoster"
 		>
 			<source :src="video.url">
 		</video>
@@ -43,8 +47,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-player-play"></i>
 			</div>
 		</div>
-		<button :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="showMenu"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
-		<button :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
@@ -62,14 +64,23 @@ import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file
 
 const props = defineProps<{
 	video: Misskey.entities.DriveFile;
+	cover?: boolean;
 }>();
 
 const emit = defineEmits<{
+	(event: 'ratio', value: number): void;
 	(event: 'mediaClick', ev: PointerEvent | KeyboardEvent): void;
 }>();
 
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss
 const hide = ref(shouldHideFileByDefault(props.video));
+
+function measurePoster(event: Event) {
+	const el = event.currentTarget as HTMLImageElement | HTMLVideoElement;
+	const width = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth;
+	const height = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight;
+	if (!props.cover && width && height) emit('ratio', width / height);
+}
 
 async function reveal() {
 	if (!(await canRevealFile(props.video))) {
@@ -79,7 +90,7 @@ async function reveal() {
 	hide.value = false;
 }
 
-function showMenu(ev: PointerEvent) {
+function showMenu(ev: KeyboardEvent) {
 	os.popupMenu(getFileMenu(props.video, (newHide) => { hide.value = newHide; }), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 }
 
@@ -98,8 +109,9 @@ defineExpose<MediaComponentExposes>({
 	position: relative;
 	overflow: clip;
 
-	&:focus-visible {
-		outline: none;
+	.videoRoot:focus-visible {
+		outline: 2px solid var(--MI_THEME-accent);
+		outline-offset: -3px;
 	}
 
 	&:hover {
@@ -184,28 +196,8 @@ defineExpose<MediaComponentExposes>({
 	transition: scale 100ms ease;
 }
 
-.menu {
-	display: block;
-	position: absolute;
-	background-color: rgba(0, 0, 0, 0.3);
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
-	color: #fff;
-	font-size: 0.8em;
-	width: 28px;
-	height: 28px;
-	text-align: center;
-}
-
-.menuBottom {
-	border-radius: 8px 0 8px 0;
-	bottom: 0;
-	right: 0;
-}
-
-.menuTop {
-	border-radius: 0 8px 0 8px;
-	top: 0;
-	right: 0;
+.tile {
+	.video { object-fit: cover; }
+	.playIcon { width: 36px; height: 36px; font-size: 1em; }
 }
 </style>

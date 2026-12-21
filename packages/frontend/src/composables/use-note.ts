@@ -21,7 +21,9 @@ import * as os from '@/os.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { essayBody } from '@/utility/work-essay.js';
-import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
+import { workPath } from '@/utility/work-path.js';
+import { isEnabledUrlPreview } from '@/utility/url-preview.js';
+import { extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
@@ -175,9 +177,26 @@ export function useNote(
 	const displayText = computed(() => props.workEssayFooter && appearNote.text
 		? essayBody(appearNote.text, props.workEssayFooter) || appearNote.text
 		: appearNote.text);
-	const parsed = computed(() => displayText.value ? mfm.parse(displayText.value) : null);
-	const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
-	const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? [], false));
+	const originalNodes = computed(() => displayText.value ? mfm.parse(displayText.value) : null);
+	const previews = computed(() => {
+		if (!originalNodes.value || prefer.r.dataSaver.value.disableUrlPreview) return [];
+		return extractUrlFromMfm(originalNodes.value)
+			.filter(link => appearNote.renote?.url !== link && appearNote.renote?.uri !== link)
+			.map(link => ({ link, path: workPath(link) }))
+			.filter(card => card.path || isEnabledUrlPreview.value)
+			.slice(0, 3);
+	});
+	const ready = reactive(new Set<string>());
+
+	function previewReady(link: string, available: boolean) {
+		if (available) ready.add(link);
+		else ready.delete(link);
+	}
+
+	const parsed = computed(() => originalNodes.value ? withoutPreviewLines(originalNodes.value, ready) : null);
+	// A dense paragraph can fill a phone screen well before the default 500 characters.
+	// MkNote measures these candidates and folds only overflowing text.
+	const isLong = computed(() => appearNote.cw == null && ((displayText.value?.length ?? 0) > 200 || shouldCollapsed(appearNote, [], false)));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
 	const canRenote = (!appearNote.channel || appearNote.channel.allowRenoteToExternal) && (['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && !appearNote.audienceOwnerId && appearNote.userId === $i?.id));
 	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
@@ -495,7 +514,7 @@ export function useNote(
 		isMyRenote,
 		displayText,
 		parsed,
-		urls,
+		previews, previewReady,
 		isLong,
 		showTicker,
 		canRenote,

@@ -32,6 +32,7 @@ export function useLiveFeed(root: Readonly<Ref<HTMLElement | null>>, feed: IPagi
 	let timer: number | undefined;
 	let pending = false;
 	let frame = 0;
+	let pausedAt = 0;
 
 	function release() {
 		const el = root.value;
@@ -100,10 +101,17 @@ export function useLiveFeed(root: Readonly<Ref<HTMLElement | null>>, feed: IPagi
 	onActivated(() => {
 		if (active.value) return;
 		active.value = true;
-		resume();
+		// A kept-alive timeline stays subscribed while a detail page is open.
+		// Brief visits need no extra request unless a recovery was missed.
+		if (stream?.state === 'connected' && !pending && !feed.error.value && !feed.fetchNewerFailed.value && performance.now() - pausedAt < interval) {
+			schedule();
+		} else {
+			resume();
+		}
 	});
 
 	function pause() {
+		pausedAt = performance.now();
 		active.value = false;
 		window.clearTimeout(timer);
 		timer = undefined;

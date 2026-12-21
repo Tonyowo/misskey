@@ -6,11 +6,17 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { visibleScrollAnchor } from '@/composables/use-scroll-position-keeper.js';
 import { $i } from '@/i.js';
 import { mainRouter, useRouter } from '@/router.js';
 
-// The normal scroll keeper handles live KeepAlive pages. On a cold reload we
-// only have the history entry, so wait for the list and late image layout.
+type Position = { key: string; index: number; id: string; nextId?: string; top: number };
+
+// The footer pushes a new entry and tab switches replace the current one.
+// Keep only two anchors in memory, never posts or a cross-account history.
+const timelines = new Map<string, Position>();
+
+// Cold pages need to wait for the list and late image layout.
 export function useReadingPosition(
 	root: Ref<HTMLElement | null>,
 	scope: () => string | undefined,
@@ -26,12 +32,18 @@ export function useReadingPosition(
 		const scroller = getScrollContainer(content);
 		if (!scroller) return;
 		const container = scroller;
-		const key = JSON.stringify([$i?.id, router.getCurrentFullPath(), scope()]);
-		const saved = window.history.state?.communityPosition;
+		const path = router.getCurrentFullPath();
+		const tab = scope();
+		const key = JSON.stringify([$i?.id, path, tab]);
+		const timeline = $i && (tab === 'local' || tab === 'home') && ['/', '/#local', '/#home'].includes(path) ? tab : null;
+		const memoryKey = JSON.stringify([$i?.id, tab]);
+		const previous = timeline ? timelines.get(timeline) : undefined;
+		const entry = window.history.state?.communityPosition;
+		const saved = entry?.key === key ? entry : previous?.key === memoryKey ? previous : undefined;
 		const entries = () => [...content.querySelectorAll<HTMLElement>('[data-scroll-anchor]')];
 		const current = () => content.isConnected && router.getCurrentFullPath() === window.location.pathname + window.location.search + window.location.hash
-			&& key === JSON.stringify([$i?.id, router.getCurrentFullPath(), scope()]);
-		let restoring = saved?.key === key && Number.isSafeInteger(saved.index) && saved.index >= 0 && Number.isFinite(saved.top);
+			&& path === router.getCurrentFullPath() && tab === scope();
+		let restoring = saved != null && Number.isSafeInteger(saved.index) && saved.index >= 0 && Number.isFinite(saved.top);
 		let loading = false;
 		// Search pages can contain just 15 results. Budget by depth, with a hard
 		// ceiling even for stale history entries or an unavailable target.
@@ -42,6 +54,7 @@ export function useReadingPosition(
 		const checks: number[] = [];
 		const observer = new ResizeObserver(() => { void restore(); });
 		const stop = () => {
+			if (!restoring) return;
 			restoring = false;
 			for (const check of checks) window.clearTimeout(check);
 			observer.disconnect();
@@ -57,6 +70,10 @@ export function useReadingPosition(
 				// Swapping placeholders for real cards can shift the anchor without
 				// changing the outer box. Check again after layout and image decode.
 				if (!settling) {
+					if (saved === previous) {
+						// Give a fresh footer entry its own reload/back position.
+						writeHistory({ ...window.history.state, communityPosition: { ...saved, key } });
+					}
 					settling = true;
 					for (const delay of [80, 300, 900, 2000]) {
 						checks.push(window.setTimeout(() => { void restore(); }, delay));
@@ -91,15 +108,26 @@ export function useReadingPosition(
 			window.clearTimeout(timer);
 			if (restoring || !current()) return;
 			const bounds = container.getBoundingClientRect();
-			const list = entries();
-			const index = list.findLastIndex(el => el.offsetHeight && el.getBoundingClientRect().top <= bounds.top + bounds.height / 2);
+			const list = container.scrollTop > 0 ? entries() : [];
+			const visible = list.length ? visibleScrollAnchor(content, bounds) : null;
+			const index = visible ? list.indexOf(visible) : list.findLastIndex(el => el.offsetHeight && el.getBoundingClientRect().top <= bounds.top + bounds.height / 2);
 			const anchor = list[index];
 			const state = { ...window.history.state };
-			if (anchor && container.scrollTop > 0) {
-				state.communityPosition = { key, index, id: anchor.dataset.scrollAnchor, nextId: list[index + 1]?.dataset.scrollAnchor, top: anchor.getBoundingClientRect().top - bounds.top };
+			if (anchor?.dataset.scrollAnchor) {
+				const position = { key, index, id: anchor.dataset.scrollAnchor, nextId: list[index + 1]?.dataset.scrollAnchor, top: anchor.getBoundingClientRect().top - bounds.top };
+				if (timeline) timelines.set(timeline, { ...position, key: memoryKey });
+				const old = state.communityPosition;
+				if (old?.key === key && old.id === position.id && old.index === index && old.top === position.top && old.nextId === position.nextId) return;
+				state.communityPosition = position;
 			} else {
+				if (timeline) timelines.delete(timeline);
+				if (!state.communityPosition) return;
 				delete state.communityPosition;
 			}
+			writeHistory(state);
+		}
+
+		function writeHistory(state: unknown) {
 			try {
 				window.history.replaceState(state, '');
 			} catch {
@@ -118,15 +146,28 @@ export function useReadingPosition(
 		const events = new AbortController();
 		const options = { signal: events.signal, passive: true };
 		container.addEventListener('scroll', delayed, options);
-		router.on('same', stop);
-		for (const event of ['pointerdown', 'wheel', 'keydown']) container.addEventListener(event, stop, options);
-		container.addEventListener('pointerdown', capture, options);
+		const reset = () => {
+			stop();
+			if (timeline) timelines.delete(timeline);
+			if (window.history.state?.communityPosition?.key === key) {
+				const state = { ...window.history.state };
+				delete state.communityPosition;
+				writeHistory(state);
+			}
+		};
+		router.on('same', reset);
+		for (const event of ['wheel', 'keydown']) container.addEventListener(event, stop, options);
+		// Bottom navigation and tab controls are outside the scroll pane.
+		window.document.addEventListener('pointerdown', event => {
+			if (event.target instanceof Node && container.contains(event.target)) stop();
+			capture();
+		}, { ...options, capture: true });
 		window.addEventListener('pagehide', capture, options);
-		const timeout = window.setTimeout(stop, remaining > 8 ? 20000 : 6000);
+		const timeout = restoring ? window.setTimeout(stop, remaining > 8 ? 20000 : 6000) : undefined;
 		if (restoring) observer.observe(content);
 		detach = () => {
 			stop();
-			router.off('same', stop);
+			router.off('same', reset);
 			events.abort();
 			window.clearTimeout(timeout);
 			window.clearTimeout(settledCapture);

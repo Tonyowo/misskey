@@ -410,14 +410,9 @@ onUnmounted(() => {
 });
 
 function reloadTimeline() {
-	return new Promise<void>((res) => {
-		recentReplies.value.clear();
-		adInsertionCounter = 0;
-
-		paginator.reload().then(() => {
-			res();
-		});
-	});
+	recentReplies.value.clear();
+	adInsertionCounter = 0;
+	return paginator.reload();
 }
 
 defineExpose({
