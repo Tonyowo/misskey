@@ -120,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</div>
 						<button v-if="isLong" ref="foldButton" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
-							<span v-if="collapsed" aria-hidden="true">……</span>{{ collapsed ? i18n.ts._communityContent.expandText : i18n.ts._kuping.collapseDetails }}
+							{{ collapsed ? i18n.ts._communityContent.expandText : i18n.ts._kuping.collapseDetails }}
 						</button>
 					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0" data-note-click-ignore :class="$style.media">
@@ -466,7 +466,8 @@ watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folde
 			bottom = row;
 		}
 		// Snap a full line to a glyph boundary before covering its remaining text.
-		const available = bounds.width - button.getBoundingClientRect().width;
+		const width = button.getBoundingClientRect().width;
+		const available = bounds.width - width;
 		if (bottom && right > available && available > 0) {
 			const x = bounds.left + available;
 			const y = bounds.top + line * (bottom - .5);
@@ -492,7 +493,7 @@ watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folde
 				break;
 			}
 		}
-		foldStyle.value = bottom ? { '--fold-height': (line * bottom) + 'px', '--fold-end': right + 'px' } : {};
+		foldStyle.value = bottom ? { '--fold-height': (line * bottom) + 'px', '--fold-end': right + 'px', '--fold-width': width + 'px' } : {};
 	});
 	observer.observe(body);
 	if (button && folded) observer.observe(button);
@@ -948,11 +949,8 @@ const keymap = {
 	line-height: inherit;
 	min-height: 32px;
 	font-weight: 500;
-
-	span {
-		color: var(--MI_THEME-fg);
-		margin-inline-end: .25em;
-	}
+	text-decoration: none;
+	background: transparent;
 }
 
 .folded {
@@ -966,7 +964,7 @@ const keymap = {
 		bottom: 0;
 		min-height: 1lh;
 		width: max-content;
-		background: var(--MI_THEME-panel);
+		padding-inline-start: .4em;
 		cursor: pointer;
 		translate: clamp(0px, var(--fold-end, 100cqi), calc(100cqi - 100%));
 
@@ -976,20 +974,18 @@ const keymap = {
 			inset: 0 0 -8px;
 		}
 
-		&::before {
-			content: '';
-			position: absolute;
-			inset-inline-start: 100%;
-			width: 100cqi;
-			inset-block: 0;
-			background: inherit;
-		}
-
 		&:dir(rtl) { translate: calc(100% - 100cqi); }
 	}
 }
 
 .contentCollapsed {
+	// Clip only the last line so the transparent control follows every card state.
+	--cut: min(var(--fold-end, 100%), calc(100% - var(--fold-width, 5em)));
+	--last: calc(100% - 1lh);
+	clip-path: polygon(0 0, 100% 0, 100% var(--last), var(--cut) var(--last), var(--cut) 100%, 0 100%);
+	&:dir(rtl) {
+		clip-path: polygon(0 0, 100% 0, 100% 100%, var(--fold-width, 5em) 100%, var(--fold-width, 5em) var(--last), 0 var(--last));
+	}
 	max-height: var(--fold-height, 8lh);
 	overflow: clip;
 }

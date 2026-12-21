@@ -3730,7 +3730,7 @@ export const customLocaleOverrides = {
 			noReports: '还没有提交过举报',
 		},
 		_communityContent: {
-			expandText: '展开',
+			expandText: '展开全文',
 			chat: '聊天',
 			pin: '置顶会话（本机）',
 			unpin: '取消置顶',
@@ -6178,7 +6178,7 @@ export const customLocaleOverrides = {
 			noReports: '還沒有提交過檢舉',
 		},
 		_communityContent: {
-			expandText: '展開',
+			expandText: '展開全文',
 			chat: '聊天',
 			pin: '置頂會話（本機）',
 			unpin: '取消置頂',

@@ -82,7 +82,7 @@ function next() {
 		min-width: 44px;
 		gap: 3px;
 		border-radius: var(--MI-radius);
-		&:hover { background: var(--MI_THEME-buttonHoverBg); }
+		&:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: -3px; }
 	}
 	.title {
 		flex: 1;
