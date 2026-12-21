@@ -26,6 +26,8 @@ html {
 }
 
 #splashIcon,
+#splashEtch,
+#splashLens,
 #splash:not(.withNote)::before,
 #splash:not(.withNote)::after {
 	position: absolute;
@@ -76,6 +78,24 @@ html {
 			splashRipple 3.6s ease-in-out 1.81s infinite;
 	}
 
+	#splash:not(.withNote) > #splashEtch {
+		background: linear-gradient(165deg, #559cd450, #367eae42 50%, #76b0d75e);
+		--etch-ink: color-mix(in srgb, var(--MI_THEME-accent, #0672b5) 60%, var(--MI_THEME-fg, #243647));
+		background: linear-gradient(165deg,
+			color-mix(in srgb, var(--etch-ink) 30%, transparent),
+			color-mix(in srgb, var(--etch-ink) 23%, transparent) 50%,
+			color-mix(in srgb, var(--etch-ink) 29%, transparent));
+		mask: var(--splash-letters, linear-gradient(transparent, transparent)) center / contain no-repeat;
+	}
+
+	/* Only a narrow band below the waterline refracts the fixed lettering. */
+	#splash:not(.withNote) > #splashLens {
+		z-index: 1;
+		background: var(--splash-image) center / contain no-repeat;
+		mask: linear-gradient(transparent 47%, black 50%, black 51.2%, transparent 55.5%) 0 0 / 100% 200% no-repeat;
+		animation: splashFill 1.45s linear both, splashLens 1.45s linear both;
+	}
+
 	/* The two air pockets settle into the original highlight at (37,32) and (26,40) on the 160px icon. */
 	#splash:not(.withNote) > #splashSpinner {
 		display: block;
@@ -117,6 +137,18 @@ html {
 		left: 14.75%;
 		animation-name: splashPearl;
 	}
+}
+
+@keyframes splashLens {
+	0% { opacity: 0; mask-position: 0 4%; }
+	21%, 80%, 100% { opacity: 0; }
+	25%, 72% { opacity: .9; }
+	25% { mask-position: 0 31%; background-position: -1.3px .6px; }
+	37.5% { mask-position: 0 42%; background-position: 1.35px .7px; }
+	50% { mask-position: 0 52%; background-position: 0 .6px; }
+	62.5% { mask-position: 0 63%; background-position: -1.35px .7px; }
+	75% { mask-position: 0 74%; background-position: 1px .6px; }
+	100% { mask-position: 0 98%; }
 }
 
 @keyframes splashGlass {

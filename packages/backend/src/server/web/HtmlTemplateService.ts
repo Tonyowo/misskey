@@ -110,7 +110,7 @@ export class HtmlTemplateService {
 			embedBootCss,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/splash-v4.css'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/splash-v5.css'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.css'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.config.rootDir, 'packages/backend/assets/misc/error.js'), 'utf-8').catch(() => ''),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
@@ -147,7 +147,17 @@ export class HtmlTemplateService {
 			const icon = await sharp(resolve(this.frontendViteBuilt, 'wowcool.png'))
 				.webp({ lossless: true }).toBuffer().catch(() => null);
 			if (icon) this.splashIcon = `data:image/webp;base64,${icon.toString('base64')}`;
-			this.frontendBootloaderCss = `#splash{--splash-image:url(${this.splashIcon})}\n` + bootCss + '\n' + errorCss;
+			// Only the white lettering has red in the blue mark. Exclude the upper glass highlight.
+			const letters = icon && await sharp(icon).resize(160, 160).ensureAlpha().raw().toBuffer().then(pixels => {
+				for (let i = 0; i < pixels.length; i += 4) {
+					const row = Math.floor(i / (160 * 4));
+					pixels[i + 3] = row >= 45 && row < 115 ? Math.round(pixels[i] * pixels[i + 3] / 255) : 0;
+					pixels.fill(255, i, i + 3);
+				}
+				return sharp(pixels, { raw: { width: 160, height: 160, channels: 4 } }).webp({ lossless: true }).toBuffer();
+			}).catch(() => null);
+			const mask = letters ? `url(data:image/webp;base64,${letters.toString('base64')})` : 'linear-gradient(transparent, transparent)';
+			this.frontendBootloaderCss = `#splash{--splash-image:url(${this.splashIcon});--splash-letters:${mask}}\n` + bootCss + '\n' + errorCss;
 		}
 
 		if (embedFeViteManifest != null) {
