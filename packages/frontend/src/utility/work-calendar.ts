@@ -19,10 +19,17 @@ export function calendarWeek(today: string, offset: number) {
 }
 
 export function calendarEvents(items: CalendarItem[], days?: string[]) {
+	const seen = new Set<string>();
 	return items.flatMap(item => [
 		{ day: item.releaseDate, kind: 'release' as const, n: 0, item },
 		{ day: item.episodeDay, kind: 'episode' as const, n: item.episodes, item },
 		{ day: item.nextEpisodeDate, kind: 'plan' as const, n: item.episodes + 1, item },
 		...item.schedule.filter(ep => !days || days.includes(ep.day)).map(ep => ({ ...ep, kind: 'plan' as const, item })),
-	]).filter(event => event.day && (!days || days.includes(event.day))).sort((a, b) => a.day.localeCompare(b.day));
+	]).filter(event => {
+		if (!event.day || (days && !days.includes(event.day))) return false;
+		const key = [event.item.id, event.kind, event.day, event.n].join(':');
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	}).sort((a, b) => a.day.localeCompare(b.day));
 }

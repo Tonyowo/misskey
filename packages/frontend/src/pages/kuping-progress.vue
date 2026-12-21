@@ -13,15 +13,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-else-if="!ready"/>
 	<template v-else>
 		<div v-if="game && choices.length" :class="$style.platforms">
-			<button v-for="item in choices" :key="item" class="_button" :aria-pressed="platform === item" :disabled="editing" @click="platform = item">{{ item || kp.mediaPlatform }}</button>
+			<button v-for="item in choices" :key="item" class="_button" :aria-pressed="platform === item" :disabled="busy" @click="selectPlatform(item)">{{ item || kp.mediaPlatform }}</button>
 		</div>
 		<form v-if="editing" @submit.prevent="save">
-			<label>{{ game ? kp.mediaPlayHours : kp.mediaLogVolume }}<input v-model="draft.amount" type="number" min="0" max="99999" :step="game ? 0.1 : 1" :disabled="busy"/></label>
+			<label>{{ game ? kp.mediaPlayHours : kp.mediaLogVolume }}<input v-model="draft.amount" type="number" inputmode="decimal" min="0" max="99999" :step="game ? 0.1 : 1" :disabled="busy"/></label>
 			<label v-if="game">{{ kp.mediaLogDate }}<input v-model="draft.date" type="date" :max="today" :disabled="busy"/></label>
+			<div v-if="game" :class="$style.quick">
+				<button v-for="amount in [0.5, 1, 2]" :key="amount" type="button" class="_button" :disabled="busy || Number(draft.amount) + amount > 99999" @click="addHours(amount)">+{{ amount }} h</button>
+				<button type="button" class="_button" :disabled="busy || draft.date === today" @click="draft.date = today">{{ i18n.ts.today }}</button>
+			</div>
 			<label>{{ kp.mediaLogChapter }}<input v-model="draft.chapter" maxlength="80" :disabled="busy"/></label>
 			<div class="_buttons">
-				<button class="_button" type="button" :disabled="busy" @click="editing = false">{{ i18n.ts.cancel }}</button>
-				<button class="_button" type="submit" :disabled="busy">{{ i18n.ts.save }}</button>
+				<button class="_button" type="button" :disabled="busy" @click="cancel">{{ i18n.ts.cancel }}</button>
+				<button class="_button" type="submit" :disabled="busy || !dirty">{{ i18n.ts.save }}</button>
 			</div>
 		</form>
 		<div v-else :class="$style.value">
@@ -35,17 +39,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onActivated, onDeactivated, ref, shallowRef } from 'vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { journalDate, addPlayHours } from '@/utility/work-journal.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ workId: string; game: boolean; platforms: string[] }>();
+const props = defineProps<{ startEditing?: boolean; workId: string; game: boolean; platforms: string[] }>();
 const kp = i18n.ts._kuping;
 const fmt = i18n.tsx._kuping;
 const domain = 'wowcool.kuping.progress';
 const scope = ['client', 'community', 'readingPlayLog', props.workId.replaceAll('-', '_')];
-const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+const today = ref(journalDate());
 const entries = shallowRef<Record<string, unknown>>({});
 const ready = ref(false);
 const failed = ref(false);
@@ -64,30 +69,57 @@ const current = computed(() => {
 });
 const draft = ref({ ...current.value });
 
+const dirty = computed(() => draft.value.amount !== current.value.amount || draft.value.date !== current.value.date || draft.value.chapter !== current.value.chapter);
+
+function addHours(hours: number) {
+	draft.value.amount = addPlayHours(draft.value.amount, hours);
+	today.value = journalDate();
+	draft.value.date = today.value;
+}
+
+async function cancel() {
+	if (busy.value || (editing.value && dirty.value && (await os.confirm({ type: 'warning', text: kp.journalDiscard })).canceled)) return false;
+	editing.value = false;
+	return true;
+}
+
+async function selectPlatform(item: string) {
+	if (item === platform.value || busy.value) return;
+	const resume = editing.value;
+	if (resume && !await cancel()) return;
+	platform.value = item;
+	if (resume) begin();
+}
+
+defineExpose({ cancel });
+
 async function load() {
 	failed.value = false;
 	try {
 		entries.value = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope, domain }, undefined, AbortSignal.timeout(15000));
 		platform.value = choices.value.find(item => entries.value['p:' + item]) ?? choices.value[0] ?? '';
 		ready.value = true;
+		if (props.startEditing) begin();
 	} catch {
 		failed.value = true;
 	}
 }
 
 function begin() {
+	today.value = journalDate();
 	draft.value = { ...current.value };
 	editing.value = true;
 }
 
 async function save() {
-	if (busy.value) return;
+	if (busy.value || !dirty.value) return;
 	busy.value = true;
 	try {
-		const value = { ...draft.value };
+		const value = { ...draft.value, chapter: draft.value.chapter.trim() };
 		await misskeyApi('i/registry/set', { scope, domain, key: key.value, value }, undefined, AbortSignal.timeout(15000));
 		entries.value = { ...entries.value, [key.value]: value };
 		editing.value = false;
+		os.toast(i18n.ts.saved);
 	} catch {
 		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
 	} finally {
@@ -95,6 +127,15 @@ async function save() {
 	}
 }
 
+let returning = false;
+onDeactivated(() => returning = true);
+onActivated(() => {
+	if (returning && !editing.value && !busy.value) {
+		ready.value = false;
+		void load();
+	}
+	returning = false;
+});
 void load();
 </script>
 
@@ -102,13 +143,21 @@ void load();
 .panel {
 	padding: clamp(15px, 3vw, 21px);
 	overflow-wrap: anywhere;
-	header, .platforms, .value, form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+	header, .platforms, .value, form, .quick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 	header { justify-content: space-between; }
 	h2 { font-size: 1.1rem; margin: 0; }
 	i, button { color: var(--MI_THEME-accent); }
 	button { min-height: 40px; padding-inline: 12px; border-radius: 22px; font-size: 14px; }
 	button[aria-pressed=false] { color: inherit; }
 	header button, button[type=submit], button[aria-pressed=true] { background: var(--MI_THEME-accentedBg); }
+	.quick {
+		width: 100%;
+		gap: 6px;
+		button { flex: 1; min-height: 36px; padding: 0 6px; background: var(--MI_THEME-accentedBg); }
+	}
+	form > div:last-child { width: 100%; justify-content: end; }
+	form > label:last-of-type { flex-basis: 100%; }
+	button[type=submit]:enabled { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); }
 	.platforms { gap: 5px; margin-top: 8px; }
 	.value:not(:empty), form { margin-top: 12px; border-top: 1px solid var(--MI_THEME-divider); padding-top: 12px; }
 	small { color: var(--home-muted, var(--MI_THEME-fg)); display: block; margin-top: 10px; }

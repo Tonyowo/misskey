@@ -76,7 +76,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<small>{{ target === 'paused' || target === 'dropped' ? kp.journalPauseHint : target === 'doing' || target === 'done' ? kp.journalDateHint : kp.journalSelect }}</small>
 			</div>
-			<small v-if="filter === 'showcase'">{{ kp.journalProfileHint }}</small>
+			<div v-if="filter === 'showcase' && $i" :class="$style.line">
+				<small>{{ kp.journalProfileHint }}</small>
+				<MkA class="_link" :to="'/@' + $i.username">{{ i18n.ts._communityProfile.publicPage }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			</div>
 			<MkLoading v-if="loading && !result?.items.length"/>
 			<div v-else-if="result?.items.length" :class="$style.grid">
 				<article v-for="item in result.items" :key="item.work.id">
@@ -89,15 +92,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="item.work"/>
 						<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
 					</MkA>
-					<small class="_nowrap">{{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
+					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
-					<small v-else-if="item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
+					<small v-else-if="item.work.episodes && item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
+					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.mediaPlayLog" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.mediaPlayLog }}</button>
 					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
 						<i class="ti ti-pencil" aria-hidden="true"></i> {{ journalLabels(item.work.category, item.work.parent)[item.status] }}
 					</button>
 					<small v-else>{{ journalLabels(item.work.category, item.work.parent)[item.status] }}</small>
 				</article>
 			</div>
+			<p v-else-if="!failed && filter === 'showcase' && !query && !category">{{ kp.journalEmpty }} · <button class="_textButton" @click="filter = 'rated'">{{ kp.rated }}</button></p>
 			<p v-else-if="!failed && (query || category || filter !== 'all')">{{ kp.journalEmpty }} · <button class="_textButton" @click="reset">{{ i18n.ts.reset }}</button></p>
 			<p v-else-if="!failed">{{ kp.emptyShelf }} · <MkA class="_link" to="/works">{{ kp.explore }}</MkA></p>
 			<MkError v-if="failed" @retry="load(!!result?.items.length)"/>
@@ -105,28 +110,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 	</div>
 </PageWithHeader>
+<MkModalWindow v-if="game" ref="dialog" :width="460" :height="490" @click="closeGame" @esc="closeGame" @close="closeGame" @closed="activeGame = ''">
+	<template #header>{{ game.title }}</template>
+	<XProgress ref="log" :key="game.id" :workId="game.id" game startEditing :platforms="mediaProfile(game.mediaInfo ?? '').platforms"/>
+</MkModalWindow>
 </template>
 
 <script lang="ts" setup>
-import { catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
+import { catalogueName, catalogueCategories, catalogueCategory } from '@/utility/interest-directory.js';
 import * as os from '@/os.js';
 import { journalLabels, shelfStates } from '@/utility/work-journal.js';
 import { refreshProgress, watchlist, savingProgress, progressLoading, saveProgress, watchFailed } from '@/composables/use-watchlist.js';
 import { openJournal } from './kuping-journal.js';
-import { computed, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, useTemplateRef, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
+import { mediaProfile } from './kuping-media.js';
+import XProgress from './kuping-progress.vue';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;
+const router = useRouter();
 const keys = ['want', 'doing', 'done', 'rated'] as const;
-const filters = ['all', ...shelfStates, 'rated', 'showcase'] as const;
+const filters = ['all', 'paused', 'dropped', 'showcase'] as const;
+const props = defineProps<{ initialFilter?: string }>();
+const allFilters = [...keys, ...filters];
+const activeGame = ref('');
+const dialog = useTemplateRef('dialog');
+const log = useTemplateRef('log');
+
+async function closeGame() {
+	if (!log.value || await log.value.cancel()) dialog.value?.close();
+}
+
 const categories = computed(() => catalogueCategories(instance.interestCategories ?? []));
 const category = ref('');
 const query = ref('');
@@ -139,8 +163,12 @@ const target = ref<typeof shelfStates[number] | ''>('');
 const busy = ref(false);
 const labels = { all: i18n.ts.all, ...journalLabels(''), rated: kp.rated, showcase: kp.journalProfile };
 const filterLabels = computed(() => ({ ...labels, ...journalLabels(category.value) }));
-const filter = ref<typeof filters[number]>('all');
+const filter = ref<typeof allFilters[number]>('all');
+watch(() => props.initialFilter, id => {
+	filter.value = allFilters.find(key => key === id) ?? 'all';
+}, { immediate: true });
 const result = shallowRef<entities.WorksLibraryResponse>();
+const game = computed(() => result.value?.items.find(item => item.work.id === activeGame.value)?.work);
 const failed = ref(false);
 const loading = ref(false);
 let current: AbortController | undefined;
@@ -172,7 +200,10 @@ async function load(append = false) {
 	if (!append && result.value) result.value = { ...result.value, items, more: false };
 	try {
 		const page = await misskeyApi('works/library', { query: search.value, category: category.value, sort: sort.value, filter: filter.value, offset: items.length }, undefined, request.signal);
-		if (!request.signal.aborted) result.value = { ...page, items: [...items, ...page.items] };
+		if (!request.signal.aborted) {
+			const seen = new Set(items.map(item => item.work.id));
+			result.value = { ...page, items: [...items, ...page.items.filter(item => !seen.has(item.work.id))] };
+		}
 	} catch {
 		if (current === request) failed.value = true;
 	} finally {
@@ -185,6 +216,7 @@ async function load(append = false) {
 }
 
 function manage(active: boolean) {
+	activeGame.value = '';
 	managing.value = active;
 	selected.value = [];
 	target.value = '';
@@ -224,6 +256,11 @@ async function apply() {
 		busy.value = false;
 	}
 }
+
+watch(filter, value => {
+	if (router.currentRoute.value.path !== '/works/library' || value === (props.initialFilter ?? 'all')) return;
+	router.replace('/works/library', { query: value === 'all' ? {} : { filter: value } });
+});
 
 watch(query, (value, _, cleanup) => {
 	const timer = window.setTimeout(() => { search.value = value.trim(); }, 250);
@@ -317,19 +354,20 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	input { position: absolute; z-index: 1; right: 4px; top: 4px; width: 22px; height: 22px; accent-color: var(--MI_THEME-accent); }
 	&:has(:checked) > div { outline: 3px solid var(--MI_THEME-accent); }
 }
+.game { min-height: 32px; font-size: 12px; color: var(--MI_THEME-accent); text-align: left; }
 .edit { display: block; width: 100%; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 20px; margin-top: auto; min-height: 38px; font-size: 13px; }
-.grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type { margin-bottom: 7px; } }
+.grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type:not(:has(+ .game)) { margin-bottom: 7px; } }
 .avatar { width: 44px; height: 44px; flex: none; }
 .stats {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	border-top: 1px solid var(--MI_THEME-divider);
 	margin-top: 16px;
 	padding-top: 14px;
 	strong { font-size: 21px; }
-	button { min-height: 44px; }
-	button + button { border-left: 1px solid var(--MI_THEME-divider); }
-	[aria-pressed=true] { color: var(--MI_THEME-accent); }
+	button { min-height: 54px; border-radius: 10px; }
+	gap: 4px;
+	[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); small { color: inherit; } }
 }
 .tabs {
 	justify-content: safe center;
@@ -367,5 +405,11 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	.tools input { flex-basis: 100%; }
 	.line { gap: 4px; font-size: 13px; }
 	.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 9px; }
+}
+@media (max-width: 360px) {
+	.owner { gap: 7px; }
+	.owner button { padding-inline: 9px; }
+	.game i { display: none; }
+	.grid { gap: 14px 7px; }
 }
 </style>

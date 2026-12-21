@@ -33,11 +33,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="[feed.tabs, $style.filters]">
 					<button class="_button" :aria-pressed="!selected" @click="selected = ''">{{ kp.calendarWeek }}</button>
 					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
-					<button class="_button" :aria-pressed="selected === 'alerts'" @click="selected = 'alerts'">{{ kp.calendarAlerts }} · {{ unread.length }}</button>
+					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }} · {{ unread.length }}</button>
 				</div>
 				<small v-if="selected === 'alerts'">{{ kp.calendarHint }}</small>
 				<button v-if="selected === 'alerts' && unread.length" class="_textButton" :disabled="busy" @click="markAllRead">{{ kp.calendarRead }}</button>
-				<div v-if="!rows.length" :class="$style.empty">
+				<div v-if="preview" :class="$style.quiet">
+					<span>{{ kp.calendarQuiet }}</span>
+					<MkA class="_link" to="/works/library">{{ kp.library }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</div>
+				<div v-else-if="!rows.length" :class="$style.empty">
 					<i class="ti ti-calendar-event" aria-hidden="true"></i>
 					<p>{{ !items.length ? kp.calendarEmpty : selected === 'alerts' ? i18n.ts.noNotifications : selected ? kp.calendarDayEmpty : kp.calendarQuiet }}</p>
 					<button v-if="items.length && selected !== 'shelf'" class="_textButton" @click="selected = 'shelf'">{{ kp.calendarShelf }}</button>
@@ -45,6 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 			<section v-for="group in groups" :key="group.day" class="_panel" :class="$style.card">
+				<div v-if="preview" :class="$style.date">
+					<i class="ti ti-rss" aria-hidden="true"></i> {{ kp.calendarShelf }}
+					<button v-if="items.length > group.rows.length" class="_textButton" @click="selected = 'shelf'">{{ i18n.ts.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+				</div>
 				<div v-if="group.day" :class="$style.date">
 					<i class="ti ti-calendar-event" aria-hidden="true"></i>
 					<time :datetime="group.day">{{ dayLabel.format(new Date(group.day)) }}</time>
@@ -55,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>
 						<MkA :to="'/works/' + item.id"><strong>{{ item.title }}</strong></MkA>
 						<small>{{ label }}</small>
-						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
+						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking && item.episodes"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">
 							<button v-if="item.unread && selected === 'alerts'" class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
 							<button v-if="!planned && item.tracking && item.watched < item.episodes" class="_textButton" :disabled="progressLoading || savingProgress" @click="advance(item)">{{ fmt.calendarContinue({ n: item.watched + 1 }) }}</button>
@@ -75,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { catalogueName } from '@/utility/interest-directory.js';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { lang } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -94,7 +102,10 @@ const fmt = i18n.tsx._kuping;
 const { result, items, unread, failed, busy, read, toggle, markAllRead, load } = useWorkCalendar();
 const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });
 const props = defineProps<{ tab?: string }>();
-const selected = ref(props.tab === 'alerts' ? 'alerts' : '');
+const selected = ref('');
+watch(() => props.tab, tab => {
+	selected.value = tab === 'alerts' || tab === 'shelf' ? tab : '';
+}, { immediate: true });
 const week = ref(0);
 const days = computed(() => result.value ? calendarWeek(result.value.today, week.value) : []);
 const monthFormat = new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -106,9 +117,11 @@ const month = computed(() => {
 });
 const events = computed(() => calendarEvents(items.value, days.value));
 const scheduled = computed(() => new Set(events.value.map(event => event.day)));
+const preview = computed(() => !selected.value && week.value === 0 && !events.value.length && items.value.length > 0);
 const rows = computed(() => {
-	if (selected.value === 'alerts' || selected.value === 'shelf') {
-		return (selected.value === 'alerts' ? unread.value : items.value).map(item => {
+	if (preview.value || selected.value === 'alerts' || selected.value === 'shelf') {
+		const shelf = selected.value === 'alerts' ? unread.value : items.value;
+		return (preview.value ? shelf.slice(0, 3) : shelf).map(item => {
 			if (selected.value === 'alerts') return { item, day: '', key: item.id, planned: item.unread.includes('plan:'), label: unreadLabels(item) };
 			const dates = calendarEvents([item]);
 			const event = dates.find(e => e.day >= result.value!.today) ?? dates.at(-1);
@@ -190,13 +203,32 @@ definePage(() => ({ title: kp.calendarTitle, icon: 'ti ti-calendar-event' }));
 	button { font-size: 14px; padding-inline: 12px; border-radius: 22px; }
 	button[aria-pressed=true] { background: var(--MI_THEME-accentedBg); &::after { display: none; } }
 }
+.quiet {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	color: var(--home-muted, var(--MI_THEME-fg));
+	border-top: 1px solid var(--MI_THEME-divider);
+	margin-top: 12px;
+	padding-top: 12px;
+}
+@media (max-width: 480px) {
+	.filters.filters {
+		justify-content: space-between;
+		gap: 2px;
+		button { padding-inline: 5px; font-size: 13px; }
+	}
+	.nav { font-size: 14px; }
+}
 .date {
 	display: flex;
 	align-items: center;
 	font-weight: 600;
 	gap: 8px;
 	i { color: var(--MI_THEME-accent); }
-	span { margin-left: auto; font-size: 14px; }
+	span, button { margin-left: auto; font-size: 14px; }
 }
 .hint { padding-inline: 14px; color: var(--home-muted, var(--MI_THEME-fg)); }
 .row {

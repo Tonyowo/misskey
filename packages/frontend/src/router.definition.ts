@@ -287,6 +287,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/works/library',
+	query: { filter: 'initialFilter' },
 	component: page(() => import('@/pages/kuping-library.vue')),
 	loginRequired: true,
 }, {

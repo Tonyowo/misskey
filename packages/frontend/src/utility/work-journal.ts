@@ -39,3 +39,7 @@ export function changeJournalStatus(draft: ReturnType<typeof journalDraft>, stat
 export function journalDatesValid(start: string, finish: string, today: string) {
 	return start <= today && finish <= today && (!start || !finish || start <= finish);
 }
+
+export function addPlayHours(amount: number | '', hours: number) {
+	return Math.min(99999, Math.round((Math.max(0, Number(amount)) + hours) * 10) / 10);
+}

@@ -24,5 +24,7 @@ test('missing dates never generate events and scheduled episodes remain separate
 	expect(calendarEvents([planned]).map(row => row.kind)).toEqual(['release', 'episode', 'plan']);
 	const schedule = [{ day: '2026-12-20', n: 5 }, { day: '2026-12-20', n: 6 }];
 	expect(calendarEvents([{ ...planned, schedule }], ['2026-12-20']).map(row => row.n)).toEqual([5, 6]);
+	const overlap = { ...planned, schedule: [{ day: planned.nextEpisodeDate, n: 4 }, ...schedule] };
+	expect(calendarEvents([overlap]).filter(e => e.kind === 'plan').map(e => e.n)).toEqual([4, 5, 6]);
 	expect(planned.watched).toBe(2);
 });

@@ -5,7 +5,7 @@
 
 import { expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
-import { journalLabels, changeJournalStatus, journalDatesValid } from '@/utility/work-journal.js';
+import { addPlayHours, journalLabels, changeJournalStatus, journalDatesValid } from '@/utility/work-journal.js';
 import type { journalDraft } from '@/utility/work-journal.js';
 
 test('start, pause, completion and resuming preserve earlier dates and notes', () => {
@@ -33,4 +33,10 @@ test('journal actions match the medium, including subgenres and mixed shelves', 
 	expect(journalLabels('rpg', 'game')).toEqual(journalLabels('game'));
 	expect(journalLabels('game')).toMatchObject({ want: kp.playWant, doing: kp.playing, done: kp.played });
 	expect(journalLabels('')).toMatchObject({ want: kp.planned, doing: kp.activeShelf, done: kp.completed });
+});
+
+test('adding game time starts at zero and respects the log bounds', () => {
+	expect(addPlayHours('', 0.5)).toBe(0.5);
+	expect(addPlayHours(7.6, 1)).toBe(8.6);
+	expect(addPlayHours(99998.5, 2)).toBe(99999);
 });

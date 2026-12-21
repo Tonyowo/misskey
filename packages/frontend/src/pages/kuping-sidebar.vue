@@ -15,11 +15,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 	<section v-if="$i" class="_panel" :class="$style.panel">
 		<MkA v-if="path !== '/works/library'" to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		<MkA v-if="stats" to="/works/library" :class="$style.stats">
-			<span v-for="(label, key) in labels" :key="key"><strong>{{ stats[key] }}</strong>{{ label }}</span>
-		</MkA>
+		<div v-if="stats" :class="$style.stats">
+			<MkA v-for="(label, key) in labels" :key="key" :to="'/works/library?filter=' + key"><strong>{{ stats[key] }}</strong>{{ label }}</MkA>
+		</div>
 		<MkA v-if="path !== '/works/calendar'" to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		<MkA v-if="tracking.length" to="/explore#subscriptions" :class="$style.heading">
+		<MkA v-if="tracking.length" to="/works/calendar?tab=shelf" :class="$style.heading">
 			<i class="ti ti-rss" aria-hidden="true"></i>
 			<strong>{{ kp.track }}</strong>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -147,7 +147,7 @@ if ($i) refreshProgress();
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	text-align: center;
 	font-size: 12px;
-	span + span { border-inline-start: 1px solid var(--MI_THEME-divider); }
+	a + a { border-inline-start: 1px solid var(--MI_THEME-divider); }
 	strong { display: block; font-size: 20px; margin-bottom: 4px; }
 }
 .ranked {
