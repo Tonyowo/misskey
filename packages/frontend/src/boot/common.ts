@@ -350,13 +350,26 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 function removeSplash() {
 	const splash = window.document.getElementById('splash');
-	if (splash) {
+	if (!splash) return;
+
+	function dismiss() {
+		if (!splash) return;
 		splash.style.opacity = '0';
 		splash.style.pointerEvents = 'none';
-
-		// transitionendイベントが発火しない場合があるため
-		window.setTimeout(() => {
-			splash.remove();
-		}, 1000);
+		window.setTimeout(() => splash.remove(), 500);
 	}
+
+	// Only wait for the remaining rebound. Never hold up a slow boot or a note preview.
+	const rebound = splash.querySelector('#splashIcon')?.getAnimations?.()
+		.find(animation => 'animationName' in animation && animation.animationName === 'splashSettle');
+	if (!rebound || splash.classList.contains('withNote')) {
+		dismiss();
+		return;
+	}
+
+	const fallback = window.setTimeout(dismiss, 2000);
+	void rebound.finished.catch(() => {}).then(() => {
+		window.clearTimeout(fallback);
+		dismiss();
+	});
 }

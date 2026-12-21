@@ -22,7 +22,7 @@ html {
 	cursor: wait;
 	background-color: var(--MI_THEME-bg);
 	opacity: 1;
-	transition: opacity 0.5s ease;
+	transition: opacity 0.22s ease;
 }
 
 #splashIcon,
@@ -48,62 +48,79 @@ html {
 }
 
 /* The silhouette, wave crest and finished lettering share one cached image. */
-@media (prefers-reduced-motion: no-preference) {
-	@supports (clip-path: polygon(0 0, 100% 0, 100% 100%)) and ((mask-image: none) or (-webkit-mask-image: none)) {
-		#splash:not(.withNote)::before,
-		#splash:not(.withNote)::after {
-			content: linear-gradient(transparent, transparent);
-			-webkit-mask: url(/vite/wowcool.png) center / contain no-repeat;
-			mask: url(/vite/wowcool.png) center / contain no-repeat;
-			background: rgba(0, 144, 255, 0.16);
-		}
-
-		#splash:not(.withNote)::after {
-			background: #65cfff;
-			animation: splashFill 1.45s linear -55ms both;
-		}
-
-		#splashIcon {
-			animation: splashFill 1.45s linear both, splashSettle 360ms ease-in-out 1.45s;
-		}
-
-		/* The two air pockets settle into the original highlight at (37,32) and (26,40) on the 160px icon. */
-		#splash:not(.withNote) > #splashSpinner {
-			display: block;
-			position: absolute;
-			inset: 0;
-			margin: auto;
-			width: var(--splash-size);
-			height: var(--splash-size);
-			z-index: 2;
-			pointer-events: none;
-		}
-
-		#splash:not(.withNote) > #splashSpinner > .spinner {
-			display: none;
-		}
-
-		#splash:not(.withNote) > #splashSpinner::before,
-		#splash:not(.withNote) > #splashSpinner::after {
-			content: linear-gradient(transparent, transparent);
-			position: absolute;
-			border-radius: 50%;
-			background: radial-gradient(circle at 32% 25%, white 9%, #ffffff75 28%, #ffffff6b 45%, white 70%);
-			width: 5%;
-			height: 5%;
-			top: 17.5%;
-			left: 20.6%;
-			animation: splashAir 1.45s linear both;
-		}
-
-		#splash:not(.withNote) > #splashSpinner::after {
-			width: 3%;
-			height: 3%;
-			top: 23.5%;
-			left: 14.75%;
-			animation-name: splashPearl;
-		}
+@supports (clip-path: polygon(0 0, 100% 0, 100% 100%)) and ((mask-image: none) or (-webkit-mask-image: none)) {
+	#splash:not(.withNote)::before,
+	#splash:not(.withNote)::after {
+		content: linear-gradient(transparent, transparent);
+		-webkit-mask: url(/vite/wowcool.png) center / contain no-repeat;
+		mask: url(/vite/wowcool.png) center / contain no-repeat;
 	}
+
+	/* A hollow rim follows the same alpha contour as the water. */
+	#splash:not(.withNote)::before {
+		width: calc(var(--splash-size) * 1.065);
+		height: calc(var(--splash-size) * 1.065);
+		background: linear-gradient(135deg, #4bbaff 9%, #edffff 28%, #64bdf6 43%, #bdeaff 59%, #399ceb 79%, #d5faff);
+		mask: url(/vite/wowcool.png) center / contain no-repeat, url(/vite/wowcool.png) center / 94% no-repeat;
+		mask-composite: exclude;
+		animation: splashGlass 1.81s both;
+	}
+
+	#splash:not(.withNote)::after {
+		background: #65cfff;
+		animation: splashFill 1.45s linear -55ms both;
+	}
+
+	#splashIcon {
+		animation: splashFill 1.45s linear both, splashSettle 360ms ease-in-out 1.45s;
+	}
+
+	/* The two air pockets settle into the original highlight at (37,32) and (26,40) on the 160px icon. */
+	#splash:not(.withNote) > #splashSpinner {
+		display: block;
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: var(--splash-size);
+		height: var(--splash-size);
+		z-index: 2;
+		mask: url(/vite/wowcool.png) center / contain no-repeat;
+		background:
+			linear-gradient(120deg, transparent 19%, #fff6 21%, #fff1 25%, transparent 26%),
+			radial-gradient(ellipse at 48% 46%, #5cc7ff0a 35%, #6fcaff33 50%, #c8f5ff88 59%, #47adff88 68%);
+		animation: splashGlass 1.81s both;
+		pointer-events: none;
+	}
+
+	#splash:not(.withNote) > #splashSpinner > .spinner {
+		display: none;
+	}
+
+	#splash:not(.withNote) > #splashSpinner::before,
+	#splash:not(.withNote) > #splashSpinner::after {
+		content: linear-gradient(transparent, transparent);
+		position: absolute;
+		border-radius: 50%;
+		background: radial-gradient(circle at 32% 25%, white 9%, #ffffff75 28%, #ffffff6b 45%, white 70%);
+		width: 5%;
+		height: 5%;
+		top: 17.5%;
+		left: 20.6%;
+		animation: splashAir 1.45s linear both;
+	}
+
+	#splash:not(.withNote) > #splashSpinner::after {
+		width: 3%;
+		height: 3%;
+		top: 23.5%;
+		left: 14.75%;
+		animation-name: splashPearl;
+	}
+}
+
+@keyframes splashGlass {
+	0%, 76% { opacity: 1; }
+	100% { opacity: 0; }
 }
 
 @keyframes splashFill {
@@ -139,11 +156,6 @@ html {
 	70% { transform: translate(-85%, 660%); }
 	82% { opacity: 1; transform: scale(.8); }
 	86%, 100% { opacity: 0; transform: scale(.7); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-	#splash { transition: none; }
-	#splash.withNote .spinner.fg { animation: none; }
 }
 
 #splashSpinner > .spinner {
