@@ -3,10 +3,21 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { i18n } from '@/i18n.js';
+import { catalogueCategory } from './interest-directory.js';
 import type { entities } from 'misskey-js';
 
 export type JournalEntry = entities.WorksLibraryResponse['items'][number];
 export const shelfStates = ['want', 'doing', 'done', 'paused', 'dropped'] as const;
+
+export function journalLabels(category: string, parent?: string) {
+	const kp = i18n.ts._kuping;
+	const media = catalogueCategory(category, parent);
+	const shared = { paused: kp.paused, dropped: kp.dropped, none: kp.noState };
+	if (media === 'game') return { ...shared, want: kp.playWant, doing: kp.playing, done: kp.played };
+	if (media) return { ...shared, want: kp.want, doing: kp.doing, done: kp.done };
+	return { ...shared, want: kp.planned, doing: kp.activeShelf, done: kp.completed };
+}
 
 export function journalDate() {
 	return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);

@@ -42,8 +42,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<strong>{{ kp.myScore }}</strong>
 				<button v-if="draft.score" class="_button _link" type="button" @click="draft.score = 0">{{ kp.clearScore }}</button>
 			</div>
-			<blockquote v-if="draft.version !== entry.version && (entry.review !== draft.review || entry.score !== draft.score)">
-				{{ entry.score || '—' }} · {{ entry.review }}
+			<blockquote v-if="draft.version !== entry.version && (entry.review || entry.score) && (entry.review !== draft.review || entry.score !== draft.score)">
+				<template v-if="entry.score">★ {{ entry.score.toFixed(1) }}</template>
+				<template v-if="entry.score && entry.review"> · </template>{{ entry.review }}
 			</blockquote>
 			<div role="radiogroup" :aria-label="kp.myScore" :class="$style.picker">
 				<label v-for="n in 10" :key="n">
@@ -124,6 +125,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
+import { journalLabels } from '@/utility/work-journal.js';
 import { url } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -151,12 +153,14 @@ const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following
 const states = ['want', 'doing', 'done'] as const;
 const labels = computed(() => {
 	switch (props.work.category) {
-		case 'game': return [kp.playWant, kp.playing, kp.played];
 		case 'music': return [kp.listenWant, kp.listening, kp.listened];
 		case 'book':
 		case 'novel':
 		case 'manga': return [kp.readWant, kp.reading, kp.finished];
-		default: return [kp.want, kp.doing, kp.done];
+		default: {
+			const labels = journalLabels(props.work.category, props.work.parent);
+			return states.map(state => labels[state]);
+		}
 	}
 });
 const workId = props.work.id;
@@ -210,6 +214,10 @@ async function loadHistory() {
 }
 
 async function load() {
+	await refreshRatings(false);
+}
+
+async function refreshRatings(returningToWork: boolean) {
 	request?.abort();
 	const current = new AbortController();
 	request = current;
@@ -221,15 +229,23 @@ async function load() {
 			$i ? misskeyApi('works/library', { workId }, undefined, current.signal) : null,
 		]);
 		if (current !== request) return;
-		summary.value = ratings;
+		const mine = library?.items[0];
+		const unchanged = (mine?.version ?? null) === entry.value.version;
+		if (returningToWork && unchanged && summary.value && sort.value !== 'following') {
+			summary.value = { ...ratings, reviews: summary.value.reviews, more: summary.value.more };
+		} else {
+			summary.value = ratings;
+		}
+		if (!unchanged) history.value = [];
 		if (scoreChanged) {
 			changedWorkScore.value = { id: workId, count: ratings.count, average: ratings.average };
 			scoreChanged = false;
 		}
-		const mine = library?.items[0];
 		hasMemo.value = !!mine?.memo;
 		entry.value = mine ? { workId, status: mine.status, version: mine.version, score: mine.score, review: mine.review, spoiler: mine.spoiler, showcase: mine.showcase } : empty;
-		failed.value = stale.value = false;
+		failed.value = false;
+		// Never silently rebase an unsaved review onto a newer record.
+		stale.value = returningToWork && editing.value && (stale.value || !unchanged);
 		if (focus && !located) {
 			await nextTick();
 			target.value?.scrollIntoView({ block: 'center' });
@@ -289,7 +305,7 @@ async function edit() {
 }
 
 async function submit() {
-	if (length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
+	if (stale.value || length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
 	if (entry.value.review && !draft.value.review.trim() && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
 	await save({ ...entry.value, score: draft.value.score, review: draft.value.review.trim(), spoiler: draft.value.spoiler, showcase: !!draft.value.showcase }, true, share.value);
 }
@@ -337,26 +353,25 @@ onDeactivated(() => {
 onActivated(() => {
 	active.value = true;
 	if (returning && loading.value) {
-		void load();
+		void refreshRatings(true);
 	} else if ($i && returning) {
-		if (returnToFriends.value && sort.value === 'following') void showFriends();
-		else void changeSort(sort.value, true);
+		if (!busy.value) {
+			const scroll = returnToFriends.value && sort.value === 'following';
+			void refreshRatings(true).then(() => {
+				if (scroll && active.value) thread.value?.scrollIntoView({ block: 'start' });
+			});
+		}
 	}
 	returnToFriends.value = false;
 	returning = false;
 });
 
-async function changeSort(key: typeof sort.value, refresh = false) {
-	if ((!refresh && sort.value === key && key !== 'following') || busy.value || loading.value) return;
+async function changeSort(key: typeof sort.value) {
+	if ((sort.value === key && key !== 'following') || busy.value || loading.value) return;
 	busy.value = true;
 	try {
 		const result = await misskeyApi('works/ratings', { workId, sort: key, ...location });
-		// Preserve expanded discussions and pagination outside the filtered view.
-		if (refresh && key !== 'following' && summary.value) {
-			summary.value = { ...result, reviews: summary.value.reviews, more: summary.value.more };
-		} else {
-			summary.value = result;
-		}
+		summary.value = result;
 		sort.value = key;
 	} catch {
 		os.alert({ type: 'error', text: i18n.ts.error });

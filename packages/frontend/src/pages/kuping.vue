@@ -129,7 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XEssays v-if="!featured && !category && !text.trim()"/>
 		<section class="_panel" :class="$style.section">
 			<div :class="$style.heading">
-				<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : kp.all }} <small v-if="category && !text.trim() && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
+				<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : selectedName || kp.all }} <small v-if="category && !text.trim() && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
 				<MkA v-if="!spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div v-if="featured && works.length" :class="$style.selections">
@@ -213,6 +213,7 @@ function selectedCategory(id?: string) {
 }
 
 const category = ref(selectedCategory(props.initialCategory));
+const selectedName = computed(() => categories.value.find(row => row.id === category.value)?.name);
 const rankingPath = computed(() => '/works/ranking' + (category.value ? '?category=' + encodeURIComponent(category.value) : ''));
 const hotPath = computed(() => rankingPath.value + (category.value ? '&' : '?') + 'board=hot');
 const text = ref(props.query?.slice(0, 120) ?? '');

@@ -4,7 +4,8 @@
  */
 
 import { expect, test } from 'vitest';
-import { changeJournalStatus, journalDatesValid } from '@/utility/work-journal.js';
+import { i18n } from '@/i18n.js';
+import { journalLabels, changeJournalStatus, journalDatesValid } from '@/utility/work-journal.js';
 import type { journalDraft } from '@/utility/work-journal.js';
 
 test('start, pause, completion and resuming preserve earlier dates and notes', () => {
@@ -22,4 +23,14 @@ test('dates are optional and ordered through today', () => {
 	expect(journalDatesValid('2024-12-31', '2025-01-01', '2025-01-01')).toBe(true);
 	expect(journalDatesValid('2025-01-01', '2024-12-31', '2025-01-01')).toBe(false);
 	expect(journalDatesValid('', '2025-01-02', '2025-01-01')).toBe(false);
+});
+
+test('journal actions match the medium, including subgenres and mixed shelves', () => {
+	const kp = i18n.ts._kuping;
+	for (const category of ['film', 'tv', 'anime']) {
+		expect(journalLabels(category, 'screen')).toMatchObject({ want: kp.want, doing: kp.doing, done: kp.done });
+	}
+	expect(journalLabels('rpg', 'game')).toEqual(journalLabels('game'));
+	expect(journalLabels('game')).toMatchObject({ want: kp.playWant, doing: kp.playing, done: kp.played });
+	expect(journalLabels('')).toMatchObject({ want: kp.planned, doing: kp.activeShelf, done: kp.completed });
 });

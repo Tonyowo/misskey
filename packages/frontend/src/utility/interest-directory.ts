@@ -96,8 +96,12 @@ export function starterCategories(): Category[] {
 // Keep the complete ti-* names above so the production icon subset includes every choice.
 const catalogueIds = ['film', 'tv', 'anime', 'game'] as const;
 
+export function catalogueCategory(id: string, parent?: string) {
+	return catalogueIds.find(category => category === id) ?? catalogueIds.find(category => category === parent);
+}
+
 export function catalogueName(id: string, fallback: string, parent?: string) {
-	const key = catalogueIds.find(category => category === id) ?? catalogueIds.find(category => category === parent);
+	const key = catalogueCategory(id, parent);
 	return key ? i18n.ts._starterInterest[key] : fallback;
 }
 
