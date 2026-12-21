@@ -17913,6 +17913,38 @@ export interface Locale extends ILocale {
     };
     "_communityRelations": {
         /**
+         * フォロワーから削除
+         */
+        "removeFollower": string;
+        /**
+         * 相手のフォローを解除します。あなたからのフォローは変更されません。
+         */
+        "removeConfirm": string;
+        /**
+         * 現在、新たにリモートユーザーをフォローできません。双方のフォローがなくなると連絡もできなくなります。
+         */
+        "limitedWarning": string;
+        /**
+         * フォロワーのみ
+         */
+        "onlyFans": string;
+        /**
+         * リストの公開範囲
+         */
+        "visibility": string;
+        /**
+         * リストと人数の公開範囲をそれぞれ設定できます。管理者とモデレーターは確認できます。
+         */
+        "scopeHint": string;
+        /**
+         * お互いにフォローしているユーザー
+         */
+        "mutualHint": string;
+        /**
+         * 連絡
+         */
+        "contact": string;
+        /**
          * 表示名、ユーザー名、ドメインで検索
          */
         "search": string;

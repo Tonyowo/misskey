@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #default="{ items }">
 				<div>
 					<XRelationRow v-for="req in items" :key="req.id" :user="displayUser(req)">
-						<button v-if="tab === 'list'" class="_button" :class="$style.reject" :disabled="pending.has(req.id)" :aria-label="i18n.ts.reject + ' @' + req.follower.username" @click="handle(req, 'reject')">
+						<button v-if="tab === 'list'" class="_button" :class="$style.reject" :disabled="pending.has(req.id)" :aria-label="i18n.ts.reject + ' @' + acct(req.follower)" @click="handle(req, 'reject')">
 							<i class="ti ti-x" aria-hidden="true"></i>
 						</button>
 						<button class="_button" :class="$style.action" :disabled="pending.has(req.id)" @click="handle(req, tab === 'list' ? 'accept' : 'cancel')">
@@ -37,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import type { entities } from 'misskey-js';
+import { acct } from '@@/js/user.js';
 import { invalidateRelationships, useRelationshipRefresh } from './user/relationship-cache.js';
 import frame from './library/library.module.scss';
 import XRelationTabs from './user/relation-tabs.vue';
@@ -66,7 +67,7 @@ function displayUser(req: Request) {
 async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 	if (pending.value.has(req.id)) return;
 	const user = displayUser(req);
-	const name = user.name || user.username;
+	const name = '@' + acct(user);
 	const source = paginator.value;
 	pending.value.add(req.id);
 	try {
@@ -80,7 +81,7 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 		await os.apiWithDialog(`following/requests/${action}`, { userId: user.id });
 		invalidateRelationships();
 		source.removeItem(req.id);
-		if (source !== paginator.value || !source.items.value.length) await paginator.value.reload();
+		if (source === paginator.value && !source.items.value.length) await source.reload();
 	} catch {
 		// apiWithDialog displays the error. Keep the request available for retry.
 	} finally {

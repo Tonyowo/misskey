@@ -129,7 +129,10 @@ async function onClick() {
 		if (isFollowing.value) {
 			const { canceled } = await os.confirm({
 				type: 'warning',
-				text: i18n.tsx.unfollowConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
+				title: '@' + acct(props.user),
+				text: i18n.tsx.unfollowConfirm({ name: props.user.name || props.user.username })
+					+ (props.user.host && instance.federation === 'none' ? '\n' + i18n.ts._communityRelations.limitedWarning : ''),
+				okText: i18n.ts.unfollow,
 			});
 
 			if (canceled) {

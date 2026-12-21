@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.row" :data-scroll-anchor="user.id">
 	<MkA v-user-preview="user.id" :class="$style.person" :to="userPage(user)">
-		<MkAvatar :user="user" :class="$style.avatar"/>
+		<MkAvatar :link="false" :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user"/></strong>
 			<small dir="ltr">@{{ acct(user) }}</small>
@@ -31,7 +31,16 @@ defineProps<{ user: entities.UserLite }>();
 	min-height: 74px;
 }
 
-.row { border-bottom: 1px solid var(--MI_THEME-divider); }
+.row {
+	gap: 6px;
+	padding-block: 4px;
+	&:not(:last-child) { border-bottom: 1px solid var(--MI_THEME-divider); }
+}
+
+@media (max-width: 480px) {
+	.person { gap: 8px; }
+	.row { gap: 2px; }
+}
 
 .person {
 	flex: 1;

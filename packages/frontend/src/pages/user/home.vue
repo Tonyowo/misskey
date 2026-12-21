@@ -11,9 +11,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="profile _gaps">
 					<MkAccountMoved v-if="user.movedTo" :movedTo="user.movedTo"/>
 					<MkRemoteCaution v-if="user.host != null" :limited="user.canFederate" :href="user.url ?? user.uri!"/>
-					<button v-if="user.canFederate && !user.isBlocking && !user.isBlocked" class="_textButton" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
-						<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityViewing.contact }}
-					</button>
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
 
 					<div :key="user.id" class="main _panel" :class="card.card">
@@ -26,7 +23,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<button class="_button" :class="card.action" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 								<MkA v-if="$i?.id === user.id" to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
 								<template v-else>
-									<MkA v-if="canChat" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
+										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
+									</button>
+									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
 									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
 								</template>
 							</div>
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="card.name">
 							<MkUserName :user="user" :nowrap="false"/>
 							<small v-if="$i && $i.id !== user.id && user.isFollowed && !user.isFollowing">{{ i18n.ts.followsYou }}</small>
-							<MkAcct :class="card.acct" :user="user"/>
+							<MkAcct dir="ltr" :class="card.acct" :user="user"/>
 						</div>
 						<div v-if="user.host == null && user.isStaff" :class="$style.verification">
 							<strong>{{ i18n.ts._accountVerification.official }}</strong> · {{ i18n.ts._team.title }}

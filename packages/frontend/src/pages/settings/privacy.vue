@@ -19,11 +19,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="autoAcceptFollowed" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
+			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
 			<SearchMarker :keywords="['following', 'visibility', i18n.ts.followingVisibility]">
 				<label :class="ui.field">
 					<SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel>
 					<select v-model="followingVisibility" :disabled="busy">
-						<option v-for="option in followingVisibilityDef" :key="option.value" :value="option.value">{{ option.label }}</option>
+						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
 					</select>
 				</label>
 			</SearchMarker>
@@ -31,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<label :class="ui.field">
 					<SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel>
 					<select v-model="followersVisibility" :disabled="busy">
-						<option v-for="option in followersVisibilityDef" :key="option.value" :value="option.value">{{ option.label }}</option>
+						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
 					</select>
 				</label>
 			</SearchMarker>
@@ -255,6 +256,7 @@ import FormSection from '@/components/form/section.vue';
 import { changedSettings } from '@/utility/changed-settings.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { invalidateRelationships } from '../user/relationship-cache.js';
 import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { definePage } from '@/page.js';
@@ -325,6 +327,9 @@ onBeforeUnmount(() => {
 	}
 });
 
+let approvalQueue = Promise.resolve();
+const approvalVersions = new Map<FollowApprovalSetting['key'], number>();
+
 function saveFollowApproval(setting: FollowApprovalSetting) {
 	window.clearTimeout(followApprovalSaveTimers.get(setting.key));
 	followApprovalSaveTimers.delete(setting.key);
@@ -332,14 +337,18 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	if (setting.mode === 'custom' && seconds == null) {
 		return;
 	}
-	misskeyApi('i/update', {
-		[setting.key]: setting.mode === 'default' ? null : setting.mode === 'disabled' ? 0 : seconds,
-	}).catch(err => {
-		os.alert({
-			type: 'error',
-			title: i18n.ts.error,
-			text: err.code === 'RATE_LIMIT_EXCEEDED' ? i18n.ts.cannotPerformTemporaryDescription : err.message,
-		});
+	const value = setting.mode === 'default' ? null : setting.mode === 'disabled' ? 0 : seconds;
+	const key = setting.key;
+	const version = (approvalVersions.get(key) ?? 0) + 1;
+	approvalVersions.set(key, version);
+	approvalQueue = approvalQueue.then(async () => {
+		await os.apiWithDialog('i/update', { [key]: value });
+		$i[key] = value;
+	}).catch(() => {
+		if (approvalVersions.get(key) !== version || followApprovalSaveTimers.has(key)) return;
+		const saved = $i[key];
+		setting.mode = saved == null ? 'default' : saved === 0 ? 'disabled' : 'custom';
+		Object.assign(setting, followApprovalPeriodFromSeconds(saved || 7 * 86400));
 	});
 }
 
@@ -351,28 +360,13 @@ const makeNotesFollowersOnlyBefore = ref($i.makeNotesFollowersOnlyBefore ?? null
 const makeNotesHiddenBefore = ref($i.makeNotesHiddenBefore ?? null);
 const hideOnlineStatus = ref($i.hideOnlineStatus);
 const publicReactions = ref($i.publicReactions);
-const {
-	model: followingVisibility,
-	def: followingVisibilityDef,
-} = useMkSelect({
-	items: [
-		{ label: i18n.ts.public, value: 'public' },
-		{ label: i18n.ts.followers, value: 'followers' },
-		{ label: i18n.ts._communityAccount.onlyMe, value: 'private' },
-	],
-	initialValue: $i.followingVisibility,
-});
-const {
-	model: followersVisibility,
-	def: followersVisibilityDef,
-} = useMkSelect({
-	items: [
-		{ label: i18n.ts.public, value: 'public' },
-		{ label: i18n.ts.followers, value: 'followers' },
-		{ label: i18n.ts._communityAccount.onlyMe, value: 'private' },
-	],
-	initialValue: $i.followersVisibility,
-});
+const followingVisibility = ref($i.followingVisibility);
+const followersVisibility = ref($i.followersVisibility);
+const visibilityOptions = [
+	{ label: i18n.ts.public, value: 'public' },
+	{ label: i18n.ts._communityRelations.onlyFans, value: 'followers' },
+	{ label: i18n.ts._communityAccount.onlyMe, value: 'private' },
+];
 const {
 	model: chatScope,
 	def: chatScopeDef,
@@ -538,6 +532,7 @@ async function saveMain() {
 		await os.apiWithDialog('i/update', changes);
 		savedMain.value = next;
 		Object.assign($i, changes);
+		invalidateRelationships();
 	} finally {
 		busy.value = false;
 	}

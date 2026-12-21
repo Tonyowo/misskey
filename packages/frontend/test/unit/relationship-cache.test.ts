@@ -42,3 +42,36 @@ test('refreshes cached relationships once on changes and preserves other visits'
 	view.unmount();
 	expect(channel.dispose).toHaveBeenCalledTimes(1);
 });
+
+test('active lists coalesce stream and menu updates, deferring hidden changes', async () => {
+	vi.useFakeTimers();
+	channel.on.mockClear();
+	const refresh = vi.fn();
+	const visible = ref(true);
+	const List = defineComponent({
+		setup() {
+			useRelationshipRefresh(refresh, true);
+			return () => h('div');
+		},
+	});
+	const view = render(defineComponent({
+		setup: () => () => h(KeepAlive, {}, { default: () => visible.value ? h(List) : null }),
+	}));
+	try {
+		invalidateRelationships();
+		channel.on.mock.calls.find(([event]) => event === 'unfollow')![1]();
+		vi.advanceTimersByTime(300);
+		expect(refresh).toHaveBeenCalledTimes(1);
+		invalidateRelationships();
+		visible.value = false;
+		await nextTick();
+		vi.advanceTimersByTime(300);
+		expect(refresh).toHaveBeenCalledTimes(1);
+		visible.value = true;
+		await nextTick();
+		expect(refresh).toHaveBeenCalledTimes(2);
+	} finally {
+		view.unmount();
+		vi.useRealTimers();
+	}
+});

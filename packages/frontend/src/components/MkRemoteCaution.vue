@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.archive]: archived }]">
-	<i class="ti" :class="archived ? 'ti-history' : 'ti-alert-triangle'" aria-hidden="true"></i>
+<div :class="[$style.root, { [$style.archive]: archived || limited }]">
+	<i class="ti" :class="archived ? 'ti-history' : limited ? 'ti-info-circle' : 'ti-alert-triangle'" aria-hidden="true"></i>
 	<div>
 		<template v-if="archived">
 			<strong>{{ i18n.ts._communityViewing.archive }}</strong>

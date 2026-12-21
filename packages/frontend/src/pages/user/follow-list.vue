@@ -16,6 +16,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<XRelationTabs :user="user" :current="current"/>
 			<template v-if="list">
+				<MkA v-if="mine && current !== 'mutual'" :class="$style.scope" to="/settings/privacy">
+					<i class="ti" :class="scope === 'public' ? 'ti-world' : scope === 'followers' ? 'ti-users' : 'ti-lock'" aria-hidden="true"></i>
+					{{ labels.visibility }} · {{ scope === 'public' ? i18n.ts.public : scope === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe }}
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+				<div v-else-if="current === 'mutual'" :class="$style.scope"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>{{ labels.mutualHint }}</div>
 				<div :class="$style.tools">
 					<label :class="$style.search">
 						<i class="ti ti-search" aria-hidden="true"></i>
@@ -31,6 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XRelationRow v-for="person in items.map(item => type === 'followers' ? item.follower! : item.followee!)" :key="person.id" :user="person">
 							<MkA v-if="current === 'mutual' && canChat(person)" :class="$style.chat" :to="'/chat/user/' + person.id">{{ labels.direct }}</MkA>
 							<MkFollowButton v-else-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation @changed="invalidateRelationships"/>
+							<button v-if="mine" class="_button" :class="$style.manage" :aria-label="i18n.ts.more + ' @' + formatAccount(person)" @click="manage($event, person)">
+								<i class="ti ti-dots" aria-hidden="true"></i>
+							</button>
 						</XRelationRow>
 					</div>
 				</MkPagination>
@@ -42,9 +51,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
-import { userPage } from '@@/js/user.js';
+import { acct as formatAccount, userPage } from '@@/js/user.js';
 import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
 import { invalidateRelationships, useRelationshipRefresh } from './relationship-cache.js';
 import frame from '../library/library.module.scss';
@@ -54,6 +63,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
+import { getProtectionMenu, removeFollower } from '@/utility/get-user-menu.js';
 import { Paginator } from '@/utility/paginator.js';
 import { isFollowersVisibleForMe, isFollowingVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -70,7 +80,10 @@ const query = ref('');
 const oldest = ref(false);
 const mine = computed(() => !!$i && user.value?.id === $i.id);
 const current = computed(() => mine.value && props.type === 'following' && props.section === 'mutual' ? 'mutual' : props.type);
-const listKey = computed(() => user.value?.id + '-' + current.value);
+const scope = computed(() => props.type === 'followers' ? user.value?.followersVisibility : user.value?.followingVisibility);
+const search = ref('');
+const version = ref(0);
+const listKey = computed(() => JSON.stringify([props.type, current.value, search.value, oldest.value, version.value]));
 const title = computed(() => {
 	const name = current.value === 'mutual' ? labels.mutual : i18n.ts._communityProfile[props.type];
 	return user.value && !mine.value ? name + ' · @' + props.acct : name;
@@ -79,24 +92,50 @@ const list = computed(() => {
 	const target = user.value;
 	if (!target) return null;
 	const userId = target.id;
-	if (current.value === 'followers') {
-		return isFollowersVisibleForMe(target) ? new Paginator('users/followers', { limit: 20, params: { userId } }) : null;
-	}
-	return isFollowingVisibleForMe(target) ? new Paginator('users/following', {
-		limit: 20,
-		params: { userId, mutualOnly: current.value === 'mutual' || undefined },
-	}) : null;
+	const followers = current.value === 'followers';
+	if (!(followers ? isFollowersVisibleForMe(target) : isFollowingVisibleForMe(target))) return null;
+	const paginator = followers
+		? new Paginator('users/followers', { limit: 20, params: { userId } })
+		: new Paginator('users/following', { limit: 20, params: { userId, mutualOnly: current.value === 'mutual' || undefined } });
+	paginator.searchQuery.value = search.value;
+	paginator.order.value = oldest.value ? 'oldest' : 'newest';
+	paginator.initialDirection = oldest.value ? 'newer' : 'older';
+	return paginator;
 });
 
+let request = 0;
+let loading = false;
+
 async function load(account: string) {
-	user.value = undefined;
+	const id = ++request;
+	loading = true;
 	failed.value = false;
 	try {
 		const result = await misskeyApi('users/show', Misskey.acct.parse(account));
-		if (props.acct === account) user.value = result;
+		if (request !== id) return;
+		user.value = result;
+		version.value++;
 	} catch {
-		if (props.acct === account) failed.value = true;
+		if (request !== id) return;
+		user.value = undefined;
+		failed.value = true;
+	} finally {
+		if (request === id) loading = false;
 	}
+}
+
+function manage(ev: MouseEvent, person: Misskey.entities.UserDetailed) {
+	os.popupMenu([
+		{ type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(person) },
+		canChat(person) ? { type: 'link', icon: 'ti ti-message-circle', text: labels.direct, to: '/chat/user/' + person.id } : null,
+		person.host && person.canFederate && !person.isBlocked && !person.isBlocking ? {
+			icon: 'ti ti-mail', text: i18n.ts._communityViewing.contact,
+			action: () => { os.post({ specified: person, initialText: '@' + formatAccount(person) + ' ' }); },
+		} : null,
+		{ type: 'divider' },
+		...getProtectionMenu(person),
+		person.isFollowed ? { icon: 'ti ti-link-off', text: labels.removeFollower, action: () => removeFollower(person) } : null,
+	], ev.currentTarget as HTMLElement);
 }
 
 function canChat(person: Misskey.entities.UserDetailed) {
@@ -105,31 +144,38 @@ function canChat(person: Misskey.entities.UserDetailed) {
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([
-		list.value ? { text: i18n.ts.reload, action: () => list.value?.reload() } : null,
+		{ text: i18n.ts.reload, action: () => load(props.acct) },
 		user.value ? { type: 'link', text: i18n.ts.profile, to: userPage(user.value) } : null,
 		{ type: 'link', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
 	], ev.currentTarget as HTMLElement);
 }
 
-useRelationshipRefresh(() => list.value?.reload());
+if ($i) useRelationshipRefresh(() => load(props.acct), true);
 
-watch(() => props.acct, load, { immediate: true });
-watch(listKey, () => {
-	query.value = '';
+// Another member can restrict their lists while this route is cached.
+onDeactivated(() => {
+	if (!mine.value) {
+		request++;
+		loading = false;
+		user.value = undefined;
+	}
+});
+onActivated(() => {
+	if (!user.value && !loading) void load(props.acct);
+});
+
+watch(() => props.acct, account => {
+	user.value = undefined;
+	void load(account);
+}, { immediate: true });
+watch([() => props.acct, () => props.type, () => props.section], () => {
+	query.value = search.value = '';
 	oldest.value = false;
 }, { flush: 'sync' });
 
-watch([query, oldest], ([value, ascending], previous, onCleanup) => {
-	const target = list.value;
-	if (!target) return;
-	const search = value.trim();
-	const timer = window.setTimeout(() => {
-		if (target !== list.value) return;
-		target.searchQuery.value = search;
-		target.order.value = ascending ? 'oldest' : 'newest';
-		target.initialDirection = ascending ? 'newer' : 'older';
-		void target.reload();
-	}, search && previous[0] !== value ? 250 : 0);
+watch(query, (value, _, onCleanup) => {
+	const term = value.normalize('NFKC').trim();
+	const timer = window.setTimeout(() => { search.value = term; }, term ? 250 : 0);
 	onCleanup(() => window.clearTimeout(timer));
 });
 
@@ -143,7 +189,25 @@ definePage(() => ({ title: title.value, icon: 'ti ti-users' }));
 	gap: 8px;
 }
 
-.tools { margin: 14px 0 4px; }
+.scope, .manage {
+	display: inline-flex;
+	align-items: center;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	gap: 6px;
+	font-size: .9rem;
+	min-height: 32px;
+}
+
+a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: none; }
+
+.manage {
+	justify-content: center;
+	width: 40px;
+	min-height: 44px;
+	font-size: 18px;
+}
+
+.tools { margin: 8px 0 4px; }
 
 .search {
 	flex: 1;

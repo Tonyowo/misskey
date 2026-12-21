@@ -82,13 +82,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="renoteTargetNote" :class="$style.targetNote"><MkNoteSimple :key="renoteTargetNote.id" :note="renoteTargetNote" quote/></div>
 		<div v-if="quoteId" :class="$style.withQuote"><i class="ti ti-quote"></i> {{ i18n.ts.quoteAttached }}<button v-if="!isEditing" @click="quoteId = null; renoteTargetNote = null;"><i class="ti ti-x"></i></button></div>
 		<div v-if="visibility === 'specified' && !privateAudience" :class="$style.toSpecified">
-			<span style="margin-right: 8px;">{{ i18n.ts.recipient }}</span>
+			<span>{{ i18n.ts.recipient }}</span>
 			<div :class="$style.visibleUsers">
 				<span v-for="u in visibleUsers" :key="u.id" :class="$style.visibleUser">
-					<MkAcct :user="u"/>
-					<button class="_button" style="padding: 4px 8px;" :disabled="isEditing" @click="removeVisibleUser(u.id)"><i class="ti ti-x"></i></button>
+					<MkAcct dir="ltr" :user="u"/>
+					<button class="_button" :aria-label="i18n.ts.remove + ' @' + Misskey.acct.toString(u)" :disabled="isEditing" @click="removeVisibleUser(u.id)"><i class="ti ti-x"></i></button>
 				</span>
-				<button class="_buttonPrimary" style="padding: 4px; border-radius: 8px;" :disabled="isEditing" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
+				<button class="_buttonPrimary" :aria-label="i18n.ts.addUser" :disabled="isEditing" @click="addVisibleUser"><i class="ti ti-plus ti-fw"></i></button>
 			</div>
 		</div>
 		<MkInfo v-if="!dialogMode && !quick && !store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
@@ -2393,24 +2393,38 @@ html[data-color-scheme=light] .preview {
 	color: var(--MI_THEME-accent);
 }
 
+.toSpecified, .visibleUsers, .visibleUser {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
 .toSpecified {
 	padding: 6px 24px;
 	margin-bottom: 8px;
-	overflow: auto;
-	white-space: nowrap;
+
+	> span { flex: none; }
+
+	button {
+		flex: none;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+	}
 }
 
 .visibleUsers {
-	display: inline;
-	top: -1px;
-	font-size: 14px;
+	min-width: 0;
+	flex-wrap: wrap;
+	font-size: .93rem;
 }
 
 .visibleUser {
-	margin-right: 14px;
-	padding: 8px 0 8px 8px;
-	border-radius: 8px;
-	background: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
+	min-width: 0;
+	padding-inline-start: 10px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-accentedBg);
+	overflow-wrap: anywhere;
 }
 
 .hasNotSpecifiedMentions {

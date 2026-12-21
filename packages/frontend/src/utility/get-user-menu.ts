@@ -117,6 +117,26 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 	}];
 }
 
+export async function removeFollower(user: Misskey.entities.UserDetailed) {
+	const labels = i18n.ts._communityRelations;
+	const limited = user.host != null && instance.federation === 'none';
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: '@' + acct(user),
+		text: labels.removeConfirm + (limited ? '\n' + labels.limitedWarning : ''),
+		okText: labels.removeFollower,
+		danger: true,
+	});
+	if (canceled) return;
+	try {
+		await os.apiWithDialog('following/invalidate', { userId: user.id });
+		user.isFollowed = false;
+		invalidateRelationships();
+	} catch {
+		// apiWithDialog already reports failures.
+	}
+}
+
 export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter, context: 'profile' | 'menu' = 'menu') {
 	const meId = $i?.id;
 	const localOrConnected = user.host == null || instance.federation !== 'none';
@@ -142,30 +162,9 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	async function getConfirmed(text: string): Promise<boolean> {
-		const confirm = await os.confirm({
-			type: 'warning',
-			title: '@' + acct(user),
-			text,
-		});
-
-		return !confirm.canceled;
-	}
-
 	async function userInfoUpdate() {
 		os.apiWithDialog('federation/update-remote-user', {
 			userId: user.id,
-		});
-	}
-
-	async function invalidateFollow() {
-		if (!await getConfirmed(i18n.ts.breakFollowConfirm)) return;
-
-		os.apiWithDialog('following/invalidate', {
-			userId: user.id,
-		}).then(() => {
-			user.isFollowed = false;
-			invalidateRelationships();
 		});
 	}
 
@@ -452,8 +451,8 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		if (user.isFollowed) {
 			menuItems.push({
 				icon: 'ti ti-link-off',
-				text: i18n.ts.breakFollow,
-				action: invalidateFollow,
+				text: i18n.ts._communityRelations.removeFollower,
+				action: () => removeFollower(user),
 			});
 		}
 

@@ -9,16 +9,10 @@ import { $i } from '@/i.js';
 export function isFollowingVisibleForMe(user: Misskey.entities.UserDetailed): boolean {
 	if ($i && ($i.id === user.id || $i.isAdmin || $i.isModerator)) return true;
 
-	if (user.followingVisibility === 'private') return false;
-	if (user.followingVisibility === 'followers' && !user.isFollowing) return false;
-
-	return true;
+	return user.followingVisibility === 'public' || (user.followingVisibility === 'followers' && !!$i && user.isFollowing === true);
 }
 export function isFollowersVisibleForMe(user: Misskey.entities.UserDetailed): boolean {
 	if ($i && ($i.id === user.id || $i.isAdmin || $i.isModerator)) return true;
 
-	if (user.followersVisibility === 'private') return false;
-	if (user.followersVisibility === 'followers' && !user.isFollowing) return false;
-
-	return true;
+	return user.followersVisibility === 'public' || (user.followersVisibility === 'followers' && !!$i && user.isFollowing === true);
 }

@@ -3,30 +3,52 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { onActivated, onUnmounted } from 'vue';
+import { onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
 import { useStream } from '@/stream.js';
 
-let revision = 0;
+const revision = ref(0);
 
 export function invalidateRelationships() {
-	revision++;
+	revision.value++;
 }
 
 // RouterView retains a separate instance for each relationship tab. Keep the
 // scroll position and loaded pages unless a relationship actually changed.
-export function useRelationshipRefresh(refresh: () => void) {
-	let seen = revision;
+export function useRelationshipRefresh(refresh: () => void, live = false) {
+	let active = true;
 	let dirty = false;
+	let timer: number | undefined;
 	const connection = useStream().useChannel('main');
-	const mark = () => { dirty = true; };
+
+	function flush() {
+		window.clearTimeout(timer);
+		if (!active || !dirty) return;
+		dirty = false;
+		refresh();
+	}
+
+	function mark() {
+		dirty = true;
+		if (live && active) {
+			window.clearTimeout(timer);
+			timer = window.setTimeout(flush, 150);
+		}
+	}
+
+	watch(revision, mark, { flush: 'sync' });
 	connection.on('follow', mark);
 	connection.on('unfollow', mark);
 	connection.on('followed', mark);
-	onUnmounted(() => connection.dispose());
+	onUnmounted(() => {
+		window.clearTimeout(timer);
+		connection.dispose();
+	});
+	onDeactivated(() => {
+		active = false;
+		window.clearTimeout(timer);
+	});
 	onActivated(() => {
-		if (!dirty && seen === revision) return;
-		dirty = false;
-		seen = revision;
-		refresh();
+		active = true;
+		flush();
 	});
 }
