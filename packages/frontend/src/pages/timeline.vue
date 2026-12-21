@@ -11,22 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
-		<MkPostForm
-			v-if="quickOpen && $i" v-show="!mobileLayout"
-			ref="quickForm" quick class="_panel" :class="[$style.postForm, $style.quickForm]"
-			:localDraftKey="'quick:' + $i.id" :initialAction="quickAction" freezeAfterPosted
-			@cancel="closeQuickForm" @esc="closeQuickForm" @posted="finishQuickForm"
-		/>
-		<MkPostForm v-else-if="showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
-		<div v-else-if="communityHome && !mobileLayout && $i" :class="$style.compose" class="_panel">
-			<button ref="quickPrompt" type="button" class="_button" :class="$style.prompt" @click="openQuickForm()">
-				<MkAvatar :user="$i" :class="$style.avatar" :link="false"/>
-				{{ i18n.ts._communityLayout.quickPost }}
-			</button>
-			<button type="button" class="_button" :aria-label="i18n.ts._community.media" @click="openQuickForm('media')"><i class="ti ti-photo" aria-hidden="true"></i></button>
-			<button type="button" class="_button" :aria-label="i18n.ts.emoji" @click="openQuickForm('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
-			<button type="button" class="_button" :aria-label="i18n.ts._community.topic" @click="openQuickForm('topic')"><i class="ti ti-hash" aria-hidden="true"></i></button>
-		</div>
+		<MkPostForm v-if="!communityHome && showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
 		<div v-if="featured && homeInterests.length" :class="$style.interests">
 			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="'/explore#' + categoryHash(item.id)">
 				<i :class="categoryIcon(item.icon)" aria-hidden="true"></i> {{ item.name }}
@@ -97,9 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
-import type { PostFormProps } from '@/types/post-form.js';
-import { showMovedDialog } from '@/utility/show-moved-dialog.js';
+import { computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -274,28 +257,6 @@ const desktopVisited = ref(!mobileLayout.value);
 watch(mobileLayout, mobile => {
 	if (!mobile) desktopVisited.value = true;
 });
-const quickOpen = ref(false);
-const quickAction = ref<PostFormProps['initialAction']>();
-const quickForm = useTemplateRef('quickForm');
-const quickPrompt = useTemplateRef('quickPrompt');
-
-function openQuickForm(action?: PostFormProps['initialAction']) {
-	showMovedDialog();
-	quickAction.value = action;
-	quickOpen.value = true;
-}
-
-function finishQuickForm() {
-	quickOpen.value = false;
-	nextTick(() => quickPrompt.value?.focus({ preventScroll: true }));
-}
-
-async function closeQuickForm() {
-	const form = quickForm.value;
-	if (!form || !await form.canClose() || form !== quickForm.value) return;
-	form.abortUploader();
-	finishQuickForm();
-}
 
 async function chooseList(ev: PointerEvent): Promise<void> {
 	const lists = await userListsCache.fetch();
@@ -592,46 +553,6 @@ definePage(() => ({
 		--home-gap: 12px;
 		--MI_SPACER-max: 10px;
 		--MI_SPACER-min: 10px;
-	}
-}
-
-.quickForm {
-	margin-bottom: var(--home-gap);
-	box-shadow: var(--home-shadow);
-}
-
-.compose {
-	display: flex;
-	align-items: center;
-	padding: 0 12px 0 22px;
-	min-height: 70px;
-	margin-bottom: var(--home-gap);
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	box-shadow: var(--home-shadow);
-
-	button {
-		min-width: 38px;
-		min-height: 44px;
-		font-size: 18px;
-		border-radius: var(--MI-radius);
-
-		&:hover, &:focus-visible {
-			color: var(--MI_THEME-accent);
-		}
-	}
-
-	.prompt {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		flex: 1;
-		font-size: 1rem;
-	}
-
-	.avatar {
-		flex: none;
-		width: 38px;
-		height: 38px;
 	}
 }
 </style>

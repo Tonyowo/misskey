@@ -24,9 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div v-if="widgetsAllowed" :class="$style.widgets" :data-testid="wide ? 'desktop-widgets' : undefined">
-			<div v-if="showWidgetsSide && communityHome && prefer.r.communitySidebar.value && mainRouter.currentRoute.value.path === '/search'" ref="searchRail" :class="$style.searchRail"></div>
-			<XKupingSidebar v-if="wide && isKuping && prefer.r.communitySidebar.value"/>
-			<XWidgets v-else-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value" :searching="mainRouter.currentRoute.value.path === '/search'" :hideRooms="isTopic" :discovering="isTopic || (mainRouter.currentRoute.value.path === '/explore' && !hotPage)"/>
+			<XWidgets v-if="wide" :home="communityHome" :community="prefer.r.communitySidebar.value"/>
 		</div>
 	</div>
 
@@ -35,12 +33,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, useTemplateRef, provide, shallowRef, onBeforeUnmount, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, provide, onBeforeUnmount, computed, ref, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XQuickSearch from './_common_/quick-search.vue';
 import XCommon from './_common_/common.vue';
-import type { entities } from 'misskey-js';
 import type { PageMetadata } from '@/page.js';
 import XMobileFooterMenu from '@/ui/_common_/mobile-footer-menu.vue';
 import XReloadSuggestion from '@/ui/_common_/ReloadSuggestion.vue';
@@ -55,13 +52,11 @@ import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isChatDetail, viewportBounds } from '@/pages/chat/mobile-layout.js';
-import { sidebarScoreKey } from '@/composables/work-score.js';
 import { mainRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { shouldSuggestReload } from '@/utility/reload-suggest.js';
 
-const XKupingSidebar = defineAsyncComponent(() => import('@/pages/kuping-sidebar.vue'));
 const XWidgets = defineAsyncComponent(() => import('./_common_/widgets.vue'));
 const XStatusBars = defineAsyncComponent(() => import('@/ui/_common_/statusbars.vue'));
 const XAnnouncements = defineAsyncComponent(() => import('@/ui/_common_/announcements.vue'));
@@ -81,21 +76,9 @@ const narrow = useMedia('(max-width: 500px)');
 const wide = useMedia('(min-width: 1100px)');
 const tablet = useMedia('(max-width: 960px)');
 const isKuping = computed(() => mainRouter.currentRoute.value.path === '/works' || mainRouter.currentRoute.value.path.startsWith('/works/'));
-const hotPage = computed(() => {
-	const tab = mainRouter.currentRef.value.props.get('initialTab');
-	return !tab || tab === 'hot' || tab === 'week';
-});
 const isTopic = computed(() => mainRouter.currentRoute.value.path.startsWith('/tags/'));
 const reading = computed(() => mainRouter.currentRoute.value.path.startsWith('/notes/'));
-provide(sidebarScoreKey, shallowRef());
-provide('readingNote', reading);
 const pageMetadata = ref<null | PageMetadata>(null);
-provide('readingContext', shallowRef(null));
-provide('sidebarTopic', computed(() => isTopic.value ? String(mainRouter.currentRef.value.props.get('tag') ?? '') : ''));
-const profileOwner = shallowRef<entities.User | null>(null);
-provide('profileOwner', profileOwner);
-provide('sidebarProfile', computed(() => mainRouter.currentRoute.value.path === '/@:acct/:page?' ? profileOwner.value : undefined));
-
 const discoveryDetail = computed(() => {
 	const route = mainRouter.currentRef.value;
 	return (route.route.path === '/explore' && route.props.get('initialTab') === 'events')
@@ -141,14 +124,10 @@ watch(mobileChat, (active, _, onCleanup) => {
 	});
 }, { immediate: true });
 
-const widgetsAllowed = computed(() => !libraryDetail.value && !toolPage.value && !isMobile.value && !pageMetadata.value?.needWideArea &&
+const widgetsAllowed = computed(() => ((!libraryDetail.value && !toolPage.value) || mainRouter.currentRoute.value.path === '/my/favorites') && !isMobile.value && !pageMetadata.value?.needWideArea &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
-provide('communitySearchRail', useTemplateRef<HTMLDivElement>('searchRail'));
-provide('topicRail', computed(() => showWidgetsSide.value && communityHome.value && isTopic.value && prefer.r.communitySidebar.value));
-provide('kupingRail', computed(() => showWidgetsSide.value && isKuping.value && prefer.r.communitySidebar.value));
-provide('communityHotPage', computed(() => mainRouter.currentRoute.value.path === '/explore' && hotPage.value));
-provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value && !isKuping.value && mainRouter.currentRoute.value.path !== '/search'));
+provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value));
 const searchOpen = ref(false);
 let searchTrigger: HTMLElement | null = null;
 
@@ -295,8 +274,6 @@ function onContextmenu(ev: PointerEvent) {
 	top: 0;
 	left: 0;
 }
-
-.searchRail:not(:empty) { margin-bottom: 16px; }
 
 .widgets {
 	// Reserve the column in the same layout pass as the feed breakpoint.

@@ -26,7 +26,17 @@ describe('standalone note links', () => {
 		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse('前文\n' + link + '\n后文'), ready)), '前文\n后文');
 	});
 
-	test.each(['来源 ' + link, link + ' 说明', '#电影 ' + link, link + ' #电影', '[电影](' + link + ')', '> ' + link, link + '#chapter', link + '?review=2', '`' + link + '`'])('keeps context in %s', text => {
+	test.each(['来源：', '来源: ', '來源： '])('replaces a standalone %s line only after the card loads', label => {
+		const text = '正文\n\n' + label + link;
+		const nodes = mfm.parse(text);
+		assert.strictEqual(withoutPreviewLines(nodes, new Set()), nodes);
+		assert.equal(mfm.toString(withoutPreviewLines(nodes, ready)), '正文');
+		assert.equal(mfm.toString(nodes), text);
+		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse(text + '\n\n#电影'), ready)), '正文\n\n#电影');
+		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse('正文\n' + label + link + '\n#电影'), ready)), '正文\n#电影');
+	});
+
+	test.each(['原始来源：' + link, '来源：' + link + ' 说明', '来源：' + link + '#chapter', '#电影 来源：' + link, '来源 ' + link, link + ' 说明', '#电影 ' + link, link + ' #电影', '[电影](' + link + ')', '> ' + link, link + '#chapter', link + '?review=2', '`' + link + '`'])('keeps context in %s', text => {
 		const nodes = mfm.parse(text);
 		assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
 	});

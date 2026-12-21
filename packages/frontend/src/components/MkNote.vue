@@ -75,7 +75,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MkNoteHeader>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
-			<div style="container-type: inline-size;">
+			<div style="container-type: inline-size;
+	overflow-x: clip;">
 				<p v-if="hasCw" :class="$style.cw">
 					<span v-if="episodeWarning">{{ i18n.ts._watchlist.ahead }} </span>
 					<Mfm
@@ -89,36 +90,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;"/>
 				</p>
 				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="isLong && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined">
-					<div ref="bodyText" :class="[$style.text, { [$style.contentCollapsed]: isLong && collapsed }]" @focusin="revealFocusedLink">
-						<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
-						<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
-						<button v-if="replyTarget && appearNote.replyId" type="button" class="_button _nowrap" :class="$style.inlineTarget" :title="trackConversation ? i18n.ts.loadConversation : undefined" @click.stop="trackConversation ? emit('track') : emit('locateParent', appearNote.replyId)">
-							{{ i18n.ts.reply }} <MkUserName :user="replyTarget" :nowrap="true"/><template v-if="bodyNodes?.length">：</template>
-						</button>
-						<Mfm
-							v-if="displayText && bodyNodes?.length"
-							:parsedNodes="bodyNodes"
-							:commentMention="compact ? commentName : undefined"
-							:text="displayText"
-							:author="appearNote.user"
-							:nyaize="'respect'"
-							:emojiUrls="appearNote.emojis"
-							:enableEmojiMenu="true"
-							:enableEmojiMenuReaction="true"
-							class="_selectable"
-						/>
-						<div v-if="translating || translation" :class="$style.translation">
-							<MkLoading v-if="translating" mini/>
-							<div v-else-if="translation">
-								<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
-								<Mfm :text="translation.text" :commentMention="compact ? commentName : undefined" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
+					<div :class="[$style.text, { [$style.folded]: isLong && collapsed }]" :style="isLong && collapsed ? foldStyle : undefined">
+						<div :class="{ [$style.contentCollapsed]: isLong && collapsed }">
+							<div ref="bodyText" @focusin="revealFocusedLink">
+								<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
+								<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
+								<button v-if="replyTarget && appearNote.replyId" type="button" class="_button _nowrap" :class="$style.inlineTarget" :title="trackConversation ? i18n.ts.loadConversation : undefined" @click.stop="trackConversation ? emit('track') : emit('locateParent', appearNote.replyId)">
+									{{ i18n.ts.reply }} <MkUserName :user="replyTarget" :nowrap="true"/><template v-if="bodyNodes?.length">：</template>
+								</button>
+								<Mfm
+									v-if="displayText && bodyNodes?.length"
+									:parsedNodes="bodyNodes"
+									:commentMention="compact ? commentName : undefined"
+									:text="displayText"
+									:author="appearNote.user"
+									:nyaize="'respect'"
+									:emojiUrls="appearNote.emojis"
+									:enableEmojiMenu="true"
+									:enableEmojiMenuReaction="true"
+									class="_selectable"
+								/>
+								<div v-if="translating || translation" :class="$style.translation">
+									<MkLoading v-if="translating" mini/>
+									<div v-else-if="translation">
+										<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
+										<Mfm :text="translation.text" :commentMention="compact ? commentName : undefined" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
+									</div>
+								</div>
 							</div>
 						</div>
+						<button v-if="isLong" ref="foldButton" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
+							<span v-if="collapsed" aria-hidden="true">……</span>{{ collapsed ? i18n.ts._communityContent.expandText : i18n.ts._kuping.collapseDetails }}
+						</button>
 					</div>
-					<button v-if="isLong" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
-						{{ collapsed ? i18n.ts.showMore : i18n.ts._kuping.collapseDetails }}
-						<i class="ti" :class="collapsed ? 'ti-chevron-down' : 'ti-chevron-up'" aria-hidden="true"></i>
-					</button>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0" data-note-click-ignore :class="$style.media">
 						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
@@ -435,22 +439,70 @@ const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
 
 const bodyText = useTemplateRef('bodyText');
 const overflows = ref(true);
+const foldButton = useTemplateRef('foldButton');
+const foldStyle = shallowRef<Record<string, string>>({});
 const isLong = computed(() => longCandidate.value && overflows.value);
-watch([bodyText, longCandidate], ([body, candidate], _, cleanup) => {
+watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folded, button], _, cleanup) => {
 	if (!body || !candidate) return;
-	overflows.value = true;
 	const observer = new ResizeObserver(() => {
 		if (!body.clientWidth) return;
 		const line = Number.parseFloat(window.getComputedStyle(body).lineHeight);
-		overflows.value = body.scrollHeight > line * 8 + 1;
+		const limit = line * 8;
+		overflows.value = body.scrollHeight > limit + 1;
+		if (!overflows.value || !folded || !button) return;
+
+		// A paragraph break can leave the last visible line empty. Anchor the
+		// control to the last painted run, measuring the unclipped body only.
+		const bounds = body.getBoundingClientRect();
+		const range = window.document.createRange();
+		range.selectNodeContents(body);
+		let bottom = 0;
+		let right = 0;
+		for (const rect of range.getClientRects()) {
+			if (rect.top >= bounds.top + limit || rect.width < 1 || rect.height > line * 1.5) continue;
+			const row = Math.round((rect.bottom - bounds.top) / line);
+			if (row < 1 || row > 8 || row < bottom) continue;
+			right = Math.max(row === bottom ? right : 0, rect.right - bounds.left);
+			bottom = row;
+		}
+		// Snap a full line to a glyph boundary before covering its remaining text.
+		const available = bounds.width - button.getBoundingClientRect().width;
+		if (bottom && right > available && available > 0) {
+			const x = bounds.left + available;
+			const y = bounds.top + line * (bottom - .5);
+			const walker = window.document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				range.selectNodeContents(node);
+				if (![...range.getClientRects()].some(r => r.left <= x && r.right >= x && r.top <= y && r.bottom >= y)) continue;
+				let lo = 0;
+				let hi = node.textContent?.length ?? 0;
+				while (lo < hi) {
+					const mid = Math.floor((lo + hi) / 2);
+					range.setStart(node, mid);
+					range.setEnd(node, mid + 1);
+					const r = range.getBoundingClientRect();
+					if (r.bottom < y || (r.top <= y && r.right <= x)) lo = mid + 1;
+					else hi = mid;
+				}
+				if (lo < (node.textContent?.length ?? 0)) {
+					range.setStart(node, lo);
+					range.setEnd(node, lo + 1);
+					right = range.getBoundingClientRect().left - bounds.left;
+				}
+				break;
+			}
+		}
+		foldStyle.value = bottom ? { '--fold-height': (line * bottom) + 'px', '--fold-end': right + 'px' } : {};
 	});
 	observer.observe(body);
+	if (button && folded) observer.observe(button);
 	cleanup(() => observer.disconnect());
 }, { flush: 'post' });
 
 function revealFocusedLink(event: FocusEvent) {
 	if (!collapsed.value || !bodyText.value || !(event.target instanceof HTMLElement)) return;
-	if (event.target.getBoundingClientRect().bottom > bodyText.value.getBoundingClientRect().bottom - 20) collapsed.value = false;
+	const viewport = bodyText.value.parentElement;
+	if (viewport && event.target.getBoundingClientRect().bottom > viewport.getBoundingClientRect().bottom - 32) collapsed.value = false;
 }
 
 function toggleBody() {
@@ -860,21 +912,56 @@ const keymap = {
 }
 
 .fold {
-	display: flex;
-	align-items: center;
-	gap: 4px;
+	display: block;
 	color: var(--MI_THEME-accent);
-	font-size: .94em;
-	min-height: 36px;
+	font-size: inherit;
+	line-height: inherit;
+	min-height: 32px;
 	font-weight: 500;
 
-	&:hover { text-decoration: underline; }
+	span {
+		color: var(--MI_THEME-fg);
+		margin-inline-end: .25em;
+	}
+}
+
+.folded {
+	position: relative;
+	container-type: inline-size;
+	overflow-x: clip;
+
+	.fold {
+		position: absolute;
+		inset-inline-start: 0;
+		bottom: 0;
+		min-height: 1lh;
+		width: max-content;
+		background: var(--MI_THEME-panel);
+		cursor: pointer;
+		translate: clamp(0px, var(--fold-end, 100cqi), calc(100cqi - 100%));
+
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0 0 -8px;
+		}
+
+		&::before {
+			content: '';
+			position: absolute;
+			inset-inline-start: 100%;
+			width: 100cqi;
+			inset-block: 0;
+			background: inherit;
+		}
+
+		&:dir(rtl) { translate: calc(100% - 100cqi); }
+	}
 }
 
 .contentCollapsed {
-	max-height: 8lh;
+	max-height: var(--fold-height, 8lh);
 	overflow: clip;
-	mask-image: linear-gradient(to bottom, black 85%, transparent);
 }
 
 .text {
@@ -1242,6 +1329,7 @@ const keymap = {
 	.main {
 		display: block;
 		container-type: inline-size;
+	overflow-x: clip;
 	}
 	.main > .cardHeader { margin-bottom: 4px; }
 

@@ -104,41 +104,43 @@ describe('community home sidebar', () => {
 		expect(view.queryByRole('button', { name: 'artist' })).toBeNull();
 	});
 
-	test('shows public rooms only when allowed and skips duplicate trends on discovery', async () => {
-		getUsers.mockImplementation(async endpoint => endpoint === 'chat/rooms/discover'
-			? [{ id: 'room1', name: 'Drawing', memberCount: 2, joinRequestExists: true }]
-			: []);
-		const view = render(HomeSidebar, { ...options, props: { discovering: true, roomsEnabled: false } });
-		await vi.waitFor(() => expect(getUsers).toHaveBeenCalledTimes(2));
-		expect(getUsers.mock.calls.map(call => call[0])).toEqual(['i/registry/get-all', 'users/discovery']);
-		await view.rerender({ discovering: true, roomsEnabled: true });
-		expect((await view.findByText('Drawing')).closest('a')?.getAttribute('href')).toBe('/chat/room/room1');
-		expect(getTrends).not.toHaveBeenCalled();
-		await view.rerender({ discovering: true, roomsEnabled: false });
+	test('keeps ranked topics alongside eligible groups and respects chat permissions', async () => {
+		getUsers.mockImplementation(async endpoint => {
+			if (endpoint === 'hashtags/discover') return [{ tag: 'art', authors: 4, posts: 6 }];
+			if (endpoint === 'chat/rooms/discover') return ['test', '测试群', 'Drawing', 'Films', 'Game', 'Books'].map((name, id) => ({ id: String(id), name, memberCount: 2 }));
+			return [];
+		});
+		const view = render(HomeSidebar, options);
+		expect((await view.findByText('art')).closest('a')?.querySelector('b')?.textContent).toBe('1');
+		expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'chat/rooms/discover')).toBe(false);
+		await view.rerender({ roomsEnabled: true });
+		expect((await view.findByText('Drawing')).closest('a')?.getAttribute('href')).toBe('/chat/room/2');
+		expect(view.container.querySelectorAll('a[href^="/chat/room/"]')).toHaveLength(3);
+		expect(view.queryByText('测试群')).toBeNull();
+		expect(view.queryByText('test')).toBeNull();
+		await view.rerender({ roomsEnabled: false });
 		expect(view.queryByText('Drawing')).toBeNull();
+		expect(getUsers.mock.calls.filter(([endpoint]) => endpoint === 'hashtags/discover')).toHaveLength(1);
 	});
 
-	test('only recommends matching creators and removes the current topic from subscriptions', async () => {
+	test('keeps the same suggestions and search box across reading and profile changes', async () => {
 		const sidebarTopic = ref('art');
-		getUsers.mockImplementation(async endpoint => endpoint === 'i/registry/get-all' ? { a: 'art', b: 'anime' } : []);
-		const view = render(HomeSidebar, { props: { discovering: true }, global: { ...options.global, provide: { sidebarTopic } } });
-		await view.findByText('#anime');
-		expect(view.queryByText('#art')).toBeNull();
-		expect(getUsers).toHaveBeenCalledWith('users/discovery', expect.objectContaining({ interests: ['art'], onlyInterests: true }), undefined, expect.anything());
-		sidebarTopic.value = 'anime';
-		await view.findByText('#art');
-		expect(view.queryByText('#anime')).toBeNull();
-	});
-
-	test('removes post links when the visible note changes', async () => {
-		const readingContext = ref<{ userId: string; tags: string[] } | null>({ userId: 'viewer', tags: ['art'] });
-		getUsers.mockResolvedValue(null);
-		const view = render(HomeSidebar, { global: { ...options.global, provide: { readingNote: ref(true), readingContext } } });
-		await view.findByText('#art');
-		readingContext.value = null;
+		const readingNote = ref(false);
+		const sidebarProfile = ref<string>();
+		getUsers.mockImplementation(async endpoint => endpoint === 'users/discovery' ? [{ user: { id: 'alice', username: 'alice', host: null }, tag: null, note: null }] : []);
+		const view = render(HomeSidebar, { global: { ...options.global, provide: { sidebarTopic, readingNote, sidebarProfile } } });
+		const field = view.getByRole('searchbox');
+		const person = await view.findByRole('button', { name: 'alice' });
+		const requests = getUsers.mock.calls.length;
+		sidebarTopic.value = 'movie';
+		readingNote.value = true;
 		await nextTick();
-		expect(view.queryByText('#art')).toBeNull();
-		expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'hashtags/discover')).toBe(false);
+		readingNote.value = false;
+		sidebarProfile.value = 'viewer';
+		await nextTick();
+		expect(view.getByRole('searchbox')).toBe(field);
+		expect(view.getByRole('button', { name: 'alice' })).toBe(person);
+		expect(getUsers).toHaveBeenCalledTimes(requests);
 	});
 
 	test('keeps discovery links when either request fails', async () => {
@@ -152,18 +154,4 @@ describe('community home sidebar', () => {
 			expect(view.container.querySelector('a[href="' + href + '"]')).toBeTruthy();
 		}
 	});
-});
-
-test('profile shortcuts use only the current account and keep subscriptions private to the owner', async () => {
-	const sidebarProfile = ref({ id: 'viewer', username: 'bob', host: null as string | null });
-	getUsers.mockResolvedValue({ 'tag:art': 'art' });
-	const view = render(HomeSidebar, { global: { ...options.global, provide: { sidebarProfile } } });
-	await view.findByText('#art');
-	expect(view.container.querySelector('a[href="/@bob/achievements"]')).toBeTruthy();
-	sidebarProfile.value = { id: 'remote', username: 'alice', host: 'example.org' };
-	await nextTick();
-	expect(view.container.querySelector('a[href="/@alice@example.org/about"]')).toBeTruthy();
-	expect(view.container.querySelector('a[href$="/achievements"]')).toBeNull();
-	expect(view.queryByText('#art')).toBeNull();
-	expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'users/discovery')).toBe(false);
 });

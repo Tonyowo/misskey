@@ -73,11 +73,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</section>
 		</template>
-		<Teleport v-if="sidebar && !query" :to="sidebar">
-			<XHotWorks/>
-		</Teleport>
-		<Teleport v-if="!query || sidebar" :disabled="!query" :to="sidebar ?? 'body'">
-			<section class="_panel _gaps_s" :class="[$style.panel, { [$style.compact]: query }]">
+		<template v-if="!query">
+			<section class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ $i ? labels.hot : labels.trending }}</strong>
 					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
@@ -94,8 +91,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
-		</Teleport>
-		<template v-if="!query">
 			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
 				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
@@ -106,13 +101,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { Ref } from 'vue';
+import { computed, nextTick, onActivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import * as os from '@/os.js';
 import { instance } from '@/instance.js';
 import { lang } from '@@/js/config.js';
-import XHotWorks from './explore.hot-works.vue';
 import XResults from './search.results.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -155,11 +148,6 @@ const tabs = computed(() => [
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
 const { items, enabled, failed, refresh, add, remove, toggle, clear } = useCommunityHistory($i?.id, 'searches');
 const router = useRouter();
-const rail = inject<Ref<HTMLDivElement | null> | null>('communitySearchRail', null);
-const active = ref(true);
-onActivated(() => { active.value = true; });
-onDeactivated(() => { active.value = false; });
-const sidebar = computed(() => active.value && router === mainRouter ? rail?.value : null);
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
@@ -485,17 +473,5 @@ void trends();
 		small { flex: none; }
 	}
 	@media (max-width: 620px) { grid-template-columns: minmax(0, 1fr); }
-}
-
-.compact .ranks {
-	grid-template-columns: minmax(0, 1fr);
-	button {
-		min-height: 40px;
-		padding-inline-end: 8px;
-		&[aria-current=true] {
-			color: var(--MI_THEME-accent);
-			background: var(--MI_THEME-accentedBg);
-		}
-	}
 }
 </style>

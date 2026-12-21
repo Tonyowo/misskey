@@ -154,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div class="_gaps_m">
 							<div class="_gaps_s">
-								<SearchMarker :keywords="['post', 'form', 'timeline']">
+								<SearchMarker v-if="!prefer.r.communityDesktopNavigation.value" :keywords="['post', 'form', 'timeline']">
 									<MkPreferenceContainer k="showFixedPostForm">
 										<MkSwitch v-model="showFixedPostForm">
 											<template #label><SearchLabel>{{ i18n.ts.showFixedPostForm }}</SearchLabel></template>

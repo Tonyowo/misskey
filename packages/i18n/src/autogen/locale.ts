@@ -19719,6 +19719,10 @@ export interface Locale extends ILocale {
     };
     "_communityContent": {
         /**
+         * 全文を表示
+         */
+        "expandText": string;
+        /**
          * チャット
          */
         "chat": string;

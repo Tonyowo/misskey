@@ -38,17 +38,27 @@ export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<str
 	if (!ready.size) return nodes;
 	const result: mfm.MfmNode[] = [];
 	let trimNext = false;
+	// Only a bare source label on its own line can be replaced by the card.
+	const sourceLabel = /(?:^|\n)[ \t]*(?:来源|來源)[ \t]*[:：][ \t]*$/u;
 	for (const [i, node] of nodes.entries()) {
 		const prev = nodes[i - 1];
 		const next = nodes[i + 1];
 		if (node.type === 'url' && ready.has(node.props.url) &&
-			(!prev || (prev.type === 'text' && /(?:^|\n)[ \t]*$/u.test(prev.props.text) && (i === 1 || prev.props.text.includes('\n')))) &&
+			(!prev || (prev.type === 'text' && (/(?:^|\n)[ \t]*$/u.test(prev.props.text) || sourceLabel.test(prev.props.text)) && (i === 1 || prev.props.text.includes('\n')))) &&
 			(!next || (next.type === 'text' && /^[ \t]*(?:\r?\n|$)/u.test(next.props.text) && (i === nodes.length - 2 || next.props.text.includes('\n'))))) {
+			const tail = result.at(-1);
+			if (tail?.type === 'text' && sourceLabel.test(tail.props.text)) {
+				const text = tail.props.text.replace(/[^\n]+$/u, '');
+				result.pop();
+				if (text) result.push(mfm.TEXT(text));
+			}
 			trimNext = true;
 			continue;
 		}
 		if (trimNext && node.type === 'text') {
-			const text = node.props.text.replace(/^[ \t]*(?:\r?\n)?/u, '');
+			const tail = result.at(-1);
+			const blankLine = tail?.type === 'text' && /\n[ \t]*\r?\n$/u.test(tail.props.text);
+			const text = node.props.text.replace(blankLine || !tail ? /^(?:[ \t]*\r?\n){1,2}/u : /^[ \t]*(?:\r?\n)?/u, '');
 			trimNext = false;
 			if (text) result.push(mfm.TEXT(text));
 		} else {

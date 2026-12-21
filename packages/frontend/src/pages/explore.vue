@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ item.title }}
 			</button>
 		</div>
-		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded discovering :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
+		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
 	</div>
 	<template v-if="tab === 'topics'">
 		<div :class="feed.feed" style="padding-bottom: 0;">

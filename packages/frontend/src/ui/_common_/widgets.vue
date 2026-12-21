@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<XHomeSidebar v-if="community && home" :searching="searching" :discovering="discovering" :roomsEnabled="!hideRooms && $i?.policies.chatAvailability === 'available'"/>
+<XHomeSidebar v-if="community && home" :roomsEnabled="$i?.policies.chatAvailability === 'available'"/>
 <div v-else-if="community" class="_gaps">
 	<XSearch/>
-	<XTrends v-if="!discovering"/>
+	<XTrends/>
 	<section v-if="authors.length" class="_panel" :class="$style.authors">
 		<MkA to="/explore#users"><strong>{{ i18n.ts._communityGrowth.people }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-for="author in authors" :key="author.id" :to="userPage(author)">
@@ -57,9 +57,6 @@ const props = withDefaults(defineProps<{
 	// right = rightとnullを表示
 	community?: boolean;
 	home?: boolean;
-	discovering?: boolean;
-	searching?: boolean;
-	hideRooms?: boolean;
 	place?: 'left' | null | 'right';
 }>(), {
 	place: null,

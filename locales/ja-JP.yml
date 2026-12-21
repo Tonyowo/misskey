@@ -5218,6 +5218,7 @@ _communityGrowth:
   reportText: "通報内容を見る"
   noReports: "通報はありません"
 _communityContent:
+  expandText: "全文を表示"
   chat: "チャット"
   pin: "この端末でチャットを固定"
   unpin: "固定を解除"
