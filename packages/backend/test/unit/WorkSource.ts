@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
+import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
@@ -175,5 +176,26 @@ describe('member work queries', () => {
 		expect(workQuery('C++ Summer_100% C++').words).toEqual(['c++', 'summer_100%']);
 		expect(workQuery('a b c d e f g').words).toEqual(['a b c d e f g']);
 		expect(workQuery('《》').title).toBe('《》');
+	});
+});
+
+describe('catalogue quality', () => {
+	test('filters promo suffixes without hiding specials, editions or ordinary titles', () => {
+		for (const title of ['黑神话：悟空 第十三个pv', '作品【ＰＶ２】', '剧名 预告片', 'Film Trailer']) expect(promotionalTitle(title)).toBe(true);
+		for (const title of ['预告犯', '作品 特别篇', '游戏抢先版', 'PVZ', 'The Trailer Park']) expect(promotionalTitle(title)).toBe(false);
+	});
+
+	test('matches season spellings for review without collapsing sequels', () => {
+		expect(editionTags('tv', '星海第二季')).toContain('星海第2季');
+		expect(editionTags('anime', '星海season2')).not.toContain('星海');
+		expect(editionTags('film', '星海第二季')).toEqual(['星海第二季']);
+	});
+
+	test('uses explicit genre and respects locked fields when filling gaps', () => {
+		const raw = { type: 'TVSeason', uuid: 'G'.repeat(22), title: '星海', genre: ['動畫'], year: '', release_date: '2026-05-02' };
+		const work = readWork('neodb', raw)!;
+		expect(work).toMatchObject({ category: 'anime', year: 2026 });
+		expect(repairFields({ ...work, lockedFields: ['cover', 'description'] })).toEqual(['total']);
+		expect(admissionIssue({ ...work, category: 'tv', year: 0 })).toBe('emptySeason');
 	});
 });

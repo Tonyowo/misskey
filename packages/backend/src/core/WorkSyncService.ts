@@ -25,6 +25,7 @@ import { replaceWorkCredits } from '@/misc/work-full-credits.js';
 import { indexPeople, personSearchText, profileFromRow, readPerson } from '@/misc/work-people.js';
 import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
+import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
 import { discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
@@ -77,14 +78,10 @@ async function storeCandidate(manager: EntityManager, item: Item, category: { na
 	const works = manager.getRepository(MiCommunityWork);
 	const query = works.createQueryBuilder('work').addSelect(['work.visible', 'work.matchId', 'work.matchState', 'work.bangumiRef'])
 		.where('work.sourceUrl = :url OR work.tag = :tag OR work.bangumiRef = :url', { url: item.sourceUrl, tag: item.tag });
-	// A provider may include a first-season suffix where the local title omits it.
-	// Only suggest this match for review, never use a stripped title as an identity.
-	if (item.category === 'anime') {
-		const base = item.tag.replace(/(?:第一季|第1季|season1)$/, '');
-		if (base) query.orWhere('(work.category = :category AND work.tag IN (:...variants))', {
-			category: item.category, variants: [base, base + '第一季', base + '第1季', base + 'season1'],
-		});
-	}
+	const variants = editionTags(item.category, item.tag);
+	if (variants.length > 1) query.orWhere('(work.category = :category AND work.tag IN (:...variants))', {
+		category: item.category, variants,
+	});
 	if (item.bangumiRef) query.orWhere('work.sourceUrl = :ref', { ref: item.bangumiRef });
 	const matches = await query.orderBy('work.id', 'ASC').getMany();
 	const existing = matches.find(row => row.sourceUrl === item.sourceUrl);
@@ -96,7 +93,8 @@ async function storeCandidate(manager: EntityManager, item: Item, category: { na
 	}
 	if (matches.some(row => !row.visible)) return null;
 	const target = matches.find(row => (item.bangumiRef != null && row.sourceUrl === item.bangumiRef) || row.bangumiRef === item.sourceUrl)
-		?? matches.find(row => row.tag === item.tag) ?? matches[0];
+		?? matches.find(row => row.category === item.category && row.tag === item.tag)
+		?? matches.find(row => row.category === item.category) ?? matches[0];
 	const entry = newWork(item, category);
 	if (!target) {
 		await works.insert(entry);
@@ -176,7 +174,7 @@ export class WorkSyncService {
 		const candidates = new Map<string, Item>();
 		for (const value of result.data.slice(0, 12)) {
 			const item = readWork(provider, value);
-			if (!item || !inCatalogue(item.category)) continue;
+			if (!item || !inCatalogue(item.category) || promotionalTitle(item.title)) continue;
 			if (!matchesWorkTerm(title, item) && !words.every(word => matchesWorkTerm(word, item))) continue;
 			if (year && item.year !== year && !item.title.includes(String(year)) && !item.aliases.includes(String(year))) continue;
 			const category = publicCategory(meta, item.category);
@@ -468,7 +466,7 @@ export class WorkSyncService {
 		if (!await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
 		const data = await this.detail(provider, sourceUrl);
 		const item: Item | null = readWork(provider, data);
-		if (!item || item.sourceUrl !== sourceUrl || item.category !== candidate.category || item.tag !== candidate.tag ||
+		if (!item || admissionIssue(item) || item.sourceUrl !== sourceUrl || item.category !== candidate.category || item.tag !== candidate.tag ||
 			(candidate.year && item.year && candidate.year !== item.year)) return null;
 		const fullStaff = this.collectPeople ? await this.relations(item, data) : undefined;
 		return this.db.transaction(async manager => {
@@ -504,7 +502,7 @@ export class WorkSyncService {
 		if (!Array.isArray(result.data)) throw new Error('Invalid catalogue');
 		const matches = result.data.flatMap(value => {
 			const item = readWork('neodb', value);
-			return item && inCatalogue(item.category) && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
+			return item && inCatalogue(item.category) && !promotionalTitle(item.title) && matchesWorkTerm(term, item) ? [item.sourceUrl] : [];
 		});
 		const start = Math.floor(row.cursor / terms.length) * 4;
 		return Array.from({ length: Math.min(matches.length, 100) }, (_, i) => matches[(start + i) % matches.length]);
@@ -529,12 +527,16 @@ export class WorkSyncService {
 		// Keep one FIFO slot for visibility checks. Never repeatedly retry a
 		// permanently incomplete entry or try to undo a moderator's blank field.
 		if (row.enabled && existing.length === 2) {
-			const repair = await worksRepo.createQueryBuilder('w').where(scope)
+			const repairs = await worksRepo.createQueryBuilder('w').addSelect('w.lockedFields').where(scope)
+				.andWhere("w.matchState IN ('single', 'separate') AND w.id <> :oldest", { oldest: existing[0].id })
 				.andWhere('w.syncedAt < :cutoff', { cutoff: new Date(Date.now() - 1440 * minute) })
 				.andWhere(`((w.cover = '' AND NOT ('cover' = ANY(w.lockedFields))) OR
-					(w.year = 0 AND NOT ('year' = ANY(w.lockedFields))))`)
-				.orderBy('w.syncedAt', 'ASC').addOrderBy('w.id', 'ASC').getOne();
-			if (repair && repair.id !== existing[0].id) existing[1] = repair;
+					((w.year = 0 OR w.releaseDate = '') AND NOT ('year' = ANY(w.lockedFields))) OR
+					(trim(w.description) = '' AND NOT ('description' = ANY(w.lockedFields))) OR
+					(w.category IN ('anime', 'tv') AND w.total = 0 AND NOT ('total' = ANY(w.lockedFields))))`)
+				.orderBy('w.syncedAt', 'ASC').addOrderBy('w.id', 'ASC').take(16).getMany();
+			const repair = repairs.find(work => !admissionIssue(work) && repairFields(work).length > 0);
+			if (repair) existing[1] = repair;
 		}
 		let discoveryFailed = false;
 		const primary: string[] = !row.enabled ? [] : await this.discover(row).catch(() => {
@@ -614,6 +616,7 @@ export class WorkSyncService {
 				responses.set(source, data);
 				const parent = context.kind === 'ranking' ? context.parent ?? parents.get(source) : parents.get(source);
 				if (!item || item.sourceUrl !== source || !inCatalogue(item.category) ||
+					(context.kind === 'refresh' ? promotionalTitle(item.title) : admissionIssue(item)) ||
 					(parent && record(data).parent_uuid !== parent) ||
 					(context.kind === 'keyword' && !matchesWorkTerm(context.term, item)) ||
 					(context.kind === 'ranking' && (item.category !== context.category || !item.year || !item.cover || (context.year && item.year !== context.year)))) {
@@ -679,6 +682,11 @@ export class WorkSyncService {
 				}
 				const previous = await works.createQueryBuilder('w').addSelect('w.lockedFields')
 					.where({ sourceUrl: item.sourceUrl }).getOne();
+				// A partial response may omit animation metadata. Never silently move an existing work.
+				if (previous && previous.category !== item.category) {
+					report.skipped++;
+					continue;
+				}
 				const tag = previous?.tag ?? item.tag;
 				const aliases = item.aliases || previous?.aliases || '';
 				// A partial refresh can omit individual credits. Retain only this provider's own fields.

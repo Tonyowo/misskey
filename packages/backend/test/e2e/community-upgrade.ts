@@ -929,6 +929,46 @@ describe('community upgrade', () => {
 		}
 	});
 
+	test('catalogue rejects promos, queues equivalent seasons and repairs missing descriptions without changing categories', async () => {
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const categories = ['anime', 'tv'].map(id => ({ id, parent: '', name: id, icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false }));
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: categories }, rootUser)).status).toBe(204);
+		const repo = db.getRepository(MiWorkSync);
+		const entries = ['春川 第2季', '春川 第二季', '春川 第五个pv', '春川 特别篇', '春川 续集', '春川 空白'].map((title, i) => ({
+			type: 'TVSeason', uuid: String(i).repeat(22), title, episode_count: i === 5 ? 0 : 12, year: i === 5 ? 0 : 2026,
+			release_date: i === 5 ? '' : '2026-01-02', cover_image_url: i === 5 ? '' : 'https://neodb.social/test.jpg',
+			description: i >= 4 ? '' : '原有简介', genre: ['drama'],
+		}));
+		const urls = entries.map(item => 'https://neodb.social/tv/season/' + item.uuid);
+		const service = new WorkSyncService(db, {
+			async send(url: string) {
+				if (url.includes('/search?')) return { json: async () => ({ data: entries }) };
+				if (url.includes('/trending/')) return { json: async () => [] };
+				return { json: async () => entries.find(item => url.endsWith(item.uuid)) };
+			},
+		} as unknown as HttpRequestService, redis);
+		const search = async () => (await api('works/search', { query: '春川' })).body;
+		try {
+			await repo.insert({ provider: 'neodb', enabled: true, hours: 3, keywords: '春川', nextRun: new Date(0), revision: randomUUID() });
+			await service.run();
+			expect((await search()).map(work => work.title).sort()).toEqual(['春川 第2季', '春川 特别篇', '春川 续集'].sort());
+			expect(await db.query(`SELECT title FROM community_work WHERE "sourceUrl" = ANY($1) AND "matchState" = 'pending'`, [urls])).toEqual([{ title: entries[1].title }]);
+			await db.query(`UPDATE community_work SET "syncedAt" = now() - interval '2 days' WHERE "sourceUrl" = ANY($1)`, [urls]);
+			await db.query(`UPDATE community_work SET "syncedAt" = now() - interval '3 days' WHERE "sourceUrl" = $1`, [urls[0]]);
+			entries[0].genre = ['Animation'];
+			entries[4].description = '补齐的简介';
+			await repo.update({ provider: 'neodb' }, { nextRun: new Date(0) });
+			await service.run();
+			expect(await search()).toEqual(expect.arrayContaining([
+				expect.objectContaining({ title: entries[0].title, category: 'tv' }),
+				expect.objectContaining({ title: entries[4].title, description: entries[4].description }),
+			]));
+		} finally {
+			await db.query('DELETE FROM community_work WHERE "sourceUrl" = ANY($1::text[])', [urls]);
+			await repo.delete({ provider: 'neodb' });
+		}
+	});
+
 	test('catalogue retries preserve keyword and ranking checks across rotation and stop after three retries', async () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		const category = { id: 'game', parent: '', name: '游戏', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false };

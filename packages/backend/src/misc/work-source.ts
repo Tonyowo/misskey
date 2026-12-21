@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { promotionalTitle } from './work-quality.js';
 import type { Provider } from '@/models/WorkSync.js';
 
 export function record(value: unknown): Record<string, unknown> {
@@ -134,7 +135,7 @@ export function readWork(provider: Provider, input: unknown) {
 		const media = typeof row.type === 'string' && neoMedia.get(row.type);
 		if (!media) return null;
 		sourceUrl = 'https://neodb.social/' + media.path + '/' + row.uuid;
-		category = media.category === 'tv' && Array.isArray(row.genre) && row.genre.includes('animation') ? 'anime' : media.category;
+		category = media.category === 'tv' && Array.isArray(row.genre) && row.genre.some(value => typeof value === 'string' && /^(?:animation|anime|动画|動畫|アニメ)$/iu.test(value.trim())) ? 'anime' : media.category;
 	}
 
 	const original = clean(bgm ? row.name : row.title, 120);
@@ -147,7 +148,8 @@ export function readWork(provider: Provider, input: unknown) {
 	const cover = (bgm ? [images.large, images.common, images.medium, images.small] : [row.cover_image_url])
 		.map(value => clean(value, 1025))
 		.find(url => url.length <= 1024 && /^https:\/\/(?:lain\.bgm\.tv|neodb\.social)\//.test(url)) ?? '';
-	const date = String(bgm ? row.date : row.year ?? row.release_date ?? row.pub_year ?? row.release_year);
+	const date = (bgm ? [row.date] : [row.year, row.release_date, row.pub_year, row.release_year])
+		.map(value => String(value ?? '')).find(value => /^[1-9]\d{3}(?:-|$)/.test(value)) ?? '';
 	const year = /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : 0;
 	const count = category === 'anime' || category === 'tv' ? (bgm ? row.eps : row.episode_count) : 0;
 	const total = typeof count === 'number' && Number.isInteger(count) && count > 0 && count <= 9999 ? count : 0;
@@ -184,7 +186,7 @@ export function feedCandidates(provider: Provider, cursor: number, response: unk
 	const urls = new Set<string>();
 	for (const value of rows.slice(0, 100)) {
 		const item = readWork(provider, value);
-		if (item?.category === category && item.cover && (!year || item.year === year)) urls.add(item.sourceUrl);
+		if (item?.category === category && !promotionalTitle(item.title) && item.cover && (!year || item.year === year)) urls.add(item.sourceUrl);
 	}
 	// NeoDB lists omit years. Validate them on detail and rotate past
 	// incomplete candidates so a bad first entry cannot starve the feed.
