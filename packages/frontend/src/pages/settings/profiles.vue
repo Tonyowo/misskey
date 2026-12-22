@@ -4,9 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/profiles" :label="i18n.ts._preferencesProfile.manageProfiles" :keywords="['profile', 'settings', 'preferences', 'manage']" icon="ti ti-settings-cog">
+<SearchMarker path="/settings/profiles" :label="i18n.ts._communityPreferences.backupSettings" :keywords="['profile', 'settings', 'preferences', 'manage']" icon="ti ti-settings-cog">
 	<div class="_gaps">
 		<p class="_caption">{{ i18n.ts._toolbox.backupHint }}</p>
+		<button class="_button" :class="ui.row" @click="profileMenu">
+			<i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.profiles }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+		</button>
+		<MkInfo v-if="showStorage">
+			<div>{{ i18n.ts._communityLayout.persist }}</div>
+			<div :class="$style.actions"><button class="_textButton" @click="enableStoragePersistence">{{ i18n.ts.enable }}</button></div>
+		</MkInfo>
 		<MkLoading v-if="loading"/>
 		<MkResult v-else-if="failed" type="error">
 			<MkButton rounded style="margin: auto;" @click="load">{{ i18n.ts.retry }}</MkButton>
@@ -21,18 +28,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import ui from './account.module.scss';
+import { computed, ref } from 'vue';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { backupCurrentProfile, deleteCloudBackup, listCloudBackups } from '@/preferences/utility.js';
+import MkInfo from '@/components/MkInfo.vue';
+import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported } from '@/utility/storage.js';
+import { getPreferencesProfileMenu, backupCurrentProfile, deleteCloudBackup, listCloudBackups } from '@/preferences/utility.js';
 
+const storagePersisted = await getStoragePersistenceStatusRef();
+const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value);
 const backups = ref<Awaited<ReturnType<typeof listCloudBackups>>>([]);
 const failed = ref(false);
 const loading = ref(true);
 const saving = ref(false);
+
+function profileMenu(ev: MouseEvent) {
+	os.popupMenu(getPreferencesProfileMenu(), ev.currentTarget ?? ev.target);
+}
 
 async function backup() {
 	if (saving.value) return;
@@ -66,10 +82,14 @@ async function del(backup: { name: string }) {
 void load();
 
 definePage(() => ({
-	title: i18n.ts._toolbox.backup,
+	title: i18n.ts._communityPreferences.backupSettings,
 	icon: 'ti ti-settings-cog',
 }));
 </script>
 
 <style lang="scss" module>
+.actions button {
+	min-height: 44px;
+	padding-inline: 8px;
+}
 </style>

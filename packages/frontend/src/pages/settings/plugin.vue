@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/plugin" :label="i18n.ts.plugins" :keywords="['plugin', 'addon', 'extension']" icon="ti ti-plug">
+<SearchMarker path="/settings/plugin" :label="i18n.ts.plugins" :keywords="['plugin', 'addon', 'extension', 'technical-only']" icon="ti ti-plug">
 	<div class="_gaps_m">
 		<MkInfo>
 			<SearchText>{{ i18n.ts._settings.pluginBanner }}</SearchText>

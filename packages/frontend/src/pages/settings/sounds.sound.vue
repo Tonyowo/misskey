@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkRange>
 
 	<div class="_buttons">
-		<MkButton inline @click="listen"><i class="ti ti-player-play"></i> {{ i18n.ts.listen }}</MkButton>
+		<MkButton inline :disabled="muted || busy || type === null || volume === 0 || driveFileError" @click="listen"><i class="ti ti-player-play"></i> {{ i18n.ts.listen }}</MkButton>
 		<MkButton inline primary :disabled="busy || !hasChanged || driveFileError" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 	</div>
 </div>
@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { getSoundTypeName } from './sound-name.js';
 import type { SoundType } from '@/utility/sound.js';
 import type { SoundStore } from '@/preferences/def.js';
 import MkSelect from '@/components/MkSelect.vue';
@@ -49,6 +50,7 @@ import { selectFile } from '@/utility/drive.js';
 
 const props = defineProps<{
 	def: SoundStore;
+	muted?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -126,21 +128,6 @@ if (type.value === '_driveFile_' && fileUrl.value?.startsWith('local-tone:')) {
 	}).catch((res) => {
 		driveFileError.value = true;
 	});
-}
-
-function getSoundTypeName(f: SoundType): string {
-	switch (f) {
-		case 'syuilo/waon':
-			return i18n.ts._communityPreferences.chord;
-		case 'syuilo/n-ea':
-			return i18n.ts._communityPreferences.pair;
-		case null:
-			return i18n.ts.none;
-		case '_driveFile_':
-			return i18n.ts._mediaManager.custom;
-		default:
-			return f;
-	}
 }
 
 const friendlyFileName = computed<string>(() => {

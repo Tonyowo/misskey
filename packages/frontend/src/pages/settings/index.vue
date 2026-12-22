@@ -7,10 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader v-if="!panelPage" class="settingsHeader" :title="inSection ? childInfo?.title ?? i18n.ts.settings : i18n.ts.settings" :parentPath="inSection ? '/settings' : undefined">
-			<button v-if="inSection && currentPage?.route.name === 'profile'" class="_button" :aria-label="i18n.ts.more" @click="profileMenu">
-				<i class="ti ti-dots" aria-hidden="true"></i>
-			</button>
-			<button v-else class="_button" :aria-label="store.r.darkMode.value ? labels.lightMode : labels.darkMode" @click="toggleDarkMode">
+			<MkA v-if="inSection && currentPage?.route.name === 'profile' && $i" class="_button" :to="userPage($i)" :aria-label="i18n.ts._community.myPage">
+				<i class="ti ti-user-circle" aria-hidden="true"></i>
+			</MkA>
+			<button v-else-if="narrow || !prefer.r.communityDesktopNavigation.value" class="_button" :aria-label="store.r.darkMode.value ? labels.lightMode : labels.darkMode" @click="toggleDarkMode">
 				<i class="ti" :class="store.r.darkMode.value ? 'ti-sun' : 'ti-moon'" aria-hidden="true"></i>
 			</button>
 		</MkProfileHeader>
@@ -22,17 +22,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps_s">
 						<MkInfo v-if="emailNotConfigured" warn class="info">{{ i18n.ts.emailNotConfiguredWarning }} <MkA to="/settings/email" class="_link configure">{{ i18n.ts.configure }}</MkA></MkInfo>
 						<MkSuperMenu :def="menuDef" :settingsList="narrow ? 'mobile' : 'desktop'" :searchIndex="searchIndex"></MkSuperMenu>
-						<details v-if="showStorage || showBackup" class="backup _panel">
-							<summary>{{ labels.backup }}</summary>
-							<MkInfo v-if="showStorage" class="info">
-								<div>{{ labels.persist }}</div>
-								<div><button class="_textButton" @click="enableStoragePersistence">{{ i18n.ts.enable }}</button> | <button class="_textButton" @click="skipStoragePersistence">{{ i18n.ts.skip }}</button></div>
-							</MkInfo>
-							<MkInfo v-if="showBackup" class="info">
-								<div>{{ i18n.ts._preferencesBackup.autoPreferencesBackupIsNotEnabledForThisDevice }}</div>
-								<div><button class="_textButton" @click="enableAutoBackup">{{ i18n.ts.enable }}</button> | <button class="_textButton" @click="skipAutoBackup">{{ i18n.ts.skip }}</button></div>
-							</MkInfo>
-						</details>
 					</div>
 				</div>
 				<div v-if="!(narrow && currentPage?.route.name == null)" class="main">
@@ -67,11 +56,9 @@ import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
-import { enableAutoBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { signout } from '@/signout.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
-import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported, skipStoragePersistence } from '@/utility/storage.js';
 
 const allSettings = await import('search-index:settings').then(({ searchIndexes }) => {
 	let items = genSearchIndexes(searchIndexes);
@@ -87,8 +74,6 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 });
 
 const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value));
-
-const storagePersisted = await getStoragePersistenceStatusRef();
 
 const indexInfo = {
 	title: i18n.ts.settings,
@@ -106,6 +91,13 @@ const NARROW_THRESHOLD = 710;
 
 const currentPage = computed(() => router.currentRef.value.child);
 
+const menuSection = computed(() => {
+	const route = currentPage.value?.route;
+	if (route?.path === '/apps') return 'security';
+	if (route?.path === '/custom-css') return 'other';
+	return route?.name ?? '';
+});
+
 const preferencePanel = computed(() => ['notifications', 'sounds', 'theme', 'preferences', 'navbar', 'emoji-palette', 'avatarDecoration', 'other', 'drive', 'statusbar', 'plugin', 'account-data', 'connect', 'deck', 'profiles'].includes(currentPage.value?.route.name ?? ''));
 const panelPage = computed(() => preferencePanel.value || ['mute-block', 'security', 'privacy', 'accounts', 'email'].includes(currentPage.value?.route.name ?? ''));
 
@@ -115,14 +107,8 @@ const ro = new ResizeObserver((entries, observer) => {
 	if (width > 0) narrow.value = width < NARROW_THRESHOLD;
 });
 
-function skipAutoBackup() {
-	store.set('showPreferencesAutoCloudBackupSuggestion', false);
-}
-
 const labels = i18n.ts._communityLayout;
 const prefs = i18n.ts._communityPreferences;
-const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value && store.r.showStoragePersistenceSuggestion.value);
-const showBackup = computed(() => !store.r.enablePreferencesAutoCloudBackup.value && store.r.showPreferencesAutoCloudBackupSuggestion.value);
 
 const menuDef = computed<SuperMenuDef[]>(() => [{
 	title: labels.account,
@@ -130,7 +116,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-user',
 		text: i18n.ts.profile,
 		to: '/settings/profile',
-		active: currentPage.value?.route.name === 'profile',
+		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		icon: 'ti ti-users',
 		text: i18n.ts._communityAccount.accounts,
@@ -140,17 +126,17 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._communityAccount.security,
 		to: '/settings/security',
-		active: currentPage.value?.route.name === 'security',
+		active: ['security', 'email'].includes(menuSection.value),
 	}, {
 		icon: 'ti ti-lock',
 		text: i18n.ts.privacy,
 		to: '/settings/privacy',
 		active: currentPage.value?.route.name === 'privacy',
 	}, {
-		icon: 'ti ti-mail',
-		text: i18n.ts.email,
-		to: '/settings/email',
-		active: currentPage.value?.route.name === 'email',
+		icon: 'ti ti-ban',
+		text: labels.mute,
+		to: '/settings/mute-block',
+		active: currentPage.value?.route.name === 'mute-block',
 	}],
 }, {
 	title: prefs.messages,
@@ -164,11 +150,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.sounds,
 		to: '/settings/sounds',
 		active: currentPage.value?.route.name === 'sounds',
-	}, {
-		icon: 'ti ti-ban',
-		text: labels.mute,
-		to: '/settings/mute-block',
-		active: currentPage.value?.route.name === 'mute-block',
 	}, {
 		icon: 'ti ti-cloud',
 		text: $i?.isAdmin ? i18n.ts.drive : i18n.ts._mediaManager.media,
@@ -186,7 +167,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-typography',
 		text: prefs.reading,
 		to: '/settings/preferences',
-		active: currentPage.value?.route.name === 'preferences',
+		active: menuSection.value === 'preferences',
 	}, {
 		icon: 'ti ti-layout-sidebar',
 		text: i18n.ts._simpleSettings.layout,
@@ -197,11 +178,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: prefs.emoji,
 		to: '/settings/emoji-palette',
 		active: currentPage.value?.route.name === 'emoji-palette',
-	}, {
-		icon: 'ti ti-sparkles',
-		text: prefs.decorate,
-		to: '/settings/avatar-decoration',
-		active: currentPage.value?.route.name === 'avatarDecoration',
 	}],
 }, {
 	title: labels.advanced,
@@ -209,7 +185,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-dots',
 		text: prefs.advanced,
 		to: '/settings/other',
-		active: ['other', 'plugin', 'connect', 'account-data', 'profiles', 'custom-css', 'apps'].includes(currentPage.value?.route.name ?? ''),
+		active: ['other', 'plugin', 'connect', 'account-data', 'profiles'].includes(menuSection.value),
+	}, {
+		icon: 'ti ti-help-circle',
+		text: i18n.ts._communityGuide.help,
+		to: '/contact',
 	}, {
 		type: 'button',
 		icon: 'ti ti-power',
@@ -274,36 +254,12 @@ provideReactiveMetadata(INFO);
 
 const inSection = computed(() => narrow.value && currentPage.value?.route.name != null);
 
-function profileMenu(ev: PointerEvent) {
-	if (!$i) return;
-	os.popupMenu([{
-		type: 'link', icon: 'ti ti-user', text: i18n.ts._community.myPage, to: userPage($i),
-	}, {
-		type: 'link', icon: 'ti ti-sparkles', text: i18n.ts.decorate, to: '/settings/avatar-decoration',
-	}], ev.currentTarget ?? ev.target);
-}
-
 definePage(() => INFO.value);
 // w 890
 // h 700
 </script>
 
 <style lang="scss" scoped>
-.backup {
-	padding: 0 12px;
-	margin-top: 16px;
-
-	summary {
-		cursor: pointer;
-		padding: 14px 0;
-	}
-
-	button {
-		min-height: 44px;
-		padding-inline: 8px;
-	}
-}
-
 .settingsHeader { --home-width: 1012px; }
 .configure { white-space: nowrap; }
 

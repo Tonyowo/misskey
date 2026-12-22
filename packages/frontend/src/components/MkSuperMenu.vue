@@ -487,6 +487,16 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		}
 	}
 
+	&:not(.mobile) > .group {
+		& + .group { margin-top: 14px; }
+		> .title { margin-bottom: 6px; }
+		> .items > .item {
+			min-height: 40px;
+			padding-block: 6px;
+			&::after { display: none; }
+		}
+	}
+
 	&.mobile {
 		--MI-formHeight: 42px;
 		--MI-formFieldBg: var(--MI_THEME-panel);

@@ -4,204 +4,136 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/drive" :label="i18n.ts._mediaManager.media" :keywords="['drive', 'media']" icon="ti ti-photo">
-	<div class="_gaps_m">
-		<p class="_caption">
-			<span v-if="$i.isAdmin">{{ i18n.ts._settings.driveBanner }}</span>
-			<SearchText v-else>{{ i18n.ts._mediaManager.hint }}</SearchText>
-		</p>
-
-		<SearchMarker :keywords="['general']">
-			<FormSection first>
-				<template #label><SearchLabel>{{ i18n.ts.general }}</SearchLabel></template>
-
-				<div class="_gaps_m">
-					<SearchMarker :keywords="['keep', 'original', 'filename']">
-						<MkPreferenceContainer k="keepOriginalFilename">
-							<MkSwitch v-model="keepOriginalFilename">
-								<template #label><SearchLabel>{{ i18n.ts.keepOriginalFilename }}</SearchLabel></template>
-								<template #caption><SearchText>{{ i18n.ts.keepOriginalFilenameDescription }}</SearchText></template>
-							</MkSwitch>
-						</MkPreferenceContainer>
-					</SearchMarker>
-
-					<SearchMarker :keywords="['always', 'default', 'mark', 'nsfw', 'sensitive', 'media', 'file']">
-						<MkSwitch v-model="alwaysMarkNsfw" @update:modelValue="saveProfile()">
-							<template #label><SearchLabel>{{ i18n.ts.alwaysMarkSensitive }}</SearchLabel></template>
-						</MkSwitch>
-					</SearchMarker>
-
-					<SearchMarker :keywords="['auto', 'nsfw', 'sensitive', 'media', 'file']">
-						<MkSwitch v-model="autoSensitive" @update:modelValue="saveProfile()">
-							<template #label><SearchLabel>{{ i18n.ts.enableAutoSensitive }}</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
-							<template #caption><SearchText>{{ i18n.ts.enableAutoSensitiveDescription }}</SearchText></template>
-						</MkSwitch>
-					</SearchMarker>
-					<SearchMarker v-if="$i.isAdmin" :keywords="['default', 'upload', 'folder', 'drive-upload-folder']">
-						<FormLink @click="chooseUploadFolder()">
-							<SearchLabel>{{ i18n.ts.uploadFolder }}</SearchLabel>
-							<template #suffix>{{ uploadFolder ? uploadFolder.name : '-' }}</template>
-							<template #icon><i class="ti ti-folder"></i></template>
-						</FormLink>
-					</SearchMarker>
-
-					<FormLink to="/settings/drive/cleaner">
-						{{ i18n.ts._mediaManager.media }}
+<SearchMarker :class="ui.organized" path="/settings/drive" :label="i18n.ts._mediaManager.media" :keywords="['drive', 'media']" icon="ti ti-photo">
+	<SearchMarker :keywords="['capacity', 'usage']">
+		<h2 :class="ui.sectionTitle"><i class="ti ti-cloud" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._mediaManager.storage }}</SearchLabel></h2>
+		<MkLoading v-if="fetching"/>
+		<button v-else-if="usage == null || capacity == null" class="_textButton" @click="loadUsage">{{ i18n.ts.retry }}</button>
+		<div v-else class="_caption">
+			{{ i18n.ts.inUse }} {{ bytes(usage, 1) }} / {{ bytes(capacity, 1) }}
+			<progress v-if="capacity > 0" :class="$style.meter" :aria-label="i18n.ts.usageAmount" :max="capacity" :value="usage"></progress>
+		</div>
+		<MkA to="/settings/drive/cleaner" :class="ui.row"><i class="ti ti-folder" aria-hidden="true"></i><span>{{ labels.mediaFiles }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	</SearchMarker>
+	<h2 :class="ui.sectionTitle"><i class="ti ti-photo" aria-hidden="true"></i>{{ labels.compression }}</h2>
+	<SearchMarker :keywords="['default', 'image', 'compression']">
+		<label :class="ui.choice">
+			<SearchLabel>{{ i18n.ts.image }}</SearchLabel>
+			<select v-model="defaultImageCompressionLevel"><option v-for="(level, index) in levels" :key="index" :value="index">{{ level }}</option></select>
+		</label>
+	</SearchMarker>
+	<SearchMarker :keywords="['default', 'video', 'compression']">
+		<label :class="ui.choice">
+			<SearchLabel>{{ i18n.ts.video }}</SearchLabel>
+			<select v-model="defaultVideoCompressionLevel"><option v-for="(level, index) in levels" :key="index" :value="index">{{ level }}</option></select>
+		</label>
+	</SearchMarker>
+	<div class="_caption">{{ labels.compressionHint }}</div>
+	<h2 :class="ui.sectionTitle"><i class="ti ti-upload" aria-hidden="true"></i>{{ labels.uploadPrefs }}</h2>
+	<SearchMarker :keywords="['keep', 'original', 'filename']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.keepOriginalFilename }}</SearchLabel><input v-model="keepOriginalFilename" type="checkbox" role="switch"/></label>
+		<div class="_caption">{{ i18n.ts.keepOriginalFilenameDescription }}</div>
+	</SearchMarker>
+	<SearchMarker :keywords="['always', 'mark', 'nsfw', 'sensitive']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.alwaysMarkSensitive }}</SearchLabel><input :checked="$i.policies.alwaysMarkNsfw || flags.alwaysMarkNsfw" :disabled="saving || $i.policies.alwaysMarkNsfw" type="checkbox" role="switch" @change="saveProfile('alwaysMarkNsfw', $event)"/></label>
+		<div v-if="$i.policies.alwaysMarkNsfw" class="_caption">{{ labels.forcedMark }}</div>
+	</SearchMarker>
+	<SearchMarker :keywords="['auto', 'sensitive']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoMark }}</SearchLabel><input :checked="flags.autoSensitive" :disabled="saving" type="checkbox" role="switch" @change="saveProfile('autoSensitive', $event)"/></label>
+		<div class="_caption">{{ i18n.ts.enableAutoSensitiveDescription }}</div>
+	</SearchMarker>
+	<SearchMarker v-slot="tools" :label="i18n.ts.advancedSettings">
+		<details :class="ui.details" :open="tools.isParentOfTarget">
+			<summary>{{ i18n.ts.advancedSettings }}</summary>
+			<div class="_gaps_m">
+				<SearchMarker v-if="$i.isAdmin" :keywords="['default', 'upload', 'folder', 'drive-upload-folder']">
+					<FormLink @click="chooseUploadFolder()">
+						<SearchLabel>{{ i18n.ts.uploadFolder }}</SearchLabel>
+						<template #suffix>{{ uploadFolder ? uploadFolder.name : '-' }}</template>
+						<template #icon><i class="ti ti-folder"></i></template>
 					</FormLink>
-				</div>
-			</FormSection>
-		</SearchMarker>
+				</SearchMarker>
+				<SearchMarker :keywords="['watermark', 'credit']">
+					<MkFolder v-if="$i.policies.watermarkAvailable">
+						<template #icon><i class="ti ti-copyright"></i></template>
+						<template #label><SearchLabel>{{ i18n.ts.watermark }}</SearchLabel></template>
+						<template #caption>{{ i18n.ts._watermarkEditor.tip }}</template>
 
-		<SearchMarker :keywords="['image']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.image }}</SearchLabel></template>
+						<div class="_gaps">
+							<div class="_gaps_s">
+								<XWatermarkItem
+									v-for="(preset, i) in prefer.r.watermarkPresets.value"
+									:key="preset.id"
+									:preset="preset"
+									@updatePreset="onUpdateWatermarkPreset(preset.id, $event)"
+									@del="onDeleteWatermarkPreset(preset.id)"
+								/>
 
-				<div class="_gaps_m">
-					<SearchMarker :keywords="['default', 'image', 'compression']">
-						<MkPreferenceContainer k="defaultImageCompressionLevel">
-							<MkSelect
-								v-model="defaultImageCompressionLevel" :items="[
-									{ label: i18n.ts.none, value: 0 },
-									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
-									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
-									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
-								]"
-							>
-								<template #label><SearchLabel>{{ i18n.ts.defaultCompressionLevel }}</SearchLabel></template>
-								<template #caption><div v-html="i18n.ts.defaultCompressionLevel_description"></div></template>
-							</MkSelect>
-						</MkPreferenceContainer>
-					</SearchMarker>
-					<SearchMarker :keywords="['watermark', 'credit']">
-						<MkFolder v-if="$i.policies.watermarkAvailable">
-							<template #icon><i class="ti ti-copyright"></i></template>
-							<template #label><SearchLabel>{{ i18n.ts.watermark }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts._watermarkEditor.tip }}</template>
+								<MkButton :aria-label="i18n.ts.add" iconOnly rounded style="margin: 0 auto;" @click="addWatermarkPreset"><i class="ti ti-plus"></i></MkButton>
 
-							<div class="_gaps">
-								<div class="_gaps_s">
-									<XWatermarkItem
-										v-for="(preset, i) in prefer.r.watermarkPresets.value"
-										:key="preset.id"
-										:preset="preset"
-										@updatePreset="onUpdateWatermarkPreset(preset.id, $event)"
-										@del="onDeleteWatermarkPreset(preset.id)"
-									/>
-
-									<MkButton iconOnly rounded style="margin: 0 auto;" @click="addWatermarkPreset"><i class="ti ti-plus"></i></MkButton>
-
-									<SearchMarker :keywords="['sync', 'watermark', 'preset', 'devices']">
-										<MkSwitch :modelValue="watermarkPresetsSyncEnabled" @update:modelValue="changeWatermarkPresetsSyncEnabled">
-											<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts.syncBetweenDevices }}</SearchLabel></template>
-										</MkSwitch>
-									</SearchMarker>
-								</div>
-
-								<hr>
-
-								<SearchMarker :keywords="['default', 'watermark', 'preset']">
-									<MkPreferenceContainer k="defaultWatermarkPresetId">
-										<MkSelect v-model="defaultWatermarkPresetId" :items="[{ label: i18n.ts.none, value: null }, ...prefer.r.watermarkPresets.value.map(p => ({ label: p.name || i18n.ts.noName, value: p.id }))]">
-											<template #label><SearchLabel>{{ i18n.ts.defaultPreset }}</SearchLabel></template>
-										</MkSelect>
-									</MkPreferenceContainer>
+								<SearchMarker :keywords="['sync', 'watermark', 'preset', 'devices']">
+									<MkSwitch :modelValue="watermarkPresetsSyncEnabled" @update:modelValue="changeWatermarkPresetsSyncEnabled">
+										<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts.syncBetweenDevices }}</SearchLabel></template>
+									</MkSwitch>
 								</SearchMarker>
 							</div>
-						</MkFolder>
-					</SearchMarker>
 
-					<SearchMarker :keywords="['label', 'frame', 'credit', 'metadata']">
-						<MkFolder>
-							<template #icon><i class="ti ti-device-ipad-horizontal"></i></template>
-							<template #label><SearchLabel>{{ i18n.ts.frame }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts._imageFrameEditor.tip }}</template>
+							<hr>
 
-							<div class="_gaps">
-								<div class="_gaps_s">
-									<XImageFrameItem
-										v-for="(preset, i) in prefer.r.imageFramePresets.value"
-										:key="preset.id"
-										:preset="preset"
-										@updatePreset="onUpdateImageFramePreset(preset.id, $event)"
-										@del="onDeleteImageFramePreset(preset.id)"
-									/>
+							<SearchMarker :keywords="['default', 'watermark', 'preset']">
+								<MkPreferenceContainer k="defaultWatermarkPresetId">
+									<MkSelect v-model="defaultWatermarkPresetId" :items="[{ label: i18n.ts.none, value: null }, ...prefer.r.watermarkPresets.value.map(p => ({ label: p.name || i18n.ts.noName, value: p.id }))]">
+										<template #label><SearchLabel>{{ i18n.ts.defaultPreset }}</SearchLabel></template>
+									</MkSelect>
+								</MkPreferenceContainer>
+							</SearchMarker>
+						</div>
+					</MkFolder>
+				</SearchMarker>
 
-									<MkButton iconOnly rounded style="margin: 0 auto;" @click="addImageFramePreset"><i class="ti ti-plus"></i></MkButton>
+				<SearchMarker :keywords="['label', 'frame', 'credit', 'metadata']">
+					<MkFolder>
+						<template #icon><i class="ti ti-device-ipad-horizontal"></i></template>
+						<template #label><SearchLabel>{{ i18n.ts.frame }}</SearchLabel></template>
+						<template #caption>{{ i18n.ts._imageFrameEditor.tip }}</template>
 
-									<SearchMarker :keywords="['sync', 'frame', 'label', 'preset', 'devices']">
-										<MkSwitch :modelValue="imageFramePresetsSyncEnabled" @update:modelValue="changeImageFramePresetsSyncEnabled">
-											<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts.syncBetweenDevices }}</SearchLabel></template>
-										</MkSwitch>
-									</SearchMarker>
-								</div>
+						<div class="_gaps">
+							<div class="_gaps_s">
+								<XImageFrameItem
+									v-for="(preset, i) in prefer.r.imageFramePresets.value"
+									:key="preset.id"
+									:preset="preset"
+									@updatePreset="onUpdateImageFramePreset(preset.id, $event)"
+									@del="onDeleteImageFramePreset(preset.id)"
+								/>
+
+								<MkButton :aria-label="i18n.ts.add" iconOnly rounded style="margin: 0 auto;" @click="addImageFramePreset"><i class="ti ti-plus"></i></MkButton>
+
+								<SearchMarker :keywords="['sync', 'frame', 'label', 'preset', 'devices']">
+									<MkSwitch :modelValue="imageFramePresetsSyncEnabled" @update:modelValue="changeImageFramePresetsSyncEnabled">
+										<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts.syncBetweenDevices }}</SearchLabel></template>
+									</MkSwitch>
+								</SearchMarker>
 							</div>
-						</MkFolder>
-					</SearchMarker>
-
-				</div>
-			</FormSection>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['video']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.video }}</SearchLabel></template>
-
-				<div class="_gaps_m">
-					<SearchMarker :keywords="['default', 'video', 'compression']">
-						<MkPreferenceContainer k="defaultVideoCompressionLevel">
-							<MkSelect
-								v-model="defaultVideoCompressionLevel" :items="[
-									{ label: i18n.ts.none, value: 0 },
-									{ label: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`, value: 1 },
-									{ label: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`, value: 2 },
-									{ label: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`, value: 3 },
-								]"
-							>
-								<template #label><SearchLabel>{{ i18n.ts.defaultCompressionLevel }}</SearchLabel></template>
-								<template #caption><div v-html="i18n.ts.defaultCompressionLevel_description"></div></template>
-							</MkSelect>
-						</MkPreferenceContainer>
-					</SearchMarker>
-				</div>
-			</FormSection>
-		</SearchMarker>
-		<SearchMarker :keywords="['capacity', 'usage']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.usageAmount }}</SearchLabel></template>
-
-				<div v-if="!fetching" class="_gaps_m">
-					<div>
-						<div :class="$style.meter"><div :class="$style.meterValue" :style="meterStyle"></div></div>
-					</div>
-					<FormSplit>
-						<MkKeyValue>
-							<template #key>{{ i18n.ts.capacity }}</template>
-							<template #value>{{ bytes(capacity, 1) }}</template>
-						</MkKeyValue>
-						<MkKeyValue>
-							<template #key>{{ i18n.ts.inUse }}</template>
-							<template #value>{{ bytes(usage, 1) }}</template>
-						</MkKeyValue>
-					</FormSplit>
-				</div>
-			</FormSection>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['statistics', 'usage']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts.statistics }}</SearchLabel></template>
-				<MkChart src="per-user-drive" :args="{ user: $i }" span="day" :limit="7 * 5" :bar="true" :stacked="true" :detailed="false" :aspectRatio="6"/>
-			</FormSection>
-		</SearchMarker>
-
-	</div>
+						</div>
+					</MkFolder>
+				</SearchMarker>
+			</div>
+		</details>
+	</SearchMarker>
+	<details :class="ui.details">
+		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
+		<MkPreferenceContainer k="keepOriginalFilename">{{ i18n.ts.keepOriginalFilename }}</MkPreferenceContainer>
+		<MkPreferenceContainer k="defaultImageCompressionLevel">{{ i18n.ts.image }} · {{ labels.compression }}</MkPreferenceContainer>
+		<MkPreferenceContainer k="defaultVideoCompressionLevel">{{ i18n.ts.video }} · {{ labels.compression }}</MkPreferenceContainer>
+	</details>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { reactive, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import tinycolor from 'tinycolor2';
+import ui from './account.module.scss';
 import XWatermarkItem from './drive.WatermarkItem.vue';
 import XImageFrameItem from './drive.ImageFrameItem.vue';
 import type { WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
@@ -209,13 +141,9 @@ import type { ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrame
 import FormLink from '@/components/form/link.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
-import FormSection from '@/components/form/section.vue';
-import MkKeyValue from '@/components/MkKeyValue.vue';
-import FormSplit from '@/components/form/split.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import bytes from '@/filters/bytes.js';
-import MkChart from '@/components/MkChart.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { ensureSignin } from '@/i.js';
@@ -228,24 +156,14 @@ import { genId } from '@/utility/id.js';
 
 const $i = ensureSignin();
 
-const fetching = ref(true);
+const fetching = ref(false);
 const usage = ref<number | null>(null);
 const capacity = ref<number | null>(null);
 const uploadFolder = ref<Misskey.entities.DriveFolder | null>(null);
-const alwaysMarkNsfw = ref($i.alwaysMarkNsfw);
-const autoSensitive = ref($i.autoSensitive);
-
-const meterStyle = computed(() => {
-	if (!capacity.value || !usage.value) return {};
-	return {
-		width: `${usage.value / capacity.value * 100}%`,
-		background: tinycolor({
-			h: 180 - (usage.value / capacity.value * 180),
-			s: 0.7,
-			l: 0.5,
-		}).toHslString(),
-	};
-});
+const labels = i18n.ts._communityPreferences;
+const levels = [i18n.ts.none, i18n.ts.low, i18n.ts.medium, i18n.ts.high];
+const flags = reactive({ alwaysMarkNsfw: $i.alwaysMarkNsfw, autoSensitive: $i.autoSensitive });
+const saving = ref(false);
 
 const keepOriginalFilename = prefer.model('keepOriginalFilename');
 const defaultWatermarkPresetId = prefer.model('defaultWatermarkPresetId');
@@ -280,11 +198,21 @@ function changeImageFramePresetsSyncEnabled(value: boolean) {
 	}
 }
 
-misskeyApi('drive').then(info => {
-	capacity.value = info.capacity;
-	usage.value = info.usage;
-	fetching.value = false;
-});
+async function loadUsage() {
+	if (fetching.value) return;
+	fetching.value = true;
+	try {
+		const info = await misskeyApi('drive');
+		capacity.value = info.capacity;
+		usage.value = info.usage;
+	} catch {
+		usage.value = null;
+	} finally {
+		fetching.value = false;
+	}
+}
+
+void loadUsage();
 
 if ($i.isAdmin && prefer.s.uploadFolder) {
 	misskeyApi('drive/folders/show', {
@@ -383,23 +311,20 @@ async function addImageFramePreset() {
 	});
 }
 
-function saveProfile() {
-	misskeyApi('i/update', {
-		alwaysMarkNsfw: !!alwaysMarkNsfw.value,
-		autoSensitive: !!autoSensitive.value,
-	}).catch(err => {
-		os.alert({
-			type: 'error',
-			title: i18n.ts.error,
-			text: err.message,
-		});
-		alwaysMarkNsfw.value = true;
-	});
+async function saveProfile(key: keyof typeof flags, event: Event) {
+	if (saving.value || (key === 'alwaysMarkNsfw' && $i.policies.alwaysMarkNsfw)) return;
+	flags[key] = (event.target as HTMLInputElement).checked;
+	saving.value = true;
+	try {
+		const updated = await os.apiWithDialog('i/update', { [key]: flags[key] });
+		$i[key] = updated[key];
+	} catch {
+		// apiWithDialog displays the failure.
+	} finally {
+		flags[key] = $i[key];
+		saving.value = false;
+	}
 }
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: $i.isAdmin ? i18n.ts._toolbox.drive : i18n.ts._mediaManager.media,
@@ -409,14 +334,10 @@ definePage(() => ({
 
 <style lang="scss" module>
 .meter {
+	display: block;
+	width: 100%;
 	height: 10px;
-	background: rgba(0, 0, 0, 0.1);
-	border-radius: 999px;
-	overflow: clip;
-}
-
-.meterValue {
-	height: 100%;
-	border-radius: 999px;
+	margin-top: 6px;
+	accent-color: var(--MI_THEME-accent);
 }
 </style>

@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</SearchMarker>
 		<MkA v-if="instance.enableEmail" to="/settings/email" :class="ui.row">
-			<i class="ti ti-mail-check" aria-hidden="true"></i><span>{{ labels.securityMail }}</span>
+			<i class="ti ti-mail-check" aria-hidden="true"></i><span>{{ i18n.ts.email }}</span>
 			<small :class="$style.state">{{ $i.emailVerified ? i18n.ts.emailVerified : $i.email ? safety.verify : safety.off }}</small>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>

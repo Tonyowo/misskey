@@ -4,95 +4,125 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" path="/settings/notifications" :label="i18n.ts._communityPreferences.notify" :keywords="['notifications']" icon="ti ti-bell">
+<SearchMarker :class="ui.organized" path="/settings/notifications" :label="i18n.ts._communityPreferences.notify" :keywords="['notifications']" icon="ti ti-bell">
 	<form @submit.prevent="savePreferences">
-		<template v-for="type in primaryTypes" :key="type">
-			<label :class="ui.field">{{ labels[type] }}
+		<component :is="index === 0 ? 'div' : 'details'" v-for="(group, index) in groups" :key="group.title" :class="index === 0 ? undefined : ui.details">
+			<h2 v-if="index === 0" :class="ui.sectionTitle"><i :class="group.icon" aria-hidden="true"></i>{{ group.title }}</h2>
+			<summary v-else>
+				<span :class="ui.sectionTitle"><i :class="group.icon" aria-hidden="true"></i>{{ group.title }}</span>
+			</summary>
+			<label v-for="type in group.types" :key="type" :class="ui.choice">
+				{{ typeLabel(type) }}
 				<select v-model="draft[type]" :disabled="saving">
-					<option v-for="choice in choices" :key="choice.label + (choice.value.type === 'list' ? choice.value.userListId : choice.value.type)" :value="choice.value">{{ choice.label }}</option>
+					<option v-for="choice in choicesFor(type)" :key="choice.value.type === 'list' ? 'list:' + choice.value.userListId : choice.value.type" :value="choice.value">{{ choice.label }}</option>
 				</select>
 			</label>
-		</template>
-		<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving">{{ i18n.ts._communityAccount.save }}</button>
+		</component>
+		<details :class="ui.details">
+			<summary><span :class="ui.sectionTitle"><i class="ti ti-bell" aria-hidden="true"></i>{{ labels.moreAlerts }}</span></summary>
+			<label v-for="type in additionalTypes" :key="type" :class="ui.choice">
+				{{ i18n.ts._notification._types[type] }}
+				<select v-model="draft[type]" :disabled="saving">
+					<option v-for="choice in choicesFor(type)" :key="choice.value.type === 'list' ? 'list:' + choice.value.userListId : choice.value.type" :value="choice.value">{{ choice.label }}</option>
+				</select>
+			</label>
+		</details>
+		<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving || !edited.length">{{ i18n.ts._communityAccount.save }}</button>
 	</form>
-	<details :class="ui.details" :open="isParentOfTarget">
-		<summary>{{ i18n.ts.advancedSettings }}</summary>
-		<div class="_gaps_m">
-			<FormSection first>
-				<template #label>{{ i18n.ts.notificationRecieveConfig }}</template>
-				<div class="_gaps_s">
-					<MkFolder v-for="type in additionalTypes" :key="type">
-						<template #label>{{ i18n.ts._notification._types[type] }}</template>
-						<template #suffix>
-							{{
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'never' ? i18n.ts.none :
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'following' ? i18n.ts.following :
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'follower' ? i18n.ts.followers :
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'mutualFollow' ? i18n.ts.mutualFollow :
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'followingOrFollower' ? i18n.ts.followingOrFollower :
-								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'list' ? i18n.ts.userList :
-								i18n.ts.all
-							}}
-						</template>
+	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.alertDisplay">
+		<details :class="ui.details" :open="section.isParentOfTarget">
+			<summary>{{ labels.alertDisplay }}</summary>
+			<div class="_gaps_m">
+				<SearchMarker :keywords="['group']">
+					<MkPreferenceContainer k="useGroupedNotifications">
+						<MkSwitch v-model="useGroupedNotifications">
+							<template #label><SearchLabel>{{ i18n.ts.useGroupedNotifications }}</SearchLabel></template>
+						</MkSwitch>
+					</MkPreferenceContainer>
+				</SearchMarker>
 
-						<XNotificationConfig
-							:userLists="userLists"
-							:value="$i.notificationRecieveConfig[type] ?? { type: 'all' }"
-							:configurableTypes="(onlyOnOrOffNotificationTypes as string[]).includes(type) ? ['all', 'never'] : undefined"
-							@update="(res) => updateReceiveConfig(type, res)"
-						/>
-					</MkFolder>
-				</div>
-			</FormSection>
+				<SearchMarker :keywords="['position']">
+					<MkPreferenceContainer k="notificationPosition">
+						<MkRadios
+							v-model="notificationPosition"
+							:options="[
+								{ value: 'leftTop', label: i18n.ts.leftTop, icon: 'ti ti-align-box-left-top' },
+								{ value: 'rightTop', label: i18n.ts.rightTop, icon: 'ti ti-align-box-right-top' },
+								{ value: 'leftBottom', label: i18n.ts.leftBottom, icon: 'ti ti-align-box-left-bottom' },
+								{ value: 'rightBottom', label: i18n.ts.rightBottom, icon: 'ti ti-align-box-right-bottom' },
+							]"
+						>
+							<template #label><SearchLabel>{{ i18n.ts.position }}</SearchLabel></template>
+						</MkRadios>
+					</MkPreferenceContainer>
+				</SearchMarker>
 
-			<FormSection>
-				<SearchMarker
-					:keywords="['notify', 'hide', 'user']"
-				>
-					<MkFolder>
-						<template #label><SearchLabel>{{ i18n.ts.notifyUsers }}</SearchLabel></template>
-						<MkPagination v-slot="{items}" :paginator="notifyUserPaginator" withControl>
-							<div class="_gaps_s">
-								<div v-for="item in items" :key="item.id">
-									<div :class="$style.userItemMain">
-										<MkA :class="$style.userItemMainBody" :to="userPage(item.followee!)">
-											<MkUserCardMini :user="item.followee!"/>
-										</MkA>
-										<button class="_button" :class="$style.notifyMenu" :disabled="updating.has(item.followee!.id)" :aria-label="item.followee!.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes" @click="toggleNotify(item.followee!)">
-											<i :class="item.followee!.notify === 'normal' ? 'ti ti-bell' : 'ti ti-bell-off'" aria-hidden="true"></i>
-										</button>
+				<SearchMarker :keywords="['stack', 'axis', 'direction']">
+					<MkPreferenceContainer k="notificationStackAxis">
+						<MkRadios
+							v-model="notificationStackAxis"
+							:options="[
+								{ value: 'vertical', label: i18n.ts.vertical, icon: 'ti ti-carousel-vertical' },
+								{ value: 'horizontal', label: i18n.ts.horizontal, icon: 'ti ti-carousel-horizontal' },
+							]"
+						>
+							<template #label><SearchLabel>{{ i18n.ts.stackAxis }}</SearchLabel></template>
+						</MkRadios>
+					</MkPreferenceContainer>
+				</SearchMarker>
+
+				<MkButton v-if="prefer.r.devMode.value" @click="previewNotification">{{ i18n.ts._notification.checkNotificationBehavior }}</MkButton>
+			</div>
+		</details>
+	</SearchMarker>
+	<SearchMarker v-slot="section" :label="i18n.ts.advancedSettings">
+		<details :class="ui.details" :open="section.isParentOfTarget">
+			<summary>{{ i18n.ts.advancedSettings }}</summary>
+			<div class="_gaps_m">
+				<FormSection>
+					<SearchMarker
+						v-slot="users"
+						:keywords="['notify', 'hide', 'user']"
+					>
+						<MkFolder :defaultOpen="users.isParentOfTarget">
+							<template #label><SearchLabel>{{ i18n.ts.notifyUsers }}</SearchLabel></template>
+							<MkPagination v-slot="{items}" :paginator="notifyUserPaginator" withControl>
+								<div class="_gaps_s">
+									<div v-for="item in items" :key="item.id">
+										<div :class="$style.userItemMain">
+											<MkA :class="$style.userItemMainBody" :to="userPage(item.followee!)">
+												<MkUserCardMini :user="item.followee!"/>
+											</MkA>
+											<button class="_button" :class="$style.notifyMenu" :disabled="updating.has(item.followee!.id)" :aria-label="item.followee!.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes" @click="toggleNotify(item.followee!)">
+												<i :class="item.followee!.notify === 'normal' ? 'ti ti-bell' : 'ti ti-bell-off'" aria-hidden="true"></i>
+											</button>
+										</div>
 									</div>
 								</div>
-							</div>
-						</MkPagination>
-					</MkFolder>
-				</SearchMarker>
-			</FormSection>
-			<FormSection>
-				<div class="_gaps_m">
-					<FormLink to="/settings/sounds">{{ i18n.ts.notificationSoundSettings }}</FormLink>
-				</div>
-			</FormSection>
-			<FormSection>
-				<div class="_gaps_s">
-					<MkButton @click="readAllNotifications">{{ i18n.ts.markAsReadAllNotifications }}</MkButton>
-					<MkButton @click="testNotification">{{ i18n.ts._notification.sendTestNotification }}</MkButton>
-					<MkButton @click="flushNotification">{{ i18n.ts._notification.flushNotification }}</MkButton>
-				</div>
-			</FormSection>
-			<FormSection>
-				<template #label>{{ i18n.ts.pushNotification }}</template>
+							</MkPagination>
+						</MkFolder>
+					</SearchMarker>
+				</FormSection>
+				<FormSection>
+					<div class="_gaps_s">
+						<MkButton v-if="prefer.r.devMode.value" @click="testNotification">{{ i18n.ts._notification.sendTestNotification }}</MkButton>
+						<MkButton danger @click="flushNotification">{{ i18n.ts._notification.flushNotification }}</MkButton>
+					</div>
+				</FormSection>
+				<FormSection>
+					<template #label>{{ i18n.ts.pushNotification }}</template>
 
-				<div class="_gaps_m">
-					<MkPushNotificationAllowButton ref="allowButton"/>
-					<MkSwitch :disabled="!pushRegistrationInServer" :modelValue="sendReadMessage" @update:modelValue="onChangeSendReadMessage">
-						<template #label>{{ i18n.ts.sendPushNotificationReadMessage }}</template>
-						<template #caption>{{ i18n.ts.sendPushNotificationReadMessageCaption }}</template>
-					</MkSwitch>
-				</div>
-			</FormSection>
-		</div>
-	</details>
+					<div class="_gaps_m">
+						<MkPushNotificationAllowButton ref="allowButton"/>
+						<MkSwitch :disabled="!pushRegistrationInServer" :modelValue="sendReadMessage" @update:modelValue="onChangeSendReadMessage">
+							<template #label>{{ i18n.ts.sendPushNotificationReadMessage }}</template>
+							<template #caption>{{ i18n.ts.sendPushNotificationReadMessageCaption }}</template>
+						</MkSwitch>
+					</div>
+				</FormSection>
+			</div>
+		</details>
+	</SearchMarker>
 </SearchMarker>
 </template>
 
@@ -101,12 +131,16 @@ import ui from './account.module.scss';
 import { useTemplateRef, computed, ref, markRaw } from 'vue';
 import { notificationTypes } from 'misskey-js';
 import * as Misskey from 'misskey-js';
-import XNotificationConfig from './notifications.notification-config.vue';
+import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
+import MkRadios from '@/components/MkRadios.vue';
+import { prefer } from '@/preferences.js';
 import type { NotificationConfig } from './notifications.notification-config.vue';
-import FormLink from '@/components/form/link.vue';
 import FormSection from '@/components/form/section.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import { globalEvents } from '@/events.js';
+import { claimAchievement } from '@/utility/achievements.js';
+import { genId } from '@/utility/id.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { ensureSignin } from '@/i.js';
@@ -150,26 +184,40 @@ const nonConfigurableNotificationTypes = ['note', 'roleAssigned', 'followRequest
 
 const configurableNotificationTypes = notificationTypes.filter(type => !nonConfigurableNotificationTypes.includes(type as any)) as Exclude<typeof notificationTypes[number], typeof nonConfigurableNotificationTypes[number]>[];
 
-const onlyOnOrOffNotificationTypes = ['app', 'achievementEarned', 'login', 'createToken', 'scheduledNotePosted', 'scheduledNotePostFailed'] as const satisfies (typeof notificationTypes[number])[];
-
+const binaryTypes = new Set<string>(['app', 'achievementEarned', 'login', 'createToken', 'scheduledNotePosted', 'scheduledNotePostFailed', 'abuseReportResolved']);
+const useGroupedNotifications = prefer.model('useGroupedNotifications');
+const notificationPosition = prefer.model('notificationPosition');
+const notificationStackAxis = prefer.model('notificationStackAxis');
 const allowButton = useTemplateRef('allowButton');
 const pushRegistrationInServer = computed(() => allowButton.value?.pushRegistrationInServer);
 const sendReadMessage = computed(() => pushRegistrationInServer.value?.sendReadMessage || false);
-const userLists = await misskeyApi('users/lists/list');
+const userLists = await misskeyApi('users/lists/list').catch(() => []);
 
-async function readAllNotifications() {
-	await os.apiWithDialog('notifications/mark-all-as-read', {});
-}
+let smashCount = 0;
+let smashTimer: number | null = null;
 
-async function updateReceiveConfig(type: typeof notificationTypes[number], value: NotificationConfig) {
-	await os.apiWithDialog('i/update', {
-		notificationRecieveConfig: {
-			...$i.notificationRecieveConfig,
-			[type]: value,
-		},
-	}).then(i => {
-		$i.notificationRecieveConfig = i.notificationRecieveConfig;
-	});
+function previewNotification(): void {
+	const notification: Misskey.entities.Notification = {
+		id: genId(),
+		createdAt: new Date().toUTCString(),
+		type: 'test',
+		isRead: false,
+	};
+
+	globalEvents.emit('clientNotification', notification);
+
+	// セルフ通知破壊 実績関連
+	smashCount++;
+	if (smashCount >= 10) {
+		claimAchievement('smashTestNotificationButton');
+		smashCount = 0;
+	}
+	if (smashTimer) {
+		window.clearTimeout(smashTimer);
+	}
+	smashTimer = window.setTimeout(() => {
+		smashCount = 0;
+	}, 300);
 }
 
 function onChangeSendReadMessage(v: boolean) {
@@ -185,7 +233,7 @@ function onChangeSendReadMessage(v: boolean) {
 }
 
 function testNotification(): void {
-	misskeyApi('notifications/test-notification');
+	void os.apiWithDialog('notifications/test-notification', {});
 }
 
 async function flushNotification() {
@@ -210,10 +258,24 @@ definePage(() => ({
 	icon: 'ti ti-bell',
 }));
 
-const primaryTypes = ['reply', 'mention', 'reaction', 'renote', 'follow', 'chatRoomInvitationReceived'] as const;
-const additionalTypes = configurableNotificationTypes.filter(type => !(primaryTypes as readonly string[]).includes(type));
-type PrimaryType = typeof primaryTypes[number];
-const draft = ref(Object.fromEntries(primaryTypes.map(type => [type, $i.notificationRecieveConfig[type] ?? { type: 'all' }])) as Record<PrimaryType, NotificationConfig>);
+type AlertType = typeof configurableNotificationTypes[number];
+const groups: { title: string; icon: string; types: AlertType[] }[] = [
+	{ title: labels.socialAlerts, icon: 'ti ti-message-circle', types: ['reply', 'mention', 'reaction', 'renote', 'quote'] },
+	{ title: labels.relationAlerts, icon: 'ti ti-users', types: $i.policies.chatAvailability === 'unavailable' ? ['follow', 'receiveFollowRequest'] : ['follow', 'receiveFollowRequest', 'chatRoomInvitationReceived'] },
+	{ title: i18n.ts._kuping.name, icon: 'ti ti-star', types: ['workReply', 'workLike'] },
+];
+
+function typeLabel(type: AlertType) {
+	if (type === 'quote') return labels.quoteAlert;
+	if (type === 'renote') return labels.directRenote;
+	if (type === 'reply' || type === 'mention' || type === 'reaction' || type === 'follow' || type === 'chatRoomInvitationReceived') return labels[type];
+	return i18n.ts._notification._types[type];
+}
+
+const primaryTypes = groups.flatMap(group => group.types);
+const additionalTypes = configurableNotificationTypes.filter(type => type !== 'chatRoomInvitationReceived' && !primaryTypes.includes(type));
+const alertTypes = [...primaryTypes, ...additionalTypes];
+const draft = ref(Object.fromEntries(alertTypes.map(type => [type, $i.notificationRecieveConfig[type] ?? { type: 'all' }])) as Record<AlertType, NotificationConfig>);
 const choices: { label: string; value: NotificationConfig }[] = [
 	{ label: labels.all, value: { type: 'all' } },
 	{ label: labels.following, value: { type: 'following' } },
@@ -224,32 +286,43 @@ const choices: { label: string; value: NotificationConfig }[] = [
 	{ label: labels.never, value: { type: 'never' } },
 ];
 
+const binaryChoices: typeof choices = [
+	{ label: i18n.ts.enabled, value: { type: 'all' } },
+	{ label: labels.never, value: { type: 'never' } },
+];
+
+function choicesFor(type: AlertType) {
+	const current = saved.value[type];
+	if (current.type === 'list' && !userLists.some(list => list.id === current.userListId)) {
+		return [...choices, { label: i18n.ts.userList + ' · ' + i18n.ts.unavailable, value: current }];
+	}
+
+	return additionalTypes.includes(type) && binaryTypes.has(type) && (current.type === 'all' || current.type === 'never') ? binaryChoices : choices;
+}
+
 const saving = ref(false);
-let saved = { ...draft.value };
+const saved = ref({ ...draft.value });
+const edited = computed(() => alertTypes.filter(type => {
+	const current = draft.value[type];
+	const previous = saved.value[type];
+	return previous.type !== current.type || (current.type === 'list' && previous.type === 'list' && previous.userListId !== current.userListId);
+}));
 
 async function savePreferences() {
-	if (saving.value) return;
-	let changed = false;
-	const next = { ...$i.notificationRecieveConfig };
-	for (const type of primaryTypes) {
-		const current = draft.value[type];
-		const previous = saved[type];
-		if (previous.type !== current.type || (current.type === 'list' && previous.type === 'list' && previous.userListId !== current.userListId)) {
-			next[type] = current;
-			changed = true;
-		}
-	}
-	if (!changed) return;
+	if (saving.value || !edited.value.length) return;
+	const next: Partial<Record<AlertType, NotificationConfig>> = { ...$i.notificationRecieveConfig };
+	for (const type of edited.value) next[type] = draft.value[type];
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', { notificationRecieveConfig: next });
 		$i.notificationRecieveConfig = updated.notificationRecieveConfig;
-		saved = { ...draft.value };
+		saved.value = { ...draft.value };
+	} catch {
+		// apiWithDialog reports the error. Keep unsaved changes available for retry.
 	} finally {
 		saving.value = false;
 	}
 }
-
 </script>
 
 <style lang="scss" module>

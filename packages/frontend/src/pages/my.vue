@@ -12,13 +12,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div :class="[feed.feed, $style.frame]">
 		<section class="_panel" :class="card.card">
-			<div :class="card.cover">
-				<img v-if="banner && failedBanner !== banner" :key="banner" :src="banner" alt="" @error="failedBanner = banner"/>
+			<div v-if="banner && failedBanner !== banner" :class="card.cover">
+				<img :key="banner" :src="banner" alt="" @error="failedBanner = banner"/>
 			</div>
 			<div>
-				<div :class="card.top">
+				<div :class="[card.top, { [$style.compact]: !banner || failedBanner === banner }]">
 					<MkA :class="card.portrait" :to="userPage(me)" :aria-label="i18n.ts._community.myPage">
-						<MkAvatar :class="card.avatar" :user="me"/>
+						<MkAvatar :class="card.avatar" :user="me" :link="false"/>
 					</MkA>
 					<div :class="card.actions">
 						<MkA to="/settings/profile">
@@ -50,12 +50,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i :class="link.icon" aria-hidden="true"></i>{{ link.title }}
 				</MkA>
 			</div>
-			<details :class="$style.more">
-				<summary>{{ i18n.ts._creationHub.manage }}</summary>
-				<div :class="$style.tools">
-					<MkA v-for="item in creations" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
-				</div>
-			</details>
 			<MkA v-for="item in content" :key="item.to" :class="$style.row" :to="item.to">
 				<i :class="item.icon" aria-hidden="true"></i>
 				<div>{{ item.title }}<small>{{ item.hint }}</small></div>
@@ -63,17 +57,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</section>
 		<section class="_panel" :class="$style.section">
+			<MkA v-if="me.hasPendingReceivedFollowRequest" :class="$style.row" to="/my/follow-requests">
+				<i class="ti ti-user-check" aria-hidden="true"></i>
+				<div>{{ i18n.ts.followRequests }}</div>
+				<i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 			<h2>{{ i18n.ts._community.myTools }}</h2>
-			<div :class="$style.tools">
+			<div :class="[$style.tools, { [$style.four]: tools.length === 4, [$style.five]: tools.length === 5 }]">
 				<MkA v-for="item in tools" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</MkA>
-				<MkA v-if="me.hasPendingReceivedFollowRequest" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts.followRequests }}</MkA>
 			</div>
-			<details :class="$style.more">
-				<summary>{{ i18n.ts._socialHub.more }}</summary>
-				<div :class="$style.tools">
-					<MkA v-for="item in extra" :key="item.to" :to="item.to"><i :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span></MkA>
-				</div>
-			</details>
 		</section>
 	</div>
 </PageWithHeader>
@@ -130,12 +122,6 @@ const activity = [
 	{ tab: 'comments', icon: 'ti ti-message-circle', title: labels.commented },
 	{ tab: 'history', icon: 'ti ti-history', title: i18n.ts._communitySearch.history },
 ];
-const creations = [
-	{ title: i18n.ts._communityTools.pages, icon: 'ti ti-news', to: '/pages#my' },
-	{ title: i18n.ts._communityTools.gallery, icon: 'ti ti-photo', to: '/gallery#my' },
-	{ title: i18n.ts._communityTools.play, icon: 'ti ti-player-play', to: '/play#my' },
-];
-
 const content = [
 	{ title: i18n.ts._kuping.library, hint: i18n.ts._kuping.name, icon: 'ti ti-books', to: '/works/library' },
 	{ title: labels.saved, hint: i18n.ts._community.collections, icon: 'ti ti-bookmark', to: '/my/favorites' },
@@ -143,18 +129,12 @@ const content = [
 	{ title: labels.drafts, hint: labels.devices, icon: 'ti ti-file-pencil', to: '/my/drafts' },
 ];
 
-const tools = [
+const tools = computed(() => [
 	{ title: i18n.ts._honors.title, icon: 'ti ti-medal', to: '/my/achievements' },
 	{ title: i18n.ts._communityGrowth.reports, icon: 'ti ti-shield-check', to: '/my/reports' },
 	...(iAmModerator ? [{ title: i18n.ts.controlPanel, icon: 'ti ti-dashboard', to: '/admin' }] : []),
 	iAmAdmin ? { title: i18n.ts.drive, icon: 'ti ti-cloud', to: '/my/drive' } : { title: i18n.ts._mediaManager.media, icon: 'ti ti-photo', to: '/settings/drive/cleaner' },
-];
-
-const extra = computed(() => [
 	...(!instance.disableRegistration || me.policies.canInvite ? [{ title: i18n.ts._toolbox.inviteFriends, icon: 'ti ti-user-plus', to: '/invite' }] : []),
-	{ title: i18n.ts._communityGuide.help, icon: 'ti ti-help-circle', to: '/contact' },
-	{ title: i18n.ts.lists, icon: 'ti ti-list', to: '/my/lists' },
-	{ title: i18n.ts.antennas, icon: 'ti ti-antenna', to: '/my/antennas' },
 ]);
 
 definePage(() => ({
@@ -164,10 +144,11 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.more {
-	margin-top: 8px;
-	border-top: 1px solid var(--MI_THEME-divider);
-	summary { cursor: pointer; line-height: 44px; font-size: .93em; }
+div.compact {
+	margin-top: 0;
+	padding-top: var(--inset);
+	align-items: center;
+	> div { padding-top: 0; }
 }
 
 .frame { --home-width: var(--home-library-width, 730px); }
@@ -204,12 +185,26 @@ definePage(() => ({
 	i { color: var(--MI_THEME-accent); font-size: 17px; }
 }
 
-.activity {
+.five {
+	@media (min-width: 600px) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.four, .activity {
 	grid-template-columns: repeat(4, minmax(0, 1fr));
-	font-size: clamp(12px, 3.4vw, .93rem);
+	> * { font-size: clamp(12px, 3.4vw, .93rem); }
+}
+
+.activity {
 	padding: 12px 0 18px;
 	> * { min-height: 46px; }
 	> * + * { border-left: 1px solid var(--MI_THEME-divider); }
+}
+
+.row, .tools > a {
+	&:hover, &:focus-visible {
+		color: var(--MI_THEME-accent);
+		text-decoration: none;
+	}
 }
 
 .row {

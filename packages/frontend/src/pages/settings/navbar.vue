@@ -4,40 +4,49 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
-	<label :class="ui.field">{{ labels.desktop }}
-		<select v-model="menuDisplay">
-			<option value="sideFull">{{ labels.full }}</option>
-			<option value="sideIcon">{{ labels.icons }}</option>
-		</select>
-	</label>
-	<label :class="ui.field">{{ labels.sidebar }}
-		<select v-model="communitySidebar">
-			<option :value="true">{{ i18n.ts.auto }}</option>
-			<option :value="false">{{ i18n.ts.widgets }}</option>
-		</select>
-	</label>
-	<label :class="ui.field">{{ labels.mobile }}
-		<select v-model="communityMobileNavigation">
-			<option :value="true">{{ labels.five }}</option>
-			<option :value="false">{{ labels.classic }}</option>
-		</select>
-	</label>
-	<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
-	<p v-if="communityDesktopNavigation" :class="ui.hint">{{ i18n.ts._communityLayout.compactHint }}</p>
-	<p :class="ui.hint">{{ labels.instant }}</p>
+<SearchMarker v-slot="{ isParentOfTarget }" :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
+	<h2 :class="ui.sectionTitle"><i class="ti ti-devices" aria-hidden="true"></i>{{ labels.gestures }}</h2>
+	<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
+	</SearchMarker>
+	<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
+	</SearchMarker>
+	<details :class="ui.details" :open="desktop">
+		<summary><span :class="ui.sectionTitle"><i class="ti ti-device-desktop" aria-hidden="true"></i>{{ labels.desktopLayout }}</span></summary>
+		<label :class="ui.choice">{{ labels.desktop }}
+			<select v-model="menuDisplay">
+				<option value="sideFull">{{ labels.full }}</option>
+				<option value="sideIcon">{{ labels.icons }}</option>
+			</select>
+		</label>
+		<label v-if="communityDesktopNavigation" :class="[ui.choice, $style.sidebar]">{{ labels.sidebar }}
+			<select v-model="communitySidebar">
+				<option :value="true">{{ labels.sidebarFeed }}</option>
+				<option :value="false">{{ i18n.ts.widgets }}</option>
+			</select>
+		</label>
+	</details>
+	<p :class="ui.hint">{{ labels.deviceSave }}</p>
 	<details :class="ui.details">
-		<summary>{{ i18n.ts._simpleSettings.desktop }}</summary>
-		<button v-if="openWidgets" class="_button" :class="ui.row" @click="openWidgets">
+		<summary>{{ i18n.ts.advancedSettings }}</summary>
+		<label :class="ui.choice">{{ labels.mobile }}
+			<select v-model="communityMobileNavigation">
+				<option :value="true">{{ labels.five }}</option>
+				<option :value="false">{{ labels.classic }}</option>
+			</select>
+		</label>
+		<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
+		<button v-if="openWidgets && !communitySidebar" class="_button" :class="ui.row" @click="openWidgets">
 			<i class="ti ti-apps" aria-hidden="true"></i><span>{{ i18n.ts.widgets }}</span>
 		</button>
-		<button class="_button" :class="ui.row" @click="navbarItemDef.ui.action?.($event)">
+		<button v-if="prefer.r.devMode.value" class="_button" :class="ui.row" @click="navbarItemDef.ui.action?.($event)">
 			<i class="ti ti-layout" aria-hidden="true"></i><span>{{ i18n.ts.switchUi }}</span>
 		</button>
-		<MkA :class="ui.row" to="/settings/deck"><i class="ti ti-layout-grid" aria-hidden="true"></i><span>{{ labels.columns }}</span></MkA>
-		<MkA :class="ui.row" to="/settings/statusbar"><i class="ti ti-layout-bottombar" aria-hidden="true"></i><span>{{ i18n.ts.statusbar }}</span></MkA>
+		<MkA v-if="prefer.r.devMode.value" :class="ui.row" to="/settings/deck"><i class="ti ti-layout-grid" aria-hidden="true"></i><span>{{ labels.columns }}</span></MkA>
+		<MkA v-if="prefer.r.devMode.value" :class="ui.row" to="/settings/statusbar"><i class="ti ti-layout-bottombar" aria-hidden="true"></i><span>{{ i18n.ts.statusbar }}</span></MkA>
 	</details>
-	<details :class="ui.details" :open="isParentOfTarget">
+	<details v-if="!communityDesktopNavigation" :class="ui.details" :open="isParentOfTarget">
 		<summary>{{ i18n.ts._simpleSettings.custom }}</summary>
 		<div class="_gaps_m">
 			<FormSlot>
@@ -67,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton primary class="save" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 
-			<SearchMarker v-if="!communityDesktopNavigation" :keywords="['navbar', 'sidebar', 'toggle', 'button', 'sub', 'classic-sidebar']">
+			<SearchMarker :keywords="['navbar', 'sidebar', 'toggle', 'button', 'sub', 'classic-sidebar']">
 				<MkPreferenceContainer k="showNavbarSubButtons">
 					<MkSwitch v-model="showNavbarSubButtons">
 						<template #label><SearchLabel>{{ i18n.ts._settings.showNavbarSubButtons }}</SearchLabel></template>
@@ -78,6 +87,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</details>
 	<details :class="ui.details">
 		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
+		<MkPreferenceContainer k="enableHorizontalSwipe" :menuLabel="i18n.ts.enableHorizontalSwipe"><span>{{ i18n.ts.enableHorizontalSwipe }}</span></MkPreferenceContainer>
+		<MkPreferenceContainer k="enablePullToRefresh" :menuLabel="i18n.ts._settings.enablePullToRefresh"><span>{{ i18n.ts._settings.enablePullToRefresh }}</span></MkPreferenceContainer>
 		<MkPreferenceContainer k="communitySidebar" :menuLabel="labels.sidebar"><span>{{ labels.sidebar }}</span></MkPreferenceContainer>
 		<MkPreferenceContainer k="communityMobileNavigation" :menuLabel="labels.mobile"><span>{{ labels.mobile }}</span></MkPreferenceContainer>
 		<MkPreferenceContainer k="communityDesktopNavigation" :menuLabel="i18n.ts._communityLayout.compact"><span>{{ i18n.ts._communityLayout.compact }}</span></MkPreferenceContainer>
@@ -87,7 +98,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
-import { computed, inject, ref, unref } from 'vue';
+import { computed, inject, ref, unref, watch } from 'vue';
+import { suggestReload } from '@/utility/reload-suggest.js';
 import MkButton from '@/components/MkButton.vue';
 import FormSlot from '@/components/form/slot.vue';
 import MkContainer from '@/components/MkContainer.vue';
@@ -103,8 +115,13 @@ import { prefer } from '@/preferences.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 import { genId } from '@/utility/id.js';
 
+const desktop = window.matchMedia('(min-width: 900px)').matches;
 const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
 const labels = i18n.ts._communityPreferences;
+
+const enableHorizontalSwipe = prefer.model('enableHorizontalSwipe');
+const enablePullToRefresh = prefer.model('enablePullToRefresh');
+watch([enableHorizontalSwipe, enablePullToRefresh], () => suggestReload());
 
 const items = ref(prefer.s.menu.filter(x => x !== 'publish' && x !== 'channels').map(x => ({
 	id: genId(),
@@ -182,6 +199,11 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+@container (max-width: 540px) {
+	label.sidebar { flex-wrap: wrap; gap: 4px; padding-block: 10px; }
+	label.sidebar select { width: 100%; }
+}
+
 .item {
 	position: relative;
 	display: block;

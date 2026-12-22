@@ -81,6 +81,17 @@ describe('my profile header', () => {
 		expect(view.container.querySelector('a[href="/admin/abuses"]')).toBeNull();
 	});
 
+	test('keeps personal content accessible without legacy creation or feed shortcuts', () => {
+		const { view } = renderProfile();
+		const paths = Array.from(view.container.querySelectorAll('a'), link => link.getAttribute('href'));
+		for (const path of ['/works/library', '/my/favorites', '/my/drafts', '/explore#subscriptions']) {
+			expect(paths.filter(value => value === path)).toHaveLength(1);
+		}
+		for (const path of ['/play#my', '/pages#my', '/gallery#my', '/my/antennas', '/my/lists', '/invite']) {
+			expect(paths).not.toContain(path);
+		}
+	});
+
 	test.each([
 		[false, false],
 		[true, false],
@@ -103,7 +114,9 @@ describe('my profile header', () => {
 		const { account, view } = renderProfile();
 		const banner = view.getByAltText('');
 		expect(banner.getAttribute('src')).toBe('/cover.png?static=1');
+		const cover = banner.parentElement;
 		await fireEvent.error(banner);
+		expect(cover?.isConnected).toBe(false);
 		expect(view.queryByAltText('')).toBeNull();
 		account.bannerUrl = '/new.png';
 		expect((await view.findByAltText('')).getAttribute('src')).toBe('/new.png?static=1');

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker path="/settings/email" :label="i18n.ts.email" :keywords="['email']" icon="ti ti-mail">
-	<AccountPanel :title="i18n.ts.email">
+	<AccountPanel :title="i18n.ts.email" securityChild>
 		<MkInfo v-if="!instance.enableEmail">{{ i18n.ts.emailNotSupported }}</MkInfo>
 		<form @submit.prevent="save">
 			<fieldset :disabled="!instance.enableEmail || busy" :class="$style.fields">

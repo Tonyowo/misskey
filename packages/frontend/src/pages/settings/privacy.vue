@@ -4,9 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/privacy" :label="i18n.ts.privacy" :keywords="['privacy']" icon="ti ti-lock-open">
+<SearchMarker :class="ui.organized" path="/settings/privacy" :label="i18n.ts.privacy" :keywords="['privacy']" icon="ti ti-lock-open">
 	<AccountPanel :title="i18n.ts.privacy">
 		<form @submit.prevent="saveMain">
+			<h2 :class="ui.sectionTitle"><i class="ti ti-user-check" aria-hidden="true"></i>{{ labels.followAccess }}</h2>
 			<SearchMarker :keywords="['follow', 'lock', i18n.ts.makeFollowManuallyApprove]">
 				<label :class="ui.toggle" :title="i18n.ts.lockedAccountInfo">
 					<SearchLabel>{{ i18n.ts._communityAccount.approve }}</SearchLabel>
@@ -19,9 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="autoAcceptFollowed" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
+			<h2 :class="ui.sectionTitle"><i class="ti ti-eye" aria-hidden="true"></i>{{ labels.listAccess }}</h2>
 			<SearchMarker :keywords="['following', 'visibility', i18n.ts.followingVisibility]">
-				<label :class="ui.field">
+				<label :class="ui.choice">
 					<SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel>
 					<select v-model="followingVisibility" :disabled="busy">
 						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -29,25 +30,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</label>
 			</SearchMarker>
 			<SearchMarker :keywords="['follower', 'visibility', i18n.ts.followersVisibility]">
-				<label :class="ui.field">
+				<label :class="ui.choice">
 					<SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel>
 					<select v-model="followersVisibility" :disabled="busy">
 						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
 					</select>
 				</label>
 			</SearchMarker>
+			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
+			<h2 :class="ui.sectionTitle"><i class="ti ti-shield-lock" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
 			<SearchMarker :keywords="['chat', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
-				<label v-else :class="ui.field">
+				<label v-else :class="ui.choice">
 					<SearchLabel>{{ i18n.ts._communityAccount.chat }}</SearchLabel>
 					<select v-model="chatScope" :disabled="busy">
 						<option v-for="option in chatScopeDef" :key="option.value" :value="option.value">{{ option.label }}</option>
 					</select>
 				</label>
 			</SearchMarker>
+			<SearchMarker :keywords="['online', 'status']">
+				<label :class="ui.toggle" :title="i18n.ts.hideOnlineStatusDescription">
+					<SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel>
+					<input v-model="hideOnlineStatus" type="checkbox" role="switch" :disabled="busy"/>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['reaction', 'public', i18n.ts.makeReactionsPublic]">
+				<label :class="ui.toggle" :title="i18n.ts.makeReactionsPublicDescription">
+					<SearchLabel>{{ i18n.ts._communityPreferences.publicLikes }}</SearchLabel>
+					<input v-model="publicReactions" type="checkbox" role="switch" :disabled="busy"/>
+				</label>
+			</SearchMarker>
 			<SearchMarker :keywords="['crawle', 'index', 'search', i18n.ts.noCrawle]">
 				<label :class="ui.toggle" :title="i18n.ts.noCrawleDescription">
-					<SearchLabel>{{ i18n.ts._communityAccount.allowSearch }}</SearchLabel>
+					<SearchLabel>{{ i18n.ts._communityPreferences.searchEngine }}</SearchLabel>
 					<input v-model="allowSearch" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
@@ -92,18 +107,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkDisableSection>
 							</div>
 						</FormSlot>
-					</SearchMarker>
-					<SearchMarker :keywords="['reaction', 'public']">
-						<MkSwitch v-model="publicReactions" @update:modelValue="save()">
-							<template #label><SearchLabel>{{ i18n.ts.makeReactionsPublic }}</SearchLabel></template>
-							<template #caption><SearchText>{{ i18n.ts.makeReactionsPublicDescription }}</SearchText></template>
-						</MkSwitch>
-					</SearchMarker>
-					<SearchMarker :keywords="['online', 'status']">
-						<MkSwitch v-model="hideOnlineStatus" @update:modelValue="save()">
-							<template #label><SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel></template>
-							<template #caption><SearchText>{{ i18n.ts.hideOnlineStatusDescription }}</SearchText></template>
-						</MkSwitch>
 					</SearchMarker>
 					<SearchMarker :keywords="['crawle', 'ai']">
 						<MkSwitch v-model="preventAiLearning" @update:modelValue="save()">
@@ -270,6 +273,7 @@ import * as os from '@/os.js';
 import MkInfo from '@/components/MkInfo.vue';
 
 const $i = ensureSignin();
+const labels = i18n.ts._communityPreferences;
 
 const isLocked = ref($i.isLocked);
 const autoAcceptFollowed = ref($i.autoAcceptFollowed);
@@ -506,6 +510,8 @@ const busy = ref(false);
 
 function mainValues() {
 	return {
+		hideOnlineStatus: hideOnlineStatus.value,
+		publicReactions: publicReactions.value,
 		isLocked: isLocked.value,
 		autoAcceptFollowed: autoAcceptFollowed.value,
 		noCrawle: !allowSearch.value,
@@ -533,6 +539,8 @@ async function saveMain() {
 		savedMain.value = next;
 		Object.assign($i, changes);
 		invalidateRelationships();
+	} catch {
+		// apiWithDialog reports the error. Keep unsaved changes available for retry.
 	} finally {
 		busy.value = false;
 	}
@@ -541,7 +549,6 @@ async function saveMain() {
 const advanced = reactive({
 	preventAiLearning, isExplorable, requireSigninToViewContents,
 	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
-	hideOnlineStatus, publicReactions,
 });
 let savedAdvanced = { ...advanced };
 let saving = false;

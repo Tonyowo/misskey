@@ -76,13 +76,6 @@ export function getPreferencesProfileMenu(): MenuItem[] {
 		action: () => {
 			importProfile();
 		},
-	}, {
-		type: 'divider',
-	}, {
-		type: 'link',
-		text: i18n.ts._preferencesProfile.manageProfiles + '...',
-		icon: 'ti ti-settings-cog',
-		to: '/settings/profiles',
 	}];
 
 	if (prefer.s.devMode) {

@@ -8,8 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps_m">
 		<div class="_panel" :class="$style.editor">
 			<h2>{{ i18n.ts.profile }}</h2>
-			<button class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
-			<div :class="$style.avatarContainer">
+			<button v-if="$i.bannerUrl" class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
+			<div :class="[$style.avatarContainer, { [$style.withBanner]: $i.bannerUrl }]">
 				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
 					<MkAvatar :class="$style.avatar" :user="$i" :link="false" forceShowDecoration/>
 				</button>
@@ -43,12 +43,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkInput>
 				</SearchMarker>
 			</div>
-			<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ labels.save }}</button>
+			<div :class="$style.editorActions">
+				<MkA to="/settings/avatar-decoration" class="_link"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
+				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ labels.save }}</button>
+			</div>
 		</div>
-		<MkButton rounded type="routerLink" to="/settings/avatar-decoration">{{ i18n.ts.decorate }} <i class="ti ti-sparkles"></i></MkButton>
 
 		<SearchMarker :keywords="['language', 'locale']">
-			<MkSelect v-model="profile.lang" :items="Object.entries(langmap).map(([code, def]) => ({ label: def.nativeName, value: code }))">
+			<MkSelect v-model="profile.lang" :items="languages">
 				<template #label><SearchLabel>{{ i18n.ts.language }}</SearchLabel></template>
 			</MkSelect>
 		</SearchMarker>
@@ -229,6 +231,11 @@ function beforeUnload(event: BeforeUnloadEvent) {
 watch(changes, patch => drafts.set($i, patch));
 window.addEventListener('beforeunload', beforeUnload);
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload));
+
+const languages = [
+	{ label: i18n.ts.notSet, value: null },
+	...Object.entries(langmap).map(([code, def]) => ({ label: def.nativeName, value: code })),
+];
 
 const profile = reactive({
 	followedMessage: $i.followedMessage,
@@ -512,7 +519,8 @@ definePage(() => ({
 .avatarContainer {
 	display: flex;
 	align-items: center;
-	> button { margin-right: auto; }
+	flex-wrap: wrap;
+	> button:first-child { margin-inline-end: auto; }
 }
 
 .avatar {
@@ -534,6 +542,16 @@ definePage(() => ({
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 18px;
+}
+
+.editorActions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+
+	> a { padding-block: 12px; }
 }
 
 .save {
@@ -570,8 +588,12 @@ definePage(() => ({
 
 	.avatarContainer {
 		position: relative;
-		margin-top: -58px;
-		align-items: flex-end;
+		padding-top: 16px;
+		&.withBanner {
+			padding-top: 0;
+			margin-top: -58px;
+			align-items: flex-end;
+		}
 	}
 
 	.avatar {
@@ -588,7 +610,7 @@ definePage(() => ({
 	.changeBanner { margin-inline-start: 4px; }
 	.avatarContainer { flex-wrap: wrap; gap: 4px; }
 	.details { grid-template-columns: minmax(0, 1fr); }
-	.save { width: 100%; min-height: 45px; }
+	.save { flex: 1; min-height: 44px; }
 }
 
 .metadataRoot {

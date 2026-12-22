@@ -4,32 +4,69 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
-	<SearchMarker :keywords="['language']">
-		<label :class="ui.field"><SearchLabel>{{ i18n.ts.language }}</SearchLabel>
+<SearchMarker v-slot="{ isParentOfTarget }" :class="ui.organized" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
+	<h2 :class="ui.sectionTitle"><i class="ti ti-book" aria-hidden="true"></i>{{ labels.readingDisplay }}</h2>
+	<SearchMarker :keywords="['language', i18n.ts.language]">
+		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.deviceLanguage }}</SearchLabel>
 			<select v-model="lang">
 				<option v-for="entry in langs" :key="entry[0]" :value="entry[0]">{{ entry[1] }}</option>
 			</select>
 		</label>
 	</SearchMarker>
 	<SearchMarker :keywords="['font', 'size']">
-		<label :class="ui.field"><SearchLabel>{{ i18n.ts._communityPreferences.font }}</SearchLabel>
+		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.font }}</SearchLabel>
 			<select v-model="fontSize">
 				<option :value="null">{{ labels.standard }} · 14px</option>
 				<option v-for="size in ['1', '2', '3']" :key="size" :value="size">{{ 14 + Number(size) }}px</option>
 			</select>
 		</label>
 	</SearchMarker>
-	<SearchMarker :keywords="['auto', 'load', 'auto', 'more', 'scroll']">
+	<SearchMarker :keywords="['auto', 'load', 'more', 'scroll']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel><input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
 	</SearchMarker>
+	<h2 :class="ui.sectionTitle"><i class="ti ti-photo" aria-hidden="true"></i>{{ labels.mediaMotion }}</h2>
 	<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" type="checkbox" role="switch"/></label>
+		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview" type="checkbox" role="switch"/></label>
 	</SearchMarker>
 	<SearchMarker :keywords="['animation', 'motion', 'reduce']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.reduce }}</SearchLabel><input v-model="reduceAnimation" type="checkbox" role="switch"/></label>
 	</SearchMarker>
-	<p :class="ui.hint">{{ labels.instant }}</p>
+	<SearchMarker v-slot="slotProps" :keywords="['datasaver']">
+		<details :class="ui.details" :open="slotProps.isParentOfTarget">
+			<summary><SearchLabel>{{ i18n.ts.dataSaver }}</SearchLabel></summary>
+			<div class="_gaps_m">
+				<MkInfo>{{ i18n.ts.reloadRequiredToApplySettings }}</MkInfo>
+
+				<div class="_buttons">
+					<MkButton inline @click="enableAllDataSaver">{{ i18n.ts.enableAll }}</MkButton>
+					<MkButton inline @click="disableAllDataSaver">{{ i18n.ts.disableAll }}</MkButton>
+				</div>
+				<div class="_gaps_m">
+					<MkSwitch v-model="dataSaver.media">
+						{{ i18n.ts._dataSaver._media.title }}
+						<template #caption>{{ i18n.ts._dataSaver._media.description }}</template>
+					</MkSwitch>
+					<MkSwitch v-model="dataSaver.avatar">
+						{{ i18n.ts._dataSaver._avatar.title }}
+						<template #caption>{{ i18n.ts._dataSaver._avatar.description }}</template>
+					</MkSwitch>
+					<MkSwitch v-model="dataSaver.disableUrlPreview" :disabled="!instance.enableUrlPreview">
+						{{ i18n.ts._dataSaver._disableUrlPreview.title }}
+						<template #caption>{{ i18n.ts._dataSaver._disableUrlPreview.description }}</template>
+					</MkSwitch>
+					<MkSwitch v-model="dataSaver.urlPreviewThumbnail" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview">
+						{{ i18n.ts._dataSaver._urlPreviewThumbnail.title }}
+						<template #caption>{{ i18n.ts._dataSaver._urlPreviewThumbnail.description }}</template>
+					</MkSwitch>
+					<MkSwitch v-model="dataSaver.code">
+						{{ i18n.ts._dataSaver._code.title }}
+						<template #caption>{{ i18n.ts._dataSaver._code.description }}</template>
+					</MkSwitch>
+				</div>
+			</div>
+		</details>
+	</SearchMarker>
+	<p :class="ui.hint">{{ labels.deviceSave }}</p>
 	<details :class="ui.details" :open="isParentOfTarget">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<div class="_gaps_m">
@@ -41,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div class="_gaps_m">
 
-							<SearchMarker :keywords="['device', 'type', 'kind', 'smartphone', 'tablet', 'desktop']">
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['device', 'type', 'kind', 'smartphone', 'tablet', 'desktop', 'technical-only']">
 								<MkRadios
 									v-model="overridedDeviceKind"
 									:options="[
@@ -55,15 +92,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkRadios>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['realtimemode']">
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['realtimemode', 'technical-only']">
 								<MkSwitch v-model="realtimeMode">
 									<template #label><i class="ti ti-bolt"></i> <SearchLabel>{{ i18n.ts.realtimeMode }}</SearchLabel></template>
 									<template #caption><SearchText>{{ i18n.ts._settings.realtimeMode_description }}</SearchText></template>
 								</MkSwitch>
 							</SearchMarker>
 
-							<MkDisableSection :disabled="realtimeMode">
-								<SearchMarker :keywords="['polling', 'interval']">
+							<MkDisableSection v-if="prefer.r.devMode.value" :disabled="realtimeMode">
+								<SearchMarker :keywords="['polling', 'interval', 'technical-only']">
 									<MkPreferenceContainer k="pollingInterval">
 										<MkRange v-model="pollingInterval" :min="1" :max="3" :step="1" easing :showTicks="true" :textConverter="(v) => v === 1 ? i18n.ts.low : v === 2 ? i18n.ts.middle : v === 3 ? i18n.ts.high : ''">
 											<template #label><SearchLabel>{{ i18n.ts._settings.contentsUpdateFrequency }}</SearchLabel></template>
@@ -154,7 +191,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div class="_gaps_m">
 							<div class="_gaps_s">
-								<SearchMarker v-if="!prefer.r.communityDesktopNavigation.value" :keywords="['post', 'form', 'timeline']">
+								<SearchMarker v-if="!prefer.r.communityDesktopNavigation.value" :keywords="['post', 'form', 'timeline', 'classic-sidebar']">
 									<MkPreferenceContainer k="showFixedPostForm">
 										<MkSwitch v-model="showFixedPostForm">
 											<template #label><SearchLabel>{{ i18n.ts.showFixedPostForm }}</SearchLabel></template>
@@ -370,55 +407,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker v-slot="slotProps" :keywords="['notification']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>{{ i18n.ts.notifications }}</SearchLabel></template>
-						<template #icon><SearchIcon><i class="ti ti-bell"></i></SearchIcon></template>
-
-						<div class="_gaps_m">
-							<SearchMarker :keywords="['group']">
-								<MkPreferenceContainer k="useGroupedNotifications">
-									<MkSwitch v-model="useGroupedNotifications">
-										<template #label><SearchLabel>{{ i18n.ts.useGroupedNotifications }}</SearchLabel></template>
-									</MkSwitch>
-								</MkPreferenceContainer>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['position']">
-								<MkPreferenceContainer k="notificationPosition">
-									<MkRadios
-										v-model="notificationPosition"
-										:options="[
-											{ value: 'leftTop', label: i18n.ts.leftTop, icon: 'ti ti-align-box-left-top' },
-											{ value: 'rightTop', label: i18n.ts.rightTop, icon: 'ti ti-align-box-right-top' },
-											{ value: 'leftBottom', label: i18n.ts.leftBottom, icon: 'ti ti-align-box-left-bottom' },
-											{ value: 'rightBottom', label: i18n.ts.rightBottom, icon: 'ti ti-align-box-right-bottom' },
-										]"
-									>
-										<template #label><SearchLabel>{{ i18n.ts.position }}</SearchLabel></template>
-									</MkRadios>
-								</MkPreferenceContainer>
-							</SearchMarker>
-
-							<SearchMarker :keywords="['stack', 'axis', 'direction']">
-								<MkPreferenceContainer k="notificationStackAxis">
-									<MkRadios
-										v-model="notificationStackAxis"
-										:options="[
-											{ value: 'vertical', label: i18n.ts.vertical, icon: 'ti ti-carousel-vertical' },
-											{ value: 'horizontal', label: i18n.ts.horizontal, icon: 'ti ti-carousel-horizontal' },
-										]"
-									>
-										<template #label><SearchLabel>{{ i18n.ts.stackAxis }}</SearchLabel></template>
-									</MkRadios>
-								</MkPreferenceContainer>
-							</SearchMarker>
-
-							<MkButton @click="testNotification">{{ i18n.ts._notification.checkNotificationBehavior }}</MkButton>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
 				<template v-if="$i.policies.chatAvailability !== 'unavailable'">
 					<SearchMarker v-slot="slotProps" :keywords="['chat', 'messaging']">
 						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
@@ -489,23 +477,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<MkPreferenceContainer k="showPageTabBarBottom">
 										<MkSwitch v-model="showPageTabBarBottom">
 											<template #label><SearchLabel>{{ i18n.ts._settings.showPageTabBarBottom }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
-									<MkPreferenceContainer k="enableHorizontalSwipe">
-										<MkSwitch v-model="enableHorizontalSwipe">
-											<template #label><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
-									<MkPreferenceContainer k="enablePullToRefresh">
-										<MkSwitch v-model="enablePullToRefresh">
-											<template #label><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel></template>
-											<template #caption><SearchText>{{ i18n.ts._settings.enablePullToRefresh_description }}</SearchText></template>
 										</MkSwitch>
 									</MkPreferenceContainer>
 								</SearchMarker>
@@ -618,61 +589,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<MkInfo>
-								<div class="_gaps_s">
-									<div>{{ i18n.ts._clientPerformanceIssueTip.title }}:</div>
-									<div>
-										<div><b>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledAdBlocker }}</b></div>
-										<div>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledAdBlocker_description }}</div>
-									</div>
-									<div>
-										<div><b>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledCustomCss }}</b></div>
-										<div>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledCustomCss_description }}</div>
-									</div>
-									<div>
-										<div><b>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledAddons }}</b></div>
-										<div>{{ i18n.ts._clientPerformanceIssueTip.makeSureDisabledAddons_description }}</div>
-									</div>
-								</div>
-							</MkInfo>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
-				<SearchMarker v-slot="slotProps" :keywords="['datasaver']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>{{ i18n.ts.dataSaver }}</SearchLabel></template>
-						<template #icon><SearchIcon><i class="ti ti-antenna-bars-3"></i></SearchIcon></template>
-
-						<div class="_gaps_m">
-							<MkInfo>{{ i18n.ts.reloadRequiredToApplySettings }}</MkInfo>
-
-							<div class="_buttons">
-								<MkButton inline @click="enableAllDataSaver">{{ i18n.ts.enableAll }}</MkButton>
-								<MkButton inline @click="disableAllDataSaver">{{ i18n.ts.disableAll }}</MkButton>
-							</div>
-							<div class="_gaps_m">
-								<MkSwitch v-model="dataSaver.media">
-									{{ i18n.ts._dataSaver._media.title }}
-									<template #caption>{{ i18n.ts._dataSaver._media.description }}</template>
-								</MkSwitch>
-								<MkSwitch v-model="dataSaver.avatar">
-									{{ i18n.ts._dataSaver._avatar.title }}
-									<template #caption>{{ i18n.ts._dataSaver._avatar.description }}</template>
-								</MkSwitch>
-								<MkSwitch v-model="dataSaver.disableUrlPreview" :disabled="!instance.enableUrlPreview">
-									{{ i18n.ts._dataSaver._disableUrlPreview.title }}
-									<template #caption>{{ i18n.ts._dataSaver._disableUrlPreview.description }}</template>
-								</MkSwitch>
-								<MkSwitch v-model="dataSaver.urlPreviewThumbnail" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview">
-									{{ i18n.ts._dataSaver._urlPreviewThumbnail.title }}
-									<template #caption>{{ i18n.ts._dataSaver._urlPreviewThumbnail.description }}</template>
-								</MkSwitch>
-								<MkSwitch v-model="dataSaver.code">
-									{{ i18n.ts._dataSaver._code.title }}
-									<template #caption>{{ i18n.ts._dataSaver._code.description }}</template>
-								</MkSwitch>
-							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -725,7 +641,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</SearchMarker>
 							</div>
 
-							<SearchMarker :keywords="['server', 'disconnect', 'reconnect', 'reload', 'streaming']">
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['server', 'disconnect', 'reconnect', 'reload', 'streaming', 'technical-only']">
 								<MkPreferenceContainer k="serverDisconnectedBehavior">
 									<MkSelect
 										v-model="serverDisconnectedBehavior"
@@ -741,7 +657,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['cache', 'page']">
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['cache', 'page', 'technical-only']">
 								<MkPreferenceContainer k="numberOfPageCache">
 									<MkRange v-model="numberOfPageCache" :min="1" :max="10" :step="1" easing>
 										<template #label><SearchLabel>{{ i18n.ts.numberOfPageCache }}</SearchLabel></template>
@@ -750,7 +666,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['ad', 'show']">
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['ad', 'show', 'technical-only']">
 								<MkPreferenceContainer k="forceShowAds">
 									<MkSwitch v-model="forceShowAds">
 										<template #label><SearchLabel>{{ i18n.ts.forceShowAds }}</SearchLabel></template>
@@ -758,7 +674,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkPreferenceContainer>
 							</SearchMarker>
 
-							<SearchMarker>
+							<SearchMarker v-if="prefer.r.devMode.value" :keywords="['technical-only']">
 								<MkPreferenceContainer k="hemisphere">
 									<MkRadios
 										v-model="hemisphere"
@@ -804,7 +720,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 import ui from './account.module.scss';
 import { computed, ref, watch } from 'vue';
 import { lang as currentLang, langs } from '@@/js/config.js';
-import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkRadios from '@/components/MkRadios.vue';
@@ -822,11 +737,8 @@ import { definePage } from '@/page.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { prefer } from '@/preferences.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
-import { globalEvents } from '@/events.js';
-import { claimAchievement } from '@/utility/achievements.js';
 import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
-import { genId } from '@/utility/id.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 
 const labels = i18n.ts._communityPreferences;
@@ -856,15 +768,12 @@ const numberOfPageCache = prefer.model('numberOfPageCache');
 const enableInfiniteScroll = prefer.model('enableInfiniteScroll');
 const useReactionPickerForContextMenu = prefer.model('useReactionPickerForContextMenu');
 const showAvailableReactionsFirstInNote = prefer.model('showAvailableReactionsFirstInNote');
-const useGroupedNotifications = prefer.model('useGroupedNotifications');
 const alwaysConfirmFollow = prefer.model('alwaysConfirmFollow');
 const confirmWhenRevealingSensitiveMedia = prefer.model('confirmWhenRevealingSensitiveMedia');
 const confirmOnReact = prefer.model('confirmOnReact');
 const defaultNoteVisibility = prefer.model('defaultNoteVisibility');
 const defaultNoteLocalOnly = prefer.model('defaultNoteLocalOnly');
 const rememberNoteVisibility = prefer.model('rememberNoteVisibility');
-const notificationPosition = prefer.model('notificationPosition');
-const notificationStackAxis = prefer.model('notificationStackAxis');
 const instanceTicker = prefer.model('instanceTicker');
 const highlightSensitiveMedia = prefer.model('highlightSensitiveMedia');
 const mediaListWithOneImageAppearance = prefer.model('mediaListWithOneImageAppearance');
@@ -888,9 +797,7 @@ const reduceAnimation = prefer.model('animation', v => !v, v => !v);
 const animatedMfm = prefer.model('animatedMfm');
 const disableShowingAnimatedImages = prefer.model('disableShowingAnimatedImages');
 const keepScreenOn = prefer.model('keepScreenOn');
-const enableHorizontalSwipe = prefer.model('enableHorizontalSwipe');
 const showPageTabBarBottom = prefer.model('showPageTabBarBottom');
-const enablePullToRefresh = prefer.model('enablePullToRefresh');
 const useNativeUiForVideoAudioPlayer = prefer.model('useNativeUiForVideoAudioPlayer');
 const contextMenu = prefer.model('contextMenu');
 const menuStyle = prefer.model('menuStyle');
@@ -935,8 +842,6 @@ watch([
 	mediaListWithOneImageAppearance,
 	reactionsDisplaySize,
 	limitWidthOfReaction,
-	mediaListWithOneImageAppearance,
-	limitWidthOfReaction,
 	instanceTicker,
 	squareAvatars,
 	highlightSensitiveMedia,
@@ -950,9 +855,7 @@ watch([
 	fontSize,
 	useSystemFont,
 	makeEveryTextElementsSelectable,
-	enableHorizontalSwipe,
 	showPageTabBarBottom,
-	enablePullToRefresh,
 	reduceAnimation,
 	showAvailableReactionsFirstInNote,
 	animatedMfm,
@@ -1043,33 +946,6 @@ watch(dataSaver, (to) => {
 }, {
 	deep: true,
 });
-
-let smashCount = 0;
-let smashTimer: number | null = null;
-
-function testNotification(): void {
-	const notification: Misskey.entities.Notification = {
-		id: genId(),
-		createdAt: new Date().toUTCString(),
-		type: 'test',
-			isRead: false,
-	};
-
-	globalEvents.emit('clientNotification', notification);
-
-	// セルフ通知破壊 実績関連
-	smashCount++;
-	if (smashCount >= 10) {
-		claimAchievement('smashTestNotificationButton');
-		smashCount = 0;
-	}
-	if (smashTimer) {
-		window.clearTimeout(smashTimer);
-	}
-	smashTimer = window.setTimeout(() => {
-		smashCount = 0;
-	}, 300);
-}
 
 const headerActions = computed(() => []);
 

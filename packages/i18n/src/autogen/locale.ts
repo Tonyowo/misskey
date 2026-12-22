@@ -17543,6 +17543,150 @@ export interface Locale extends ILocale {
     };
     "_communityPreferences": {
         /**
+         * 表示モード
+         */
+        "colorMode": string;
+        /**
+         * 再生設定
+         */
+        "tonePlayback": string;
+        /**
+         * 通知音の選択
+         */
+        "toneEvents": string;
+        /**
+         * 通知音を初期設定に戻す
+         */
+        "resetTones": string;
+        /**
+         * すべての通知音と個別音量を初期設定に戻しますか？端末に保存したカスタム音源は削除されます。
+         */
+        "resetTonesConfirm": string;
+        /**
+         * 絵文字の使い分け
+         */
+        "paletteUse": string;
+        /**
+         * アップロードしたファイル
+         */
+        "mediaFiles": string;
+        /**
+         * アップロード設定
+         */
+        "uploadPrefs": string;
+        /**
+         * 画像と動画の圧縮
+         */
+        "compression": string;
+        /**
+         * 圧縮率を上げるとサイズは小さくなりますが、画質は低下します。
+         */
+        "compressionHint": string;
+        /**
+         * センシティブなメディアの自動判定
+         */
+        "autoMark": string;
+        /**
+         * アカウントとデータ
+         */
+        "accountDataGroup": string;
+        /**
+         * 端末の管理
+         */
+        "deviceTools": string;
+        /**
+         * 設定のバックアップと復元
+         */
+        "backupSettings": string;
+        /**
+         * 木琴
+         */
+        "chimeTone": string;
+        /**
+         * 三和音
+         */
+        "triadTone": string;
+        /**
+         * 泡
+         */
+        "bubbleTone": string;
+        /**
+         * ロールの設定により常に有効です。
+         */
+        "forcedMark": string;
+        /**
+         * 表示と閲覧
+         */
+        "readingDisplay": string;
+        /**
+         * メディアとアニメーション
+         */
+        "mediaMotion": string;
+        /**
+         * タッチ操作
+         */
+        "gestures": string;
+        /**
+         * デスクトップ表示
+         */
+        "desktopLayout": string;
+        /**
+         * 通知の表示
+         */
+        "alertDisplay": string;
+        /**
+         * 交流の通知
+         */
+        "socialAlerts": string;
+        /**
+         * フォローと招待
+         */
+        "relationAlerts": string;
+        /**
+         * フォローの承認
+         */
+        "followAccess": string;
+        /**
+         * フォローリストの公開範囲
+         */
+        "listAccess": string;
+        /**
+         * メッセージと公開情報
+         */
+        "contactPrivacy": string;
+        /**
+         * いいねとリアクションを公開
+         */
+        "publicLikes": string;
+        /**
+         * 検索エンジンの登録を許可
+         */
+        "searchEngine": string;
+        /**
+         * 話題とおすすめユーザー
+         */
+        "sidebarFeed": string;
+        /**
+         * 引用
+         */
+        "quoteAlert": string;
+        /**
+         * リノート
+         */
+        "directRenote": string;
+        /**
+         * 画面の言語
+         */
+        "deviceLanguage": string;
+        /**
+         * その他の通知
+         */
+        "moreAlerts": string;
+        /**
+         * 変更は自動保存されます。一部の設定は再読み込み後に反映されます。
+         */
+        "deviceSave": string;
+        /**
          * テーマ「{name}」をアンインストールしますか？
          */
         "uninstallThemeConfirm": ParameterizedString<"name">;
