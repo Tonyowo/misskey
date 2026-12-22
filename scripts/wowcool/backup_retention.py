@@ -28,14 +28,11 @@ def plan(root):
             latest.setdefault(day, path)
         copies.append(path)
     # Keep the most recent copy on each date, plus the last two upgrade points.
-    # Never rotate a burst of backups until it has aged at least one full day.
+    # Always keep two independent snapshots even on a single busy day.
     keep = set(latest.values())
     upgrades = [p for p in copies if os.path.lexists(p / '.upgrade')]
     keep.update(upgrades[:2])
-    if copies:
-        newest = datetime.datetime.strptime(copies[0].name, '%Y%m%dT%H%M%SZ')
-        cutoff = (newest - datetime.timedelta(days=1)).strftime('%Y%m%dT%H%M%SZ')
-        keep.update(p for p in copies if p.name >= cutoff)
+    keep.update(copies[:2])
     for path in copies:
         if os.path.lexists(path / '.keep'):
             keep.add(path)

@@ -34,9 +34,21 @@ test('stage, resume, and refuse existing content changes without switching the l
 	}
 	fs.writeFileSync(path.join(c, 'new.json'), JSON.stringify(inventory));
 	const run = (...args) => spawnSync(process.execPath, [script, c, v, ...args], { encoding: 'utf8' });
-	assert.equal(run().status, 0);
+	const preview = run();
+	assert.equal(preview.status, 0);
+	assert.match(preview.stdout, /reusableSidecars: 2/);
+	fs.writeFileSync(path.join(c, 'c.js'), 'corrupt');
+	assert.notEqual(run('--apply').status, 0);
+	fs.writeFileSync(path.join(c, 'c.js'), 'different');
 	assert.deepEqual(fs.readdirSync(v), ['manifest.json']);
-	assert.equal(run('--apply').status, 0);
+	const staged = run('--apply');
+	if (fs.statfsSync(v).bavail * fs.statfsSync(v).bsize < 6200 * 1024 * 1024) {
+		assert.match(staged.stderr, /insufficient deployment headroom/);
+		assert.deepEqual(fs.readdirSync(v), ['manifest.json']);
+		return;
+	}
+	assert.equal(staged.status, 0, staged.stderr);
+	fs.unlinkSync(path.join(v, 'b.js.gz'));
 	assert.equal(run('--apply').status, 0);
 	for (const ext of ['.gz', '.br']) {
 		const inode = name => fs.statSync(path.join(v, name + ext)).ino;

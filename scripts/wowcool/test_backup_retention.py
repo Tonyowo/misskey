@@ -34,17 +34,24 @@ class BackupTests(unittest.TestCase):
         (self.paths[1] / '.rc2-managed').unlink()
         policy.run(self.root)
         self.assertEqual(len(list(self.root.iterdir())), 16)
-        self.assertEqual(policy.plan(self.root)[1], [])
+        self.assertEqual(policy.plan(self.root)[1], self.paths[8:-2])
         policy.run(self.root, True)
-        self.assertTrue(all(p.exists() for p in self.paths))
+        self.assertTrue(all(p.exists() for p in self.paths[:8] + self.paths[-2:]))
 
     def test_only_two_latest_upgrade_markers_are_pinned(self):
         for p in self.paths[:3]:
             (p / '.upgrade').touch()
-        self.assertEqual(policy.plan(self.root)[1], [self.paths[0]])
+        self.assertEqual(policy.plan(self.root)[1], [self.paths[0]] + self.paths[8:-2])
         policy.run(self.root, True)
         self.assertFalse(self.paths[0].exists())
-        self.assertTrue(all(p.exists() for p in self.paths[1:]))
+        self.assertTrue(all(p.exists() for p in self.paths[1:8] + self.paths[-2:]))
+
+    def test_burst_pins_and_upgrades(self):
+        for p in self.paths[8:11]:
+            (p / '.upgrade').touch()
+        (self.paths[11] / '.keep').touch()
+        policy.run(self.root, True)
+        self.assertEqual(sorted(self.root.iterdir()), self.paths[2:8] + self.paths[9:12] + self.paths[-2:])
 
     def test_bad_checksum_stops_rotation(self):
         (self.paths[-1] / 'db.dump').write_bytes(b'bad')
