@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-else-if="section === 'hot'">
 		<XSeason showEvent/>
 		<XHotWorks v-if="!sidebarSearch" compact/>
-		<XHot :homeCard="communityHome" :week="initialSection === 'week'" @change="selectSection($event ? 'week' : 'hot')"/>
+		<XHot :refresh="refresh" :homeCard="communityHome" :week="initialSection === 'week'" @busy="emit('busy', $event)" @change="selectSection($event ? 'week' : 'hot')"/>
 	</template>
 	<MkNotesTimeline v-else-if="section === 'polls'" key="polls" :homeCard="communityHome" :paginator="polls" :withControl="false"/>
 	<template v-else-if="section === 'groups' && canBrowseGroups">
@@ -102,7 +102,8 @@ const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const communityHome = inject('communityHome', ref(false));
 const XHot = defineAsyncComponent(() => import('./explore.hot.vue'));
 provideDiscovery(() => 'explore');
-const props = defineProps<{ initialSection?: string; interest?: string }>();
+const emit = defineEmits<{ busy: [loading: boolean] }>();
+const props = defineProps<{ refresh?: number; initialSection?: string; interest?: string }>();
 const router = useRouter();
 
 function selectSection(key: string) {
@@ -277,7 +278,7 @@ watch(input, value => {
 .feed {
 	--MI_SPACER-max: 0px;
 	--MI_SPACER-min: 0px;
-	--home-gap: 16px;
+	--home-gap: var(--community-feed-gap, 16px);
 	padding-block: var(--home-gap);
 	gap: var(--home-gap);
 

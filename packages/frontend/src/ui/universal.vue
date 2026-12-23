@@ -295,6 +295,8 @@ function onContextmenu(ev: PointerEvent) {
 	--home-shadow: 0 3px 15px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 3%, transparent);
 	--MI-radius: 14px;
 	--home-width: 714px;
+	--community-header-height: 58px;
+	--community-feed-gap: 16px;
 	-webkit-font-smoothing: antialiased;
 	background: var(--MI_THEME-bg);
 
@@ -359,6 +361,8 @@ function onContextmenu(ev: PointerEvent) {
 
 	@media (max-width: 600px) {
 		--MI-radius: 13px;
+		--community-header-height: 54px;
+		--community-feed-gap: 12px;
 	}
 }
 </style>

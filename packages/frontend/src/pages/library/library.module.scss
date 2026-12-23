@@ -10,7 +10,7 @@
 div.bar {
 	margin-top: 0;
 	border-radius: 0;
-	min-height: 58px;
+	min-height: var(--community-header-height, 58px);
 	border-bottom: 1px solid var(--MI_THEME-divider);
 }
 
@@ -82,11 +82,11 @@ div.bar {
 }
 
 @media (max-width: 740px) {
-	div.bar { min-height: 56px; }
+	div.bar { min-height: var(--community-header-height, 54px); }
 	.body {
 		padding: 20px 17px calc(24px + env(safe-area-inset-bottom));
 		margin-bottom: 0;
 		border-radius: 0;
-		min-height: calc(100cqh - 56px);
+		min-height: calc(100cqh - var(--community-header-height, 54px));
 	}
 }

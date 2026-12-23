@@ -123,7 +123,8 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 
 		// visibilityStateがhiddenな状態でstartViewTransitionするとブラウザによってはエラーになる
 		// 通常hiddenな時に呼ばれることはないが、iOSのPWAだとアプリ切り替え時に(何故か)hiddenな状態で(何故か)一瞬デバイスのダークモード判定が変わりapplyThemeが呼ばれる場合がある
-		if (window.document.startViewTransition != null && window.document.visibilityState === 'visible') {
+		// Named navigation snapshots render above the splash, regardless of its z-index.
+		if (window.document.startViewTransition != null && window.document.visibilityState === 'visible' && !window.document.getElementById('splash')) {
 			window.document.documentElement.classList.add('_themeChanging_');
 			try {
 				window.document.startViewTransition(async () => {

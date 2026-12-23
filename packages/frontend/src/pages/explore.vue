@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="headerTabs.some(item => item.key === tab)" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
+<PageWithHeader ref="page" v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="headerTabs.some(item => item.key === tab)" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
 	<template v-if="events" #header>
 		<div :class="[feed.bar, frame.bar]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'hot'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
@@ -19,6 +19,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-label="i18n.ts.more" @click="peerMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
 	</template>
+	<template v-else-if="tab === 'hot' || tab === 'topics'" #header>
+		<MkPageHeader v-if="headerTabs.length" v-model:tab="tab" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome" :actions="headerActions"/>
+		<div :class="[$style.navigation, { [$style.secondary]: headerTabs.length }]">
+			<div v-if="tab === 'hot'" :class="feed.tabs" role="group" :aria-label="i18n.ts._communitySearch.popular" :aria-busy="busy">
+				<button type="button" class="_button" :aria-pressed="section !== 'week'" @click="tab = 'hot'">{{ growth.dayRange }}</button>
+				<button type="button" class="_button" :aria-pressed="section === 'week'" @click="tab = 'week'">{{ growth.weekRange }}</button>
+			</div>
+			<div v-else :class="[feed.tabs, $style.topicTabs]" role="group" :aria-label="i18n.ts._community.topic">
+				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.boardBrowse }}</button>
+				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
+				<button type="button" class="_button" :aria-pressed="section === 'featured'" @click="tab = 'categories'">{{ i18n.ts._community.interestTab }}</button>
+				<button v-if="$i" type="button" class="_button" :class="$style.launch" :aria-expanded="creating" @click="creating = !creating">
+					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i> {{ creating ? i18n.ts.close : labels.topicLaunch }}
+				</button>
+			</div>
+			<div :class="$style.tools">
+				<template v-if="tab === 'hot'">
+					<button type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="showRule = !showRule">
+						<i class="ti ti-info-circle" :class="$style.info" aria-hidden="true"></i>
+						<span>{{ growth.rankingRule }}</span>
+						<i class="ti" :class="showRule ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+					</button>
+					<button type="button" class="_button" :aria-label="i18n.ts.reload" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+				</template>
+				<button v-if="!headerTabs.length && !sidebarSearch" type="button" class="_button" :aria-label="i18n.ts.search" @click="search"><i class="ti ti-search" aria-hidden="true"></i></button>
+			</div>
+		</div>
+		<div v-if="tab === 'hot' && showRule" :class="$style.rule">{{ growth.rank }}</div>
+	</template>
 	<div v-if="tab === 'users'" :class="feed.feed">
 		<div v-if="people.length > 1" class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
 			<button v-for="item in people" :key="item.key" type="button" class="_button" :aria-pressed="section === item.key" @click="tab = item.key">
@@ -28,16 +57,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded :roomsEnabled="$i?.policies.chatAvailability === 'available'" @expand="expanded = true"/>
 	</div>
 	<template v-if="tab === 'topics'">
-		<div :class="feed.feed" style="padding-bottom: 0;">
-			<div class="_panel" :class="[feed.tabs, $style.topicTabs]" role="group" :aria-label="i18n.ts._community.topic">
-				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.boardBrowse }}</button>
-				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
-				<button type="button" class="_button" :aria-pressed="section === 'featured'" @click="tab = 'categories'">{{ i18n.ts._community.interestTab }}</button>
-				<button v-if="$i" type="button" class="_button" :class="$style.launch" :aria-expanded="creating" @click="creating = !creating">
-					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i> {{ creating ? i18n.ts.close : labels.topicLaunch }}
-				</button>
-			</div>
-			<div v-if="creating" class="_panel _gaps_s" :class="$style.create">
+		<div v-if="creating" :class="feed.feed" style="padding-bottom: 0;">
+			<div class="_panel _gaps_s" :class="$style.create">
 				<MkInput v-model="name" autofocus :placeholder="labels.topicInput" :ariaLabel="labels.topicInput" @enter="write">
 					<template v-if="!name.trim().match(/^[#＃]/)" #prefix><i class="ti ti-hash" aria-hidden="true"></i></template>
 				</MkInput>
@@ -67,12 +88,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XUsers v-if="!peers || expanded"/>
 	</template>
 	<XRoles v-else-if="section === 'roles'"/>
-	<XFeatured v-else :key="tab" :initialSection="section" :interest="initialTab"/>
+	<XFeatured v-else :key="tab" :refresh="refresh" :initialSection="section" :interest="initialTab" @busy="busy = $event"/>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
+import { prefer } from '@/preferences.js';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import { topicName, topicPath } from '@/utility/community-topics.js';
@@ -150,7 +172,18 @@ const tab = computed({
 });
 
 const labels = i18n.ts._community;
+const growth = i18n.ts._communityGrowth;
+const page = ref<{ scrollToTop: () => void }>();
+const refresh = ref(0);
+const busy = ref(false);
+const showRule = ref(false);
 const creating = ref(false);
+
+function reload() {
+	refresh.value++;
+	page.value?.scrollToTop();
+}
+
 const writing = ref(false);
 const name = ref('');
 const tag = computed(() => topicName(name.value));
@@ -159,7 +192,14 @@ const similar = ref<string[]>([]);
 const checking = ref(false);
 const lookupFailed = ref(false);
 const retry = ref(0);
-watch(tab, () => { creating.value = false; });
+watch(tab, () => {
+	creating.value = false;
+	showRule.value = false;
+	busy.value = false;
+});
+watch(creating, open => {
+	if (open) page.value?.scrollToTop();
+});
 watch([creating, tag, retry], ([open, key], _, onCleanup) => {
 	count.value = 0;
 	similar.value = [];
@@ -247,6 +287,60 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.navigation, .rule {
+	max-width: var(--home-width, 740px);
+	margin-inline: auto;
+	background: var(--MI_THEME-panel);
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
+	box-sizing: border-box;
+}
+.navigation {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	> :first-child { grid-column: 1; border-radius: inherit; }
+	&:has(+ .rule) { border-radius: 0; }
+	&:has(.tools > button) {
+		grid-template-columns: minmax(0, 1fr) auto;
+		> :first-child { grid-column: 1; justify-content: flex-start; padding-inline-start: 8px; }
+	}
+}
+.tools {
+	display: flex;
+	padding-inline-end: 6px;
+	button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		min-width: 44px;
+		gap: 6px;
+		font-size: 17px;
+		span { font-size: .93rem; }
+		&[aria-expanded=true] { color: var(--MI_THEME-accent); }
+	}
+	&:not(:has(button)) { display: none; }
+}
+.rule {
+	padding: 10px 16px;
+	font-size: .93rem;
+	line-height: 1.6;
+	max-height: 25dvh;
+	overflow: auto;
+}
+.secondary {
+	border-top: 1px solid var(--MI_THEME-divider);
+	> :first-child { min-height: 44px; }
+}
+@media (max-width: 960px) {
+	.navigation, .rule { border-radius: 0; }
+}
+.info { display: none; }
+@media (max-width: 360px) {
+	.tools button span, .tools button span + i { display: none; }
+	.info { display: inline-block; }
+	.navigation > :first-child button { padding-inline: 7px; }
+}
 .topicTabs {
 	gap: 2px;
 	padding-inline: 8px;

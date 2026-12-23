@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, fireEvent } from '@testing-library/vue';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 
@@ -26,13 +26,17 @@ const PageHeader = defineComponent({
 	setup(props, { slots, emit }) {
 		return () => h('section', [
 			...props.tabs.map((tab: { key: string; title: string; onClick?: (event: MouseEvent) => void }) => h('button', { onClick: tab.onClick ?? (() => emit('update:tab', tab.key)) }, tab.title)),
+			slots.header?.(),
 			slots.default?.(),
 		]);
 	},
 });
 
-function open(initialTab: string) {
-	return render(Explore, { props: { initialTab }, global: { stubs: { PageWithHeader: PageHeader } } });
+function open(initialTab: string, community = false, mobile = false) {
+	return render(Explore, { props: { initialTab }, global: {
+		provide: { communityHome: ref(community), communityMobileLayout: ref(mobile), communitySidebarSearch: ref(community && !mobile) },
+		stubs: { PageWithHeader: PageHeader, MkPageHeader: { template: '<div data-testid="discovery-tabs"/>' } },
+	} });
 }
 
 afterEach(() => {
@@ -83,4 +87,27 @@ test('opens the interest directory from topics', async () => {
 	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'categories' });
 	await view.rerender({ initialTab: 'categories' });
 	expect(view.getByTestId('featured')).toBeTruthy();
+});
+
+test('desktop discovery keeps filters in the header without a duplicate title row', async () => {
+	const view = open('hot', true);
+	expect(view.queryByTestId('discovery-tabs')).toBeNull();
+	await fireEvent.click(view.getByText(i18n.ts._communityGrowth.weekRange));
+	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'week' });
+	await view.rerender({ initialTab: 'week' });
+	expect(view.getByText(i18n.ts._communityGrowth.weekRange).getAttribute('aria-pressed')).toBe('true');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.rankingRule }));
+	expect(view.getByText(i18n.ts._communityGrowth.rank)).toBeTruthy();
+	await view.rerender({ initialTab: 'topics' });
+	expect(view.queryByText(i18n.ts._communityGrowth.rank)).toBeNull();
+	expect(view.getByText(i18n.ts._community.topicLaunch)).toBeTruthy();
+	expect(view.queryByTestId('discovery-tabs')).toBeNull();
+});
+
+test('mobile keeps the primary navigation above the active controls', async () => {
+	const view = open('hot', true, true);
+	expect(view.getByTestId('discovery-tabs')).toBeTruthy();
+	await view.rerender({ initialTab: 'topics' });
+	expect(view.getByTestId('discovery-tabs')).toBeTruthy();
+	expect(view.getByText(i18n.ts._community.boardBrowse)).toBeTruthy();
 });

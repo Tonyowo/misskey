@@ -14,7 +14,7 @@
 	display: grid;
 	align-items: center;
 	grid-template-columns: 54px minmax(0, 1fr) 54px;
-	min-height: 58px;
+	min-height: var(--community-header-height, 58px);
 	text-align: center;
 	font-size: 1.07rem;
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
@@ -28,7 +28,7 @@
 }
 
 .feed {
-	--home-gap: 16px;
+	--home-gap: var(--community-feed-gap, 16px);
 	--MI-margin: var(--home-gap);
 	display: flex;
 	flex-direction: column;
@@ -44,7 +44,7 @@
 	align-items: stretch;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
-	min-height: 58px;
+	min-height: var(--community-header-height, 58px);
 	overflow-x: auto;
 	scrollbar-width: none;
 	color: var(--home-ink, var(--MI_THEME-fg));

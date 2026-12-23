@@ -100,7 +100,8 @@ const mobileLayout = inject('communityMobileLayout', ref(false));
 const injectedPageMetadata = inject(DI.pageMetadata, ref(null));
 const pageMetadata = computed(() => props.overridePageMetadata ?? injectedPageMetadata.value);
 
-const hideTitle = computed(() => inject('shouldOmitHeaderTitle', false) || props.hideTitle || (!props.communityPanel && props.canOmitTitle && props.tabs.length > 0));
+const omitHeaderTitle = inject('shouldOmitHeaderTitle', false);
+const hideTitle = computed(() => omitHeaderTitle || props.hideTitle || (!props.communityPanel && props.canOmitTitle && props.tabs.length > 0));
 const thin_ = props.thin || inject('shouldHeaderThin', false);
 
 const el = useTemplateRef('el');
@@ -171,17 +172,16 @@ onUnmounted(() => {
 
 .panel {
 	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
+	border-radius: 0;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 
 	.upper {
-		--height: 64px;
+		--height: var(--community-header-height, 58px);
 		--margin: 0;
 		display: grid;
 		grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
 		padding-inline: 6px;
 		box-sizing: border-box;
-		@media (max-width: 710px) { --height: 56px; }
 	}
 
 	.titleContainer {
@@ -356,7 +356,7 @@ onUnmounted(() => {
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 
 	.upper {
-		--height: 58px;
+		--height: var(--community-header-height, 58px);
 		--margin: 0;
 		display: grid;
 		grid-template-columns: var(--height) minmax(0, 1fr) var(--height);
@@ -387,7 +387,7 @@ onUnmounted(() => {
 	@media (max-width: 600px) {
 
 		.upper {
-			--height: 54px;
+			--height: var(--community-header-height, 54px);
 
 			> .button {
 				padding-left: 10px;

@@ -120,6 +120,22 @@ describe('ThemeManager', () => {
 		}
 	});
 
+	test('applies the theme without capturing navigation above the startup splash', async () => {
+		const { themeManager } = await loadThemeModule();
+		const splash = document.createElement('div');
+		splash.id = 'splash';
+		document.body.append(splash);
+		const start = vi.fn();
+		Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start });
+		try {
+			themeManager.updateTheme(primaryTheme);
+			assert.strictEqual(start.mock.calls.length, 0);
+			assert.strictEqual(document.documentElement.style.getPropertyValue('--MI_THEME-accent'), themeManager.currentCompiledTheme?.accent);
+		} finally {
+			splash.remove();
+		}
+	});
+
 	test('通常テーマ適用後のプレビューは現在テーマのみを切り替え、キャッシュは保持する', async () => {
 		const { themeManager, isPreviewMode } = await loadThemeModule();
 

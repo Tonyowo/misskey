@@ -84,10 +84,10 @@ defineExpose({
 <style lang="scss" module>
 .panel {
 	width: min(100%, var(--MI-adminPanelWidth, 720px));
-	margin: 24px auto;
+	margin: 0 auto 24px;
 	background: var(--MI_THEME-panel);
 	box-shadow: var(--home-shadow);
-	border-radius: var(--MI-radius);
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	overflow-wrap: anywhere;
 	--MI_SPACER-max: 26px;
 

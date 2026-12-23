@@ -9,6 +9,7 @@ import ExploreHot from '@/pages/explore.hot.vue';
 import { i18n } from '@/i18n.js';
 
 const api = vi.hoisted(() => vi.fn());
+vi.mock('@/pages/gallery/discovery.vue', () => ({ default: { props: ['period'], template: '<div data-testid="art" :data-period="period"/>' } }));
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: () => false }));
 vi.mock('@/utility/temporary-hide.js', () => ({ hideList: () => null, matchHiddenNote: () => null }));
@@ -60,4 +61,17 @@ test.each([true, false])('history and interest opt-in are scoped to the current 
 		localStorage.removeItem('topicPicks:reader');
 		localStorage.removeItem('communityHistory:reader:views');
 	}
+});
+
+test('header refresh reloads the selected chart and updates the art period', async () => {
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'daily' }]).mockResolvedValueOnce([{ id: 'weekly' }]).mockResolvedValueOnce([{ id: 'updated' }]);
+	const view = show();
+	await view.findByText('daily');
+	await view.rerender({ week: true });
+	await view.findByText('weekly');
+	expect(view.getByTestId('art').getAttribute('data-period')).toBe('week');
+	await view.rerender({ week: true, refresh: 1 });
+	await view.findByText('updated');
+	expect(api.mock.calls.at(-1)?.[1]).toEqual({ period: 'week', limit: 50 });
+	expect(view.emitted().busy?.at(-1)).toEqual([false]);
 });

@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader tab="kuping" :tabs="mobile && !featured && !query ? discoveryTabs : []" @update:tab="navigate">
+<PageWithHeader tab="kuping" :tabs="mobile && !featured && !directSearch ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<MkPageHeader v-if="mobile && !featured && !query" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: openSearch }]" @update:tab="navigate"/>
-		<div v-else :class="[feed.bar, $style.header]">
+		<MkPageHeader v-if="mobile && !featured && !directSearch" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: openSearch }]" @update:tab="navigate"/>
+		<div v-else-if="!compact" :class="[feed.bar, $style.header]">
 			<MkA v-if="featured || query || category" to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
 			<strong>{{ featured ? kp.featured : kp.name }}</strong>
@@ -17,20 +17,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button" :aria-label="i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
 		</div>
-		<div v-if="mobile && !featured && !query" :class="$style.shortcuts">
-			<MkA v-if="$i" to="/works/calendar"><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.calendarTitle }}</MkA>
-			<MkA v-if="$i" to="/works/library"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }}</MkA>
-			<button class="_button" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}</button>
+		<div :class="[$style.tabs, { [$style.categoryBar]: compact, [$style.secondary]: mobile && !featured && !directSearch }]">
+			<div role="group" :aria-label="kp.all" :class="feed.tabs">
+				<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
+				<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
+			</div>
+			<div v-if="compact" :class="$style.tools">
+				<MkA v-if="$i && !rail" to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
+				<MkA v-if="$i && !rail" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
+				<button class="_button" :aria-label="kp.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i></button>
+			</div>
 		</div>
 		<div v-if="searchOpen" :class="$style.search">
 			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 		</div>
-		<div role="group" :aria-label="kp.all" :class="[feed.tabs, $style.tabs]">
-			<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
-			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
-		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
+		<div v-if="mobile && !featured && !directSearch" class="_panel" :class="$style.shortcuts">
+			<MkA v-if="$i" to="/works/calendar"><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.calendarTitle }}</MkA>
+			<MkA v-if="$i" to="/works/library"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }}</MkA>
+			<button class="_button" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}</button>
+		</div>
 		<XWorkAlerts v-if="$i && !featured && !category && !text.trim()"/>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
@@ -204,6 +211,10 @@ const router = useRouter();
 const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const rail = inject('kupingRail', ref(false));
 const mobile = inject('communityMobileLayout', ref(false));
+const community = inject('communityHome', ref(false));
+// Typing in the inline search also updates the URL. Keep its navigation stable.
+const directSearch = ref(Boolean(props.query));
+const compact = computed(() => community.value && !mobile.value && !props.featured && !directSearch.value);
 const discoveryTabs = [
 	{ key: 'hot', title: i18n.ts._communitySearch.popular },
 	{ key: 'topics', title: i18n.ts._community.topic },
@@ -333,6 +344,7 @@ async function load(append = false) {
 
 watch(() => props.initialCategory, value => category.value = selectedCategory(value));
 watch(() => props.query, q => {
+	if (!q || !searchOpen.value) directSearch.value = Boolean(q);
 	text.value = q?.slice(0, 120) ?? '';
 	searchOpen.value = !!text.value;
 });
@@ -376,7 +388,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
 	gap: 18px;
 }
-.catalogue { scroll-margin-top: 12px; }
+.catalogue { scroll-margin-top: calc(var(--MI-stickyTop, 0px) + 12px); }
 .shelfFoot {
 	display: flex;
 	align-items: center;
@@ -460,6 +472,20 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	> i { justify-self: start; font-size: 20px; color: var(--MI_THEME-accent); }
 }
 
+.tabs > div { border-radius: inherit; }
+.secondary {
+	border-top: 1px solid var(--MI_THEME-divider);
+	> div { min-height: 44px; }
+}
+.tabs:has(+ .search) { border-radius: 0; }
+.categoryBar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	> :first-child { justify-content: flex-start; padding-inline-start: 8px; }
+	.tools { padding-inline-end: 6px; }
+}
+
 .tabs, .search {
 	max-width: var(--home-width, 740px);
 	margin-inline: auto;
@@ -470,7 +496,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 .search {
 	padding: 4px 16px;
 	box-sizing: border-box;
-	border-radius: 0;
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	input {
 		width: 100%;
 		box-sizing: border-box;
@@ -664,7 +690,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	}
 	.hot:not(.shortShelf) .year { display: none; }
 	.tile strong { font-size: 13px; }
-	.tabs.tabs { border-radius: 0; min-height: 44px; button { padding-inline: clamp(6px, 2.5vw, 12px); } }
+	.tabs.tabs > div { border-radius: 0; min-height: 44px; button { padding-inline: clamp(6px, 2.5vw, 12px); } }
 }
 
 .grid.shortShelf {
