@@ -65,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
+				<slot v-if="i === 0" name="afterFirst" :notes="paginator.items.value"/>
 			</template>
 		</component>
 		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">

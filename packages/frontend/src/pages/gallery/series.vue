@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkPagination v-if="expanded" :paginator="directory" :pullToRefresh="false">
 		<template #default="{ items }">
 			<MkA v-for="item in items" :key="item.id" :class="$style.entry" :to="'/gallery/' + item.id" :aria-current="item.id === current ? 'page' : undefined">
-				{{ item.title }} <small v-if="!current"><MkAcct :user="item.user"/></small>
+				<strong v-if="item.creation?.seriesOrder">{{ item.creation.seriesOrder }} · </strong>{{ item.title }} <small v-if="!current"><MkAcct :user="item.user"/></small>
 			</MkA>
 		</template>
 		<template #empty>{{ labels.missing }}</template>
@@ -43,8 +43,8 @@ import { seriesScope, seriesKey } from './series.js';
 const props = defineProps<{ userId: string; name: string; current?: string }>();
 const emit = defineEmits<{ remove: [] }>();
 const labels = i18n.ts._portfolio;
-const params = { userId: props.userId, series: props.name };
-const directory = markRaw(new Paginator('users/gallery/posts', { limit: 12, params, order: 'oldest', initialDirection: 'newer' }));
+const params = { userId: props.userId, series: props.name, order: 'series' as const };
+const directory = markRaw(new Paginator('users/gallery/posts', { limit: 12, params, ranked: true, canFetchDetection: 'limit', order: 'oldest', initialDirection: 'newer' }));
 const expanded = ref(false);
 const previous = shallowRef<entities.GalleryPost>();
 const next = shallowRef<entities.GalleryPost>();
@@ -54,18 +54,31 @@ const failed = ref(false);
 const saveError = ref(false);
 const key = seriesKey(props.userId, props.name);
 
+let revision = 0;
+
+function refresh(author: string): void {
+	if (props.userId !== author) return;
+	if (expanded.value) directory.reload();
+	void load();
+}
+
+useGlobalEvent('galleryDeleted', refresh);
+useGlobalEvent('galleryUpdated', post => refresh(post.userId));
+
 async function load() {
 	if (!props.current) return;
+	const current = ++revision;
 	failed.value = false;
 	try {
 		const [before, after] = await Promise.all([
 			misskeyApi('users/gallery/posts', { ...params, untilId: props.current, limit: 1 }),
 			misskeyApi('users/gallery/posts', { ...params, sinceId: props.current, limit: 1 }),
 		]);
+		if (revision !== current) return;
 		previous.value = before[0];
 		next.value = after[0];
 	} catch {
-		failed.value = true;
+		if (revision === current) failed.value = true;
 	}
 }
 

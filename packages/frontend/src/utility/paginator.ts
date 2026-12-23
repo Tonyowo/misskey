@@ -105,6 +105,7 @@ export class Paginator<
 	// older: initialIdより古いものを取得する (default)
 	public initialDirection: 'newer' | 'older';
 
+	private readonly ranked: boolean;
 	private offsetMode: boolean;
 	public noPaging: boolean;
 	public searchQuery = ref<null | string>('');
@@ -135,6 +136,7 @@ export class Paginator<
 		noPaging?: boolean;
 
 		offsetMode?: boolean;
+		ranked?: boolean;
 
 		initialId?: MisskeyEntity['id'];
 		initialDate?: number | null;
@@ -151,6 +153,7 @@ export class Paginator<
 		searchParamName?: keyof E['req'];
 	}) {
 		this.endpoint = endpoint;
+		this.ranked = props.ranked ?? false;
 		this.useShallowRef = (props.useShallowRef ?? false) as SRef;
 		if (this.useShallowRef) {
 			this.items = shallowRef<T[]>([]);
@@ -187,6 +190,7 @@ export class Paginator<
 	}
 
 	private getNewestId(): string | null | undefined {
+		if (this.ranked) return this.items.value.at(this.order.value === 'oldest' ? -1 : 0)?.id;
 		// 様々な要因により並び順は保証されないのでソートが必要
 		if (this.aheadQueue.length > 0) {
 			return this.aheadQueue.map(x => x.id).sort().at(-1);
@@ -195,6 +199,7 @@ export class Paginator<
 	}
 
 	private getOldestId(): string | null | undefined {
+		if (this.ranked) return this.items.value.at(this.order.value === 'oldest' ? 0 : -1)?.id;
 		// 様々な要因により並び順は保証されないのでソートが必要
 		return this.items.value.map(x => x.id).sort().at(0);
 	}
@@ -256,7 +261,7 @@ export class Paginator<
 		}
 
 		if (this.canFetchDetection === 'limit') {
-			if (apiRes.length < FIRST_FETCH_LIMIT) {
+			if (apiRes.length < this.limit) {
 				(this.initialDirection === 'older' ? this.canFetchOlder : this.canFetchNewer).value = false;
 			} else {
 				(this.initialDirection === 'older' ? this.canFetchOlder : this.canFetchNewer).value = true;

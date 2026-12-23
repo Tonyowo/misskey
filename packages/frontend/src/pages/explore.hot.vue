@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<small v-if="expanded">{{ labels.rank }}</small>
 	</section>
+	<XArt v-if="!loading && !error" :key="String(week)" :period="week ? 'week' : 'day'" :notes="[...posts, ...discussions]"/>
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="error" @retry="load"/>
 	<MkResult v-else-if="!posts.length && !discussions.length" class="_panel" type="empty" emptyIcon="ti-flame" :text="labels.empty">
@@ -36,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XArt from './gallery/discovery.vue';
 import { computed, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';

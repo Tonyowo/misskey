@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</nav>
 		<div v-if="tab === 'saved'" :class="$style.tools">
 			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
+			<MkA to="/gallery#saved"><i class="ti ti-library-photo" aria-hidden="true"></i> {{ i18n.ts._portfolio.bookmarks }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<MkA to="/my/clips"><i class="ti ti-folder" aria-hidden="true"></i> {{ i18n.ts._community.collections }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</div>
 		<div v-if="tab === 'posts'" :class="$style.tools">

@@ -87,7 +87,7 @@ export function hideList() {
 	return local;
 }
 
-export function matchHiddenNote(note: entities.Note, account: string, rules: readonly HideRule[]) {
+export function matchHiddenNote(note: Pick<entities.Note, 'userId' | 'cw' | 'text' | 'tags' | 'id' | 'renote'>, account: string, rules: readonly HideRule[]) {
 	if (!rules.length) return undefined;
 	// Replies have their own MkNoteSub placeholder. Cover both direct quotes and re-shared quotes.
 	for (const item of [note, note.renote, note.renote?.renote]) {

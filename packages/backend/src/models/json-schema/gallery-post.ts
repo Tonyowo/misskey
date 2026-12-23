@@ -35,6 +35,10 @@ export const packedGalleryPostSchema = {
 		creation: {
 			type: 'object', optional: true, nullable: true,
 			properties: {
+				coverId: { type: 'string', optional: true, nullable: false },
+				pinned: { type: 'boolean', optional: true, nullable: false },
+				showcase: { type: 'boolean', optional: true, nullable: false },
+				seriesOrder: { type: 'number', optional: true, nullable: false },
 				kind: { type: 'string', optional: false, nullable: false, enum: ['art', 'comic', 'cos', 'photo', 'review', 'other'] },
 				rights: { type: 'string', optional: false, nullable: false, enum: ['original', 'fan', 'repost'] },
 				credit: { type: 'string', optional: false, nullable: false },

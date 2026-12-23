@@ -68,6 +68,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (ps.creation && ((ps.creation.rights === 'repost' && !ps.creation.credit.trim()) ||
+				(ps.creation.seriesOrder && !ps.creation.series.trim()) ||
 				(ps.creation.character && !ps.creation.work.trim()))) throw new ApiError(meta.errors.invalidCreation);
 
 			const files = (await Promise.all(ps.fileIds.map(fileId =>
@@ -77,8 +78,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}),
 			))).filter(x => x != null);
 
-			if (files.length === 0) {
-				throw new Error();
+			if (files.length !== ps.fileIds.length || (ps.creation?.coverId && !ps.fileIds.includes(ps.creation.coverId))) {
+				throw new ApiError(meta.errors.invalidCreation);
 			}
 
 			const post = await this.galleryPostsRepository.insertOne(new MiGalleryPost({

@@ -15,7 +15,7 @@ export function useCreationTabs(kind: CreationKind, initialTab: () => string | u
 	const path = `/${kind}` as const;
 	const keys = creationTabs(kind, Boolean($i));
 	const labels = i18n.ts._creationHub;
-	const titles = { ...labels, search: i18n.ts.search, my: labels.mine, recent: i18n.ts.all };
+	const titles = { ...labels, saved: i18n.ts.favorites, search: i18n.ts.search, my: labels.mine, recent: i18n.ts.all };
 	const headerTabs = keys.map(key => ({
 		key,
 		title: titles[key],

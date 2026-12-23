@@ -122,7 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
-			<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
+			<div v-if="!dialogMode && maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
@@ -199,13 +199,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="dialogMode && uploader.uploading.value" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.uploading }} {{ uploadProgress }}% <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				<button v-else-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
 				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftStatus === 'saved' && hasDraftContent"> · {{ labels.saved }}</template></template>
-				<button v-else-if="canOpenGallery" class="_button" @click="openGallery"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</button>
+				<span v-else-if="canOpenCreator" :class="$style.creatorLinks">
+					<button class="_button" @click="openCreator('/gallery/new')"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</button>
+					<button class="_button" @click="openCreator('/pages/new')"><i class="ti ti-writing" aria-hidden="true"></i> {{ i18n.ts._creator.write }}</button>
+				</span>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<button v-else-if="uploadDetails" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.failedToUpload }} · {{ i18n.ts._communityViewing.uploadRetry }}</button>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
 				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
+			<small v-if="dialogMode && (textLength >= 100 || maxTextLength - textLength < 100)" :class="[$style.length, { [$style.textOver]: textLength > maxTextLength }]">{{ textLength }} / {{ maxTextLength }}</small>
 			<button v-if="dialogMode && !instant && !mock" class="_button" :disabled="submitting || restoringDraft || restoreFailed" @click="openDraftBox"><i class="ti ti-file-pencil" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
@@ -822,7 +826,9 @@ function enqueueLocalFiles(newFiles: File[]) {
 
 function attachDriveFiles(driveFiles: Misskey.entities.DriveFile[]) {
 	if (submitting.value) return;
-	const accepted = limitAdditionalAttachments(driveFiles);
+	const existing = new Set(files.value.map(file => file.id));
+	const unique = new Map(driveFiles.map(file => [file.id, file]));
+	const accepted = limitAdditionalAttachments([...unique.values()].filter(file => !existing.has(file.id)));
 	if (accepted.length === 0) return;
 	files.value.push(...accepted);
 }
@@ -1688,16 +1694,16 @@ async function postAsScheduled() {
 	});
 }
 
-const galleryRouter = useRouter();
-const canOpenGallery = computed(() => props.dialogMode && !props.instant && !props.mock && !isEditing.value &&
-	!replyTargetNote.value && !renoteTargetNote.value && !targetChannel.value && !postAccount.value &&
+const creatorRouter = useRouter();
+const canOpenCreator = computed(() => props.dialogMode && !props.instant && !props.mock && !isEditing.value &&
+	!props.workEssay && !serverDraftId.value && !scheduledAt.value && audience.value === 'public' && !replyTargetNote.value && !renoteTargetNote.value && !targetChannel.value && !postAccount.value &&
 	!restoringDraft.value && !restoreFailed.value && !submitting.value && !composedText.value && !files.value.length &&
 	!poll.value && !useCw.value && !quoteId.value && !uploader.items.value.length);
 
-function openGallery() {
-	if (!canOpenGallery.value) return;
+function openCreator(path: '/gallery/new' | '/pages/new') {
+	if (!canOpenCreator.value) return;
 	cancel();
-	galleryRouter.push('/gallery/new');
+	creatorRouter.push(path);
 }
 
 function cancel() {
@@ -2794,7 +2800,11 @@ defineExpose({
 			span { display: block; min-width: 0; font-size: 13px; }
 		}
 	}
+	.creatorLinks { display: flex; gap: 14px; flex-wrap: wrap; }
+	.length.textOver { color: var(--MI_THEME-error); }
+	.length { margin-inline-start: auto; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
 	.feedback {
+		flex-wrap: wrap;
 		button { min-height: 44px; }
 		border-top: 1px solid var(--MI_THEME-divider);
 		background: var(--MI_THEME-bg);

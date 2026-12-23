@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCreatorRow v-for="item in people.slice(0, 2)" :key="item.user.id" :item="item" compact/>
 		</template>
 	</section>
+	<XArt :interests="interests" :notes="posts"/>
 	<template v-if="posts.length">
 		<header>
 			<i class="ti ti-messages" aria-hidden="true"></i>
@@ -35,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XArt from './gallery/discovery.vue';
 import { computed, inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';

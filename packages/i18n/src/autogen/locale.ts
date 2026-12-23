@@ -14503,6 +14503,66 @@ export interface Locale extends ILocale {
     };
     "_portfolio": {
         /**
+         * 保存した作品
+         */
+        "bookmarks": string;
+        /**
+         * 作品を保存
+         */
+        "saveOne": string;
+        /**
+         * 保存済み
+         */
+        "savedOne": string;
+        /**
+         * 作者のほかの作品
+         */
+        "moreFrom": string;
+        /**
+         * 表紙にする
+         */
+        "pickCover": string;
+        /**
+         * 作品一覧の上部に固定
+         */
+        "pin": string;
+        /**
+         * 代表作に設定
+         */
+        "showcase": string;
+        /**
+         * 代表作
+         */
+        "selected": string;
+        /**
+         * 代表作を優先し、新しい順に最大3件を表示します。
+         */
+        "showcaseHint": string;
+        /**
+         * シリーズ内の順番
+         */
+        "seriesOrder": string;
+        /**
+         * 小さい番号から表示し、空欄の作品は公開順で後に続きます。
+         */
+        "sortHint": string;
+        /**
+         * 新着の注目作品
+         */
+        "discoverArt": string;
+        /**
+         * 人気の作品
+         */
+        "popularArt": string;
+        /**
+         * 作品を見る
+         */
+        "viewAll": string;
+        /**
+         * イラスト
+         */
+        "illustration": string;
+        /**
          * イラスト
          */
         "art": string;
@@ -17390,6 +17450,46 @@ export interface Locale extends ILocale {
         "missing": string;
     };
     "_creator": {
+        /**
+         * 長文を書く
+         */
+        "write": string;
+        /**
+         * 表紙
+         */
+        "cover": string;
+        /**
+         * タップで表紙を選択・並べ替え
+         */
+        "order": string;
+        /**
+         * 段落
+         */
+        "paragraph": string;
+        /**
+         * このタブに下書きを保存済み
+         */
+        "session": string;
+        /**
+         * 保存すると記事は公開されます
+         */
+        "publicArticle": string;
+        /**
+         * 画像と動画を選択してください
+         */
+        "media": string;
+        /**
+         * 前へ移動
+         */
+        "previous": string;
+        /**
+         * 後ろへ移動
+         */
+        "next": string;
+        /**
+         * 段落を追加
+         */
+        "addText": string;
         /**
          * 長文の編集
          */

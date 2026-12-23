@@ -7,6 +7,10 @@ export const creationSchema = {
 	type: 'object',
 	additionalProperties: false,
 	properties: {
+		coverId: { type: 'string', format: 'misskey:id' },
+		pinned: { type: 'boolean' },
+		showcase: { type: 'boolean' },
+		seriesOrder: { type: 'integer', minimum: 1, maximum: 9999 },
 		kind: { type: 'string', enum: ['art', 'comic', 'cos', 'photo', 'review', 'other'] },
 		rights: { type: 'string', enum: ['original', 'fan', 'repost'] },
 		credit: { type: 'string', maxLength: 160, pattern: '^[^\\x00]*$' },

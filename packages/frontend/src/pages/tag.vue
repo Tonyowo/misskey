@@ -144,6 +144,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ extraFilter?.label ?? i18n.ts.more }} <i class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 		</div>
+		<XArt v-if="$i && filter === 'latest' && tagName && !episode && !role" :key="tagName" :topic="tagName" :notes="paginator.items.value" @all="filter = 'creations'"/>
 		<MkPagination v-if="filter === 'creations'" :key="feedKey" :paginator="gallery">
 			<template #default="{ items }">
 				<div :class="$style.gallery">
@@ -173,6 +174,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { topicGallery } from './gallery/portfolio.js';
+import XArt from './gallery/discovery.vue';
 import { computed, defineAsyncComponent, inject, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import XFace from './kuping-face.vue';
@@ -293,7 +296,7 @@ const filters = [
 	{ key: 'fans', label: hub.fans },
 ] as const;
 const visibleFilters = computed(() => props.role ? [filters[1], filters[0], filters[3]] : [filters[0], filters[1], filters[3], ...($i ? [filters[2]] : [])]);
-const extraFilters = computed(() => props.role ? [] : filters.slice(4).filter(item => (item.key !== 'fans' || $i) && (item.key !== 'creations' || (match.value && !episode.value))));
+const extraFilters = computed(() => props.role ? [] : filters.slice(4).filter(item => (item.key !== 'fans' || $i) && (item.key !== 'creations' || (tagName.value && !episode.value))));
 const extraFilter = computed(() => extraFilters.value.find(item => item.key === filter.value));
 
 function showFilters(ev: PointerEvent) {
@@ -304,7 +307,7 @@ function showFilters(ev: PointerEvent) {
 	})), ev.currentTarget ?? ev.target);
 }
 
-const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: { topic: tagName.value ?? props.tag } }));
+const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: topicGallery(tagName.value ?? props.tag) }));
 const filter = ref<typeof filters[number]['key']>(props.role ? 'popular' : 'latest');
 const feedKey = computed(() => JSON.stringify([filter.value, tags.value]));
 const { people, busy, error, recommend } = useCreatorSuggestions(() => filter.value === 'fans' && tagName.value ? tags.value : null, true);

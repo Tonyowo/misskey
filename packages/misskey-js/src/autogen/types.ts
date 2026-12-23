@@ -6132,6 +6132,10 @@ export type components = {
             userId: string;
             user: components['schemas']['UserLite'];
             creation?: {
+                coverId?: string;
+                pinned?: boolean;
+                showcase?: boolean;
+                seriesOrder?: number;
                 /** @enum {string} */
                 kind: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                 /** @enum {string} */
@@ -28528,6 +28532,8 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    kind?: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                     /** @default 10 */
                     limit?: number;
                     /** Format: misskey:id */
@@ -28654,6 +28660,10 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    discovery?: 'picks' | 'day' | 'week';
+                    /** @enum {string} */
+                    kind?: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                     topic?: string;
                     /** @default 10 */
                     limit?: number;
@@ -28712,6 +28722,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -28729,6 +28748,11 @@ export interface operations {
                 'application/json': {
                     title: string;
                     creation?: {
+                        /** Format: misskey:id */
+                        coverId?: string;
+                        pinned?: boolean;
+                        showcase?: boolean;
+                        seriesOrder?: number;
                         /** @enum {string} */
                         kind: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                         /** @enum {string} */
@@ -29075,6 +29099,11 @@ export interface operations {
                     postId: string;
                     title?: string;
                     creation?: {
+                        /** Format: misskey:id */
+                        coverId?: string;
+                        pinned?: boolean;
+                        showcase?: boolean;
+                        seriesOrder?: number;
                         /** @enum {string} */
                         kind: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                         /** @enum {string} */
@@ -31700,6 +31729,8 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @default false */
+                    saved?: boolean;
                     /** @default 10 */
                     limit?: number;
                     /** Format: misskey:id */
@@ -41890,8 +41921,14 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** @enum {string} */
+                    order?: 'portfolio' | 'showcase' | 'series';
+                    /** @enum {string} */
+                    kind?: 'art' | 'comic' | 'cos' | 'photo' | 'review' | 'other';
                     /** Format: misskey:id */
                     userId: string;
+                    /** Format: misskey:id */
+                    excludeId?: string;
                     series?: string;
                     /** @default 10 */
                     limit?: number;

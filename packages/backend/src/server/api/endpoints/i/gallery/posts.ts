@@ -31,6 +31,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		saved: { type: 'boolean', default: false },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		sinceId: { type: 'string', format: 'misskey:id' },
 		untilId: { type: 'string', format: 'misskey:id' },
@@ -49,9 +50,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private galleryPostEntityService: GalleryPostEntityService,
 		private queryService: QueryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.galleryPostsRepository.createQueryBuilder('post'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere('post.userId = :meId', { meId: me.id });
+		super(meta, paramDef, async (ps, me, accessToken) => {
+			const query = this.queryService.makePaginationQuery(this.galleryPostsRepository.createQueryBuilder('post'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
+
+			if (ps.saved) {
+				query.innerJoinAndSelect('post.user', 'user')
+					.andWhere('user.isSuspended = FALSE AND user.isDeleted = FALSE')
+					.andWhere(`EXISTS (SELECT 1 FROM registry_item AS bookmark
+						WHERE bookmark."userId" = :owner AND bookmark.domain IS NOT DISTINCT FROM :domain
+						AND bookmark.scope = :scope AND bookmark.key = post.id)`, {
+						owner: me.id, domain: accessToken?.id ?? null, scope: ['client', 'community', 'gallery_saved'],
+					});
+				this.queryService.generateBlockQueryForUsers(query, me);
+			} else {
+				query.andWhere('post.userId = :meId', { meId: me.id });
+			}
 
 			const posts = await query
 				.limit(ps.limit)

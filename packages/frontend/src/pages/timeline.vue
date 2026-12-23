@@ -55,6 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small v-if="reach.n">{{ i18n.tsx._communityGrowth.reach(reach) }}</small>
 			</div>
 		</div>
+		<XArt v-if="featured && communityHome" :interests="personal ? subscriptions.topics.value : []" :notes="recommendations.items.value"/>
 		<MkNotesTimeline v-if="featured" :key="String(withSensitive)" :homeCard="communityHome" :dateSeparators="false" :paginator="recommendations" :withControl="false">
 			<template #empty>
 				<div v-if="isAvailableBasicTimeline('local')" class="_gaps_s">
@@ -84,6 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:onlyFiles="onlyFiles"
 			:sound="true"
 		>
+			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }"><XArt :notes="notes"/></template>
 			<template v-if="suggestPeople" #empty><XWelcome/></template>
 			<template v-else-if="src === 'home' && $i?.followingCount === 0" #empty>
 				<div class="_panel" :class="$style.welcome">
@@ -106,6 +108,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XArt from './gallery/discovery.vue';
 import { nextTick, defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';

@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
 	<div class="_spacer" style="--MI_SPACER-w: 740px;">
 		<div v-if="tab !== 'search'" class="_panel" :class="creation.intro">
-			<span>{{ labels.art }}</span>
+			<span>{{ tab === 'saved' ? i18n.ts._community.privateSaves : labels.art }}</span>
 			<MkA v-if="$i" to="/gallery/new"><i class="ti ti-plus" aria-hidden="true"></i>{{ labels.upload }}</MkA>
 		</div>
 		<div v-if="tab === 'recent'" class="_gaps">
@@ -15,12 +15,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button" :aria-pressed="!popular" @click="popular = false">{{ labels.recent }}</button>
 				<button class="_button" :aria-pressed="popular" @click="popular = true">{{ i18n.ts._communitySearch.popular }}</button>
 			</div>
+			<XKinds v-model="kind"/>
 			<MkPagination v-if="popular" v-slot="{items}" :paginator="popularPostsPaginator">
 				<div :class="$style.items">
 					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
 				</div>
 			</MkPagination>
 			<MkPagination v-else v-slot="{items}" :paginator="recentPostsPaginator">
+				<div :class="$style.items">
+					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
+				</div>
+			</MkPagination>
+		</div>
+		<div v-else-if="tab === 'saved'">
+			<MkPagination v-slot="{items}" :paginator="savedPostsPaginator">
 				<div :class="$style.items">
 					<MkGalleryPostPreview v-for="post in items" :key="post.id" :post="post" compact/>
 				</div>
@@ -52,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, markRaw } from 'vue';
+import { computed, watch, ref, markRaw } from 'vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import { definePage } from '@/page.js';
@@ -65,6 +73,8 @@ import { useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import MkInfo from '@/components/MkInfo.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import type { ArtKind } from './portfolio.js';
+import XKinds from './kinds.vue';
 import XUpdates from './series-updates.vue';
 import XSeries from './series.vue';
 import { readSeries, seriesScope } from './series.js';
@@ -95,10 +105,23 @@ useGlobalEvent('gallerySeriesSaved', () => {
 	if (tab.value === 'series') loadSeries();
 });
 
+const kind = ref<ArtKind>();
+const filter = computed(() => ({ kind: kind.value }));
+const savedPostsPaginator = markRaw(new Paginator('i/gallery/posts', {
+	limit: 12,
+	params: { saved: true },
+}));
+useGlobalEvent('galleryBookmarkChanged', () => {
+	if (tab.value === 'saved') savedPostsPaginator.reload();
+});
+
 const recentPostsPaginator = markRaw(new Paginator('gallery/posts', {
-	limit: 6,
+	limit: 12,
+	computedParams: filter,
 }));
 const popularPostsPaginator = markRaw(new Paginator('gallery/featured', {
+	limit: 18,
+	computedParams: filter,
 	noPaging: true,
 }));
 const myPostsPaginator = markRaw(new Paginator('i/gallery/posts', {
@@ -107,6 +130,19 @@ const myPostsPaginator = markRaw(new Paginator('i/gallery/posts', {
 const likedPostsPaginator = markRaw(new Paginator('i/gallery/likes', {
 	limit: 5,
 }));
+
+function refreshPosts(): void {
+	switch (tab.value) {
+		case 'recent': (popular.value ? popularPostsPaginator : recentPostsPaginator).reload(); break;
+		case 'saved': savedPostsPaginator.reload(); break;
+		case 'liked': likedPostsPaginator.reload(); break;
+		case 'my': myPostsPaginator.reload(); break;
+		case 'series': void loadSeries(); break;
+	}
+}
+
+useGlobalEvent('galleryDeleted', refreshPosts);
+useGlobalEvent('galleryUpdated', refreshPosts);
 
 definePage(() => ({
 	title: i18n.ts._communityTools.gallery,
@@ -126,6 +162,7 @@ definePage(() => ({
 .items {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
+	@container (min-width: 630px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	gap: 16px 10px;
 }
 </style>

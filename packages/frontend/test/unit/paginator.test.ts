@@ -291,3 +291,13 @@ test('returning readers can request a complete first page without changing norma
 	await feed.init();
 	expect(api.mock.calls[1][1]).toMatchObject({ allowPartial: true });
 });
+
+test.each(['oldest', 'newest'] as const)('ranked galleries use the last visible item as the next cursor (%s)', async order => {
+	const paginator = new Paginator('users/gallery/posts', { order, limit: 3, canFetchDetection: 'limit', initialDirection: order === 'oldest' ? 'newer' : 'older', ranked: true, params: { userId: 'author' } });
+	api.mockResolvedValueOnce([...page('02'), ...page('06'), ...page('04')]).mockResolvedValueOnce(page('03'));
+	await paginator.init();
+	expect((order === 'oldest' ? paginator.canFetchNewer : paginator.canFetchOlder).value).toBe(true);
+	if (order === 'oldest') await paginator.fetchNewer();
+	else await paginator.fetchOlder();
+	expect(api.mock.calls[1][1]).toMatchObject(order === 'oldest' ? { sinceId: '04' } : { untilId: '04' });
+});

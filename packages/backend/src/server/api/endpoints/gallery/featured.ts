@@ -8,7 +8,9 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { GalleryPostsRepository } from '@/models/_.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { QueryService } from '@/core/QueryService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import { creationSchema } from './creation.js';
 
 export const meta = {
 	tags: ['gallery'],
@@ -29,6 +31,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		kind: creationSchema.properties.kind,
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		untilId: { type: 'string', format: 'misskey:id' },
 	},
@@ -46,6 +49,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private galleryPostEntityService: GalleryPostEntityService,
 		private featuredService: FeaturedService,
+		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			let postIds: string[];
@@ -57,18 +61,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.galleryPostsRankingCacheLastFetchedAt = Date.now();
 			}
 
-			postIds.sort((a, b) => a > b ? -1 : 1);
 			if (ps.untilId) {
-				postIds = postIds.filter(id => id < ps.untilId!);
+				const cursor = postIds.indexOf(ps.untilId);
+				if (cursor < 0) return [];
+				postIds = postIds.slice(cursor + 1);
 			}
-			postIds = postIds.slice(0, ps.limit);
 
 			if (postIds.length === 0) {
 				return [];
 			}
 
 			const query = this.galleryPostsRepository.createQueryBuilder('post')
-				.where('post.id IN (:...postIds)', { postIds: postIds });
+				.where('post.id IN (:...postIds)', { postIds })
+				.innerJoinAndSelect('post.user', 'user')
+				.andWhere('user.isSuspended = FALSE AND user.isDeleted = FALSE')
+				.orderBy('array_position(CAST(:ranking AS varchar[]), post.id)', 'ASC')
+				.setParameter('ranking', postIds)
+				.limit(ps.limit);
+
+			if (ps.kind) query.andWhere(`post.creation ->> 'kind' = :kind`, { kind: ps.kind });
+			if (me) {
+				this.queryService.generateBlockQueryForUsers(query, me);
+				this.queryService.generateMutedUserQueryForUsers(query, me);
+			}
 
 			const posts = await query.getMany();
 

@@ -71,6 +71,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (ps.creation && ((ps.creation.rights === 'repost' && !ps.creation.credit.trim()) ||
+				(ps.creation.seriesOrder && !ps.creation.series.trim()) ||
 				(ps.creation.character && !ps.creation.work.trim()))) throw new ApiError(meta.errors.invalidCreation);
 
 			let files: Array<MiDriveFile> | undefined;
@@ -83,26 +84,30 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}),
 				))).filter(x => x != null);
 
-				if (files.length === 0) {
-					throw new Error();
+				if (files.length !== ps.fileIds.length) {
+					throw new ApiError(meta.errors.invalidCreation);
 				}
 			}
 
-			const result = await this.galleryPostsRepository.update({
-				id: ps.postId,
-				userId: me.id,
-			}, {
-				updatedAt: new Date(),
-				title: ps.title,
-				creation: ps.creation,
-				description: ps.description,
-				isSensitive: ps.isSensitive,
-				fileIds: files ? files.map(file => file.id) : undefined,
-			});
+			const post = await this.galleryPostsRepository.manager.transaction(async manager => {
+				const repository = manager.getRepository(this.galleryPostsRepository.target);
+				const where = { id: ps.postId, userId: me.id };
+				const current = await repository.findOne({ where, lock: { mode: 'pessimistic_write' } });
+				if (!current) throw new ApiError(meta.errors.noSuchPost);
+				if (ps.creation?.coverId && !(ps.fileIds ?? current.fileIds).includes(ps.creation.coverId)) throw new ApiError(meta.errors.invalidCreation);
 
-			if (!result.affected) throw new ApiError(meta.errors.noSuchPost);
-			const post = await this.galleryPostsRepository.findOneBy({ id: ps.postId, userId: me.id });
-			if (!post) throw new ApiError(meta.errors.noSuchPost);
+				const creation = ps.creation ?? current.creation;
+				if (creation?.coverId && ps.fileIds && !ps.fileIds.includes(creation.coverId)) delete creation.coverId;
+				await repository.update(where, {
+					updatedAt: new Date(),
+					title: ps.title,
+					creation,
+					description: ps.description,
+					isSensitive: ps.isSensitive,
+					fileIds: files?.map(file => file.id),
+				});
+				return repository.findOneByOrFail(where);
+			});
 
 			return await this.galleryPostEntityService.pack(post, me);
 		});

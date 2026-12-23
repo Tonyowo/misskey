@@ -133,6 +133,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<div v-if="showTimeline && !aboutOnly" class="contents _gaps">
+					<XPortfolio v-if="!user.host && !disableNotes" :key="'portfolio-' + user.id" :user="user"/>
 					<XShowcase v-if="!user.host && !disableNotes" :key="user.id" :userId="user.id"/>
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
 						<MkNote v-for="note in user.pinnedNotes" :key="note.id" class="note _panel" :note="note" :pinned="true"/>
@@ -160,6 +161,7 @@ import card from '../profile-card.module.scss';
 import feed from '../community-feed.module.scss';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
+import XPortfolio from './portfolio.vue';
 import XShowcase from './kuping-showcase.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';

@@ -9,11 +9,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-if="user.id === $i?.id" class="_link" to="/gallery/new"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</MkA>
 		<MkA class="_link" to="/gallery">{{ i18n.ts._portfolio.open }}</MkA>
 	</div>
-	<MkPagination v-slot="{items}" :paginator="paginator" withControl>
+	<XKinds v-model="kind"/>
+	<MkPagination v-slot="{items}" :paginator="paginator">
 		<div :class="$style.root">
-			<div v-for="post in items" :key="post.id" :class="$style.card">
-				<MkGalleryPostPreview :post="post" compact/>
-				<small v-if="post.creation" class="_nowrap">{{ i18n.ts._portfolio[post.creation.kind] }} · {{ post.creation.series || i18n.ts._portfolio[post.creation.rights] }}</small>
+			<div v-for="post in items" :key="post.id" :class="$style.item">
+				<MkGalleryPostPreview :post="post" compact hideAuthor portfolio/>
+				<MkA v-if="user.id === $i?.id" :class="$style.edit" :to="'/gallery/' + post.id + '/edit'" :aria-label="i18n.ts.edit + ' · ' + post.title">
+					<i class="ti ti-pencil" aria-hidden="true"></i>
+				</MkA>
 			</div>
 		</div>
 	</MkPagination>
@@ -21,8 +24,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw } from 'vue';
+import { computed, markRaw, ref } from 'vue';
 import * as Misskey from 'misskey-js';
+import type { ArtKind } from '../gallery/portfolio.js';
+import XKinds from '../gallery/kinds.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { useGlobalEvent } from '@/events.js';
@@ -35,13 +40,21 @@ const props = withDefaults(defineProps<{
 }>(), {
 });
 
+const kind = ref<ArtKind>();
 const paginator = markRaw(new Paginator('users/gallery/posts', {
-	limit: 6,
+	limit: 12,
+	ranked: true,
+	canFetchDetection: 'limit',
 	computedParams: computed(() => ({
 		userId: props.user.id,
+		kind: kind.value,
+		order: 'portfolio' as const,
 	})),
 }));
 
+useGlobalEvent('galleryDeleted', id => {
+	if (props.user.id === id) paginator.reload();
+});
 useGlobalEvent('galleryUpdated', updated => {
 	if (props.user.id === updated.userId) paginator.reload();
 });
@@ -53,22 +66,28 @@ useGlobalEvent('galleryUpdated', updated => {
 	line-height: 44px;
 }
 
+.item {
+	position: relative;
+	min-width: 0;
+}
+.edit {
+	position: absolute;
+	top: 6px;
+	inset-inline-end: 6px;
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	border-radius: 50%;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	&:hover { color: var(--MI_THEME-accent); }
+}
 .root {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
-	grid-gap: 12px;
-	margin-block: 16px;
-}
-
-.card {
-	min-width: 0;
-	overflow: hidden;
-	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
-	small {
-		display: block;
-		padding: 0 10px 10px;
-		color: var(--MI_THEME-muted);
-	}
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin-block: 12px;
+	@container (min-width: 630px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 </style>

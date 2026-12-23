@@ -15,30 +15,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-if="!readonly" primary rounded :disabled="busy" @click="save">{{ i18n.ts.save }}</MkButton>
 		</div>
 	</div>
-	<div v-else :class="ui.form">
+	<div v-else :class="[ui.form, ui.article]" :inert="busy">
+		<div v-if="!readonly" :class="ui.meta">
+			<span>{{ i18n.ts._creator.publicArticle }}</span>
+			<span v-if="status" role="status">{{ status === 'saved' ? i18n.ts._creator.session : i18n.ts._communityContent.failed }}</span>
+		</div>
 		<label :class="ui.field">
 			{{ i18n.ts.title }}
 			<input v-model="title" :readonly="readonly"/>
 		</label>
-		<template v-if="!advanced && firstText">
-			<label :class="ui.field">
-				{{ i18n.ts._creator.body }}
-				<textarea v-model="firstText.text" :readonly="readonly" rows="3"></textarea>
-			</label>
-			<div v-if="content.length > 1" :class="ui.grid">
-				<button v-for="block in content.slice(1)" :key="block.id" class="_button" :class="ui.tile" :aria-label="i18n.ts._creator.blocks" @click="advanced = true">
-					<MkDriveFileThumbnail v-if="block.type === 'image' && block.fileId && images[block.fileId]" :file="images[block.fileId]" fit="cover"/>
-					<i v-else class="ti ti-photo"></i>
-				</button>
+		<template v-if="!advanced && simple">
+			<div :class="ui.meta">
+				<strong>{{ i18n.ts._creator.body }}</strong>
+				<span>{{ i18n.ts._creator.paragraph }} {{ stats.paragraphs }} · {{ i18n.ts.textCount }} {{ stats.length }}</span>
+			</div>
+			<div v-for="(block, index) in content" :key="block.id" :class="ui.block">
+				<label v-if="block.type === 'text'" :class="ui.field">
+					<textarea v-model="block.text" :aria-label="i18n.ts._creator.body + ' ' + (index + 1)" :readonly="readonly" :rows="content.length === 1 ? 11 : 4"></textarea>
+				</label>
+				<div v-else-if="block.type === 'image'" :class="ui.figure">
+					<MkDriveFileThumbnail v-if="block.fileId && images[block.fileId] && !images[block.fileId].isSensitive" :file="images[block.fileId]" fit="contain"/>
+					<i v-else class="ti" :class="block.fileId && images[block.fileId]?.isSensitive ? 'ti-eye-off' : 'ti-photo-off'" :aria-label="i18n.ts._creator.picture"></i>
+				</div>
+				<div v-if="!readonly && (content.length > 1 || block.type === 'image')" :class="ui.controls">
+					<span>{{ index + 1 }} / {{ content.length }}</span>
+					<button class="_button" :aria-label="i18n.ts._reviewUi.moveUp" :disabled="!index" @click="content = moveItem(content, index, index - 1)"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+					<button class="_button" :aria-label="i18n.ts._reviewUi.moveDown" :disabled="index === content.length - 1" @click="content = moveItem(content, index, index + 1)"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
+					<button class="_button" :aria-label="i18n.ts.remove" @click="removeBlock(block)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+				</div>
 			</div>
 		</template>
 		<div v-else class="_gaps_m">
 			<XBlocks v-model="content"/>
 			<MkButton v-if="!readonly" rounded @click="add"><i class="ti ti-plus"></i> {{ i18n.ts._pages.chooseBlock }}</MkButton>
 		</div>
-		<button v-if="!readonly" class="_button" :class="ui.row" @click="addImage">
-			<i class="ti ti-photo"></i>{{ i18n.ts._creator.picture }}<i class="ti ti-chevron-right"></i>
-		</button>
+		<div v-if="!readonly" :class="ui.tools">
+			<button v-if="simple && !advanced" class="_button" @click="content.push({ type: 'text', text: '', id: genId() })"><i class="ti ti-text-plus" aria-hidden="true"></i>{{ i18n.ts._creator.addText }}</button>
+			<button class="_button" @click="addImage"><i class="ti ti-photo-plus" aria-hidden="true"></i>{{ i18n.ts._creator.picture }}</button>
+		</div>
 		<div v-if="settings" class="_gaps_m">
 			<MkInput v-model="summary">
 				<template #label>{{ i18n.ts._pages.summary }}</template>
@@ -59,8 +73,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div class="eyeCatch">
 				<MkButton v-if="eyeCatchingImageId == null && !readonly" @click="setEyeCatchingImage"><i class="ti ti-plus"></i> {{ i18n.ts._pages.eyeCatchingImageSet }}</MkButton>
-				<div v-else-if="eyeCatchingImage">
-					<img :src="eyeCatchingImage.url" :alt="eyeCatchingImage.name" style="max-width: 100%;"/>
+				<div v-else>
+					<img v-if="eyeCatchingImage" :src="eyeCatchingImage.url" :alt="eyeCatchingImage.name" style="max-width: 100%;"/>
 					<MkButton v-if="!readonly" @click="removeEyeCatchingImage()"><i class="ti ti-trash"></i> {{ i18n.ts._pages.eyeCatchingImageRemove }}</MkButton>
 				</div>
 			</div>
@@ -74,6 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, provide, watch, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
+import { moveItem, useCreatorSession } from '../creator-session.js';
 import ui from '../creator.module.scss';
 import XBlocks from './page-editor.blocks.vue';
 import XPage from '@/components/page/page.vue';
@@ -132,19 +147,46 @@ const hideTitleWhenPinned = ref(false);
 
 provide('readonly', Boolean(props.initPageName && props.initUser));
 
-const firstText = computed(() => {
-	const first = content.value[0];
-	return first?.type === 'text' && content.value.slice(1).every(block => block.type === 'image') ? first : null;
+const simple = computed(() => content.value.every(block => block.type === 'text' || block.type === 'image'));
+const stats = computed(() => {
+	const text = content.value.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n');
+	return { paragraphs: text.split(/\n+/).filter(line => line.trim()).length, length: Array.from(text.replace(/\s/g, '')).length };
 });
 
+const { status, clear } = useCreatorSession(props.initPageId || props.initPageName ? undefined : $i?.id, 'article', () => {
+	if (pageId.value || (!title.value && !summary.value && !eyeCatchingImageId.value && content.value.every(b => b.type === 'text' && !b.text))) return null;
+	return {
+		title: title.value, name: name.value, summary: summary.value, content: content.value,
+		align: alignCenter.value, font: font.value, hide: hideTitleWhenPinned.value, cover: eyeCatchingImageId.value,
+	};
+}, draft => {
+	if (!Array.isArray(draft.content) || typeof draft.title !== 'string') throw new Error();
+	title.value = draft.title;
+	name.value = draft.name;
+	summary.value = draft.summary;
+	content.value = draft.content;
+	alignCenter.value = draft.align;
+	font.value = draft.font;
+	hideTitleWhenPinned.value = draft.hide;
+	eyeCatchingImageId.value = draft.cover;
+});
+
+async function removeBlock(block: Misskey.entities.PageBlock) {
+	if (block.type === 'text' && block.text.trim() && (await os.confirm({ type: 'warning', text: i18n.ts.deleteConfirm })).canceled) return;
+	content.value = content.value.filter(item => item.id !== block.id);
+	if (!content.value.length) content.value.push({ id: genId(), type: 'text', text: '' });
+}
+
 async function addImage(ev: PointerEvent) {
-	const file = await selectFile({ anchorElement: ev.currentTarget, multiple: false });
-	if (!file.type.startsWith('image/')) {
+	const files = await selectFile({ anchorElement: ev.currentTarget, multiple: true });
+	if (files.some(file => !file.type.startsWith('image/'))) {
 		await os.alert({ type: 'error', text: i18n.ts._creator.images });
 		return;
 	}
-	images.value[file.id] = file;
-	content.value.push({ type: 'image', id: genId(), fileId: file.id });
+	for (const file of files) {
+		images.value[file.id] = file;
+		content.value.push({ type: 'image', id: genId(), fileId: file.id });
+	}
 }
 
 async function showPreview() {
@@ -178,15 +220,16 @@ async function showPreview() {
 	}
 }
 
-watch(eyeCatchingImageId, async () => {
-	if (eyeCatchingImageId.value == null) {
-		eyeCatchingImage.value = null;
-	} else {
-		eyeCatchingImage.value = await misskeyApi('drive/files/show', {
-			fileId: eyeCatchingImageId.value,
-		});
+watch(eyeCatchingImageId, async id => {
+	eyeCatchingImage.value = null;
+	if (!id) return;
+	try {
+		const file = await misskeyApi('drive/files/show', { fileId: id });
+		if (eyeCatchingImageId.value === id) eyeCatchingImage.value = file;
+	} catch {
+		if (eyeCatchingImageId.value === id) settings.value = true;
 	}
-});
+}, { immediate: true });
 
 function getSaveOptions(): Misskey.entities.PagesCreateRequest {
 	return {
@@ -205,9 +248,14 @@ function getSaveOptions(): Misskey.entities.PagesCreateRequest {
 
 async function save() {
 	if (busy.value || readonly.value) return;
+	if (!title.value.trim() || !name.value.trim()) {
+		await os.alert({ type: 'warning', text: i18n.ts._gridComponent._error.requiredValue + ' · ' + (!title.value.trim() ? i18n.ts.title : i18n.ts._pages.url) });
+		return;
+	}
 	busy.value = true;
 	try {
 		await persist();
+		clear();
 		preview.value = null;
 	} finally {
 		busy.value = false;
@@ -367,13 +415,25 @@ async function init() {
 		content.value = page.value.content;
 		for (const file of page.value.attachedFiles) images.value[file.id] = file;
 		eyeCatchingImageId.value = page.value.eyeCatchingImageId;
+	} else if (status.value === 'saved') {
+		void restorePictures();
 	} else {
-		const id = genId();
-		content.value = [{
-			id,
-			type: 'text',
-			text: '',
-		}];
+		content.value = [{ id: genId(), type: 'text', text: '' }];
+	}
+}
+
+async function restorePictures() {
+	const pending = new Set<string>();
+	for (const block of content.value) {
+		if (block.type !== 'image' || !block.fileId || images.value[block.fileId]) continue;
+		pending.add(block.fileId);
+	}
+	for (const id of pending) {
+		try {
+			images.value[id] = await misskeyApi('drive/files/show', { fileId: id });
+		} catch {
+			// Keep the block for retry in preview.
+		}
 	}
 }
 
@@ -398,7 +458,7 @@ function more(ev: PointerEvent) {
 			preview.value = null;
 			settings.value = !settings.value;
 		} },
-		firstText.value ? { text: advanced.value ? i18n.ts._creator.body : i18n.ts._creator.blocks, icon: 'ti ti-layout', action: () => {
+		simple.value ? { text: advanced.value ? i18n.ts._creator.body : i18n.ts._creator.blocks, icon: 'ti ti-layout', action: () => {
 			preview.value = null;
 			advanced.value = !advanced.value;
 		} } : null,

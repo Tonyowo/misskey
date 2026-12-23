@@ -595,6 +595,85 @@ describe('community upgrade', () => {
 		expect((await api('gallery/posts/update', { postId: first.id, creation: { ...creation, credit: '' } }, alice)).status).toBe(400);
 	});
 
+	test('portfolio curation separates pins, selected works, covers and series order', async () => {
+		const fileIds = [(await uploadFile(alice)).body!.id, (await uploadFile(alice)).body!.id];
+		const creation = { kind: 'photo', rights: 'original', credit: '', series: '散步', work: '', character: '', spoiler: false } as const;
+		const params = { title: '散步', fileIds };
+		const first = (await api('gallery/posts/create', { ...params, creation: { ...creation, pinned: true, seriesOrder: 2, coverId: fileIds[1] } }, alice)).body;
+		const last = (await api('gallery/posts/create', { ...params, creation: { ...creation, showcase: true, seriesOrder: 1 } }, alice)).body;
+		expect(first.fileIds).toEqual(fileIds);
+		expect(first.creation?.coverId).toBe(fileIds[1]);
+		const query = { userId: alice.id, series: creation.series, limit: 1 };
+		const page = async (order: 'portfolio' | 'showcase' | 'series', cursor = {}) => (await api('users/gallery/posts', { ...query, order, ...cursor }, observer)).body[0]?.id;
+		expect(await page('portfolio')).toBe(first.id);
+		expect(await page('portfolio', { untilId: first.id })).toBe(last.id);
+		expect(await page('showcase')).toBe(last.id);
+		expect(await page('series', { sinceId: '0' })).toBe(last.id);
+		expect(await page('series', { sinceId: last.id })).toBe(first.id);
+		expect(await page('series', { untilId: first.id })).toBe(last.id);
+		expect((await api('gallery/posts/update', { postId: first.id, creation: { ...creation, coverId: last.id } }, alice)).status).toBe(400);
+		expect((await api('gallery/posts/update', { postId: first.id, fileIds: [fileIds[0]] }, alice)).body.creation?.coverId).toBeUndefined();
+		expect((await api('gallery/posts/update', { postId: first.id, creation }, bob)).status).toBe(400);
+	});
+
+	test('portfolio filters work before paging and private saves remain separate from likes', async () => {
+		const fileIds = [(await uploadFile(alice)).body!.id];
+		const creation = { kind: 'cos', rights: 'original', credit: '', series: '', work: '', character: '', spoiler: false } as const;
+		const params = { title: '春日', creation, fileIds };
+		const first = (await api('gallery/posts/create', params, alice)).body;
+		await api('gallery/posts/create', { ...params, creation: { ...creation, kind: 'photo' } }, alice);
+		const last = (await api('gallery/posts/create', params, alice)).body;
+		const filter = { kind: 'cos', userId: alice.id, limit: 1 } as const;
+		expect((await api('users/gallery/posts', { ...filter, excludeId: last.id }, bob)).body[0].id).toBe(first.id);
+		expect((await api('gallery/posts', { kind: 'cos', untilId: last.id, limit: 1 }, bob)).body[0].id).toBe(first.id);
+		await api('gallery/posts/like', { postId: first.id }, observer);
+		await api('gallery/posts/like', { postId: last.id }, observer);
+		await api('gallery/posts/like', { postId: first.id }, bob);
+		const ranked = (await api('gallery/featured', { kind: 'cos', limit: 1 }, bob)).body;
+		expect(ranked[0].id).toBe(first.id);
+		expect((await api('gallery/featured', { kind: 'cos', untilId: first.id }, bob)).body[0].id).toBe(last.id);
+		expect((await api('gallery/featured', { kind: 'photo' }, bob)).body).toEqual([]);
+		await api('gallery/posts/unlike', { postId: first.id }, bob);
+		const entry = { scope: ['client', 'community', 'gallery_saved'], key: first.id };
+		await api('i/registry/set', { ...entry, value: true }, bob);
+		const saved = { saved: true };
+		const items = (await api('i/gallery/posts', saved, bob)).body;
+		expect(items.map(item => item.id)).toEqual([first.id]);
+		expect(items[0].isLiked).toBe(false);
+		expect((await api('i/gallery/posts', saved, observer)).body).toEqual([]);
+		const token = await createAppToken(bob, ['read:gallery']);
+		expect((await api('i/gallery/posts', saved, { token })).body).toEqual([]);
+		await api('i/registry/remove', entry, bob);
+		expect((await api('i/gallery/posts', saved, bob)).body).toEqual([]);
+	});
+
+	test('gallery discovery separates cold starts from popular works and respects visibility', async () => {
+		const artist = await signup();
+		const fileIds = [(await uploadFile(artist)).body!.id];
+		const creation = { kind: 'art', rights: 'original', credit: '', series: '', work: '青空', character: '', spoiler: false } as const;
+		const params = { title: '青空', creation, fileIds };
+		const first = (await api('gallery/posts/create', params, artist)).body;
+		const find = async (discovery: 'picks' | 'day', viewer = bob) => (await api('gallery/posts', { discovery, topic: '青空' }, viewer)).body.map(item => item.id);
+		expect(await find('picks')).toEqual([first.id]);
+		expect(await find('picks', artist)).toEqual([]);
+		expect(await find('day')).toEqual([]);
+		await api('gallery/posts/like', { postId: first.id }, observer);
+		const fresh = (await api('gallery/posts/create', params, artist)).body;
+		await api('gallery/posts/create', { ...params, isSensitive: true }, artist);
+		await api('gallery/posts/create', { ...params, creation: { ...creation, spoiler: true } }, artist);
+		await api('gallery/posts/create', { ...params, creation: { ...creation, rights: 'repost', credit: '出处' } }, artist);
+		expect(await find('day')).toEqual([first.id]);
+		expect(await find('picks')).toEqual([fresh.id]);
+		await api('blocking/create', { userId: artist.id }, observer);
+		expect(await find('picks', observer)).toEqual([]);
+		const users = db.getRepository(MiUser);
+		await users.update(artist.id, { verification: { kind: 'official', revision: '1', description: 'staff' } });
+		expect(await find('day')).toEqual([]);
+		await users.update(artist.id, { verification: null });
+		await api('i/update', { isExplorable: false }, artist);
+		expect(await find('picks')).toEqual([]);
+	});
+
 	test('series updates only count new posts for the saving account and clear on read or removal', async () => {
 		const scope = ['client', 'community', 'gallery_series'];
 		const value = { userId: alice.id, series: '晚霞' };

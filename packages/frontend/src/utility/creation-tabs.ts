@@ -5,12 +5,12 @@
 
 export type CreationKind = 'pages' | 'gallery' | 'play';
 
-type Section = 'featured' | 'recent' | 'my' | 'liked' | 'series' | 'search';
+type Section = 'featured' | 'recent' | 'my' | 'liked' | 'series' | 'saved' | 'search';
 
 export function creationTabs(kind: CreationKind, signedIn: boolean): Section[] {
 	const tabs: Section[] = [kind === 'gallery' ? 'recent' : 'featured'];
 	if (signedIn) tabs.push('my', 'liked');
-	if (kind === 'gallery' && signedIn) tabs.push('series');
+	if (kind === 'gallery' && signedIn) tabs.push('saved', 'series');
 	if (kind === 'play') tabs.push('search');
 	return tabs;
 }
