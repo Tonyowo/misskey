@@ -19,7 +19,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<div v-for="item in unread.slice(0, 3)" :key="item.id">
-			<MkA :to="'/works/' + item.id" @click="read(item)">{{ item.title }} · {{ unreadLabels(item) }}</MkA>
+			<MkA :to="'/works/' + item.id" @click="read(item)">
+				<XCover :work="item" :class="$style.cover"/>
+				<span><strong>{{ item.title }}</strong><small>{{ unreadLabels(item) }}</small></span>
+			</MkA>
 			<button class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
 		</div>
 	</template>
@@ -27,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import XCover from './kuping-cover.vue';
 import { watch } from 'vue';
 import { useWorkCalendar } from '@/composables/use-work-calendar.js';
 import { unreadLabels } from './kuping-calendar-label.js';
@@ -36,7 +40,7 @@ const props = defineProps<{ workId?: string }>();
 const emit = defineEmits<{ count: [number] }>();
 const kp = i18n.ts._kuping;
 const { items, failed, busy, unread, load, read, toggle, markAllRead } = useWorkCalendar(props.workId);
-watch(unread, value => emit('count', value.length));
+watch([unread, failed], ([value, error]) => emit('count', error ? 0 : value.length));
 defineExpose({ markAllRead });
 </script>
 
@@ -47,6 +51,14 @@ defineExpose({ markAllRead });
 	> div { display: flex; align-items: center; gap: 8px; justify-content: space-between; overflow-wrap: anywhere; }
 	> a { font-weight: 600; }
 	button { flex: none; }
+	> div + div { border-top: 1px solid var(--MI_THEME-divider); }
+	> div > a { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+	small { display: block; margin-top: 4px; color: var(--MI_THEME-fgTransparentWeak); }
+}
+.cover {
+	flex: 0 0 38px;
+	height: 54px;
+	border-radius: 6px;
 }
 .inline > *, .panel a, .panel button { display: inline-block; padding-block: 10px; }
 </style>

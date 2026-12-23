@@ -66,6 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.main">
 			<MkNoteHeader :class="$style.cardHeader" :note="appearNote" :noteUrl="replyUrl" :comment="compact" :isPostAuthor="postAuthorId != null && appearNote.userId === postAuthorId">
 				<template #replyTarget>
+					<span v-if="fresh" :class="$style.fresh">{{ i18n.ts._communityLayout.freshPost }}</span>
 					<MkA v-if="interactionLabel" :class="$style.interactionLabel" :to="replyUrl ?? '/notes/' + appearNote.id">{{ interactionLabel }}</MkA>
 					<button v-if="returnToChild" type="button" class="_button _link" :class="$style.replyTarget" @click.stop="emit('returnToReply')">{{ i18n.ts._messageCenter.returnToReply }}</button>
 
@@ -166,6 +167,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MkReactionsViewer>
 			<slot name="replyPreview"/>
+			<MkA v-if="discussionLink" :class="$style.newReplies" :to="discussionLink" @click.stop>
+				<i class="ti ti-messages" aria-hidden="true"></i> {{ i18n.ts._communityLayout.openReplies }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 			<footer :class="$style.footer" :inert="visitorPreview">
 
 				<span v-if="appearNote.canFederate" :title="i18n.ts._communityViewing.limited" :aria-label="i18n.ts._communityViewing.limited" role="img"><i class="ti ti-world" aria-hidden="true"></i></span>
@@ -318,6 +322,8 @@ const props = withDefaults(defineProps<{
 	pinned?: boolean;
 	initiallySaved?: boolean;
 	locateReply?: boolean;
+	fresh?: boolean;
+	discussionLink?: string;
 	interactionLabel?: string;
 	groupReplies?: boolean;
 	visitorPreview?: boolean;
@@ -1572,6 +1578,26 @@ const keymap = {
 		.main > .cardHeader { min-height: 39px; }
 	}
 }
+.fresh {
+	flex: none;
+	font-size: .8em;
+	color: var(--MI_THEME-accent);
+	padding-inline-end: 6px;
+}
+
+.newReplies {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+	padding: 10px 12px;
+	font-size: .92em;
+	border-radius: 10px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	i:last-child { margin-inline-start: auto; }
+}
+
 .interactionLabel {
 	flex: none;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));

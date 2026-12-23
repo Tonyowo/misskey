@@ -57,7 +57,8 @@ import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { toast } from '@/os.js';
 import { topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
-import { discussionPicks } from '@/utility/discussion-picks.js';
+import { useEventVisibility } from '@/composables/use-event-visibility.js';
+import { discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 import { viewedPosts } from '@/utility/community-history.js';
 import { topicMix } from '@/utility/community-growth.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -103,6 +104,7 @@ function toggleTag(tag: string) {
 	save();
 }
 
+const allowed = useEventVisibility();
 const boards = computed(() => topicBoards(props.activity, hidden.value));
 const ranked = computed(() => mode.value === 'personal' ? boards.value.hot : boards.value[mode.value]);
 const interests = computed(() => personal.value && mode.value === 'personal' ? topicNames([...props.preferred, ...boards.value.active.filter(row => row.participated).map(row => row.tag)]).filter(t => !hidden.value.includes(t)).slice(0, 100) : []);
@@ -139,8 +141,11 @@ async function load() {
 	try {
 		const [matches, trending] = await Promise.all([fetchTags(interests.value), fetchTags(recent.value)]);
 		if (controller !== request) return;
-		const mixed = topicMix(matches, trending, hidden.value);
-		posts.value = mode.value === 'personal' ? discussionPicks(mixed, {
+		const mixed = topicMix(matches, trending, hidden.value).filter(allowed);
+		const rankedPosts = personal.value && mode.value === 'personal' && $i
+			? rankInterests(mixed.filter(post => post.userId !== $i?.id), props.preferred, interests.value)
+			: mixed;
+		posts.value = mode.value === 'personal' ? discussionPicks(rankedPosts, {
 			limit: mixed.length, hidden: hidden.value, viewed: viewedPosts(personal.value ? $i?.id : undefined),
 		}) : mixed;
 		count.value = 12;

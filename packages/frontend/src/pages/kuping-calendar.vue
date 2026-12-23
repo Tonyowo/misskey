@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="[feed.tabs, $style.filters]">
 					<button class="_button" :aria-pressed="!selected" @click="selected = ''">{{ kp.calendarWeek }}</button>
 					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
-					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }} · {{ unread.length }}</button>
+					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }}<span v-if="unread.length"> · {{ unread.length }}</span></button>
 				</div>
 				<small v-if="selected === 'alerts'">{{ kp.calendarHint }}</small>
 				<button v-if="selected === 'alerts' && unread.length" class="_textButton" :disabled="busy" @click="markAllRead">{{ kp.calendarRead }}</button>
@@ -59,9 +59,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ group.rows.length }}</span>
 				</div>
 				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :class="$style.row">
-					<MkA :to="'/works/' + item.id" :aria-label="item.title"><XCover :work="item"/></MkA>
+					<MkA :to="'/works/' + item.id" :aria-label="item.title" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
 					<div>
-						<MkA :to="'/works/' + item.id"><strong>{{ item.title }}</strong></MkA>
+						<MkA :to="'/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ item.title }}</strong></MkA>
 						<small>{{ label }}</small>
 						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking && item.episodes"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">

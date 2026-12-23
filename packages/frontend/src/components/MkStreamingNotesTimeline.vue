@@ -22,6 +22,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="smartUpdates" aria-live="polite">{{ paginator.queuedAheadItemsCount.value > 99 ? '99+' : paginator.queuedAheadItemsCount.value }}</span>
 			</button>
 		</div>
+		<section v-if="highlights.length" class="_panel" :class="$style.digest">
+			<header>
+				<button type="button" class="_button" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti ti-history" aria-hidden="true"></i>
+					<strong>{{ labels.catchUp }}</strong>
+					<i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+				</button>
+				<button v-if="anchor" type="button" class="_textButton" @click="resumeReading">{{ labels.jumpBack }}</button>
+				<button type="button" class="_button" :aria-label="i18n.ts.close" @click="dismissDigest"><i class="ti ti-x" aria-hidden="true"></i></button>
+			</header>
+			<template v-if="expanded">
+				<small>{{ labels.catchUpHint }}</small>
+				<MkA v-for="note in highlights" :key="note.id" :to="'/notes/' + note.id" :class="$style.highlight">
+					<MkAvatar :user="note.user" linkDisabled :class="$style.thumb"/>
+					<span class="_nowrap">{{ getNoteSummary(note).replace(/\s+/gu, ' ') }}</span>
+					<span :class="$style.replies"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ note.repliesCount }}</span>
+				</MkA>
+			</template>
+		</section>
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
 			:class="[$style.notes, { [$style.home]: homeCard }]"
@@ -67,6 +86,14 @@ import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
+import { getScrollContainer } from '@@/js/scroll.js';
+import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { useEventVisibility } from '@/composables/use-event-visibility.js';
+import { canRemember, viewedPosts } from '@/utility/community-history.js';
+import { catchUp } from '@/utility/discussion-picks.js';
+import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { parseEpisode } from '@/utility/watchlist.js';
+import { dismissCatchUp, feedState, provideFeedUpdates } from '@/composables/use-feed-updates.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
@@ -193,7 +220,10 @@ if (props.src === 'antenna') {
 }
 
 onMounted(() => {
-	paginator.init();
+	// A partial cache can stop before the previous reading position on small screens.
+	const visit = $i && props.src === 'home' && props.homeCard ? feedState($i.id)?.followedAt : undefined;
+	const returning = visit && Date.now() - visit >= 12 * 3600000 && discussionPreferences().personalize;
+	paginator.init({ allowPartial: !returning });
 
 	if (paginator.computedParams) {
 		watch(paginator.computedParams, () => {
@@ -249,7 +279,71 @@ if (!props.visitorPreview && !store.s.realtimeMode && !props.smartUpdates) {
 	});
 }
 
+const labels = i18n.ts._communityLayout;
+const expanded = ref(true);
+const digestIds = shallowRef<string[]>([]);
+const previous = ref<string>();
+const allowed = props.src === 'home' && props.homeCard ? useEventVisibility() : null;
+
+function eligible(note: Misskey.entities.Note) {
+	return note.userId !== $i?.id && !note.renoteId && !note.replyId && !note.user.host && !note.channelId &&
+		canRemember(note) && !note.tags?.some(tag => parseEpisode(tag)) && allowed?.(note);
+}
+
+const highlights = computed(() => digestIds.value.flatMap(id => {
+	const note = paginator.items.value.find(item => item.id === id);
+	return note && eligible(note) ? [note] : [];
+}));
+const anchor = computed(() => paginator.items.value.find(note => note.id === previous.value && eligible(note)));
+
+function dismissDigest() {
+	digestIds.value = [];
+	if ($i) dismissCatchUp($i.id);
+}
+
+function resumeReading() {
+	if (!anchor.value) return;
+	const target = Array.from(rootEl.value?.querySelectorAll<HTMLElement>('[data-scroll-anchor]') ?? [])
+		.find(el => el.dataset.scrollAnchor === anchor.value?.id);
+	target?.scrollIntoView({ block: 'center' });
+	target?.querySelector('article')?.focus({ preventScroll: true });
+}
+
 if (props.src === 'home') {
+	if ($i && props.homeCard) {
+		const user = $i.id;
+		provideFeedUpdates(user, true);
+		// Freeze the selection while the reader scrolls, including when new posts stream in.
+		watch(paginator.fetching, loading => {
+			if (loading) return;
+			const items = paginator.items.value;
+			const state = feedState(user);
+			const prefs = discussionPreferences();
+			if (!state?.followedAt || !prefs.personalize || (getScrollContainer(rootEl.value)?.scrollTop ?? 0) > 2) return;
+			previous.value = state.anchor;
+			digestIds.value = catchUp(items.slice(0, 30).filter(eligible), state.followedAt, viewedPosts(user), prefs.hidden)
+				.map(note => note.id);
+		}, { once: true });
+		onActivated(() => {
+			if (!digestIds.value.length) return;
+			const prefs = discussionPreferences();
+			const state = feedState(user);
+			if (!state?.followedAt || !prefs.personalize) {
+				digestIds.value = [];
+				previous.value = undefined;
+				return;
+			}
+			const viewed = viewedPosts(user);
+			digestIds.value = highlights.value.filter(note => !viewed.has(note.id) && !note.tags?.some(tag => prefs.hidden.includes(tag))).map(note => note.id);
+			if (previous.value && !state.ids.includes(previous.value)) previous.value = undefined;
+		});
+		useGlobalEvent('noteUpdated', note => {
+			digestIds.value = digestIds.value.filter(id => id !== note.id);
+		});
+		useGlobalEvent('authorExcluded', id => {
+			digestIds.value = highlights.value.filter(note => note.userId !== id).map(note => note.id);
+		});
+	}
 	const active = ref(true);
 	const followChanged = ref(false);
 	onDeactivated(() => { active.value = false; });
@@ -282,13 +376,12 @@ function releaseQueue() {
 }
 
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (!paginator.enqueue(note)) return;
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
 		note._shouldInsertAd_ = true;
 	}
-
-	paginator.enqueue(note);
 
 	if (props.sound) {
 		if (props.customSound) {
@@ -483,6 +576,32 @@ function loadOnAppear() {
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	padding: 20px;
 }
+
+.digest {
+	margin-bottom: var(--home-gap, 16px);
+	padding: 4px clamp(14px, 3vw, 22px) 8px;
+	box-shadow: var(--home-shadow);
+	header, button { display: flex; align-items: center; gap: 8px; }
+	button { min-height: 40px; font-size: .95em; }
+	header > button:first-child { margin-inline-end: auto; }
+	header > button:last-child { width: 36px; justify-content: center; }
+	header > button:first-child > i:first-child { color: var(--MI_THEME-accent); font-size: 18px; }
+	small { display: block; color: var(--MI_THEME-fgTransparentWeak); padding-bottom: 4px; }
+}
+
+.highlight {
+	display: grid;
+	grid-template-columns: 28px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	font-size: .95em;
+	min-height: 46px;
+	& + & { border-top: 1px solid var(--MI_THEME-divider); }
+	&:hover { color: var(--MI_THEME-accent); }
+}
+
+.thumb { width: 28px; height: 28px; }
+.replies { color: var(--MI_THEME-fgTransparentWeak); font-size: .92em; }
 
 .home {
 	background: transparent;

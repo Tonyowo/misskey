@@ -179,7 +179,9 @@ test.each(['notes/timeline', 'notes/local-timeline'] as const)('repairs gaps bef
 	const response = Promise.withResolvers<MisskeyEntity[]>();
 	api.mockResolvedValueOnce(page('01')).mockRejectedValueOnce(rateLimitError).mockReturnValueOnce(response.promise);
 	await feed.init();
-	feed.enqueue(page('05')[0] as typeof feed.items.value[number]);
+	const live = page('05')[0] as typeof feed.items.value[number];
+	expect(feed.enqueue(live)).toBe(true);
+	expect(feed.enqueue(live)).toBe(false);
 	feed.releaseQueue(true);
 	await feed.fetchNewer({ timeline: true });
 	expect(feed.fetchNewerFailed.value).toBe(true);
@@ -279,4 +281,13 @@ test('a brief live timeline visit skips duplicate requests but recovers on recon
 		cleanup();
 		vi.useRealTimers();
 	}
+});
+
+test('returning readers can request a complete first page without changing normal loads', async () => {
+	const feed = new Paginator('notes/timeline', {});
+	api.mockResolvedValueOnce(page('01')).mockResolvedValueOnce(page('02'));
+	await feed.init({ allowPartial: false });
+	expect(api.mock.calls[0][1]).toMatchObject({ allowPartial: false });
+	await feed.init();
+	expect(api.mock.calls[1][1]).toMatchObject({ allowPartial: true });
 });

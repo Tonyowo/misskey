@@ -25,7 +25,7 @@ vi.mock('@/router.js', () => {
 });
 vi.mock('@/os.js', () => ({ confirm: vi.fn(), apiWithDialog: vi.fn() }));
 vi.mock('@/pages/chat/state.js', () => ({ emitChatHomeInvalidated: vi.fn() }));
-vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn() }));
+vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn(), globalEvents: { emit: vi.fn() } }));
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
 	default: { props: ['excludeTypes'], template: '<div data-testid="activity" :data-excluded="excludeTypes?.join()"/>' },

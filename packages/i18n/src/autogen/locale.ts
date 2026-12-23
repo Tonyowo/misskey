@@ -18695,6 +18695,30 @@ export interface Locale extends ILocale {
          */
         "interactionTip": string;
         /**
+         * 新着
+         */
+        "freshPost": string;
+        /**
+         * 前回の訪問から
+         */
+        "catchUp": string;
+        /**
+         * 最近の投稿から注目の話題をピックアップ
+         */
+        "catchUpHint": string;
+        /**
+         * 前回の続きへ
+         */
+        "jumpBack": string;
+        /**
+         * 新しい返信を見る
+         */
+        "openReplies": string;
+        /**
+         * 話題の更新
+         */
+        "threadUpdates": string;
+        /**
          * 投稿しました
          */
         "published": string;

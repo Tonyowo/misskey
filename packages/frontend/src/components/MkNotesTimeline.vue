@@ -20,18 +20,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="[$style.date, { [$style.noGap]: noGap }]">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkTimelineItem :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard"/>
+					<MkTimelineItem :class="$style.note" :note="note" :discussionLink="discussionLinks?.get(note.id)" :withHardMute="true" :homeCard="homeCard"/>
 					<div v-if="note._shouldInsertAd_" :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :class="{ '_gaps': !noGap }" :data-scroll-anchor="note.id">
-					<MkTimelineItem :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard"/>
+					<MkTimelineItem :class="$style.note" :note="note" :discussionLink="discussionLinks?.get(note.id)" :withHardMute="true" :homeCard="homeCard"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkTimelineItem v-else :class="$style.note" :note="note" :withHardMute="true" :homeCard="homeCard" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :discussionLink="discussionLinks?.get(note.id)" :withHardMute="true" :homeCard="homeCard" :data-scroll-anchor="note.id"/>
 			</template>
 		</div>
 	</template>
@@ -39,6 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup generic="T extends IPaginator<Misskey.entities.Note>">
+import { $i } from '@/i.js';
+import { provideFeedUpdates } from '@/composables/use-feed-updates.js';
 import * as Misskey from 'misskey-js';
 import type { MkPaginationOptions } from '@/components/MkPagination.vue';
 import type { IPaginator } from '@/utility/paginator.js';
@@ -52,6 +54,7 @@ const props = withDefaults(defineProps<MkPaginationOptions & {
 	paginator: T;
 	noGap?: boolean;
 	homeCard?: boolean;
+	discussionLinks?: ReadonlyMap<string, string>;
 	dateSeparators?: boolean;
 }>(), {
 	dateSeparators: true,
@@ -61,6 +64,8 @@ const props = withDefaults(defineProps<MkPaginationOptions & {
 	withControl: true,
 	forceDisableInfiniteScroll: false,
 });
+
+if ($i && props.discussionLinks) provideFeedUpdates($i.id);
 
 useGlobalEvent('noteDeleted', (noteId) => {
 	props.paginator.removeItem(noteId);

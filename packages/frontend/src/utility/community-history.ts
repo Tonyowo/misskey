@@ -38,6 +38,15 @@ export function localHistory(userId: string, kind: HistoryKind) {
 		return { enabled: raw?.enabled !== false, items };
 	}
 
+	function forget(ids: Set<string>) {
+		if (kind !== 'views' || !ids.size) return;
+		const key = `feedSeen:${userId}` as const;
+		const feed = miLocalStorage.getItemAsJson(key);
+		if (!Array.isArray(feed?.ids) || !Array.isArray(feed.times)) return;
+		const times = feed.times.filter((_: number, index: number) => !ids.has(feed.ids[index]));
+		miLocalStorage.setItemAsJson(key, { ...feed, anchor: ids.has(feed.anchor) ? undefined : feed.anchor, ids: feed.ids.filter((id: string) => !ids.has(id)), times });
+	}
+
 	function update(change: (state: HistoryState) => void): HistoryState {
 		const state = read();
 		change(state);
@@ -61,15 +70,18 @@ export function localHistory(userId: string, kind: HistoryKind) {
 			});
 		},
 		remove: (value: string) => update(state => {
+			forget(new Set([value]));
 			state.items = state.items.filter(item => item.value !== value);
 		}),
 		removeEntries: (entries: readonly HistoryEntry[]) => update(state => {
 			// A second tab may have revisited the same post during confirmation.
 			const selected = new Map(entries.map(entry => [entry.value, entry.time]));
+			forget(new Set(state.items.filter(entry => selected.get(entry.value) === entry.time).map(entry => entry.value)));
 			state.items = state.items.filter(entry => selected.get(entry.value) !== entry.time);
 		}),
 		toggle: () => update(state => {
 			state.enabled = !state.enabled;
+			if (!state.enabled && kind === 'views') miLocalStorage.removeItem(`feedSeen:${userId}`);
 			// A later opt-in must not reactivate old browser history entries.
 			if (!state.enabled && kind === 'searches') state.items = state.items.map(({ value, time }) => ({ value, time }));
 		}),
@@ -81,6 +93,7 @@ export function localHistory(userId: string, kind: HistoryKind) {
 			} catch {
 				// Do not silently resume recording.
 			}
+			if (kind === 'views') miLocalStorage.removeItem(`feedSeen:${userId}`);
 			const state = { enabled, items: [] };
 			miLocalStorage.setItemAsJson(key, state);
 			return state;
@@ -91,7 +104,13 @@ export function localHistory(userId: string, kind: HistoryKind) {
 export function viewedPosts(userId: string | undefined) {
 	try {
 		const history = userId ? localHistory(userId, 'views').read() : null;
-		return new Set(history?.enabled ? history.items.map(item => item.value) : []);
+		if (!userId || !history?.enabled) return new Set<string>();
+		const viewed = new Set(history.items.map(item => item.value));
+		const impressions = miLocalStorage.getItemAsJson(`feedSeen:${userId}`)?.ids;
+		if (Array.isArray(impressions)) {
+			for (const id of impressions) if (typeof id === 'string') viewed.add(id);
+		}
+		return viewed;
 	} catch {
 		return new Set<string>();
 	}

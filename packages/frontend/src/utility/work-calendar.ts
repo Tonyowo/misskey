@@ -7,6 +7,19 @@ import type { entities } from 'misskey-js';
 
 export type CalendarItem = entities.WorksCalendarResponse['items'][number];
 
+export function calendarUpdates(items: CalendarItem[]) {
+	const seen = new Set<string>();
+	const latest = (stamp: string) => stamp.split('|', 1)[0].split(':')[1] ?? '';
+	return items.flatMap(item => {
+		if (!item.enabled || !item.unread || seen.has(item.id)) return [];
+		const stamps = [...new Set(item.unread.split('|').filter(Boolean))];
+		if (!stamps.length) return [];
+		seen.add(item.id);
+		stamps.sort((a, b) => latest(b).localeCompare(latest(a)));
+		return [{ ...item, unread: stamps.join('|') }];
+	}).sort((a, b) => latest(b.unread).localeCompare(latest(a.unread)));
+}
+
 export function shiftDate(day: string, offset: number) {
 	const date = new Date(day);
 	date.setUTCDate(date.getUTCDate() + offset);

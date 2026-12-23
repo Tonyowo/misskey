@@ -4,6 +4,24 @@
  */
 
 type Post = { id: string; userId: string; tags?: string[]; text?: string | null };
+type TimedPost = Post & { createdAt: string; repliesCount: number };
+const day = 86400000;
+
+// Keep explicit subscriptions useful even when a formerly active topic goes quiet.
+export function rankInterests<T extends TimedPost>(posts: T[], subscriptions: readonly string[], participated: readonly string[], now = Date.now()) {
+	const preferred = new Set(subscriptions);
+	const recent = new Set(participated);
+
+	function score(post: T) {
+		const tags = post.tags ?? [];
+		const affinity = tags.some(tag => preferred.has(tag)) ? 3 : tags.some(tag => recent.has(tag)) ? 1 : 0;
+		const age = Math.max(0, (now - Date.parse(post.createdAt)) / day);
+		return (2 + affinity + Math.min(2, Math.log2(1 + post.repliesCount))) / (1 + age / 3);
+	}
+
+	return posts.map(post => ({ post, score: score(post) })).sort((a, b) => b.score - a.score).map(row => row.post);
+}
+
 type Options = { displayed?: readonly Post[]; hidden?: readonly string[]; viewed?: Set<string>; limit: number };
 
 function keys(post: Post) {
@@ -46,4 +64,15 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 		pending.splice(pending.indexOf(best), 1);
 	}
 	return result;
+}
+
+// Snapshot only loaded posts. Never imply that this is a complete unread count.
+export function catchUp<T extends TimedPost>(notes: T[], lastVisit: number, viewed: Set<string>, hidden: string[], now = Date.now()) {
+	if (!Number.isSafeInteger(lastVisit) || now - lastVisit < day / 2) return [];
+	const since = Math.max(lastVisit, now - 7 * day);
+	const unread = notes.filter(post => !viewed.has(post.id) && Date.parse(post.createdAt) > since && Date.parse(post.createdAt) <= now);
+	if (unread.length < 5) return [];
+	const displayed = notes.slice(0, 2);
+	const discussions = rankInterests(unread.filter(post => post.repliesCount > 0), [], [], now);
+	return discussionPicks(discussions, { displayed, hidden, limit: 2 });
 }

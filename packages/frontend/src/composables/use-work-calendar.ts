@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
+import { calendarUpdates } from '@/utility/work-calendar.js';
 import type { CalendarItem } from '@/utility/work-calendar.js';
 
 export function useWorkCalendar(workId?: string) {
@@ -14,7 +16,11 @@ export function useWorkCalendar(workId?: string) {
 	const failed = ref(false);
 	const busy = ref(false);
 	const items = computed(() => result.value?.items ?? []);
-	const unread = computed(() => items.value.filter(row => row.unread));
+	const unread = computed(() => calendarUpdates(items.value));
+	const origin = Symbol();
+	useGlobalEvent('workCalendarChanged', source => {
+		if (source !== origin && !workId) void load();
+	});
 	let active = false;
 	let request = 0;
 
@@ -43,6 +49,7 @@ export function useWorkCalendar(workId?: string) {
 		} finally {
 			busy.value = false;
 		}
+		globalEvents.emit('workCalendarChanged', origin);
 		await load();
 		return !failed.value;
 	}
@@ -55,7 +62,14 @@ export function useWorkCalendar(workId?: string) {
 
 	onMounted(activate);
 	onActivated(activate);
-	onDeactivated(() => { active = false; });
+
+	function deactivate() {
+		active = false;
+		request++;
+	}
+
+	onDeactivated(deactivate);
+	onBeforeUnmount(deactivate);
 	useInterval(() => {
 		if (active && !window.document.hidden) void load();
 	}, 60000, { immediate: false, afterMounted: true });

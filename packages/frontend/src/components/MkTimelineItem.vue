@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="parked && !deleted" ref="spacer" :data-scroll-anchor="$attrs['data-scroll-anchor']" :style="{ height: height + 'px' }" tabindex="0" @focus="focusCard"></div>
-<MkNote v-else-if="!deleted" ref="card" :windowed="windowed" v-bind="$attrs" :note="snapshot ?? note"/>
+<MkNote v-else-if="!deleted" ref="card" :fresh="fresh" :windowed="windowed" v-bind="$attrs" :note="snapshot ?? note"/>
 </template>
 
 <script lang="ts" setup>
 import { nextTick, onActivated, onDeactivated, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import { useFeedUpdate } from '@/composables/use-feed-updates.js';
 import MkNote from '@/components/MkNote.vue';
 import { observeTimelineItem, timelineMediaState } from '@/composables/timeline-window.js';
 import { prefer } from '@/preferences.js';
@@ -20,6 +21,7 @@ import { useGlobalEvent } from '@/events.js';
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ note: Misskey.entities.Note }>();
 const card = useTemplateRef('card');
+const fresh = useFeedUpdate(props.note, () => card.value?.rootEl);
 const spacer = useTemplateRef('spacer');
 // Don't re-run user plugins or interrupt live unlocks. Respect the render-skipping preference.
 const windowed = prefer.s.skipNoteRender && typeof IntersectionObserver !== 'undefined' &&

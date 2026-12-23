@@ -71,6 +71,8 @@ import { isAvailableBasicTimeline } from '@/timelines.js';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
+import { visibleModals } from '@/utility/feedback.js';
+import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { dateString } from '@/filters/date.js';
 import MkClipPreview from '@/components/MkClipPreview.vue';
@@ -161,11 +163,23 @@ watchEffect(onCleanup => {
 	const noteId = props.noteId;
 	const commentId = discussionReply.value ?? targetId.value;
 	if (!$i || !mountedPage.value || root?.dataset.detailId !== noteId || !targetId.value || !commentId || !props.commentId || resume.value) return;
+	let visible = false;
 	const observer = new IntersectionObserver(entries => {
-		if (!entries.some(entry => entry.isIntersecting)) return;
-		observer.disconnect();
-		if (commentId === props.discussionId) void misskeyApi('notes/visit-discussion', { noteId, commentId }).catch(() => {});
+		visible = entries.at(-1)?.isIntersecting ?? false;
+		acknowledgeReply();
 	});
+
+	function acknowledgeReply() {
+		if (!commentId || !visible || window.document.hidden || visibleModals.value) return;
+		visible = false;
+		observer.disconnect();
+		void misskeyApi('notes/visit-discussion', { noteId, commentId }).then(() => {
+			globalEvents.emit('discussionRead', noteId, commentId);
+		}).catch(() => {});
+	}
+
+	const stop = watch(visibleModals, acknowledgeReply);
+	window.document.addEventListener('visibilitychange', acknowledgeReply);
 	const changes = new MutationObserver(findReply);
 
 	function findReply() {
@@ -179,6 +193,8 @@ watchEffect(onCleanup => {
 	changes.observe(root, { childList: true, subtree: true });
 	findReply();
 	onCleanup(() => {
+		stop();
+		window.document.removeEventListener('visibilitychange', acknowledgeReply);
 		changes.disconnect();
 		observer.disconnect();
 	});

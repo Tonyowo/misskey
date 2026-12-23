@@ -57,7 +57,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	searchQuery: Ref<null | string>;
 	order: Ref<'newest' | 'oldest'>;
 
-	init(): Promise<void>;
+	init(options?: { allowPartial?: boolean }): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
 	fetchOlderBatch(limit: number): Promise<void>;
@@ -66,7 +66,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	unshiftItems(newItems: (_T)[]): void;
 	pushItems(oldItems: (_T)[]): void;
 	prepend(item: _T): void;
-	enqueue(item: _T): void;
+	enqueue(item: _T): boolean;
 	releaseQueue(ordered?: boolean): void;
 	removeItem(id: string): void;
 	updateItem(id: string, updater: (item: _T) => _T): void;
@@ -199,7 +199,7 @@ export class Paginator<
 		return this.items.value.map(x => x.id).sort().at(0);
 	}
 
-	public async init(): Promise<void> {
+	public async init(options?: { allowPartial?: boolean }): Promise<void> {
 		const generation = ++this.generation;
 		this.timelineCursor = undefined;
 		this.removedDuringFetch.clear();
@@ -217,7 +217,7 @@ export class Paginator<
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
 			limit: this.limit ?? FIRST_FETCH_LIMIT,
-			allowPartial: true,
+			allowPartial: options?.allowPartial ?? true,
 			...((this.initialId == null && this.initialDate == null) && this.initialDirection === 'newer' ? {
 				sinceId: '0',
 			} : this.initialDirection === 'newer' ? {
@@ -448,8 +448,8 @@ export class Paginator<
 		if (this.useShallowRef) triggerRef(this.items);
 	}
 
-	public enqueue(item: T): void {
-		if (this.items.value.some(row => row.id === item.id) || this.aheadQueue.some(row => row.id === item.id)) return;
+	public enqueue(item: T): boolean {
+		if (this.items.value.some(row => row.id === item.id) || this.aheadQueue.some(row => row.id === item.id)) return false;
 		this.aheadQueue.unshift(item);
 		if (this.endpoint === 'notes/timeline' || this.endpoint === 'notes/local-timeline') {
 			this.aheadQueue.sort((a, b) => a.id === b.id ? 0 : a.id > b.id ? -1 : 1);
@@ -458,6 +458,7 @@ export class Paginator<
 			this.aheadQueue.pop();
 		}
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
+		return true;
 	}
 
 	public releaseQueue(ordered = false): void {

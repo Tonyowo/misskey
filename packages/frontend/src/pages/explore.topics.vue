@@ -41,10 +41,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkResult v-else-if="!tracking.length" type="empty" :text="i18n.ts._community.topicsHint">
 				<MkButton primary rounded @click="emit('browse')">{{ i18n.ts._community.findTopics }}</MkButton>
 			</MkResult>
-			<XUpdates v-if="$i && updateTags.length && !managing" :tags="updateTags"/>
+			<XUpdates v-if="$i && updateTags.length && !managing" :tags="updateTags" :displayed="displayed" @updates="discussionLinks = $event"/>
 			<template v-if="feed && !managing">
 				<h2 :class="$style.title">{{ i18n.ts._community.topicFeed }}</h2>
-				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed"/>
+				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed" :discussionLinks="discussionLinks"/>
 			</template>
 		</template>
 	</template>
@@ -97,7 +97,7 @@ import XPicks from './explore.picks.vue';
 import XUpdates from './discussion-updates.vue';
 import { episodeTag } from '@/utility/watchlist.js';
 import styles from './community-feed.module.scss';
-import { onActivated, computed, inject, onUnmounted, ref, watch } from 'vue';
+import { onActivated, computed, inject, onUnmounted, ref, shallowRef, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -176,6 +176,10 @@ const feed = computed(() => feedTags.value.length ? new Paginator('notes/search-
 	limit: 15,
 	params: { query: topicQuery(feedTags.value) },
 }) : null);
+
+const discussionLinks = shallowRef(new Map<string, string>());
+const displayed = computed(() => new Set(feed.value?.items.value.map(note => note.id) ?? []));
+watch(() => JSON.stringify(updateTags.value), () => { discussionLinks.value = new Map(); });
 
 let generation = 0;
 let timer: number | undefined;

@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { discussionPicks } from '@/utility/discussion-picks.js';
+import { catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -24,4 +24,29 @@ test('respects hidden episode series and repeated text even when authors differ'
 	const posts = pool.map(item => ({ ...item, text }));
 	posts[0].tags = ['film_ep12'];
 	expect(discussionPicks(posts, { hidden: ['film'], limit: 2 })).toEqual([posts[2]]);
+});
+
+const now = Date.parse('2026-12-23T12:00:00Z');
+const day = 86400000;
+const returning = Array.from({ length: 7 }, (_, i) => ({
+	id: String(i), userId: String(i), tags: ['tag' + i], createdAt: new Date(now - i * 3600000).toISOString(), repliesCount: i === 3 ? 4 : 1,
+}));
+
+test('catch-up stays quiet on short visits, small backlogs or stale feeds', () => {
+	expect(catchUp(returning, now - 3600000, new Set(), [], now)).toEqual([]);
+	expect(catchUp(returning.slice(0, 4), now - day, new Set(), [], now)).toEqual([]);
+	expect(catchUp(returning, now - day, new Set(['1', '2', '3']), [], now)).toEqual([]);
+	expect(catchUp(returning, now - day, new Set(), [], now + 8 * day)).toEqual([]);
+	expect(catchUp(returning.map(row => ({ ...row, repliesCount: 0 })), now - day, new Set(), [], now)).toEqual([]);
+});
+
+test('catch-up excludes read and hidden discussions and leaves chronology intact', () => {
+	expect(catchUp(returning, now - day, new Set(['0']), ['tag3'], now).map(row => row.id)).toEqual(['2', '4']);
+	expect(catchUp(returning, now - day, new Set(), [], now)[0].id).toBe('3');
+	expect(returning[0].id).toBe('0');
+});
+
+test('recent participation matters, explicit follows weigh more, stale popularity fades', () => {
+	const posts = [...returning.slice(0, 3), { ...returning[3], repliesCount: 500, createdAt: new Date(now - day * 30).toISOString() }];
+	expect(rankInterests(posts, ['tag2', 'tag3'], ['tag1'], now).map(row => row.id)).toEqual(['2', '1', '0', '3']);
 });

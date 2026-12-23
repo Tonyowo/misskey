@@ -39,6 +39,7 @@ export type Keys = (
 	`weekHint:${string}` |
 	`interactionTip:${string}` |
 	`topicPicks:${string}` |
+	`feedSeen:${string}` |
 	`communityHistory:${string}` |
 	`temporaryHide:${string}` |
 	`miux:${string}` |

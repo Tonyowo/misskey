@@ -24,7 +24,7 @@ export function discussionPreferences() {
 export function selectDiscussions(candidates: entities.Note[], list: entities.Note[], { personalize, hidden }: ReturnType<typeof discussionPreferences>) {
 	const viewed = viewedPosts(personalize ? $i?.id : undefined);
 	const rules = hideList()?.rules.value ?? [];
-	const eligible = candidates.filter(post => !viewed.has(post.id) && !post.isHidden && (!$i ||
+	const eligible = candidates.filter(post => post.userId !== $i?.id && !viewed.has(post.id) && !post.isHidden && (!$i ||
 		(!matchHiddenNote(post, $i.id, rules) && !checkNoteWordMute(post, $i, $i.mutedWords) && !checkNoteWordMute(post, $i, $i.hardMutedWords))));
 	return discussionPicks(eligible, { displayed: list, hidden, limit: 2 });
 }
