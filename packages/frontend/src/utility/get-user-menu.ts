@@ -365,7 +365,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	if ($i && meId !== user.id) {
-		if (iAmModerator) {
+		if (iAmAdmin || (iAmModerator && !user.isStaff)) {
 			menuItems.push({
 				type: 'parent',
 				icon: 'ti ti-badges',
@@ -373,7 +373,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				children: async () => {
 					const roles = await rolesCache.fetch();
 
-					return roles.filter(r => r.target === 'manual' && (iAmAdmin || (!r.isAdministrator && !r.isModerator && r.canEditMembersByModerator))).map(r => ({
+					return roles.filter(r => r.target === 'manual' && (user.host == null || (!r.isAdministrator && !r.isModerator)) && (iAmAdmin || (!r.isAdministrator && !r.isModerator && r.canEditMembersByModerator))).map(r => ({
 						text: r.name,
 						action: async () => {
 							const { canceled, result: period } = await os.select({

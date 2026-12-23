@@ -12,6 +12,7 @@ import { getIpHash } from '@/misc/get-ip-hash.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
 import type Logger from '@/logger.js';
+import { restricted, restrictionScope } from '@/misc/discipline.js';
 import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
@@ -182,7 +183,7 @@ export class ApiCallService implements OnApplicationShutdown {
 				attributes: {
 					'api.endpoint': ep.name,
 					'error.id': errId,
-					'api.params': ep.name === 'works/library' || ep.name === 'works/update-library' ? '[REDACTED]' : data,
+					'api.params': ep.name.endsWith('/discipline') || ep.name === 'works/library' || ep.name === 'works/update-library' ? '[REDACTED]' : data,
 				},
 				error: err,
 			});
@@ -535,6 +536,16 @@ export class ApiCallService implements OnApplicationShutdown {
 				code: 'PERMISSION_DENIED',
 				kind: 'permission',
 				id: '1370e5b7-d4eb-4566-bb1d-7748ee6a1838',
+			});
+		}
+
+		const scope = restrictionScope(ep.name, data?.action);
+		if (user && scope && await restricted(this.userIpsRepository.manager, user.id, scope)) {
+			throw new ApiError({
+				message: 'Account temporarily restricted. See your moderation history.',
+				code: 'TEMPORARILY_RESTRICTED',
+				kind: 'permission',
+				id: '50a82fbd-cb7a-448c-b01b-1b7bace67232',
 			});
 		}
 

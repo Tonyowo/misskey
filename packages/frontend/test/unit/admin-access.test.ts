@@ -11,13 +11,14 @@ describe('control panel navigation for staff', () => {
 	test.each([
 		'settings', 'moderation', 'email-settings', 'security', 'branding', 'database', 'modlog',
 		'performance', 'object-storage', 'storage', 'external-services', 'team', 'verification',
-		'interests', 'work-links', 'work-scores', 'roles/new', 'roles/123/edit',
+		'interests', 'work-links', 'work-scores', 'roles/new',
+		'job-queue', 'federation-job-queue', 'system-webhook', 'relays', 'abuse-report-notification-recipient', 'ads', 'system-webhook/new', 'job-queue/123', 'roles/123/edit',
 	])('limits %s to administrators including search deep links', section => {
 		const path = '/admin/' + section + '?q=test#options';
 		expect(canOpenPanel(path, false)).toBe(false);
 		expect(canOpenPanel(path, true)).toBe(true);
 	});
-	test.each(['abuses', 'files', 'announcements', 'users', 'roles', 'roles/123', 'job-queue', 'community-pulse', 'overview', 'system-webhook'])('keeps %s for moderators', section => {
+	test.each(['abuses', 'files', 'announcements', 'users', 'roles', 'roles/123', 'community-pulse', 'overview'])('keeps %s for moderators', section => {
 		expect(canOpenPanel('/admin/' + section, false)).toBe(true);
 	});
 });

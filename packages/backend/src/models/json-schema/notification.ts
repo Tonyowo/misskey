@@ -483,6 +483,9 @@ export const packedNotificationSchema = {
 				optional: false, nullable: false,
 				enum: ['test', 'abuseReportResolved'],
 			},
+			reportId: { type: 'string', optional: true, nullable: false },
+			decision: { type: 'string', enum: ['accept', 'reject'], optional: true, nullable: true },
+			reviewed: { type: 'boolean', optional: true, nullable: false },
 		},
 	}],
 } as const;

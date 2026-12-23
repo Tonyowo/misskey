@@ -12,11 +12,14 @@ import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
 import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
+import { targetErrors } from '@/server/api/moderation-target.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	errors: targetErrors,
 	requireModerator: true,
 	kind: 'read:admin:show-user',
 
@@ -115,6 +118,7 @@ export const meta = {
 					test: { optional: true, ...notificationRecieveConfig },
 				},
 			},
+			isAdministrator: { type: 'boolean', optional: false, nullable: false },
 			isModerator: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -216,7 +220,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			]);
 
 			if (user == null || profile == null) {
-				throw new Error('user not found');
+				throw new ApiError(targetErrors.noSuchUser);
 			}
 
 			const isModerator = await this.roleService.isModerator(user);
@@ -224,8 +228,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const _me = await this.usersRepository.findOneByOrFail({ id: me.id });
 			const admin = await this.roleService.isAdministrator(_me);
-			if (!admin && await this.roleService.isAdministrator(user)) {
-				throw new Error('cannot show info of admin');
+			const isAdministrator = await this.roleService.isAdministrator(user);
+			if (!admin && isAdministrator) {
+				throw new ApiError(targetErrors.protectedAccount);
 			}
 
 			const signins = admin ? await this.signinsRepository.find({
@@ -251,7 +256,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				mutedWords: admin ? profile.mutedWords : [],
 				mutedInstances: admin ? profile.mutedInstances : [],
 				notificationRecieveConfig: admin ? profile.notificationRecieveConfig : {},
-				isModerator: isModerator,
+				isAdministrator,
+				isModerator,
 				isSilenced: isSilenced,
 				isSuspended: user.isSuspended,
 				isHibernated: user.isHibernated,

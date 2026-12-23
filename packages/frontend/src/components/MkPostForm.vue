@@ -1649,7 +1649,7 @@ async function post(ev?: PointerEvent) {
 			saveDraft();
 			os.alert({
 				type: publishUnknown.value ? 'warning' : 'error',
-				text: err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : publishUnknown.value ? i18n.ts._community.publishUnknown : err.message ?? i18n.ts.somethingHappened,
+				text: err?.code === 'TEMPORARILY_RESTRICTED' ? i18n.ts._discipline.restricted : err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : publishUnknown.value ? i18n.ts._community.publishUnknown : err.message ?? i18n.ts.somethingHappened,
 			});
 		};
 

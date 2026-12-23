@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
-import { In, IsNull, Not } from 'typeorm';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { type EntityManager, In, IsNull, Not } from 'typeorm';
+import { MiDiscipline } from '@/models/Discipline.js';
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
@@ -109,51 +110,77 @@ export class AbuseReportService {
 			const ps = paramsMap.get(report.id);
 			if (!ps || report.resolved) continue;
 
-			const resolvedAt = new Date();
-			const createdAt = this.idService.parse(report.id).date;
-			const snapshot = await this.abuseUserReportsRepository.manager.transaction(async manager => {
-				const transition = await manager.update(MiAbuseUserReport, { id: report.id, resolved: false }, {
-					resolved: true,
-					assigneeId: moderator.id,
-					resolvedAs: ps.resolvedAs,
-					initialResolvedAs: ps.resolvedAs,
-					resolvedAt,
-					resolutionSeconds: Math.max(0, Math.floor((resolvedAt.getTime() - createdAt.getTime()) / 1000)),
-					resolutionReason: ps.reason?.trim() || null,
-				});
-				if (transition.affected !== 1) return null;
-
-				await this.moderationLogService.log(moderator, 'resolveAbuseReport', {
-					reportId: report.id,
-					report,
-					resolvedAs: ps.resolvedAs,
-				}, manager);
-				// Capture the initial decision before a concurrent review can change it.
-				return manager.findOneByOrFail(MiAbuseUserReport, { id: report.id });
-			});
+			const snapshot = await this.abuseUserReportsRepository.manager.transaction(manager =>
+				this.resolveInTransaction(manager, report, ps, moderator));
 
 			if (!snapshot) continue;
 			completed.push(snapshot);
-			if (report.reporterHost == null && report.reporterId) {
-				this.notificationService.createNotification(report.reporterId, 'abuseReportResolved', {});
-			}
+			this.notifyReporter(snapshot, false);
 		}
 
 		if (completed.length) {
-			await this.abuseReportNotificationService.notifySystemWebhook(completed, 'abuseReportResolved');
+			await this.notifyResolvedWebhooks(completed);
 		}
 		return completed.length;
 	}
 
+	public async resolveInTransaction(manager: EntityManager, report: MiAbuseUserReport, ps: {
+		resolvedAs: MiAbuseUserReport['resolvedAs']; reason?: string;
+	}, moderator: MiUser) {
+		if (report.targetUserId === moderator.id || report.reporterId === moderator.id) return null;
+		const resolvedAt = new Date();
+		const createdAt = this.idService.parse(report.id).date;
+		const transition = await manager.update(MiAbuseUserReport, { id: report.id, resolved: false }, {
+			resolved: true,
+			assigneeId: moderator.id,
+			resolvedAs: ps.resolvedAs,
+			initialResolvedAs: ps.resolvedAs,
+			resolvedAt,
+			resolutionSeconds: Math.max(0, Math.floor((resolvedAt.getTime() - createdAt.getTime()) / 1000)),
+			resolutionReason: ps.reason?.trim() || null,
+		});
+		if (transition.affected !== 1) return null;
+
+		await this.moderationLogService.log(moderator, 'resolveAbuseReport', {
+			reportId: report.id,
+			report,
+			resolvedAs: ps.resolvedAs,
+		}, manager);
+		// Capture the initial decision before a concurrent review can change it.
+		return manager.findOneByOrFail(MiAbuseUserReport, { id: report.id });
+	}
+
+	private notifyReporter(report: MiAbuseUserReport, reviewed: boolean) {
+		if (report.reporterHost == null && report.reporterId) {
+			this.notificationService.createNotification(report.reporterId, 'abuseReportResolved', {
+				reportId: report.id, decision: report.resolvedAs, reviewed,
+			});
+		}
+	}
+
+	public async notifyResolution(report: MiAbuseUserReport) {
+		this.notifyReporter(report, false);
+		await this.notifyResolvedWebhooks([report]);
+	}
+
+	private async notifyResolvedWebhooks(reports: MiAbuseUserReport[]) {
+		try {
+			await this.abuseReportNotificationService.notifySystemWebhook(reports, 'abuseReportResolved');
+		} catch {
+			Logger.warn('Failed to enqueue resolution webhook for ' + reports.map(report => report.id).join(', '), AbuseReportService.name);
+		}
+	}
+
 	@bindThis
 	public async review(reportId: string, decision: MiAbuseUserReport['resolvedAs'], reason: string, moderator: MiUser) {
-		return this.abuseUserReportsRepository.manager.transaction(async manager => {
+		const updated = await this.abuseUserReportsRepository.manager.transaction(async manager => {
 			const report = await manager.findOne(MiAbuseUserReport, {
 				where: { id: reportId },
 				lock: { mode: 'pessimistic_write' },
 			});
-			if (!report?.resolved || report.assigneeId === moderator.id) return false;
+			if (!report?.resolved || report.assigneeId === moderator.id || report.targetUserId === moderator.id || report.reporterId === moderator.id) return false;
 
+			if (decision !== 'accept' && await manager.existsBy(MiDiscipline, { reportId, revokedAt: IsNull() })) return false;
 			const result = await manager.update(MiAbuseUserReport, {
 				id: report.id, resolved: true, resolvedAt: Not(IsNull()), reviewedAt: IsNull(),
 			}, {
@@ -167,8 +194,11 @@ export class AbuseReportService {
 			await this.moderationLogService.log(moderator, 'reviewAbuseReport', {
 				reportId: report.id, before: report.resolvedAs, after: decision,
 			}, manager);
-			return true;
+			report.resolvedAs = decision;
+			return report;
 		});
+		if (updated) this.notifyReporter(updated, true);
+		return !!updated;
 	}
 
 	@bindThis

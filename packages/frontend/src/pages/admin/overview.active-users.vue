@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div>
 	<MkLoading v-if="fetching"/>
-	<div v-show="!fetching" :class="$style.root" class="_panel">
+	<MkError v-else-if="failed" @retry="load"/>
+	<div v-else-if="empty" :class="$style.empty">{{ i18n.ts._communityPanel.noActivity }}</div>
+	<div v-show="!fetching && !failed && !empty" :class="$style.root" class="_panel">
 		<canvas ref="chartEl"></canvas>
 	</div>
 </div>
@@ -17,6 +19,7 @@ import { onMounted, onUnmounted, useTemplateRef, ref } from 'vue';
 import { Chart } from 'chart.js';
 import gradient from 'chartjs-plugin-gradient';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { i18n } from '@/i18n.js';
 import { store } from '@/store.js';
 import { useChartTooltip } from '@/composables/use-chart-tooltip.js';
 import { chartVLine } from '@/utility/chart-vline.js';
@@ -30,6 +33,8 @@ let chartInstance: Chart | null = null;
 let disposed = false;
 const chartLimit = 7;
 const fetching = ref(true);
+const empty = ref(false);
+const failed = ref(false);
 
 const { handler: externalTooltipHandler } = useChartTooltip();
 
@@ -64,14 +69,15 @@ async function renderChart() {
 	const colorRead = '#3498db';
 	const colorWrite = '#2ecc71';
 
-	const max = Math.max(...raw.read);
+	empty.value = !raw.read.some(Boolean) && !raw.write.some(Boolean);
+	if (empty.value) return;
 
 	chartInstance = new Chart(chartEl.value, {
 		type: 'bar',
 		data: {
 			datasets: [{
 				parsing: false,
-				label: 'Read',
+				label: i18n.ts._communityPanel.read,
 				data: format(raw.read).slice().reverse(),
 				pointRadius: 0,
 				borderWidth: 0,
@@ -83,7 +89,7 @@ async function renderChart() {
 				fill: true,
 			}, {
 				parsing: false,
-				label: 'Write',
+				label: i18n.ts._communityPanel.write,
 				data: format(raw.write).slice().reverse(),
 				pointRadius: 0,
 				borderWidth: 0,
@@ -160,13 +166,21 @@ async function renderChart() {
 		},
 		plugins: [chartVLine(vLineColor)],
 	});
-
-	fetching.value = false;
 }
 
-onMounted(() => {
-	renderChart();
-});
+async function load() {
+	fetching.value = true;
+	failed.value = false;
+	try {
+		await renderChart();
+	} catch {
+		failed.value = true;
+	} finally {
+		fetching.value = false;
+	}
+}
+
+onMounted(load);
 
 onUnmounted(() => {
 	disposed = true;
@@ -175,6 +189,12 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.empty {
+	padding: 24px 12px;
+	text-align: center;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
 .root {
 	padding: 20px;
 }

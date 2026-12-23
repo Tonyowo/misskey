@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFoldableSection>
 
 		<MkFoldableSection :class="[$style.section, $style.full]">
-			<template #header>{{ i18n.ts._communityTools.heatmap }}</template>
+			<template #header>{{ i18n.ts._communityPanel.activityMap }}</template>
 			<XHeatmap/>
 		</MkFoldableSection>
 
@@ -38,36 +38,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XModerators/>
 		</MkFoldableSection>
 
-		<MkFoldableSection :class="$style.section">
-			<template #header>{{ i18n.ts.federation }}</template>
-			<XFederation/>
-		</MkFoldableSection>
+		<MkFolder v-if="iAmAdmin" :class="$style.full" :canPage="false" @opened="showFederation = true" @closed="showFederation = false">
+			<template #icon><i class="ti ti-whirl" aria-hidden="true"></i></template>
+			<template #label>{{ i18n.ts._communityPanel.federationStats }}</template>
+			<div v-if="showFederation" :class="$style.root">
+				<MkFoldableSection :class="[$style.section, $style.full]">
+					<template #header>{{ i18n.ts.federation }}</template>
+					<XFederation/>
+				</MkFoldableSection>
 
-		<MkFoldableSection :class="[$style.section, $style.full]">
-			<template #header>{{ i18n.ts._communityTools.servers }}</template>
-			<XInstances/>
-		</MkFoldableSection>
+				<MkFoldableSection :class="[$style.section, $style.full]">
+					<template #header>{{ i18n.ts._communityTools.servers }}</template>
+					<XInstances/>
+				</MkFoldableSection>
 
-		<MkFoldableSection :class="[$style.section, $style.full]">
-			<template #header>{{ i18n.ts._communityTools.requests }}</template>
-			<XApRequests/>
-		</MkFoldableSection>
+				<MkFoldableSection :class="[$style.section, $style.full]">
+					<template #header>{{ i18n.ts._communityTools.requests }}</template>
+					<XApRequests/>
+				</MkFoldableSection>
 
-		<MkFoldableSection :class="$style.section">
-			<template #header>{{ i18n.ts._communityPanel.deliver }}</template>
-			<XQueue domain="deliver"/>
-		</MkFoldableSection>
+				<MkFoldableSection :class="$style.section">
+					<template #header>{{ i18n.ts._communityPanel.deliver }}</template>
+					<XQueue domain="deliver"/>
+				</MkFoldableSection>
 
-		<MkFoldableSection :class="$style.section">
-			<template #header>{{ i18n.ts._communityPanel.inbox }}</template>
-			<XQueue domain="inbox"/>
-		</MkFoldableSection>
+				<MkFoldableSection :class="$style.section">
+					<template #header>{{ i18n.ts._communityPanel.inbox }}</template>
+					<XQueue domain="inbox"/>
+				</MkFoldableSection>
+			</div>
+		</MkFolder>
 	</div>
 </div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
+import { ref } from 'vue';
 import XFederation from './overview.federation.vue';
 import XInstances from './overview.instances.vue';
 import XQueue from './overview.queue.vue';
@@ -78,13 +85,17 @@ import XStats from './overview.stats.vue';
 import XRetention from './overview.retention.vue';
 import XModerators from './overview.moderators.vue';
 import XHeatmap from './overview.heatmap.vue';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import MkFolder from '@/components/MkFolder.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
+
+const showFederation = ref(false);
 
 definePage(() => ({
 	title: i18n.ts._communityTools.overview,
-	icon: 'ti ti-dashboard',
+	icon: 'ti ti-activity',
 }));
 </script>
 

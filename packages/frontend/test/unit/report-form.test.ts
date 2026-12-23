@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { userDetailed } from '../../.storybook/fakes.js';
 import type { ReportEvidence } from '@/utility/report-form.js';
-import { composeReport, evidenceLinks, reportSummary, reportTitle } from '@/utility/report-form.js';
+import { composeReport, evidenceLinks, reportedNoteId, reportSummary, reportTitle } from '@/utility/report-form.js';
 import MkAbuseReportWindow from '@/components/MkAbuseReportWindow.vue';
 import { i18n } from '@/i18n.js';
 
@@ -134,4 +134,13 @@ test('optional hiding waits for a successful report and targets the reported pos
 	await fireEvent.click(view.getByText(labels.submit));
 	await view.findByText(labels.sent);
 	expect(mocks.hide).toHaveBeenCalledExactlyOnceWith({ kind: 'post', value: 'reported' });
+});
+
+test('preview uses only a local structured post link', () => {
+	const base = 'https://example.org';
+	const comment = composeReport('post', 'spam', 'alice', [base + '/notes/abc'], 'details');
+	expect(reportedNoteId(comment, base)).toBe('abc');
+	expect(reportedNoteId(comment.replace('/abc', '/abc?x'), base)).toBeNull();
+	expect(reportedNoteId(comment, 'https://other.example')).toBeNull();
+	expect(reportedNoteId('details\n' + base + '/notes/abc', base)).toBeNull();
 });

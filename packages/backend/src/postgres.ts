@@ -18,6 +18,7 @@ import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotifica
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
+import { MiDiscipline } from '@/models/Discipline.js';
 import { MiCommunityPulse, MiCommunityReview } from '@/models/CommunityPulse.js';
 import { MiDiscussionVisit, MiEventEntry } from '@/models/EventEntry.js';
 import { MiAnnouncementRead } from '@/models/AnnouncementRead.js';
@@ -202,7 +203,7 @@ export const entities = [
 	MiAnnouncement,
 	MiAnnouncementRead,
 	MiEventEntry,
-	MiCommunityPulse, MiCommunityReview,
+	MiCommunityPulse, MiCommunityReview, MiDiscipline,
 	MiDiscussionVisit,
 	MiMeta,
 	MiInstance,

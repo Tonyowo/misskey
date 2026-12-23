@@ -11,6 +11,7 @@ import { bindThis } from '@/decorators.js';
 import type Logger from '@/logger.js';
 
 import type { UsersRepository } from '@/models/_.js';
+import { restricted } from '@/misc/discipline.js';
 import { DI } from '@/di-symbols.js';
 import { MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import { RelationshipJobData } from '../types.js';
@@ -35,6 +36,7 @@ export class RelationshipProcessorService {
 	@bindThis
 	public async processFollow(job: Bull.Job<RelationshipJobData>): Promise<string> {
 		this.logger.info(`${job.data.from.id} is trying to follow ${job.data.to.id} ${job.data.withReplies ? "with replies" : "without replies"}`);
+		if (await restricted(this.usersRepository.manager, job.data.from.id, 'interact')) return 'Restricted';
 		await this.userFollowingService.follow(job.data.from, job.data.to, {
 			requestId: job.data.requestId,
 			silent: job.data.silent,

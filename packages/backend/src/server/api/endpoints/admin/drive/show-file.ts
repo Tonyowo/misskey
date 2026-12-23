@@ -223,7 +223,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				id: file.userId,
 			}) : null;
 
-			const iAmModerator = await this.roleService.isModerator(me);
+			const iAmAdmin = await this.roleService.isAdministrator(me);
 			const ownerIsModerator = owner ? await this.roleService.isModerator(owner) : false;
 
 			return {
@@ -253,8 +253,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: file.name,
 				md5: file.md5,
 				createdAt: this.idService.parse(file.id).date.toISOString(),
-				requestIp: iAmModerator ? file.requestIp : null,
-				requestHeaders: iAmModerator && !ownerIsModerator ? file.requestHeaders : null,
+				requestIp: iAmAdmin ? file.requestIp : null,
+				requestHeaders: iAmAdmin && !ownerIsModerator ? file.requestHeaders : null,
 			};
 		});
 	}

@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #value>{{ instance.description }}</template>
 			</MkKeyValue>
 
-			<FormSection v-if="iAmModerator">
+			<FormSection v-if="iAmAdmin">
 				<template #label>Moderation</template>
 				<div class="_gaps_s">
 					<MkKeyValue>
@@ -199,7 +199,7 @@ const usersPaginator = iAmModerator ? markRaw(new Paginator('admin/show-users', 
 	offsetMode: true,
 }));
 
-if (iAmModerator) {
+if (iAmAdmin) {
 	watch(moderationNote, async () => {
 		if (instance.value == null) return;
 		await misskeyApi('admin/federation/update-instance', { host: instance.value.host, moderationNote: moderationNote.value });
@@ -254,7 +254,7 @@ async function toggleMediaSilenced(): Promise<void> {
 }
 
 async function stopDelivery(): Promise<void> {
-	if (!iAmModerator) return;
+	if (!iAmAdmin) return;
 	if (!instance.value) throw new Error('No instance?');
 	suspensionState.value = 'manuallySuspended';
 	await misskeyApi('admin/federation/update-instance', {
@@ -264,7 +264,7 @@ async function stopDelivery(): Promise<void> {
 }
 
 async function resumeDelivery(): Promise<void> {
-	if (!iAmModerator) return;
+	if (!iAmAdmin) return;
 	if (!instance.value) throw new Error('No instance?');
 	suspensionState.value = 'none';
 	await misskeyApi('admin/federation/update-instance', {
@@ -274,7 +274,7 @@ async function resumeDelivery(): Promise<void> {
 }
 
 function refreshMetadata(): void {
-	if (!iAmModerator) return;
+	if (!iAmAdmin) return;
 	if (!instance.value) throw new Error('No instance?');
 	misskeyApi('admin/federation/refresh-remote-instance-metadata', {
 		host: instance.value.host,
@@ -298,7 +298,7 @@ const headerTabs = computed(() => [{
 	key: 'overview',
 	title: i18n.ts.overview,
 	icon: 'ti ti-info-circle',
-}, ...(iAmModerator ? [{
+}, ...(iAmAdmin ? [{
 	key: 'chart',
 	title: i18n.ts.charts,
 	icon: 'ti ti-chart-line',

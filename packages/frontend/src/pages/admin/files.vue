@@ -37,6 +37,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkFileListForAdmin from '@/components/MkFileListForAdmin.vue';
 import * as os from '@/os.js';
 import { lookupFile } from '@/utility/admin-lookup.js';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -84,11 +85,11 @@ const headerActions = computed(() => [{
 	text: i18n.ts.lookup,
 	icon: 'ti ti-search',
 	handler: lookupFile,
-}, {
+}, ...(iAmAdmin ? [{
 	text: i18n.ts.clearCachedFiles,
 	icon: 'ti ti-trash',
 	handler: clear,
-}]);
+}] : [])]);
 
 const headerTabs = computed(() => []);
 

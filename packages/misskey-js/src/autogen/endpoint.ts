@@ -46,6 +46,8 @@ import type {
 	AdminCommunityReviewRequest,
 	AdminDeleteAccountRequest,
 	AdminDeleteAllFilesOfAUserRequest,
+	AdminDisciplineRequest,
+	AdminDisciplineResponse,
 	AdminDriveFilesRequest,
 	AdminDriveFilesResponse,
 	AdminDriveMediaReportRequest,
@@ -502,6 +504,8 @@ import type {
 	IClaimAchievementRequest,
 	ICommunityPulseRequest,
 	IDeleteAccountRequest,
+	IDisciplineRequest,
+	IDisciplineResponse,
 	IExportFollowingRequest,
 	IFavoritesRequest,
 	IFavoritesResponse,
@@ -841,6 +845,7 @@ export type Endpoints = {
 	'admin/community-review': { req: AdminCommunityReviewRequest; res: EmptyResponse };
 	'admin/delete-account': { req: AdminDeleteAccountRequest; res: EmptyResponse };
 	'admin/delete-all-files-of-a-user': { req: AdminDeleteAllFilesOfAUserRequest; res: EmptyResponse };
+	'admin/discipline': { req: AdminDisciplineRequest; res: AdminDisciplineResponse };
 	'admin/drive/clean-remote-files': { req: EmptyRequest; res: EmptyResponse };
 	'admin/drive/cleanup': { req: EmptyRequest; res: EmptyResponse };
 	'admin/drive/files': { req: AdminDriveFilesRequest; res: AdminDriveFilesResponse };
@@ -1138,6 +1143,7 @@ export type Endpoints = {
 	'i/claim-achievement': { req: IClaimAchievementRequest; res: EmptyResponse };
 	'i/community-pulse': { req: ICommunityPulseRequest; res: EmptyResponse };
 	'i/delete-account': { req: IDeleteAccountRequest; res: EmptyResponse };
+	'i/discipline': { req: IDisciplineRequest; res: IDisciplineResponse };
 	'i/export-antennas': { req: EmptyRequest; res: EmptyResponse };
 	'i/export-blocking': { req: EmptyRequest; res: EmptyResponse };
 	'i/export-clips': { req: EmptyRequest; res: EmptyResponse };

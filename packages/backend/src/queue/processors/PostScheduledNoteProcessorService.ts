@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { restricted } from '@/misc/discipline.js';
 import { DI } from '@/di-symbols.js';
 import type { NoteDraftsRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
@@ -40,6 +41,10 @@ export class PostScheduledNoteProcessorService {
 		}
 
 		try {
+			if (draft.user.isSuspended || await restricted(this.noteDraftsRepository.manager, draft.userId, 'publish')) {
+				this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', { noteDraftId: draft.id });
+				return;
+			}
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
 				fileIds: draft.fileIds,

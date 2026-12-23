@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
 			<div :class="$style.inputs">
+				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
 				<MkButton style="margin-left: auto" @click="resetQuery">{{ i18n.ts.reset }}</MkButton>
 			</div>
 			<div :class="[$style.inputs, $style.filters]">
@@ -34,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<MkPagination v-slot="{items}" :paginator="paginator">
 				<div :class="$style.users">
-					<MkA v-for="user in items" :key="user.id" v-tooltip.mfm="`Last posted: ${user.updatedAt ? dateString(user.updatedAt) : 'Unknown'}`" :class="$style.user" :to="`/admin/user/${user.id}`">
+					<MkA v-for="user in items" :key="user.id" :class="$style.user" :to="`/admin/user/${user.id}`">
 						<MkUserCardMini :user="user"/>
 					</MkA>
 				</div>
@@ -54,11 +55,11 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import * as os from '@/os.js';
 import { lookupUser } from '@/utility/admin-lookup.js';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import { dateString } from '@/filters/date.js';
 import { Paginator } from '@/utility/paginator.js';
 
 type SearchQuery = {
@@ -91,7 +92,7 @@ const {
 		{ label: i18n.ts.all, value: 'all' },
 		{ label: i18n.ts.normal, value: 'available' },
 		{ label: i18n.ts.administrator, value: 'admin' },
-		{ label: i18n.ts.moderator, value: 'moderator' },
+		{ label: i18n.ts._communityPanel.staff, value: 'moderator' },
 		{ label: i18n.ts.suspend, value: 'suspended' },
 	],
 	initialValue: storedQuery.state ?? 'all',
@@ -163,12 +164,12 @@ const headerActions = computed(() => [{
 	icon: 'ti ti-search',
 	text: i18n.ts.search,
 	handler: searchUser,
-}, {
+}, ...(iAmAdmin ? [{
 	asFullButton: true,
 	icon: 'ti ti-user-plus',
 	text: i18n.ts.addUser,
 	handler: addUser,
-}, {
+}] : []), {
 	asFullButton: true,
 	icon: 'ti ti-user-search',
 	text: i18n.ts.usernameOrUserId,
@@ -194,6 +195,13 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.scope {
+	flex: 1;
+	align-self: center;
+	color: var(--MI_THEME-fgTransparentWeak);
+	line-height: 1.6;
+}
+
 .inputs {
 	display: flex;
 	gap: 8px;

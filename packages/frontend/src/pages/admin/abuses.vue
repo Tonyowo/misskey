@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section class="_panel _gaps" :class="$style.overview" :aria-label="labels.panel">
 			<div :class="$style.heading">
 				<h2>{{ labels.panel }}</h2>
-				<MkA to="/admin/abuse-report-notification-recipient" class="_link">{{ i18n.ts.notificationSetting }}</MkA>
+				<MkA class="_link" to="/admin/appeals">{{ i18n.ts._discipline.pending }}</MkA>
+				<MkA v-if="iAmAdmin" to="/admin/abuse-report-notification-recipient" class="_link">{{ i18n.ts.notificationSetting }}</MkA>
 			</div>
 			<div :class="$style.tasks">
 				<button
@@ -80,7 +81,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import XAbuseReport from '@/components/MkAbuseReport.vue';
 import { i18n } from '@/i18n.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';

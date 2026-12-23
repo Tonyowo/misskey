@@ -12204,6 +12204,10 @@ export interface Locale extends ILocale {
     };
     "_moderationLogTypes": {
         /**
+         * アカウントの処分と取消
+         */
+        "discipline": string;
+        /**
          * グループ管理
          */
         "moderateChatRoom": string;
@@ -14207,7 +14211,7 @@ export interface Locale extends ILocale {
          */
         "statsHint": string;
         /**
-         * 別のモデレーターが一度だけ再確認できます。判定の変更でアカウントの制限は変更されません。
+         * 当事者を除き、別の担当者が一度だけ再確認できます。通報を認める場合は同時に処分を適用できます。
          */
         "rules": string;
         /**
@@ -16939,7 +16943,281 @@ export interface Locale extends ILocale {
          */
         "question": ParameterizedString<"user">;
     };
+    "_discipline": {
+        /**
+         * 通報された投稿・返信
+         */
+        "evidence": string;
+        /**
+         * 投稿が非公開か投稿者が一致しません。内容を確認してください。
+         */
+        "unavailable": string;
+        /**
+         * 処分履歴
+         */
+        "history": string;
+        /**
+         * この通報に関連
+         */
+        "linked": string;
+        /**
+         * 解決のみ
+         */
+        "only": string;
+        /**
+         * 解決して処分を適用
+         */
+        "combined": string;
+        /**
+         * 内部の判断理由（スタッフのみ）
+         */
+        "internal": string;
+        /**
+         * 判断を変更する前に関連する処分を取り消してください。
+         */
+        "withdrawFirst": string;
+        /**
+         * すべての通報
+         */
+        "all": string;
+        /**
+         * アカウントの状態と異議申し立て
+         */
+        "title": string;
+        /**
+         * 警告と制限
+         */
+        "manage": string;
+        /**
+         * 異議の審査
+         */
+        "pending": string;
+        /**
+         * 警告や制限の記録はありません
+         */
+        "empty": string;
+        /**
+         * 審査待ちの異議はありません
+         */
+        "clear": string;
+        /**
+         * 警告
+         */
+        "warn": string;
+        /**
+         * 投稿制限
+         */
+        "mute": string;
+        /**
+         * 交流制限
+         */
+        "freeze": string;
+        /**
+         * 警告のみで、利用制限はありません。
+         */
+        "warnHint": string;
+        /**
+         * 投稿、返信、リノート、作品の評価とレビューを制限します。閲覧、チャット、異議申し立ては可能です。
+         */
+        "muteHint": string;
+        /**
+         * 投稿に加えてチャット送信、リアクション、新規フォローも制限します。ログイン、閲覧、異議申し立ては可能です。
+         */
+        "freezeHint": string;
+        /**
+         * アカウント凍結（ログイン不可）
+         */
+        "lock": string;
+        /**
+         * 自動解除されず、サイト内での異議申し立てもできなくなります。
+         */
+        "lockHint": string;
+        /**
+         * 本人に伝える理由
+         */
+        "reason": string;
+        /**
+         * 通報者を特定できる情報を含めず、該当の行為とルールを説明してください。
+         */
+        "hint": string;
+        /**
+         * 対応を確定
+         */
+        "issue": string;
+        /**
+         * 異議を申し立てる
+         */
+        "appeal": string;
+        /**
+         * 異議の内容
+         */
+        "appealText": string;
+        /**
+         * 各記録につき一度、別の担当者に再審査を依頼できます。確認してほしい点を記入してください。
+         */
+        "appealHint": string;
+        /**
+         * 審査中
+         */
+        "waiting": string;
+        /**
+         * 決定を維持
+         */
+        "uphold": string;
+        /**
+         * 異議を認めて取り消す
+         */
+        "accept": string;
+        /**
+         * 対応を取り消す
+         */
+        "revoke": string;
+        /**
+         * 取り消し済み
+         */
+        "revoked": string;
+        /**
+         * 期限切れ
+         */
+        "expired": string;
+        /**
+         * 制限中
+         */
+        "active": string;
+        /**
+         * 自動解除
+         */
+        "ends": string;
+        /**
+         * 処理できませんでした。再読み込みして記録をご確認ください。
+         */
+        "error": string;
+        /**
+         * プロフィールの「アカウントの状態と異議申し立て」で詳細をご確認ください。
+         */
+        "restricted": string;
+        /**
+         * 1時間
+         */
+        "hour": string;
+        /**
+         * 1日
+         */
+        "day": string;
+        /**
+         * 3日
+         */
+        "threeDays": string;
+        /**
+         * 7日
+         */
+        "week": string;
+        /**
+         * 別の担当者が審査します。異議を認めると該当する制限が直ちに解除されます。
+         */
+        "reviewHint": string;
+    };
     "_communityPanel": {
+        /**
+         * このメモは管理者とモデレーターのみ閲覧できます。
+         */
+        "noteAccess": string;
+        /**
+         * 管理者はアカウントの復旧や権限の管理も行えます。
+         */
+        "adminAccess": string;
+        /**
+         * モデレーターは通報の対応と一般ユーザーの利用停止ができます。
+         */
+        "staffAccess": string;
+        /**
+         * 公式認証は身元の確認のみで、管理権限は付与されません。
+         */
+        "officialAccess": string;
+        /**
+         * 自分や管理チームのアカウントは処分できません。
+         */
+        "protectedAccount": string;
+        /**
+         * 一般ユーザー
+         */
+        "member": string;
+        /**
+         * モデレーター
+         */
+        "staff": string;
+        /**
+         * 利用停止中
+         */
+        "suspended": string;
+        /**
+         * 公開投稿制限中
+         */
+        "silenced": string;
+        /**
+         * 日時はこのIPアドレスが最初に記録された時刻です。
+         */
+        "ipDate": string;
+        /**
+         * ユーザー管理
+         */
+        "userActions": string;
+        /**
+         * ユーザー・ファイル検索
+         */
+        "find": string;
+        /**
+         * コンテンツ管理
+         */
+        "governance": string;
+        /**
+         * 未対応の通報があります
+         */
+        "reportsPending": string;
+        /**
+         * アクティビティマップ
+         */
+        "activityMap": string;
+        /**
+         * 連合の稼働状況
+         */
+        "federationStats": string;
+        /**
+         * 開始件数
+         */
+        "started": string;
+        /**
+         * 連合の受信
+         */
+        "received": string;
+        /**
+         * 連合の配信成功
+         */
+        "delivered": string;
+        /**
+         * 連合の配信失敗
+         */
+        "deliveryFailed": string;
+        /**
+         * 集計項目
+         */
+        "metric": string;
+        /**
+         * 過去7日間のアクティビティはありません
+         */
+        "noActivity": string;
+        /**
+         * 閲覧
+         */
+        "read": string;
+        /**
+         * 投稿
+         */
+        "write": string;
+        /**
+         * 待機中
+         */
+        "queued": string;
         /**
          * 要確認の設定
          */

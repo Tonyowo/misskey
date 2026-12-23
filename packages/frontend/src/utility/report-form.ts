@@ -47,3 +47,12 @@ export function reportTitle(comment: string) {
 	const header = /^【([^】\n]+)】 @/.exec(comment)?.[1];
 	return header?.split(' · ').at(-1) || reportSummary(comment);
 }
+
+// Only the structured local link is evidence. Never fetch a URL pasted in the free-text explanation.
+export function reportedNoteId(comment: string, base: string) {
+	const [header, link] = comment.split('\n', 2);
+	const prefix = base + '/notes/';
+	if (!/^【[^】]+】 @/.test(header) || !link?.startsWith(prefix)) return null;
+	const id = link.slice(prefix.length);
+	return /^[a-zA-Z0-9_-]{1,32}$/.test(id) ? id : null;
+}

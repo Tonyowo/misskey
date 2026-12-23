@@ -152,6 +152,9 @@ export type MiNotification = { isRead?: boolean } & ({
 	appAccessTokenId: MiAccessToken['id'] | null;
 } | {
 	type: 'abuseReportResolved';
+	reportId?: string;
+	decision?: 'accept' | 'reject' | null;
+	reviewed?: boolean;
 	id: string;
 	createdAt: string;
 } | {

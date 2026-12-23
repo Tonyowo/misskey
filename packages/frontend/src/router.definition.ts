@@ -534,6 +534,10 @@ export const ROUTE_DEF = [{
 		name: 'chat-rooms',
 		component: page(() => import('@/pages/admin/chat-rooms.vue')),
 	}, {
+		path: '/appeals',
+		name: 'appeals',
+		component: page(() => import('@/pages/admin/appeals.vue')),
+	}, {
 		path: '/abuses',
 		name: 'abuses',
 		component: page(() => import('@/pages/admin/abuses.vue')),
@@ -615,7 +619,12 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/my.vue')),
 	loginRequired: true,
 }, {
+	path: '/my/discipline',
+	component: page(() => import('@/pages/discipline.vue')),
+	loginRequired: true,
+}, {
 	path: '/my/reports',
+	query: { report: 'reportId' },
 	component: page(() => import('@/pages/my-reports.vue')),
 	loginRequired: true,
 }, {

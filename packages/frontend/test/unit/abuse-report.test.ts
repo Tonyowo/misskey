@@ -11,8 +11,9 @@ import MkAbuseReport from '@/components/MkAbuseReport.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 
-vi.mock('@/i.js', () => ({ $i: { id: 'mod' } }));
+vi.mock('@/i.js', () => ({ iAmAdmin: false, $i: { id: 'mod' } }));
 vi.mock('@/os.js', () => ({ apiWithDialog: vi.fn(), confirm: vi.fn() }));
+vi.mock('@/components/MkDiscipline.vue', () => ({ default: { template: '<div/>', mounted(this: { $emit: (...args: unknown[]) => void }) { this.$emit('status', false, false); } } }));
 vi.mock('@/router.js', () => ({ createRouter: () => ({ init: vi.fn() }) }));
 vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<div><slot/><slot name="footer"/></div>' } }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
@@ -93,5 +94,23 @@ describe('moderation queue', () => {
 		await waitFor(() => expect(os.apiWithDialog).toHaveBeenCalledWith('admin/review-abuse-user-report', {
 			reportId: 'report', resolvedAs: 'accept', reason: labels.spamText,
 		}, undefined, expect.anything()));
+	});
+	test('keeps the public notice separate and resets the action after a rejection', async () => {
+		const { getByText, getByPlaceholderText, queryByPlaceholderText } = openReport();
+		const t = i18n.ts._discipline;
+		await fireEvent.click(getByText(labels.spam));
+		await fireEvent.click(getByText(t.mute));
+		expect(getByText(t.combined).hasAttribute('disabled')).toBe(true);
+		await fireEvent.update(getByPlaceholderText(t.hint), 'public notice');
+		await fireEvent.click(getByText(labels.reject));
+		expect(queryByPlaceholderText(t.hint)).toBeNull();
+		await fireEvent.click(getByText(labels.spam));
+		expect(getByText(t.only).getAttribute('aria-pressed')).toBe('true');
+		await fireEvent.click(getByText(t.mute));
+		vi.mocked(os.confirm).mockResolvedValueOnce({ canceled: false });
+		await fireEvent.click(getByText(t.combined));
+		await waitFor(() => expect(os.apiWithDialog).toHaveBeenCalledWith('admin/discipline', expect.objectContaining({
+			action: 'mute', hours: 24, reason: 'public notice', resolutionReason: labels.spamText, userId: 'target', reportId: 'report',
+		}), undefined, expect.anything()));
 	});
 });

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { DataSource } from 'typeorm';
 import type { entities } from 'misskey-js';
@@ -193,7 +194,7 @@ describe('community moderation', () => {
 		const newcomer = await signup();
 		expect((await api('announcements', { communityEvents: true }, reporter)).body.map(a => a.id)).toEqual([existing.body.id, visible.body.id]);
 		expect((await api('announcements', { communityEvents: true }, newcomer)).body.map(a => a.id)).toEqual([visible.body.id]);
-		expect((await api('announcements', { communityEvents: true })).body.map(a => a.id)).toEqual([visible.body.id]);
+		expect((await api('announcements', { communityEvents: true })).status).toBe(401);
 	});
 
 	test('prioritizes interest matches while respecting user filters', async () => {
@@ -227,4 +228,127 @@ describe('community moderation', () => {
 			expect((await api('i/abuse-reports', {}, user)).body).toEqual([]);
 		}
 	});
+
+	test('official verification does not grant moderation and moderators cannot operate infrastructure or punish staff', async () => {
+		const official = await signup();
+		expect((await api('admin/update-verification', { userId: official.id, revision: null, kind: 'official', description: '哇酷游戏' }, root)).status).toBe(204);
+		expect((await api('admin/abuse-user-reports', {}, official)).status).toBe(403);
+		expect((await api('admin/suspend-user', { userId: target.id }, official)).status).toBe(403);
+		expect((await api('admin/relays/list', {}, reviewer)).status).toBe(403);
+		expect((await api('admin/queue/stats', {}, reviewer)).status).toBe(403);
+		expect((await api('admin/system-webhook/list', {}, reviewer)).status).toBe(403);
+		expect((await api('admin/show-user', { userId: root.id }, reviewer)).status).toBe(403);
+		expect((await api('admin/show-user', { userId: reviewer.id }, root)).body).toMatchObject({ isAdministrator: false, isModerator: true });
+		for (const userId of [root.id, reviewer.id]) {
+			expect((await api('admin/suspend-user', { userId }, reviewer)).status).toBe(403);
+			expect((await api('admin/unset-user-avatar', { userId }, reviewer)).status).toBe(403);
+			expect((await api('admin/delete-account', { userId }, root)).status).toBe(403);
+			expect((await api('admin/delete-all-files-of-a-user', { userId }, root)).status).toBe(403);
+		}
+		expect((await api('admin/suspend-user', { userId: official.id }, reviewer)).status).toBe(204);
+		expect((await api('admin/unsuspend-user', { userId: official.id }, reviewer)).status).toBe(204);
+	});
+
+	test('parties cannot see, annotate, decide or review their own cases in the staff queue', async () => {
+		const before = (await api('admin/abuse-report/summary', {}, reviewer)).body;
+		for (const [from, to] of [[reporter, reviewer], [reviewer, target]]) {
+			const comment = 'conflict-' + from.id;
+			expect((await api('users/report-abuse', { userId: to.id, comment }, from)).status).toBe(204);
+			const reportId = (await db.getRepository(MiAbuseUserReport).findOneByOrFail({ comment })).id;
+			expect((await api('admin/abuse-user-reports', { reportId }, reviewer)).body).toEqual([]);
+			expect((await api('admin/update-abuse-user-report', { reportId, moderationNote: 'note' }, reviewer)).status).toBe(404);
+			expect((await api('admin/resolve-abuse-user-report', { reportId }, reviewer)).status).toBe(404);
+			expect((await api('admin/resolve-abuse-user-report', { reportId }, root)).status).toBe(204);
+			expect((await api('admin/review-abuse-user-report', { reportId, resolvedAs: null, reason: 'conflict' }, reviewer)).status).toBe(409);
+		}
+		expect((await api('admin/abuse-report/summary', {}, reviewer)).body).toEqual(before);
+	});
+
+	test('delegation permits ordinary assignments but not changing staff or granting privileges', async () => {
+		const delegated = await role(root, { canEditMembersByModerator: true });
+		const privileged = await role(root, { isAdministrator: true, canEditMembersByModerator: true });
+		for (const userId of [reviewer.id, root.id]) {
+			const params = { roleId: delegated.id, userId };
+			expect((await api('admin/roles/assign', params, reviewer)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+			expect((await api('admin/roles/unassign', params, reviewer)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		}
+		expect((await api('admin/roles/assign', { roleId: privileged.id, userId: target.id }, reviewer)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		const params = { roleId: delegated.id, userId: target.id };
+		expect((await api('admin/roles/assign', params, reviewer)).status).toBe(204);
+		expect((await api('admin/roles/unassign', params, reviewer)).status).toBe(204);
+	});
+
+	test('timed restrictions, appeals and independent review preserve account access', async () => {
+		const user = await signup();
+		const issue = { action: 'mute', hours: 24, userId: user.id, reason: 'repeated ads', requestId: randomUUID() } as const;
+		expect((await api('admin/discipline', issue, reporter)).status).toBe(403);
+		expect((await api('admin/discipline', { ...issue, userId: root.id }, reviewer)).status).toBe(403);
+		expect((await api('admin/discipline', { ...issue, reason: '   ' }, reviewer)).status).toBe(409);
+		const first = await api('admin/discipline', issue, reviewer);
+		expect(first.status).toBe(200);
+		const recordId = first.body[0].id;
+		expect((await api('admin/discipline', issue, reviewer)).body).toHaveLength(1);
+		expect((await api('admin/discipline', { ...issue, requestId: randomUUID() }, reviewer)).status).toBe(409);
+		expect((await api('notes/create', { text: 'muted' }, user)).status).toBe(403);
+		expect((await api('i', {}, user)).status).toBe(200);
+		expect((await api('i/discipline', { action: 'list' }, user)).body[0]).not.toHaveProperty('actorId');
+		const appeal = { action: 'appeal', recordId, reason: 'mistaken identity' } as const;
+		expect((await api('i/discipline', appeal, reporter)).status).toBe(409);
+		expect((await api('i/discipline', appeal, user)).status).toBe(200);
+		expect((await api('i/discipline', appeal, user)).status).toBe(409);
+		expect((await api('admin/discipline', { action: 'pending' }, reviewer)).body).toEqual([]);
+		expect((await api('admin/discipline', { action: 'pending' }, root)).body[0].id).toBe(recordId);
+		const review = { action: 'accept', recordId, userId: user.id, reason: 'confirmed' } as const;
+		expect((await api('admin/discipline', review, reviewer)).status).toBe(409);
+		expect((await api('admin/discipline', review, root)).body[0].active).toBe(false);
+		expect((await api('admin/discipline', review, root)).status).toBe(409);
+		expect((await api('notes/create', { text: 'restored' }, user)).status).toBe(200);
+	});
+
+	test('warnings allow posting and interaction restrictions expire without a worker', async () => {
+		const user = await signup();
+		const data = { userId: user.id, reason: 'reason', requestId: randomUUID() };
+		expect((await api('admin/discipline', { ...data, action: 'warn' }, root)).status).toBe(200);
+		expect((await api('notes/create', { text: 'warned' }, user)).status).toBe(200);
+		const result = await api('admin/discipline', { ...data, requestId: randomUUID(), action: 'freeze', hours: 1 }, root);
+		expect(result.status).toBe(200);
+		expect((await api('following/create', { userId: target.id }, user)).status).toBe(403);
+		expect((await api('i/import-following', { fileId: target.id }, user)).status).toBe(403);
+		expect((await api('chat/messages/create-to-user', { toUserId: target.id, text: 'blocked' }, user)).status).toBe(403);
+		expect((await api('users/report-abuse', { userId: target.id, comment: 'still allowed' }, user)).status).toBe(204);
+		await db.query('UPDATE discipline SET "expiresAt" = NOW() WHERE id = $1', [result.body[0].id]);
+		expect((await api('notes/create', { text: 'expired' }, user)).status).toBe(200);
+	});
+	test('links a single sanction to the reported account and keeps internal reasons private', async () => {
+		const reportId = await createReport('linked decision');
+		const issue = {
+			action: 'mute', hours: 24, userId: target.id, reportId, requestId: randomUUID(),
+			reason: 'public explanation', resolutionReason: 'internal finding',
+		} as const;
+		expect((await api('admin/discipline', issue, reporter)).status).toBe(403);
+		expect((await api('admin/discipline', { ...issue, userId: reporter.id }, reviewer)).status).toBe(409);
+		expect((await actions(reportId))).toHaveLength(0);
+		const results = await Promise.all([issue, { ...issue, requestId: randomUUID() }].map(data => api('admin/discipline', data, reviewer)));
+		expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+		const row = results.find(r => r.status === 200)!.body[0];
+		expect(row.reportId).toBe(reportId);
+		expect((await actions(reportId)).map(l => l.type).sort()).toEqual(['discipline', 'resolveAbuseReport']);
+		const personal = (await api('i/discipline', { action: 'list' }, target)).body[0];
+		expect(personal).not.toHaveProperty('reportId');
+		expect(JSON.stringify(personal)).not.toContain('internal finding');
+		expect((await api('i/abuse-reports', { reportId }, target)).body).toEqual([]);
+		const history = (await api('i/abuse-reports', { reportId }, reporter)).body;
+		expect(history).toHaveLength(1);
+		expect(history[0].resolvedAs).toBe('accept');
+		expect(JSON.stringify(history)).not.toContain('public explanation');
+		const review = { reportId, resolvedAs: 'reject', reason: 'rechecked' } as const;
+		expect((await api('admin/review-abuse-user-report', review, root)).status).toBe(409);
+		expect((await api('admin/discipline', { userId: target.id, action: 'revoke', recordId: row.id, reason: 'withdrawn' }, root)).status).toBe(200);
+		expect((await api('admin/review-abuse-user-report', review, root)).status).toBe(204);
+		await expect.poll(async () => (await api('i/notifications', { markAsRead: false, limit: 50 }, reporter)).body
+			.filter(n => n.type === 'abuseReportResolved' && n.reportId === reportId)
+			.map(n => 'decision' in n ? n.decision : null).sort()).toEqual(['accept', 'reject']);
+		expect(await actions(reportId)).toHaveLength(4);
+	});
+
 });

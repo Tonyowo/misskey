@@ -36,6 +36,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		reportId: { type: 'string', format: 'misskey:id' },
 		limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
 		untilId: { type: 'string', format: 'misskey:id' },
 		sinceId: { type: 'string', format: 'misskey:id' },
@@ -53,6 +54,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const query = this.queryService.makePaginationQuery(this.reports.createQueryBuilder('report'), ps.sinceId, ps.untilId);
+			if (ps.reportId) query.andWhere('report.id = :id', { id: ps.reportId });
 			const reports = await query.andWhere('report.reporterId = :me', { me: me.id })
 				.select(['report.id', 'report.comment', 'report.resolved', 'report.resolvedAs', 'report.resolvedAt', 'report.reviewedAt', 'report.helpful'])
 				.limit(ps.limit).getMany();

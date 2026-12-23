@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 											<MkUserCardMini :user="item.user"/>
 										</MkA>
 										<button class="_button" :class="$style.userToggle" @click="toggleItem(item.id)"><i :class="$style.chevron" class="ti ti-chevron-down"></i></button>
-										<button v-if="canEditMembers" class="_button" :class="$style.unassign" :aria-label="i18n.ts.unassign" @click="unassign(item.user.id, $event)"><i class="ti ti-x"></i></button>
+										<button v-if="canEditMembers && canChange(item.user)" class="_button" :class="$style.unassign" :aria-label="i18n.ts.unassign" @click="unassign(item.user.id, $event)"><i class="ti ti-x"></i></button>
 									</div>
 									<div v-if="expandedItemIds.includes(item.id)" :class="$style.userItemSub">
 										<div>Assigned: <MkTime :time="item.createdAt" mode="detail"/></div>
@@ -117,8 +117,17 @@ async function del() {
 	router.push('/admin/roles');
 }
 
+function canChange(user: Misskey.entities.UserLite) {
+	if (role.isAdministrator || role.isModerator) return user.id !== $i?.id && user.host == null;
+	return iAmAdmin || (!user.isStaff && user.id !== $i?.id);
+}
+
 async function assign() {
-	const user = await os.selectUser({ includeSelf: true });
+	const user = await os.selectUser({ includeSelf: !!iAmAdmin && !role.isAdministrator && !role.isModerator });
+	if (!canChange(user)) {
+		await os.alert({ type: 'info', text: i18n.ts._communityPanel.protectedAccount });
+		return;
+	}
 
 	const { canceled: canceled2, result: period } = await os.select({
 		title: i18n.ts.period + ': ' + role.name,

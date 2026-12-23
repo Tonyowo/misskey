@@ -54,13 +54,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="icon" aria-hidden="true"><i class="ti ti-access-point"></i></div>
 				<div class="body">
 					<div class="value">
-						<MkNumber :value="onlineUsersCount"/>
+						<MkNumber v-if="onlineUsersCount != null" :value="onlineUsersCount"/>
+						<span v-else>—</span>
 					</div>
 					<div class="label">{{ i18n.ts.online }}</div>
 				</div>
 			</div>
 		</div>
-		<MkError v-else/>
+		<MkError v-else @retry="load"/>
 	</Transition>
 </div>
 </template>
@@ -78,27 +79,36 @@ import { prefer } from '@/preferences.js';
 const stats = ref<Misskey.entities.StatsResponse | null>(null);
 const usersComparedToThePrevDay = ref<number | null>(null);
 const notesComparedToThePrevDay = ref<number | null>(null);
-const onlineUsersCount = ref(0);
+const onlineUsersCount = ref<number | null>(null);
 const fetching = ref(true);
 
-onMounted(async () => {
-	const [_stats, _onlineUsersCount] = await Promise.all([
-		misskeyApi('stats', {}),
-		misskeyApiGet('get-online-users-count').then(res => res.count),
+async function load() {
+	fetching.value = true;
+	try {
+		stats.value = await misskeyApi('stats', {});
+	} catch {
+		stats.value = null;
+		return;
+	} finally {
+		fetching.value = false;
+	}
+
+	const snapshot = stats.value;
+	if (snapshot == null) return;
+	await Promise.allSettled([
+		misskeyApiGet('get-online-users-count').then(res => {
+			onlineUsersCount.value = res.count;
+		}),
+		misskeyApiGet('charts/users', { limit: 2, span: 'day' }).then(chart => {
+			if (chart.local.total[1] != null) usersComparedToThePrevDay.value = snapshot.originalUsersCount - chart.local.total[1];
+		}),
+		misskeyApiGet('charts/notes', { limit: 2, span: 'day' }).then(chart => {
+			if (chart.local.total[1] != null) notesComparedToThePrevDay.value = snapshot.originalNotesCount - chart.local.total[1];
+		}),
 	]);
-	stats.value = _stats;
-	onlineUsersCount.value = _onlineUsersCount;
+}
 
-	misskeyApiGet('charts/users', { limit: 2, span: 'day' }).then(chart => {
-		usersComparedToThePrevDay.value = _stats.originalUsersCount - chart.local.total[1];
-	});
-
-	misskeyApiGet('charts/notes', { limit: 2, span: 'day' }).then(chart => {
-		notesComparedToThePrevDay.value = _stats.originalNotesCount - chart.local.total[1];
-	});
-
-	fetching.value = false;
-});
+onMounted(load);
 </script>
 
 <style lang="scss" module>

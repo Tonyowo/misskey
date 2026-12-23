@@ -131,6 +131,7 @@ const content = [
 
 const tools = computed(() => [
 	{ title: i18n.ts._honors.title, icon: 'ti ti-medal', to: '/my/achievements' },
+	{ title: i18n.ts._discipline.title, icon: 'ti ti-scale', to: '/my/discipline' },
 	{ title: i18n.ts._communityGrowth.reports, icon: 'ti ti-shield-check', to: '/my/reports' },
 	...(iAmModerator ? [{ title: i18n.ts.controlPanel, icon: 'ti ti-dashboard', to: '/admin' }] : []),
 	iAmAdmin ? { title: i18n.ts.drive, icon: 'ti ti-cloud', to: '/my/drive' } : { title: i18n.ts._mediaManager.media, icon: 'ti ti-photo', to: '/settings/drive/cleaner' },

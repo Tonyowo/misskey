@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-dashboard" aria-hidden="true"></i>
 			<strong>{{ i18n.ts.controlPanel }}</strong>
 		</div>
-		<MkInfo v-if="thereIsUnresolvedAbuseReport" warn>{{ i18n.ts.thereIsUnresolvedAbuseReportWarning }} <MkA to="/admin/abuses" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
+		<MkInfo v-if="thereIsUnresolvedAbuseReport" warn>{{ i18n.ts._communityPanel.reportsPending }} <MkA to="/admin/abuses" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
 		<details v-if="warnings.length" class="warnings">
 			<summary>
 				<i class="ti ti-alert-triangle" aria-hidden="true"></i>
@@ -38,7 +38,7 @@ import type { PageMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import { $i, iAmAdmin } from '@/i.js';
+import { iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
@@ -51,7 +51,7 @@ import { canOpenPanel } from '@/utility/admin-access.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
 
 const allowed = (path: string) => canOpenPanel(path, !!iAmAdmin);
-const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => filterSearchIndexes(genSearchIndexes(searchIndexes), item => !item.path || allowed(item.path)));
+const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => filterSearchIndexes(genSearchIndexes(searchIndexes), item => !item.path || (allowed(item.path) && item.path.split(/[?#]/)[0] !== '/admin/emojis2')));
 
 const isEmpty = (x: string | null) => x == null || x === '';
 
@@ -59,7 +59,7 @@ const router = useRouter();
 
 const indexInfo = {
 	title: i18n.ts.controlPanel,
-	icon: 'ti ti-settings',
+	icon: 'ti ti-dashboard',
 	hideHeader: true,
 };
 
@@ -81,7 +81,7 @@ const warnings = computed(() => [
 	{ visible: noBotProtection.value, text: i18n.ts.noBotProtectionWarning, to: '/admin/security' },
 	{ visible: noEmailServer.value, text: i18n.ts.noEmailServerWarning, to: '/admin/email-settings' },
 ].filter(item => item.visible && allowed(item.to)));
-const thereIsUnresolvedAbuseReport = ref(false);
+const thereIsUnresolvedAbuseReport = ref<boolean | null>(null);
 useGlobalEvent('abuseReportCount', count => {
 	thereIsUnresolvedAbuseReport.value = count > 0;
 });
@@ -91,7 +91,9 @@ misskeyApi('admin/abuse-user-reports', {
 	state: 'unresolved',
 	limit: 1,
 }).then(reports => {
-	if (reports.length > 0) thereIsUnresolvedAbuseReport.value = true;
+	thereIsUnresolvedAbuseReport.value ??= reports.length > 0;
+}).catch(() => {
+	// Keep the reports link available even if the initial badge request fails.
 });
 
 const NARROW_THRESHOLD = 720;
@@ -103,7 +105,7 @@ const ro = new ResizeObserver((entries, observer) => {
 const allSections = computed<SuperMenuDef[]>(() => [{
 	title: i18n.ts._communityPanel.daily,
 	items: [{
-		icon: 'ti ti-dashboard',
+		icon: 'ti ti-activity',
 		text: i18n.ts._communityTools.overview,
 		to: '/admin/overview',
 		active: currentPage.value?.route.name === 'overview',
@@ -113,39 +115,49 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/community-pulse',
 		active: currentPage.value?.route.name === 'community-pulse',
 	}, {
-		icon: 'ti ti-messages',
-		text: i18n.ts._roomModeration.title,
-		to: '/admin/chat-rooms',
-		active: currentPage.value?.route.name === 'chat-rooms',
-	}, {
-		icon: 'ti ti-exclamation-circle',
-		text: i18n.ts.abuseReports,
-		to: '/admin/abuses',
-		active: currentPage.value?.route.name === 'abuses',
-	}, {
 		icon: 'ti ti-speakerphone',
 		text: i18n.ts.announcements,
 		to: '/admin/announcements',
 		active: currentPage.value?.route.name === 'announcements',
 	}, {
+		type: 'button',
+		icon: 'ti ti-file-search',
+		text: i18n.ts._communityPanel.find,
+		action: adminLookup,
+	}],
+}, {
+	title: i18n.ts._communityPanel.governance,
+	items: [{
+		icon: 'ti ti-exclamation-circle',
+		text: i18n.ts.abuseReports,
+		to: '/admin/abuses',
+		active: currentPage.value?.route.name === 'abuses',
+	}, {
+		icon: 'ti ti-scale',
+		text: i18n.ts._discipline.pending,
+		to: '/admin/appeals',
+		active: currentPage.value?.route.name === 'appeals',
+	}, {
+		icon: 'ti ti-messages',
+		text: i18n.ts._roomModeration.title,
+		to: '/admin/chat-rooms',
+		active: currentPage.value?.route.name === 'chat-rooms',
+	}, {
 		icon: 'ti ti-file-stack',
 		text: i18n.ts.files,
 		to: '/admin/files',
 		active: currentPage.value?.route.name === 'files',
+	}, {
+		icon: 'ti ti-bell',
+		text: i18n.ts._communityPanel.recipients,
+		to: '/admin/abuse-report-notification-recipient',
+		active: currentPage.value?.route.name === 'abuse-report-notification-recipient',
+	}, {
+		icon: 'ti ti-list-search',
+		text: i18n.ts.moderationLogs,
+		to: '/admin/modlog',
+		active: currentPage.value?.route.name === 'modlog',
 	}],
-}, {
-	title: i18n.ts.quickAction,
-	items: [{
-		type: 'button',
-		icon: 'ti ti-search',
-		text: i18n.ts.lookup,
-		action: adminLookup,
-	}, ...(instance.disableRegistration && $i?.policies?.canInvite ? [{
-		type: 'button' as const,
-		icon: 'ti ti-user-plus',
-		text: i18n.ts.createInviteCode,
-		action: invite,
-	}] : [])],
 }, {
 	title: i18n.ts._communityPanel.people,
 	items: [{
@@ -173,16 +185,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.invite,
 		to: '/admin/invites',
 		active: currentPage.value?.route.name === 'invites',
-	}, {
-		icon: 'ti ti-bell',
-		text: i18n.ts._communityPanel.recipients,
-		to: '/admin/abuse-report-notification-recipient',
-		active: currentPage.value?.route.name === 'abuse-report-notification-recipient',
-	}, {
-		icon: 'ti ti-list-search',
-		text: i18n.ts.moderationLogs,
-		to: '/admin/modlog',
-		active: currentPage.value?.route.name === 'modlog',
 	}],
 }, {
 	title: i18n.ts._communityPanel.creative,
@@ -210,12 +212,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-icons',
 		text: i18n.ts.customEmojis,
 		to: '/admin/emojis',
-		active: currentPage.value?.route.name === 'emojis',
-	}, {
-		icon: 'ti ti-icons',
-		text: i18n.ts.customEmojis + '(beta)',
-		to: '/admin/emojis2',
-		active: currentPage.value?.route.name === 'emojis2',
+		active: ['emojis', 'emojis2'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		icon: 'ti ti-sparkles',
 		text: i18n.ts.avatarDecorations,
@@ -350,20 +347,6 @@ provideMetadataReceiver((metadataGetter) => {
 });
 provideReactiveMetadata(INFO);
 
-function invite() {
-	misskeyApi('admin/invite/create').then(x => {
-		os.alert({
-			type: 'info',
-			text: x[0].code,
-		});
-	}).catch(err => {
-		os.alert({
-			type: 'error',
-			text: err,
-		});
-	});
-}
-
 function adminLookup(ev: PointerEvent) {
 	os.popupMenu([{
 		text: i18n.ts.user,
@@ -371,20 +354,20 @@ function adminLookup(ev: PointerEvent) {
 		action: () => {
 			lookupUser();
 		},
-	}, {
+	}, ...(iAmAdmin ? [{
 		text: `${i18n.ts.user} (${i18n.ts.email})`,
 		icon: 'ti ti-mail-search',
 		action: () => {
 			lookupUserByEmail();
 		},
-	}, {
+	}] : []), {
 		text: i18n.ts.file,
 		icon: 'ti ti-file-search',
 		action: () => {
 			lookupFile();
 		},
 	}, {
-		text: i18n.ts.lookup,
+		text: i18n.ts._communityPanel.lookup,
 		icon: 'ti ti-world-search',
 		action: () => {
 			lookup();
@@ -504,7 +487,7 @@ definePage(() => INFO.value);
 	}
 
 	.nav :deep(.rrevdjwu.mobile > .group > .items) {
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
 		gap: 8px;
 
 		> .item {

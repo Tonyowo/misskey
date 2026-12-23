@@ -12,11 +12,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div :class="frame.body">
 		<div :class="$style.info"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ labels.reportHint }}</div>
-		<MkPagination :paginator="reports">
+		<MkA v-if="reportId" class="_link" to="/my/reports">{{ i18n.ts._discipline.all }}</MkA>
+		<MkPagination :key="reportId" :paginator="reports">
 			<template #empty><MkResult type="empty" emptyIcon="ti-shield-check" :text="labels.noReports"/></template>
 			<template #default="{ items }">
 				<div>
-					<details v-for="report in items" :key="report.id" :class="$style.record">
+					<details v-for="report in items" :key="report.id" :open="report.id === reportId" :class="$style.record">
 						<summary :class="frame.row">
 							<span :class="$style.icon"><i class="ti" :class="report.resolved ? 'ti-shield-check' : 'ti-shield'" aria-hidden="true"></i></span>
 							<span :class="$style.copy">
@@ -57,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, markRaw, onActivated, onDeactivated } from 'vue';
+import { computed, ref, markRaw, onActivated, onDeactivated } from 'vue';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -97,13 +98,14 @@ async function rate(report: Report, helpful: boolean | null) {
 }
 
 const labels = i18n.ts._communityGrowth;
-const reports = markRaw(new Paginator('i/abuse-reports', { limit: 10 }));
+const props = defineProps<{ reportId?: string }>();
+const reports = computed(() => markRaw(new Paginator('i/abuse-reports', { limit: 10, params: { reportId: props.reportId } })));
 let inactive = false;
 
 function refresh() {
 	votes.value.clear();
 	failed.value = '';
-	void reports.reload();
+	void reports.value.reload();
 }
 
 onDeactivated(() => { inactive = true; });

@@ -46,7 +46,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const report = await this.abuseUserReportsRepository.findOneBy({ id: ps.reportId });
-			if (!report) {
+			if (!report || report.targetUserId === me.id || report.reporterId === me.id) {
 				throw new ApiError(meta.errors.noSuchAbuseReport);
 			}
 

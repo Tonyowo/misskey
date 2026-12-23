@@ -5,6 +5,7 @@
 
 // These pages use admin-only endpoints. Keep moderator tools available independently.
 const restricted = new Set([
+	'job-queue', 'federation-job-queue', 'system-webhook', 'relays', 'abuse-report-notification-recipient', 'ads',
 	'team', 'verification', 'work-links', 'work-scores', 'interests', 'branding',
 	'settings', 'moderation', 'security', 'email-settings', 'storage', 'object-storage',
 	'external-services', 'performance', 'database', 'modlog',

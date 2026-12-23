@@ -45,7 +45,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				].includes(log.type)
 			}"
 		>{{ i18n.ts._moderationLogTypes[log.type] }}</b>
-		<span v-if="log.type === 'updateUserNote' || log.type === 'updateVerification'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+		<span v-if="log.type === 'discipline'">
+			· {{ log.info.action === 'issue' ? t[log.info.kind === 'mute' ? 'mute' : log.info.kind === 'freeze' ? 'freeze' : 'warn'] : t[log.info.action] }}
+			· #{{ log.info.userId }}
+		</span>
+		<span v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 		<span v-else-if="log.type === 'suspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 		<span v-else-if="log.type === 'unsuspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 		<span v-else-if="log.type === 'resetPassword'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
@@ -88,6 +92,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #icon>
 		<i v-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
 		<i v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'" class="ti ti-pencil"></i>
+		<i v-else-if="log.type === 'discipline'" class="ti ti-scale"></i>
+		<i v-else-if="log.type === 'resolveAbuseReport' || log.type === 'reviewAbuseReport'" class="ti ti-clipboard-check"></i>
 		<i v-else-if="log.type === 'suspend'" class="ti ti-user-x"></i>
 		<i v-else-if="log.type === 'unsuspend'" class="ti ti-user-check"></i>
 		<i v-else-if="log.type === 'resetPassword'" class="ti ti-key"></i>
@@ -140,7 +146,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div style="flex: 1;">{{ i18n.ts.dateAndTime }}: <MkTime :time="log.createdAt" mode="detail"/></div>
 		</div>
 
-		<template v-if="log.type === 'updateServerSettings'">
+		<div v-if="log.type === 'discipline'" class="_gaps_s" :class="$style.action">
+			<MkA :to="'/admin/user/' + log.info.userId" class="_link">{{ i18n.ts._communityPanel.userActions }} · #{{ log.info.userId }}</MkA>
+			<span v-if="log.info.reportId">{{ i18n.ts._communitySafety.reportId }} · {{ log.info.reportId }}</span>
+			<span v-if="log.info.action === 'issue' && log.info.expiresAt">{{ t.ends }} · <MkTime :time="log.info.expiresAt" mode="detail"/></span>
+		</div>
+		<div v-else-if="log.type === 'resolveAbuseReport' || log.type === 'reviewAbuseReport'" :class="$style.action">
+			{{ i18n.ts._communitySafety.reportId }} · {{ log.info.reportId }}
+		</div>
+		<template v-else-if="log.type === 'updateServerSettings'">
 			<div :class="$style.diff">
 				<CodeDiff :context="5" :hideHeader="true" :oldString="JSON5.stringify(log.info.before, null, '\t')" :newString="JSON5.stringify(log.info.after, null, '\t')" language="javascript" maxHeight="300px"/>
 			</div>
@@ -243,12 +257,21 @@ import JSON5 from 'json5';
 import { i18n } from '@/i18n.js';
 import MkFolder from '@/components/MkFolder.vue';
 
+const t = i18n.ts._discipline;
 const props = defineProps<{
 	log: Misskey.entities.ModerationLog;
 }>();
 </script>
 
 <style lang="scss" module>
+.action {
+	margin-block: 12px;
+	padding: 12px;
+	background: var(--MI_THEME-bg);
+	border-radius: 12px;
+	overflow-wrap: anywhere;
+}
+
 .diff {
 	background: #fff;
 	color: #000;

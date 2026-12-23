@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div data-testid="mkw-jobQueue" class="mkw-jobQueue _monospace" :class="{ _panel: !widgetProps.transparent }">
+<div v-if="iAmAdmin" data-testid="mkw-jobQueue" class="mkw-jobQueue _monospace" :class="{ _panel: !widgetProps.transparent }">
 	<div class="inbox">
 		<div class="label">Inbox queue<i v-if="current.inbox.waiting > 0" class="ti ti-alert-triangle icon"></i></div>
 		<div class="values">
@@ -62,6 +62,7 @@ import * as sound from '@/utility/sound.js';
 import { deepClone } from '@/utility/clone.js';
 import { prefer } from '@/preferences.js';
 import { genId } from '@/utility/id.js';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 
 const name = 'jobQueue';
@@ -90,7 +91,7 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	emit,
 );
 
-const connection = useStream().useChannel('queueStats');
+const connection = iAmAdmin ? useStream().useChannel('queueStats') : null;
 const current = reactive({
 	inbox: {
 		activeSincePrevTick: 0,
@@ -147,18 +148,18 @@ const onStatsLog = (statsLog: Misskey.entities.QueueStatsLog) => {
 	}
 };
 
-connection.on('stats', onStats);
-connection.on('statsLog', onStatsLog);
+connection?.on('stats', onStats);
+connection?.on('statsLog', onStatsLog);
 
-connection.send('requestLog', {
+connection?.send('requestLog', {
 	id: genId(),
 	length: 1,
 });
 
 onUnmounted(() => {
-	connection.off('stats', onStats);
-	connection.off('statsLog', onStatsLog);
-	connection.dispose();
+	connection?.off('stats', onStats);
+	connection?.off('statsLog', onStatsLog);
+	connection?.dispose();
 });
 
 defineExpose<WidgetComponentExpose>({

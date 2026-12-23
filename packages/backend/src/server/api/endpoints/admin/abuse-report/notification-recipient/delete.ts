@@ -11,7 +11,7 @@ export const meta = {
 	tags: ['admin', 'abuse-report', 'notification-recipient'],
 
 	requireCredential: true,
-	requireModerator: true,
+	requireAdmin: true,
 	secure: true,
 	kind: 'write:admin:abuse-report:notification-recipient',
 } as const;

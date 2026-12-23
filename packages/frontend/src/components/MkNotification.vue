@@ -75,7 +75,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="notification.type === 'roleAssigned'">{{ i18n.ts._notification.roleAssigned }}</span>
 			<span v-else-if="notification.type === 'chatRoomInvitationReceived'">{{ i18n.ts._notification.chatRoomInvitationReceived }}</span>
 			<span v-else-if="notification.type === 'achievementEarned'">{{ i18n.ts._notification.achievementEarned }}</span>
-			<MkA v-else-if="notification.type === 'abuseReportResolved'" to="/my/reports" class="_link">{{ i18n.ts._notification.abuseReportResolved }}</MkA>
+			<MkA v-else-if="notification.type === 'abuseReportResolved'" :to="notification.reportId ? '/my/reports?report=' + notification.reportId : '/my/reports'" class="_link">
+				{{ notification.reviewed ? i18n.ts._communityGrowth.reviewed : i18n.ts._notification.abuseReportResolved }}<template v-if="notification.reportId"> · {{ outcomeLabel(notification.decision ?? null) }}</template>
+			</MkA>
 			<span v-else-if="notification.type === 'login'">{{ i18n.ts._notification.login }}</span>
 			<span v-else-if="notification.type === 'createToken'">{{ i18n.ts._notification.createToken }}</span>
 			<span v-else-if="notification.type === 'test'">{{ i18n.ts._notification.testNotification }}</span>
@@ -180,6 +182,7 @@ import { isLikeReaction } from '@/utility/like-reaction.js';
 import { replyLocation } from '@/utility/community-content.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
+import { outcomeLabel } from '@/utility/abuse-report.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { invalidateRelationships } from '@/pages/user/relationship-cache.js';

@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_panel" :class="$style.root">
 	<MkSelect v-model="src" :items="srcDef" style="margin: 0 0 12px 0;" small>
+		<template #label>{{ i18n.ts._communityPanel.metric }}</template>
 	</MkSelect>
 	<MkHeatmap :src="src"/>
 </div>
@@ -14,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import MkHeatmap from '@/components/MkHeatmap.vue';
 import MkSelect from '@/components/MkSelect.vue';
+import { i18n } from '@/i18n.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
 const {
@@ -21,11 +23,11 @@ const {
 	def: srcDef,
 } = useMkSelect({
 	items: [
-		{ label: 'Active users', value: 'active-users' },
-		{ label: 'Notes', value: 'notes' },
-		{ label: 'AP Requests: inboxReceived', value: 'ap-requests-inbox-received' },
-		{ label: 'AP Requests: deliverSucceeded', value: 'ap-requests-deliver-succeeded' },
-		{ label: 'AP Requests: deliverFailed', value: 'ap-requests-deliver-failed' },
+		{ label: i18n.ts._communityTools.active, value: 'active-users' },
+		{ label: i18n.ts.notes, value: 'notes' },
+		{ label: i18n.ts._communityPanel.received, value: 'ap-requests-inbox-received' },
+		{ label: i18n.ts._communityPanel.delivered, value: 'ap-requests-deliver-succeeded' },
+		{ label: i18n.ts._communityPanel.deliveryFailed, value: 'ap-requests-deliver-failed' },
 	],
 	initialValue: 'active-users',
 });

@@ -9,11 +9,13 @@ import type { UsersRepository } from '@/models/_.js';
 import { UserSuspendService } from '@/core/UserSuspendService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { moderationTarget, targetErrors } from '@/server/api/moderation-target.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	errors: targetErrors,
 	requireModerator: true,
 	kind: 'write:admin:suspend-user',
 } as const;
@@ -36,16 +38,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const user = await this.usersRepository.findOneBy({ id: ps.userId });
-
-			if (user == null) {
-				throw new Error('user not found');
-			}
-
-			if (await this.roleService.isModerator(user)) {
-				throw new Error('cannot suspend moderator account');
-			}
-
+			const user = await moderationTarget(await this.usersRepository.findOneBy({ id: ps.userId }), me.id, this.roleService);
+			if (user.isSuspended) return;
 			await this.userSuspendService.suspend(user, me);
 		});
 	}

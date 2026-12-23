@@ -49,7 +49,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.addSelect('AVG(report.resolutionSeconds) FILTER (WHERE report.resolvedAt >= :since)', 'average')
 				.addSelect('COUNT(*) FILTER (WHERE report.reviewedAt >= :since)', 'reviewed')
 				.addSelect('COUNT(*) FILTER (WHERE report.reviewedAt >= :since AND report.initialResolvedAs IS DISTINCT FROM report.resolvedAs)', 'changed')
-				.setParameters({ me: me.id, since })
+				.where('report.targetUserId IS DISTINCT FROM :actor AND report.reporterId IS DISTINCT FROM :actor')
+				.setParameters({ actor: me.id, me: me.id, since })
 				.getRawOne<Record<string, string | null>>();
 
 			return {

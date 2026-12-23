@@ -4,6 +4,7 @@
  */
 
 import { defineAsyncComponent } from 'vue';
+import { iAmAdmin } from '@/i.js';
 import type { App } from 'vue';
 
 export default function(app: App) {
@@ -65,7 +66,7 @@ export const widgets = [
 	'slideshow',
 	'serverMetric',
 	'onlineUsers',
-	'jobQueue',
+	...(iAmAdmin ? ['jobQueue' as const] : []),
 	'button',
 	'aiscript',
 	'aiscriptApp',

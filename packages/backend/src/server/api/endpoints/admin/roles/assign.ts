@@ -71,13 +71,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
-			if ((role.isAdministrator || role.isModerator || !role.canEditMembersByModerator) && !(await this.roleService.isAdministrator(me))) {
+			const admin = await this.roleService.isAdministrator(me);
+			if ((role.isAdministrator || role.isModerator || !role.canEditMembersByModerator) && !admin) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
 			if (user == null || ((role.isAdministrator || role.isModerator) && (user.host != null || user.id === me.id || user.isSuspended || user.isDeleted))) {
 				throw new ApiError(meta.errors.noSuchUser);
+			}
+			if (!admin && (user.id === me.id || await this.roleService.isModerator(user))) {
+				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			if (ps.expiresAt && ps.expiresAt <= Date.now()) {

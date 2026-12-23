@@ -8,11 +8,14 @@ import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DeleteAccountService } from '@/core/DeleteAccountService.js';
 import { DI } from '@/di-symbols.js';
+import { RoleService } from '@/core/RoleService.js';
+import { moderationTarget, targetErrors } from '@/server/api/moderation-target.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	errors: targetErrors,
 	requireAdmin: true,
 	kind: 'write:admin:delete-account',
 } as const;
@@ -28,13 +31,14 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		private roleService: RoleService,
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
 		private deleteAccountService: DeleteAccountService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const user = await this.usersRepository.findOneByOrFail({ id: ps.userId });
+			const user = await moderationTarget(await this.usersRepository.findOneBy({ id: ps.userId }), me.id, this.roleService);
 			if (user.isDeleted) {
 				return;
 			}

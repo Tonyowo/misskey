@@ -8,11 +8,14 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { UsersRepository } from '@/models/_.js';
 import { UserSuspendService } from '@/core/UserSuspendService.js';
 import { DI } from '@/di-symbols.js';
+import { RoleService } from '@/core/RoleService.js';
+import { moderationTarget, targetErrors } from '@/server/api/moderation-target.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	errors: targetErrors,
 	requireModerator: true,
 	kind: 'write:admin:unsuspend-user',
 } as const;
@@ -28,18 +31,15 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		private roleService: RoleService,
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
 		private userSuspendService: UserSuspendService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const user = await this.usersRepository.findOneBy({ id: ps.userId });
-
-			if (user == null) {
-				throw new Error('user not found');
-			}
-
+			const user = await moderationTarget(await this.usersRepository.findOneBy({ id: ps.userId }), me.id, this.roleService);
+			if (!user.isSuspended) return;
 			await this.userSuspendService.unsuspend(user, me);
 		});
 	}

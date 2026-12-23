@@ -11,11 +11,14 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { moderationTarget, targetErrors } from '@/server/api/moderation-target.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	errors: targetErrors,
 	requireModerator: true,
 	kind: 'write:admin:unset-user-avatar',
 } as const;
@@ -32,6 +35,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
+		private roleService: RoleService,
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -41,12 +45,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private accountUpdateService: AccountUpdateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const user = await this.usersRepository.findOneBy({ id: ps.userId });
-
-			if (user == null) {
-				throw new Error('user not found');
-			}
-
+			const user = await moderationTarget(await this.usersRepository.findOneBy({ id: ps.userId }), me.id, this.roleService);
 			if (user.avatarId == null) return;
 
 			await this.usersRepository.update(user.id, {

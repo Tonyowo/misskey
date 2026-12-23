@@ -10,6 +10,7 @@
  * This file is used to generate API documentation and EndpointsModule.
  */
 
+export * as 'admin/discipline' from './endpoints/admin/discipline.js';
 export * as 'admin/community-review' from './endpoints/admin/community-review.js';
 export * as 'admin/community-pulse' from './endpoints/admin/community-pulse.js';
 export * as 'admin/abuse-report/notification-recipient/create' from './endpoints/admin/abuse-report/notification-recipient/create.js';
@@ -294,6 +295,7 @@ export * as 'hashtags/show' from './endpoints/hashtags/show.js';
 export * as 'hashtags/trend' from './endpoints/hashtags/trend.js';
 export * as 'hashtags/users' from './endpoints/hashtags/users.js';
 export * as 'i' from './endpoints/i.js';
+export * as 'i/discipline' from './endpoints/i/discipline.js';
 export * as 'i/report-feedback' from './endpoints/i/report-feedback.js';
 export * as 'i/community-pulse' from './endpoints/i/community-pulse.js';
 export * as 'i/2fa/done' from './endpoints/i/2fa/done.js';

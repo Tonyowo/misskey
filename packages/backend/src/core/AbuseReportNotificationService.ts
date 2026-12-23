@@ -69,6 +69,7 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 
 		for (const moderatorId of moderatorIds) {
 			for (const abuseReport of abuseReports) {
+				if (abuseReport.targetUserId === moderatorId || abuseReport.reporterId === moderatorId) continue;
 				this.globalEventService.publishAdminStream(
 					moderatorId,
 					'newAbuseUserReport',
@@ -98,10 +99,15 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		}
 
 		const recipients = new Map<string, string | null>();
+		const owners = new Map<string, Set<string>>();
 		for (const recipient of await this.fetchEMailRecipients()) {
 			const profile = recipient.userProfile;
 			if (recipient.isActive && profile?.emailVerified && profile.email) {
-				recipients.set(profile.email.trim().toLowerCase(), await this.emailService.preferredLanguage(profile.userId, profile.lang));
+				const address = profile.email.trim().toLowerCase();
+				const ids = owners.get(address) ?? new Set<string>();
+				ids.add(profile.userId);
+				owners.set(address, ids);
+				recipients.set(address, await this.emailService.preferredLanguage(profile.userId, profile.lang));
 			}
 		}
 		const fallback = this.meta.email?.trim().toLowerCase();
@@ -111,6 +117,8 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 			// A failed recipient must not interrupt the rest or undo the persisted report.
 			await Promise.allSettled(
 				abuseReports.map(async it => {
+					const ids = owners.get(mailAddress);
+					if (ids && (ids.has(it.targetUserId) || (it.reporterId && ids.has(it.reporterId)))) return;
 					// TODO: 送信処理はJobQueue化したい
 					const sanitizedCommentHtml = sanitizeHtml(it.comment);
 					const sanitizedCommentText = sanitizeHtml(it.comment, { allowedTags: [], allowedAttributes: {} });
@@ -155,7 +163,10 @@ export class AbuseReportNotificationService implements OnApplicationShutdown {
 		).then(it => new Map(it.map(it => [it.id, it])));
 		const convertedReports = abuseReports.map(it => {
 			return {
-				...it,
+				id: it.id, reporterId: it.reporterId, targetUserId: it.targetUserId, assigneeId: it.assigneeId,
+				reporterHost: it.reporterHost, targetUserHost: it.targetUserHost,
+				resolved: it.resolved, forwarded: it.forwarded, resolvedAs: it.resolvedAs,
+				comment: it.comment, moderationNote: it.moderationNote,
 				reporter: usersMap.get(it.reporterId) ?? null,
 				targetUser: usersMap.get(it.targetUserId) ?? null,
 				assignee: it.assigneeId ? (usersMap.get(it.assigneeId) ?? null) : null,

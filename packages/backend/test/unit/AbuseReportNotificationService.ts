@@ -175,6 +175,22 @@ describe('AbuseReportNotificationService', () => {
 
 	// --------------------------------------------------------------------------------------
 
+	test('only uninvolved staff receive the report stream and individual email', async () => {
+		for (const user of [root, alice, bob]) {
+			await userProfilesRepository.update({ userId: user.id }, { email: user.username + '@example.test', emailVerified: true });
+			await service.createRecipient({ isActive: true, name: user.username, method: 'email', userId: user.id, systemWebhookId: null }, root);
+		}
+		const report = Object.assign(new MiAbuseUserReport(), { id: idService.gen(), targetUserId: alice.id, reporterId: bob.id, comment: 'test' });
+		await service.notifyAdminStream([report]);
+		const publish = vi.mocked(app.get(GlobalEventService).publishAdminStream);
+		expect(publish.mock.calls.map(call => call[0])).toEqual([root.id]);
+		await service.notifyMail([report]);
+		const recipients = emailService.sendEmail.mock.calls.map(call => call[0]);
+		expect(recipients).toContain('root@example.test');
+		expect(recipients).not.toContain('alice@example.test');
+		expect(recipients).not.toContain('bob@example.test');
+	});
+
 	describe('createRecipient', () => {
 		test('作成成功1', async () => {
 			const params = {

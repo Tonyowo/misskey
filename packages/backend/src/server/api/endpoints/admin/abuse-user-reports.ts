@@ -127,6 +127,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const query = this.queryService.makePaginationQuery(this.abuseUserReportsRepository.createQueryBuilder('report'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate);
 
+			query.andWhere('report.targetUserId IS DISTINCT FROM :actor AND report.reporterId IS DISTINCT FROM :actor', { actor: me.id });
 			query.addSelect([
 				'report.resolvedAt', 'report.resolutionSeconds', 'report.resolutionReason', 'report.initialResolvedAs',
 				'report.reviewedAt', 'report.reviewerId', 'report.reviewReason',
