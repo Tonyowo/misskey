@@ -112,6 +112,7 @@ export type EndedPollNotificationJobData = {
 
 export type PostScheduledNoteJobData = {
 	noteDraftId: string;
+	revision?: number;
 };
 
 export type ArchiveAnnouncementJobData = {

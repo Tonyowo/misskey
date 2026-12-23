@@ -5,7 +5,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
-import { popularOrder } from '@/misc/community-hot.js';
+import { catalogueCategory } from '@/misc/work-catalogue.js';
+import { discussionOrder, popularOrder } from '@/misc/community-hot.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -21,6 +22,7 @@ export const meta = {
 	requireCredential: false,
 	allowGet: true,
 	cacheSec: 60,
+	limit: { duration: 60000, max: 120 },
 
 	res: {
 		type: 'array',
@@ -38,6 +40,8 @@ export const paramDef = {
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		untilId: { type: 'string', format: 'misskey:id' },
+		personalize: { type: 'boolean', default: false, description: 'Use own follows, subscriptions and library for discussions in first-party sessions only.' },
+		discussions: { type: 'boolean', default: false, description: 'Find recent low-interaction originals from other local members. Requires sign-in.' },
 		period: { type: 'string', enum: ['day', 'week'], description: 'Rank local public originals over the last 24 hours or 7 days. Ignored for channels.' },
 		community: { type: 'boolean', default: false, description: 'Include a small pool of recent public posts from emerging local authors.' },
 		channelId: { type: 'string', nullable: true, format: 'misskey:id' },
@@ -113,6 +117,58 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		return [...authors.values()];
 	}
 
+	private async discussions(viewer: { id: string }, personalize: boolean) {
+		const now = Date.now();
+		const query = this.notesRepository.createQueryBuilder('note')
+			.innerJoin('note.user', 'user')
+			.select('note.id', 'id').addSelect('note.userId', 'userId').addSelect('note.text', 'text')
+			.addSelect('cardinality(note.fileIds) > 0', 'media').addSelect('note.hasPoll', 'poll')
+			.addSelect('note.repliesCount + note.renoteCount + COALESCE((SELECT sum(value::int) FROM jsonb_each_text(note.reactions)), 0)::int', 'interactions')
+			.addSelect(`NOT EXISTS (SELECT 1 FROM note prior WHERE prior."userId" = note."userId"
+				AND prior.id < note.id AND prior.visibility = 'public' AND prior."channelId" IS NULL
+				AND prior."replyId" IS NULL AND prior."renoteId" IS NULL)`, 'first')
+			.where('note.id > :since AND note.userId <> :viewer', { since: this.idService.gen(now - 7 * 86400000), viewer: viewer.id })
+			.andWhere("note.visibility = 'public' AND note.userHost IS NULL AND note.channelId IS NULL")
+			.andWhere("note.replyId IS NULL AND note.renoteId IS NULL AND note.cw IS NULL AND note.replyVisibleContents = '[]'::jsonb")
+			.andWhere('user.isExplorable AND NOT user.isLocked AND NOT user.isBot AND NOT user.isSuspended AND NOT user.isDeleted')
+			.andWhere("\"user\".\"verification\"->>'kind' IS DISTINCT FROM 'official'")
+			.andWhere('user.makeNotesHiddenBefore IS NULL AND user.makeNotesFollowersOnlyBefore IS NULL')
+			.andWhere('NOT EXISTS (SELECT 1 FROM drive_file f WHERE f.id = ANY(note."fileIds") AND f."isSensitive")')
+			.orderBy('note.id', 'DESC').limit(200);
+		this.queryService.restrictDiscoveryNotes(query);
+		this.queryService.generateMutedUserQueryForNotes(query, viewer);
+		this.queryService.generateBlockedUserQueryForNotes(query, viewer);
+		this.queryService.generateBlockedUserQueryForNotes(query, viewer, { outgoing: true });
+		const rows = await query.addSelect('note.tags', 'tags').getRawMany<Parameters<typeof discussionOrder>[0][number] & { tags: string[] }>();
+		if (personalize && rows.length) {
+			// Keep interest data private. Only fetch matches for this eligible pool.
+			const tags = [...new Set(rows.flatMap(row => row.tags.map(tag => tag.replace(/_ep[1-9][0-9]{0,3}$/u, ''))))];
+			const [matches] = await this.notesRepository.query(`
+				WITH library AS (
+					SELECT DISTINCT ON (w.id) w.tag, r.status, r.score
+					FROM work_rating r
+					JOIN community_work s ON s.id = r."workId" AND s.visible AND s."matchState" <> 'pending'
+					JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
+					WHERE r."userId" = $1 AND w.visible AND w."matchState" IN ('single', 'separate')
+						AND ${catalogueCategory('w')} IS NOT NULL AND w.tag = ANY($2::varchar[])
+					ORDER BY w.id, r."updatedAt" DESC, r."workId"
+				)
+				SELECT ARRAY(SELECT "followeeId" FROM following WHERE "followerId" = $1 AND "followeeId" = ANY($3::varchar[])) AS authors,
+					ARRAY(SELECT tag FROM library WHERE status IN ('want', 'doing') OR (status = 'done' AND score >= 8)
+						UNION SELECT tag FROM unnest($2::varchar[]) tag JOIN registry_item i ON i."userId" = $1 AND i.domain IS NULL
+						AND ((i.scope = ARRAY['client','community','topics']::varchar[] AND i.key = 'tag:' || tag AND i.value = to_jsonb(tag))
+							OR (i.scope = ARRAY['client','community','watchlist']::varchar[] AND i.key = tag AND i.value ? 'watched'))) AS topics
+			`, [viewer.id, tags, rows.map(row => row.userId)]) as { authors: string[]; topics: string[] }[];
+			const preferred = new Set(matches.topics);
+			const following = new Set(matches.authors);
+			for (const row of rows) {
+				const match = row.tags.some(tag => preferred.has(tag.replace(/_ep[1-9][0-9]{0,3}$/u, '')));
+				row.affinity = (match ? 0.5 : 0) + (following.has(row.userId) ? 0.25 : 0);
+			}
+		}
+		return discussionOrder(rows, id => (now - this.idService.parse(id).date.getTime()) / 3600000);
+	}
+
 	constructor(
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
@@ -123,9 +179,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private featuredService: FeaturedService,
 		private queryService: QueryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			let noteIds: string[];
-			if (ps.channelId) {
+			if (ps.discussions) {
+				if (!me || ps.channelId || ps.period || ps.community) return [];
+				noteIds = await this.discussions(me, ps.personalize && !token);
+			} else if (ps.channelId) {
 				noteIds = await this.featuredService.getInChannelNotesRanking(ps.channelId, 50);
 			} else if (ps.period) {
 				noteIds = await this.chart(ps.period);
@@ -147,7 +206,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// Never change the shared ranking when applying a viewer's cursor.
 			noteIds = [...new Set(noteIds)];
 			if (ps.untilId) {
-				if (ps.period && !ps.channelId) {
+				if ((ps.period || ps.discussions) && !ps.channelId) {
 					const cursor = noteIds.indexOf(ps.untilId);
 					if (cursor < 0) return [];
 					noteIds = noteIds.slice(cursor + 1);
@@ -183,7 +242,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			query.andWhere('user.isDeleted = FALSE');
 			if (!ps.channelId) {
 				query.andWhere("note.visibility = 'public' AND note.channelId IS NULL AND note.replyId IS NULL AND note.userHost IS NULL");
-				if (ps.period) {
+				if (ps.period || ps.discussions) {
 					query.andWhere('note.renoteId IS NULL');
 					if (me) {
 						this.queryService.generateMutedUserQueryForNotes(query, me);
@@ -193,7 +252,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					query.orderBy('array_position(CAST(:ranking AS varchar[]), note.id::varchar)', 'ASC')
 						.setParameter('ranking', noteIds).limit(ps.limit);
 				}
-				if (ps.community || ps.period) query.andWhere('user.isExplorable = TRUE AND user.isBot = FALSE');
+				if (ps.community || ps.period || ps.discussions) query.andWhere('user.isExplorable = TRUE AND user.isBot = FALSE');
 			}
 
 			this.queryService.generateBlockedHostQueryForNote(query);
@@ -212,7 +271,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				return true;
 			});
 
-			if (ps.period && !ps.channelId) {
+			if ((ps.period || ps.discussions) && !ps.channelId) {
 				const order = new Map(noteIds.map((id, index) => [id, index]));
 				notes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 			} else {

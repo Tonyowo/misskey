@@ -159,6 +159,12 @@ type Option = {
 	app?: MiApp | null;
 };
 
+export class PublishingCooldown extends Error {
+	constructor(public readonly resetMs: number) {
+		super('Official publishing window is full.');
+	}
+}
+
 @Injectable()
 export class NoteCreateService implements OnApplicationShutdown {
 	#shutdownController = new AbortController();
@@ -669,7 +675,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async insertNote(user: Pick<MiUser, 'id' | 'host' | 'isBot'>, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[]) {
+	private async insertNote(user: Pick<MiUser, 'id' | 'host' | 'isBot' | 'username'>, data: Option, tags: string[], emojis: string[], mentionedUsers: MinimumUser[]) {
 		const insert = new MiNote({
 			id: this.idService.gen(data.createdAt?.getTime()),
 			fileIds: data.files ? data.files.map(file => file.id) : [],
@@ -734,6 +740,21 @@ export class NoteCreateService implements OnApplicationShutdown {
 		try {
 			// Persist the note and its author's count together, before deferred side effects.
 			await this.db.transaction(async transactionalEntityManager => {
+				// Serialize only the three editorial accounts. Failed writes consume no slot.
+				if (user.host == null && ['movie', 'anime', 'game'].includes(user.username.toLowerCase()) &&
+					insert.visibility === 'public' && !insert.replyId && !insert.renoteId && !insert.channelId) {
+					const [account] = await transactionalEntityManager.query(
+						`SELECT verification->>'kind' AS kind FROM "user" WHERE id = $1 FOR UPDATE`, [user.id]);
+					if (account?.kind === 'official') {
+						const latest = await transactionalEntityManager.query(
+							`SELECT id FROM note WHERE "userId" = $1 AND visibility = 'public'
+							AND "replyId" IS NULL AND "renoteId" IS NULL AND "channelId" IS NULL ORDER BY id DESC LIMIT 3`, [user.id]);
+						if (latest.length === 3) {
+							const reset = this.idService.parse(latest[2].id).date.getTime() + 30 * 60000;
+							if (reset > Date.now()) throw new PublishingCooldown(reset);
+						}
+					}
+				}
 				await transactionalEntityManager.insert(MiNote, insert);
 
 				// Commit counters before the client refreshes or immediately undoes the post.
@@ -774,6 +795,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 				renote: data.renote ?? null,
 			};
 		} catch (e) {
+			if (e instanceof PublishingCooldown) throw e;
 			// duplicate key error
 			if (isDuplicateKeyValueError(e)) {
 				const err = new Error('Duplicated note');

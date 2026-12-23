@@ -36278,6 +36278,16 @@ export interface operations {
                     /** Format: misskey:id */
                     untilId?: string;
                     /**
+                     * @description Use own follows, subscriptions and library for discussions in first-party sessions only.
+                     * @default false
+                     */
+                    personalize?: boolean;
+                    /**
+                     * @description Find recent low-interaction originals from other local members. Requires sign-in.
+                     * @default false
+                     */
+                    discussions?: boolean;
+                    /**
                      * @description Rank local public originals over the last 24 hours or 7 days. Ignored for channels.
                      * @enum {string}
                      */
@@ -36331,6 +36341,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41537,6 +41556,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -43197,6 +43225,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

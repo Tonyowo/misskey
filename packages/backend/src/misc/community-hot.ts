@@ -12,10 +12,53 @@ export function popularOrder(rows: { id: string; userId: string; points: number 
 
 	// Mix authors before applying the cursor so a page boundary cannot repeat a post.
 	for (let i = 1; i < ranked.length; i++) {
-		if (ranked[i].userId !== ranked[i - 1].userId) continue;
-		const next = ranked.findIndex((n, j) => j > i && n.userId !== ranked[i - 1].userId);
-		if (next < 0) break;
+		const recent = [ranked[i - 1].userId, ranked[i - 2]?.userId];
+		if (!recent.includes(ranked[i].userId)) continue;
+		let next = ranked.findIndex((n, j) => j > i && !recent.includes(n.userId));
+		if (next < 0 && ranked[i].userId === recent[0]) next = ranked.findIndex((n, j) => j > i && n.userId !== recent[0]);
+		if (next < 0) continue;
 		ranked.splice(i, 0, ...ranked.splice(next, 1));
 	}
 	return ranked.map(row => row.id);
+}
+
+// Give sustained activity some weight, without rewarding unlimited posting.
+// Multi-author discussions always lead. Rotate single-author tags by source.
+export function hotTopics<T extends { tag: string; authors: number; posts: number; latest: number }>(rows: T[], soleAuthor: (tag: string) => string) {
+	const rounds = new Map<string, number>();
+	return [...rows].sort((a, b) => b.authors - a.authors ||
+		Math.min(b.posts, b.authors * 3) - Math.min(a.posts, a.authors * 3) || b.latest - a.latest)
+		.map(row => {
+			if (row.authors > 1) return { row, round: 0 };
+			const author = soleAuthor(row.tag);
+			const round = (rounds.get(author) ?? 0) + 1;
+			rounds.set(author, round);
+			return { row, round };
+		})
+		.sort((a, b) => a.round - b.round).map(item => item.row);
+}
+
+type DiscoveryCandidate = {
+	id: string; userId: string; first: boolean; text: string | null;
+	media: boolean; poll: boolean; interactions: number; affinity?: number;
+};
+
+// These are signals for discovery only. Never award hot-chart points.
+export function discussionOrder(rows: DiscoveryCandidate[], ageHours: (id: string) => number) {
+	const scores = rows.map(row => {
+		const body = (row.text ?? '').replace(/(?:https?:\/\/|[#@＃])\S+|\s/giu, '');
+		const length = [...body].length;
+		const discussion = row.poll || /[?？]/u.test(body);
+		const age = ageHours(row.id);
+		const enough = length >= 32 || (length >= 8 && (row.media || discussion || row.first));
+		if (!enough || new Set(body).size < 5 || row.interactions > 3 || age < 0 || age >= 168) return null;
+		const quality = Math.min(length / 40, 2) + Number(row.media) + 2 * Number(discussion) + 3 * Number(row.first);
+		return { ...row, score: (quality + 1 / (1 + row.interactions)) * (1 + (row.affinity ?? 0)) / (1 + age / 72) };
+	}).filter(row => row != null).sort((a, b) => b.score - a.score || b.id.localeCompare(a.id));
+	const authors = new Set<string>();
+	return scores.filter(row => {
+		if (authors.has(row.userId)) return false;
+		authors.add(row.userId);
+		return true;
+	}).map(row => row.id);
 }

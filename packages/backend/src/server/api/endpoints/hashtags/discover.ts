@@ -9,6 +9,7 @@ import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
+import { hotTopics } from '@/misc/community-hot.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -116,9 +117,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const item = stats.get(tag)!;
 				return { tag, authors: item.authors.size, posts: item.posts, latest: item.latest, created: created.get(tag) ?? null, participated: item.authors.has(me.id) };
 			});
-			const hot = [...ranked].sort((a, b) => b.authors - a.authors || b.posts - a.posts || b.latest - a.latest);
+			const hot = hotTopics(ranked, tag => stats.get(tag)!.authors.values().next().value!);
 			const newest = ranked.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
-			return [...new Set([...hot.slice(0, 40), ...ranked.slice(0, 40), ...newest.slice(0, 40), ...ranked.filter(row => row.participated).slice(0, 40)])];
+			const selected = new Set([...hot.slice(0, 40), ...ranked.slice(0, 40), ...newest.slice(0, 40), ...ranked.filter(row => row.participated).slice(0, 40)]);
+			return hot.filter(row => selected.has(row));
 		});
 	}
 }

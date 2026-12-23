@@ -87,3 +87,12 @@ export function localHistory(userId: string, kind: HistoryKind) {
 		},
 	};
 }
+
+export function viewedPosts(userId: string | undefined) {
+	try {
+		const history = userId ? localHistory(userId, 'views').read() : null;
+		return new Set(history?.enabled ? history.items.map(item => item.value) : []);
+	} catch {
+		return new Set<string>();
+	}
+}

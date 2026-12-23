@@ -623,6 +623,104 @@ describe('community upgrade', () => {
 		expect(await updates()).toEqual([]);
 	});
 
+	test('discussion candidates require sign-in, public originals, distinct authors and live visibility', async () => {
+		const reader = await signup();
+		const author = await signup();
+		const params = { discussions: true };
+		const list = async () => {
+			const result = await api('notes/featured', params, reader);
+			expect(result.status).toBe(200);
+			return result.body.filter(n => n.userId === author.id).map(n => n.id);
+		};
+		const first = await post(author, { text: '大家最喜欢哪款独立游戏？' });
+		await post(author, { text: '今年的春季动画里有哪些特别的作品？' });
+		await post(author, { text: '我想讨论一个秘密话题？', visibility: 'followers' });
+		await post(author, { text: '我想讨论一个秘密话题？', cw: 'spoiler' });
+		await post(author, { text: 'https://example.org/123456789012345678901234567890123456' });
+		expect((await api('notes/featured', params)).status).not.toBe(200);
+		expect(await list()).toEqual([first.id]);
+		await api('blocking/create', { userId: author.id }, reader);
+		expect(await list()).toEqual([]);
+	});
+
+	test('personal discussions match subscriptions, follows and the exact library work only for the viewer', async () => {
+		const reader = await signup();
+		const other = await signup();
+		const author = await signup();
+		const preferred = await post(author, { text: '哪一部动画最适合周末看？ #春日动画' });
+		const recent = await post(await signup(), { text: '哪一部动画最适合周末看？ #春日动画续篇' });
+		const first = async (viewer: { token: string } = reader, personalize = true) => {
+			const result = await api('notes/featured', { discussions: true, personalize, limit: 50 }, viewer);
+			expect(result.status).toBe(200);
+			return result.body.find(row => row.id === preferred.id || row.id === recent.id)?.id;
+		};
+		expect(await first()).toBe(recent.id);
+		const sub = { scope: ['client', 'community', 'topics'], key: 'tag:春日动画' };
+		await api('i/registry/set', { ...sub, value: '春日动画' }, reader);
+		expect(await first()).toBe(preferred.id);
+		expect(await first(other)).toBe(recent.id);
+		expect(await first(reader, false)).toBe(recent.id);
+		expect(await first({ token: await createAppToken(reader, ['read:account']) })).toBe(recent.id);
+		await api('i/registry/remove', sub, reader);
+		await api('following/create', { userId: author.id }, reader);
+		expect(await first()).toBe(preferred.id);
+		await api('following/delete', { userId: author.id }, reader);
+		expect(await first()).toBe(recent.id);
+		const { interestRevision, interestCategories } = (await api('admin/meta', {}, rootUser)).body;
+		const category = { id: 'anime', parent: '', name: '动漫', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false,
+			works: [{ tag: '春日动画', characters: [], episodes: 0, description: '', featured: false }] };
+		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
+		try {
+			const [{ id: workId }] = await db.query("SELECT id FROM community_work WHERE tag = '春日动画' AND visible");
+			expect((await api('works/rate', { workId, score: 0, review: '', version: null, spoiler: false, status: 'want' }, reader)).status).toBe(200);
+			expect(await first()).toBe(preferred.id);
+			expect(await first(other)).toBe(recent.id);
+		} finally {
+			const meta = (await api('admin/meta', {}, rootUser)).body;
+			await api('admin/update-meta', { interestRevision: meta.interestRevision, interestCategories: interestCategories ?? [] }, rootUser);
+		}
+	});
+
+	test('editorial window serializes public originals and allows replies and private posts', async () => {
+		const author = await signup({ username: 'movie' });
+		await db.getRepository(MiUser).update(author.id, { verification: { kind: 'official', revision: '1', description: 'cinema' } });
+		const create = (text: string) => api('notes/create', { text }, author);
+		const first = await post(author, { text: '今天推荐的第一部电影是什么？' });
+		await create('second');
+		const responses = await Promise.all([create('third'), create('fourth')]);
+		expect(responses.map(r => r.status).sort()).toEqual([200, 429]);
+		expect(Number(responses.find(r => r.status === 429)?.headers.get('retry-after'))).toBeGreaterThan(0);
+		expect((await api('notes/create', { text: 'reply', replyId: first.id }, author)).status).toBe(200);
+		expect((await api('notes/create', { text: 'personal', visibility: 'followers' }, author)).status).toBe(200);
+		expect((await api('notes/featured', { discussions: true }, observer)).body.some(n => n.userId === author.id)).toBe(false);
+	});
+
+	test('mixes official and community creators before pagination without hiding interest matches', async () => {
+		const viewer = await signup();
+		const users = db.getRepository(MiUser);
+		const ids: string[] = [];
+		const interests = ['夜空绘画'];
+		for (let i = 0; i < 6; i++) {
+			const author = await signup();
+			ids.push(author.id);
+			await post(author, { text: '#夜空绘画' });
+			await users.update(author.id, {
+				updatedAt: new Date(),
+				verification: i >= 4 ? { kind: 'official', revision: '1', description: 'staff' } : null,
+			});
+		}
+		const read = async (offset: number, strict: boolean) => {
+			const response = await api('users/discovery', { limit: 3, offset, onlyInterests: strict, interests: strict ? interests : [] }, viewer);
+			expect(response.status).toBe(200);
+			return response.body.map(item => item.user.id);
+		};
+		expect(await read(0, true)).toEqual([ids[3], ids[2], ids[5]]);
+		expect(await read(3, true)).toEqual([ids[1], ids[0], ids[4]]);
+		expect(await read(0, false)).toEqual([ids[3], ids[2], ids[5]]);
+		await api('blocking/create', { userId: ids[3] }, viewer);
+		expect(await read(0, true)).toEqual([ids[2], ids[1], ids[5]]);
+	});
+
 	test('discovers recent original work ahead of profiles and popular accounts and rechecks visibility', async () => {
 		const viewer = await signup();
 		const artist = await signup();
@@ -630,8 +728,8 @@ describe('community upgrade', () => {
 		const popular = await signup();
 		const users = db.getRepository(MiUser);
 		const interests = ['夏夜速写'];
-		const list = async (onlyInterests = false) => {
-			const result = await api('users/discovery', { interests, onlyInterests, limit: 20 }, viewer);
+		const list = async (onlyInterests = false, offset = 0) => {
+			const result = await api('users/discovery', { interests, onlyInterests, limit: 20, offset }, viewer);
 			expect(result.status).toBe(200);
 			return result.body;
 		};
@@ -646,6 +744,10 @@ describe('community upgrade', () => {
 		const result = await list();
 		expect(result[0]).toMatchObject({ user: { id: artist.id }, tag: interests[0], note: { id: second.id } });
 		expect(result[1]).toMatchObject({ user: { id: fan.id }, tag: interests[0], note: null });
+		// Other tests may already have supplied more than one page of original authors.
+		for (let page = 1; !result.some(item => item.user.id === popular.id) && page <= 5 && result.length === page * 20; page++) {
+			result.push(...await list(false, result.length));
+		}
 		expect(result.find(item => item.user.id === popular.id)).toMatchObject({ tag: null, note: null });
 		expect(await list(true)).toHaveLength(2);
 		await api('notes/delete', { noteId: second.id }, artist);
@@ -2486,7 +2588,9 @@ describe('community upgrade', () => {
 		await expect.poll(async () => (await api('i/notifications', { markAsRead: false }, alice)).body.filter(item => item.type === 'abuseReportResolved').length).toBe(1);
 		const notifications = await api('i/notifications', { markAsRead: false }, alice);
 		expect(JSON.stringify(notifications.body)).not.toContain('private-report-details');
-		expect(JSON.stringify(notifications.body)).not.toContain(report.id);
+		// The reporter needs the deep link, but the reported account must not receive it.
+		expect(notifications.body.find(item => item.type === 'abuseReportResolved')).toMatchObject({ reportId: report.id });
+		expect(JSON.stringify((await api('i/notifications', { markAsRead: false }, bob)).body)).not.toContain(report.id);
 	});
 
 	test('updated streams pack hidden content for each viewer and revoke a deleted direct comment', async () => {

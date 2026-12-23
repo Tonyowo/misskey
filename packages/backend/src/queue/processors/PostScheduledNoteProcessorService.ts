@@ -4,13 +4,14 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { DelayedError } from 'bullmq';
 import { restricted } from '@/misc/discipline.js';
 import { DI } from '@/di-symbols.js';
 import type { NoteDraftsRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
-import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { NoteCreateService, PublishingCooldown } from '@/core/NoteCreateService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { PostScheduledNoteJobData } from '../types.js';
@@ -36,7 +37,8 @@ export class PostScheduledNoteProcessorService {
 			where: { id: job.data.noteDraftId },
 			relations: { user: true },
 		});
-		if (draft == null || draft.user == null || draft.scheduledAt == null || !draft.isActuallyScheduled) {
+		if (draft == null || draft.user == null || draft.scheduledAt == null || !draft.isActuallyScheduled ||
+			(job.data.revision != null && job.data.revision !== draft.revision)) {
 			return;
 		}
 
@@ -73,7 +75,18 @@ export class PostScheduledNoteProcessorService {
 			this.notificationService.createNotification(draft.userId, 'scheduledNotePosted', {
 				noteId: note.id,
 			});
-		} catch (_) {
+		} catch (err) {
+			if (err instanceof PublishingCooldown) {
+				// Keep the same locked job, including across repeated cooldowns and worker restarts.
+				try {
+					if (job.data.revision == null) await job.updateData({ ...job.data, revision: draft.revision });
+					await job.moveToDelayed(Math.max(Date.now() + 1000, err.resetMs + 1000), job.token);
+				} catch (queueError) {
+					this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', { noteDraftId: draft.id });
+					throw queueError;
+				}
+				throw new DelayedError();
+			}
 			this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', {
 				noteDraftId: draft.id,
 			});

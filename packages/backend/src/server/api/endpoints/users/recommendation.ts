@@ -16,6 +16,7 @@ export const meta = {
 	tags: ['users'],
 
 	requireCredential: true,
+	limit: { duration: 60000, max: 90 },
 
 	kind: 'read:account',
 

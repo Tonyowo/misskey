@@ -57,6 +57,8 @@ import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { toast } from '@/os.js';
 import { topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { discussionPicks } from '@/utility/discussion-picks.js';
+import { viewedPosts } from '@/utility/community-history.js';
 import { topicMix } from '@/utility/community-growth.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -137,7 +139,10 @@ async function load() {
 	try {
 		const [matches, trending] = await Promise.all([fetchTags(interests.value), fetchTags(recent.value)]);
 		if (controller !== request) return;
-		posts.value = topicMix(matches, trending, hidden.value);
+		const mixed = topicMix(matches, trending, hidden.value);
+		posts.value = mode.value === 'personal' ? discussionPicks(mixed, {
+			limit: mixed.length, hidden: hidden.value, viewed: viewedPosts(personal.value ? $i?.id : undefined),
+		}) : mixed;
 		count.value = 12;
 	} catch {
 		if (controller === request) failed.value = true;
@@ -147,7 +152,7 @@ async function load() {
 	}
 }
 
-watch(() => JSON.stringify([mode.value, interests.value, recent.value, hidden.value, props.searching, props.searchFailed]), () => {
+watch(() => JSON.stringify([mode.value, personal.value, interests.value, recent.value, hidden.value, props.searching, props.searchFailed]), () => {
 	if (props.searching) return;
 	if (props.searchFailed && !interests.value.length) {
 		pending.value = false;

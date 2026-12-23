@@ -76,3 +76,8 @@ test('topic boards separate author count, new activity and creation, and respect
 	expect(boards.fresh.map(item => item.tag)).toEqual(['电影']);
 	expect(rows[0].tag).toBe('音乐');
 });
+
+test('preserves server rotation across single-author topics even after hiding one', () => {
+	const rows = [3, 1, 83].map(posts => ({ tag: String(posts), authors: 1, posts, latest: posts, created: null, participated: false }));
+	expect(topicBoards(rows, ['3']).hot.map(row => row.tag)).toEqual(['1', '83']);
+});

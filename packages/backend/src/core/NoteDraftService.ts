@@ -89,7 +89,7 @@ export class NoteDraftService {
 		});
 
 		if (draft.scheduledAt && draft.isActuallyScheduled) {
-			this.schedule(draft);
+			await this.schedule(draft);
 		}
 
 		return draft;
@@ -140,11 +140,8 @@ export class NoteDraftService {
 			throw new IdentifiableError('f3549696-7da4-4624-b294-a69e09eb2303', 'Draft changed on another device');
 		}
 
-		this.clearSchedule(draftId).then(() => {
-			if (updatedDraft.scheduledAt != null && updatedDraft.isActuallyScheduled) {
-				this.schedule(updatedDraft);
-			}
-		});
+		await this.clearSchedule(draftId);
+		await this.schedule(updatedDraft);
 
 		return updatedDraft;
 	}
@@ -317,11 +314,11 @@ export class NoteDraftService {
 	public async schedule(draft: MiNoteDraft): Promise<void> {
 		if (!draft.isActuallyScheduled) return;
 		if (draft.scheduledAt == null) return;
-		if (draft.scheduledAt.getTime() <= Date.now()) return;
 
-		const delay = draft.scheduledAt.getTime() - Date.now();
-		this.queueService.postScheduledNoteQueue.add(draft.id, {
+		const delay = Math.max(0, draft.scheduledAt.getTime() - Date.now());
+		await this.queueService.postScheduledNoteQueue.add(draft.id, {
 			noteDraftId: draft.id,
+			revision: draft.revision,
 		}, {
 			delay,
 			removeOnComplete: {
@@ -338,7 +335,7 @@ export class NoteDraftService {
 	@bindThis
 	public async clearSchedule(draftId: MiNoteDraft['id']): Promise<void> {
 		// TODO: 線形探索なのをどうにかする
-		const jobs = await this.queueService.postScheduledNoteQueue.getJobs(['delayed', 'waiting', 'active']);
+		const jobs = await this.queueService.postScheduledNoteQueue.getJobs(['delayed', 'waiting']);
 		for (const job of jobs) {
 			if (job.data.noteDraftId === draftId) {
 				await job.remove();

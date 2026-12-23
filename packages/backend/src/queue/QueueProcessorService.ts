@@ -521,6 +521,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					'Queue: PostScheduledNote',
 					() => this.postScheduledNoteProcessorService.process(job),
 					err => {
+						if (err instanceof Bull.DelayedError) return;
 						logger.error(`failed(${err.name}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
 						this.telemetryService.captureMessage(`Queue: PostScheduledNote: ${err.name}`, {
 							level: 'error',

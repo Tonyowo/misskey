@@ -44,7 +44,8 @@ export type TopicActivity = {
 export function topicBoards(rows: readonly TopicActivity[], hidden: readonly string[]) {
 	const excluded = new Set(hidden);
 	const visible = rows.filter(row => !excluded.has(row.tag));
-	const hot = [...visible].sort((a, b) => b.authors - a.authors || b.posts - a.posts || b.latest - a.latest);
+	// The server balances authors before stripping their identities. Preserve tie order.
+	const hot = [...visible].sort((a, b) => b.authors - a.authors);
 	const active = [...visible].sort((a, b) => b.latest - a.latest);
 	const fresh = visible.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
 	return { hot, active, fresh };
