@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<img :key="siteImage" :src="siteImage" :class="$style.siteImage" :data-fit="iconFit" alt="" loading="lazy" @error="rejectIcon" @load="fitSiteImage"/>
 				<img v-if="iconFit === 'wide' || iconFit === 'small'" :src="siteImage" :class="$style.iconBackdrop" alt="" loading="lazy"/>
 			</template>
-			<i v-else class="ti ti-link" :class="$style.linkIcon"></i>
+			<i v-if="cover ? !coverLoaded : !siteImage || !iconFit" class="ti ti-link" :class="$style.linkIcon"></i>
 		</div>
 		<article :class="$style.body">
 			<header :class="$style.header">
@@ -177,6 +177,7 @@ const sourceLabel = computed(() => {
 });
 
 const coverFailed = ref(false);
+const coverLoaded = ref(false);
 const iconFailed = ref(false);
 const iconFit = ref<'full' | 'wide' | 'small' | null>(null);
 const faviconFailed = ref(false);
@@ -196,6 +197,7 @@ const siteImage = computed(() => {
 function checkCover(event: Event) {
 	const image = event.target as HTMLImageElement;
 	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) coverFailed.value = true;
+	else coverLoaded.value = true;
 }
 
 function fitSiteImage(event: Event) {
@@ -351,14 +353,22 @@ onBeforeUnmount(() => {
 	position: relative;
 	display: block;
 	font-size: 14px;
-	box-shadow: 0 0 0 1px var(--MI_THEME-divider);
+	// Keep the stroke inside the card when an ancestor clips horizontal overflow.
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border: 1px solid var(--MI_THEME-divider);
+		border-radius: inherit;
+		pointer-events: none;
+	}
+
 	border-radius: 12px;
 	overflow: clip;
 	text-align: left;
 
 	&:hover {
 		text-decoration: none;
-		border-color: rgba(0, 0, 0, 0.2);
 
 		> .body > .header > .title {
 			text-decoration: underline;
@@ -452,6 +462,7 @@ onBeforeUnmount(() => {
 }
 
 .linkIcon {
+	position: absolute;
 	font-size: 1.65em;
 	color: var(--MI_THEME-accent);
 }

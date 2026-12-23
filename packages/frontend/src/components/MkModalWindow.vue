@@ -227,6 +227,13 @@ defineExpose({
 	}
 }
 
+.branded .footer {
+	background: var(--MI_THEME-panel);
+	border: 0;
+	padding: 0;
+	flex-shrink: 0;
+}
+
 .branded {
 	font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
 	-webkit-font-smoothing: antialiased;

@@ -158,3 +158,19 @@ export function unrankedSuggestions<T extends { id: string }>(...shelves: (reado
 	}
 	return [...unique.values()];
 }
+
+export type StarterWork = Pick<Work, 'tag' | 'title' | 'cover'>;
+
+// Round-robin across selected categories so the first shelf isn't all films.
+export function starterWorks(shelves: readonly (readonly StarterWork[])[]) {
+	const unique = new Map<string, StarterWork>();
+	const depth = Math.max(0, ...shelves.map(items => items.length));
+	for (let i = 0; i < depth; i++) {
+		for (const items of shelves) {
+			const work = items[i];
+			const tag = work && topicName(work.tag);
+			if (tag && !unique.has(tag)) unique.set(tag, { ...work, tag });
+		}
+	}
+	return [...unique.values()];
+}

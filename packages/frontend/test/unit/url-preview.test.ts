@@ -172,6 +172,16 @@ describe('MkUrlPreview', () => {
 		assert.exists(container.querySelector('button'));
 	});
 
+	test('keeps a glyph until the cover has usable pixels', async () => {
+		const { container } = await renderPreviewBy({ url: 'https://example.local/article', thumbnail: '/cover.webp' });
+		const image = container.querySelector('img')!;
+		assert.exists(container.querySelector('.ti-link'));
+		Object.defineProperties(image, { naturalWidth: { value: 600 }, naturalHeight: { value: 400 } });
+		image.dispatchEvent(new Event('load'));
+		await Promise.resolve();
+		assert.notExists(container.querySelector('.ti-link'));
+	});
+
 	test('shows the original cover, then the site icon and finally a local glyph on errors', async () => {
 		const { container } = await renderPreviewBy({
 			url: 'https://example.local/article', thumbnail: '/cover.webp', icon: '/logo.webp',

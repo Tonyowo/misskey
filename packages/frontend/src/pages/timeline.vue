@@ -7,6 +7,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
 	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
 		<XAnnouncements v-if="$i" home/>
+		<div v-if="published && communityHome && !featured" class="_panel" :class="[$style.tip, $style.receipt]" role="status">
+			<i class="ti ti-circle-check" aria-hidden="true"></i>
+			<div>
+				<strong>{{ weekLabels.published }}</strong>
+				<MkA class="_link" :to="published">{{ weekLabels.openPost }}</MkA>
+				<MkA v-if="!privatePost" :class="$style.activity" to="/my/messages?tab=interactions">{{ weekLabels.findActivity }}</MkA>
+			</div>
+			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="published = ''"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
+		<div v-else-if="tip && communityHome && src === 'local' && !featured" :class="$style.tip" class="_panel">
+			<i class="ti ti-bulb" aria-hidden="true"></i>
+			<span>{{ i18n.ts._communityLayout.interactionTip }}</span>
+			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="dismissTip"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
+		<div v-else-if="communityHome && src === 'local' && !featured && recentTopics.length" class="_panel" :class="$style.tip">
+			<i class="ti ti-hash" aria-hidden="true"></i>
+			<div :class="$style.daily">
+				<strong>{{ weekLabels.yourTopics }}</strong>
+				<MkA v-for="tag in recentTopics" :key="tag" class="_link _nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+			</div>
+			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="closeTopics"><i class="ti ti-x" aria-hidden="true"></i></button>
+		</div>
 		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
 		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
@@ -62,7 +84,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:onlyFiles="onlyFiles"
 			:sound="true"
 		>
-			<template v-if="src === 'home' && $i?.followingCount === 0" #empty>
+			<template v-if="suggestPeople" #empty><XWelcome/></template>
+			<template v-else-if="src === 'home' && $i?.followingCount === 0" #empty>
 				<div class="_panel" :class="$style.welcome">
 					<p>{{ i18n.ts._community.emptyFollowing }}</p>
 					<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA>
@@ -70,6 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 				</div>
 			</template>
+			<template v-if="suggestPeople" #after><XWelcome :class="$style.after"/></template>
 		</MkStreamingNotesTimeline>
 		<div v-if="featured && fewPosts" :class="$style.fewPosts">
 			<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">
@@ -82,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
+import { nextTick, defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -96,7 +120,11 @@ import { store } from '@/store.js';
 import { instance } from '@/instance.js';
 import { categoryHash, categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
-import { $i } from '@/i.js';
+import { notePage } from '@@/js/note.js';
+import { canGuide, dailyTopics, finishGuide, weekDay } from '@/utility/first-week.js';
+import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { topicPath } from '@/utility/community-topics.js';
+import { $i, notesCount } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
@@ -110,6 +138,8 @@ import { Paginator } from '@/utility/paginator.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
 import { resolveTimelineSource, availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import { useGlobalEvent } from '@/events.js';
+import { miLocalStorage } from '@/local-storage.js';
 import { prefer } from '@/preferences.js';
 
 const props = defineProps<{ initialFeed?: string }>();
@@ -137,12 +167,66 @@ const featured = computed(() => !!$i && selectable.value && props.initialFeed ==
 const selectable = computed(() => mobileLayout.value || prefer.r.communityDesktopNavigation.value);
 const homeLayout = inject('communityHome', ref(false));
 const communityHome = computed(() => !!$i && homeLayout.value);
+const XWelcome = defineAsyncComponent(() => import('./timeline.welcome.vue'));
+const suggestPeople = computed(() => communityHome.value && src.value === 'home' && $i?.followingCount === 0);
+const tipKey = `interactionTip:${$i?.id}` as const;
+const tip = ref(false);
+if ($i && weekDay($i) >= 0 && !$i.notesCount) {
+	try {
+		tip.value = !miLocalStorage.getItem(tipKey);
+	} catch { /* Storage unavailable. */ }
+}
+
+function dismissTip() {
+	if (!tip.value) return;
+	tip.value = false;
+	try {
+		miLocalStorage.setItem(tipKey, '1');
+	} catch { /* Keep dismissed for this visit. */ }
+}
+
+useGlobalEvent('myReactionChanged', (_, reaction) => {
+	if (reaction) dismissTip();
+});
+const weekLabels = i18n.ts._communityLayout;
+const published = ref('');
+const privatePost = ref(false);
+let activeTimeline = true;
+onDeactivated(() => {
+	activeTimeline = false;
+	published.value = '';
+});
+const showTopics = ref(!tip.value && canGuide($i, 'topics'));
+const day = ref(weekDay($i));
+const choices = ref(discussionPreferences());
+const recentTopics = computed(() => choices.value.personalize && showTopics.value
+	? dailyTopics(subscriptions.topics.value, choices.value.hidden, day.value) : []);
+
+function closeTopics() {
+	showTopics.value = false;
+	if ($i) finishGuide($i, 'topics');
+}
+
+useGlobalEvent('notePosted', note => {
+	if (!$i || !note || note.userId !== $i.id) return;
+	dismissTip();
+	if (!activeTimeline || !communityHome.value || featured.value || notesCount !== 0 || note.replyId || note.renoteId || note.channelId || !canGuide($i, 'published')) return;
+	privatePost.value = note.visibility === 'specified';
+	published.value = notePage(note);
+	void nextTick(() => {
+		if ($i && activeTimeline && published.value && !featured.value) finishGuide($i, 'published');
+	});
+});
+useGlobalEvent('noteDeleted', id => {
+	if (published.value === notePage({ id })) published.value = '';
+});
+
 const labels = i18n.ts._communityGrowth;
 const showBasis = ref(false);
 const personal = ref(false);
 const changing = ref(false);
 const tuned = ref(false);
-const subscriptions = useTopicSubscriptions(() => featured.value && personal.value);
+const subscriptions = useTopicSubscriptions(() => featured.value ? personal.value : communityHome.value && day.value >= 0 && showTopics.value && choices.value.personalize);
 
 class Recommendations extends Paginator<'notes/featured'> {
 	public override pushItems(items: Parameters<Paginator<'notes/featured'>['pushItems']>[0]) {
@@ -333,6 +417,11 @@ onMounted(() => {
 	switchTlIfNeeded();
 });
 onActivated(() => {
+	activeTimeline = true;
+	day.value = weekDay($i);
+	choices.value = discussionPreferences();
+	if (day.value < 0) tip.value = false;
+	if (!canGuide($i, 'topics')) showTopics.value = false;
 	switchTlIfNeeded();
 });
 
@@ -498,6 +587,43 @@ definePage(() => ({
 		gap: 4px;
 		min-height: 44px;
 	}
+}
+
+.tip.receipt {
+	padding-block: 10px;
+}
+
+.activity {
+	display: block;
+	margin-top: 3px;
+	font-size: 0.95em;
+}
+
+.daily {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	min-width: 0;
+	column-gap: 12px;
+	a { max-width: 100%; line-height: 2.4; }
+}
+
+.after {
+	margin-top: var(--home-gap);
+}
+
+.tip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: var(--home-gap);
+	padding: 4px 4px 4px 14px;
+	font-size: 0.9em;
+	line-height: 1.5;
+
+	> div:not(.daily) strong + a { margin-inline-start: 12px; }
+	> i { color: var(--MI_THEME-accent); font-size: 1.25em; }
+	button { margin-left: auto; flex: none; width: 40px; height: 40px; }
 }
 
 .welcome {

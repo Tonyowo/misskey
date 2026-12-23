@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialog"
-	:width="424"
+	:width="480"
 	branded
 	:height="null"
 	data-testid="user-setup-dialog"
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@closed="emit('closed')"
 >
 	<template #header>{{ title }}</template>
-	<div :class="$style.pageRoot">
+	<div :class="[$style.pageRoot, { [$style.privacy]: privacyVisible }]">
 		<button v-if="!privacyVisible" type="button" class="_button" :class="$style.more" :disabled="busy" :aria-label="i18n.ts.more" data-testid="user-setup-more" @click="more">
 			<i class="ti ti-dots" aria-hidden="true"></i>
 		</button>
@@ -28,7 +28,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-for="step in 3" :key="step" :class="{ [$style.current]: step <= (page === 3 ? 3 : page + 1) }"></span>
 			</div>
 			<XProfile v-if="page === 1" ref="profile"/>
-			<XFollow v-else :people="page === 3" :expanded="expanded" @selection="selectTopic"/>
+			<XFollow v-else :people="page === 3" :expanded="expanded" @selection="selectTopic" @compose="compose"/>
+		</div>
+	</div>
+	<template v-if="!privacyVisible" #footer>
+		<div :class="$style.actions">
 			<MkButton full large primary rounded :class="$style.primary" :disabled="busy" data-testid="user-setup-continue" @click="advance">
 				{{ page === 3 ? labels.enterHome : i18n.ts.continue }}
 			</MkButton>
@@ -36,12 +40,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-else-if="page === 1" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-skip" @click="skipProfile">{{ labels.skipStep }}</button>
 			<button v-else type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-back" @click="back">{{ labels.reselect }}</button>
 		</div>
-	</div>
+	</template>
 </MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef, watch } from 'vue';
+import { $i } from '@/i.js';
+import { discussionPost } from '@/utility/discussion-post.js';
 import { mainRouter } from '@/router.js';
 import { topicPath } from '@/utility/community-topics.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -78,11 +84,10 @@ function more(ev: PointerEvent) {
 	os.popupMenu([
 		page.value === 1 ? {
 			icon: 'ti ti-arrow-left', text: labels.reselect, action: back,
-		} : {
-			icon: page.value === 0 ? 'ti ti-search' : 'ti ti-users',
-			text: page.value === 0 ? i18n.ts._community.topicsSearch : i18n.ts.popularUsers,
+		} : page.value === 3 ? {
+			icon: 'ti ti-users', text: i18n.ts.popularUsers,
 			action: () => { expanded.value = !expanded.value; },
-		},
+		} : null,
 		{
 			icon: 'ti ti-lock', text: i18n.ts._initialAccountSetting.privacySetting,
 			action: () => { editingPrivacy.value = true; },
@@ -110,6 +115,12 @@ async function skipProfile() {
 function selectTopic(tag: string | undefined, busy: boolean) {
 	topic.value = tag;
 	saving.value = busy;
+}
+
+async function compose(tag?: string) {
+	if (!$i || !await setupComplete()) return;
+	mainRouter.push('/');
+	await os.post(tag ? discussionPost(tag, $i.id) : {});
 }
 
 async function browse() {
@@ -191,8 +202,10 @@ async function launchTutorial() {
 
 <style lang="scss" module>
 .pageRoot {
-	padding: 14px var(--MI-authPadding) var(--MI-authBottom);
+	padding: 14px var(--MI-authPadding) 0;
 }
+
+.privacy { padding-bottom: var(--MI-authBottom); }
 
 .more {
 	position: absolute;
@@ -223,6 +236,10 @@ async function launchTutorial() {
 	.current {
 		background: var(--MI_THEME-brand, var(--MI_THEME-accent));
 	}
+}
+
+.actions {
+	padding: 0 var(--MI-authPadding) var(--MI-authBottom);
 }
 
 .primary {

@@ -39,13 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
-import { $i } from '@/i.js';
-import { miLocalStorage } from '@/local-storage.js';
-import { discussionPicks } from '@/utility/discussion-picks.js';
-import { viewedPosts } from '@/utility/community-history.js';
-import { topicNames } from '@/utility/community-topics.js';
-import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
-import { checkNoteWordMute } from '@/composables/use-note.js';
+import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -63,15 +57,6 @@ const expanded = ref(false);
 let updated = 0;
 let request: AbortController | undefined;
 
-function preferences() {
-	try {
-		const saved = miLocalStorage.getItemAsJson(`topicPicks:${$i?.id ?? 'guest'}`);
-		return { personalize: !!$i && saved?.personal !== false, hidden: Array.isArray(saved?.hidden) ? topicNames(saved.hidden) : [] };
-	} catch {
-		return { personalize: false, hidden: [] };
-	}
-}
-
 async function load() {
 	request?.abort();
 	request = new AbortController();
@@ -81,7 +66,7 @@ async function load() {
 	const controller = request;
 	const timeout = window.setTimeout(() => controller.abort(), 20000);
 	try {
-		const { personalize, hidden } = preferences();
+		const { personalize, hidden } = discussionPreferences();
 		const suggestions = props.week ? [] : misskeyApi('notes/featured', { discussions: true, personalize, limit: 8 }, undefined, signal).catch(() => []);
 		const result = await misskeyApi('notes/featured', { period: props.week ? 'week' : 'day', limit: 50 }, undefined, signal);
 		if (request?.signal !== signal) return;
@@ -90,11 +75,7 @@ async function load() {
 		if (request?.signal !== signal) return;
 		const candidates = await suggestions;
 		if (request?.signal !== signal) return;
-		const viewed = viewedPosts(personalize ? $i?.id : undefined);
-		const rules = hideList()?.rules.value ?? [];
-		const eligible = candidates.filter(post => !viewed.has(post.id) && !post.isHidden && (!$i ||
-			(!matchHiddenNote(post, $i.id, rules) && !checkNoteWordMute(post, $i, $i.mutedWords) && !checkNoteWordMute(post, $i, $i.hardMutedWords))));
-		discussions.value = discussionPicks(eligible, { displayed: list, hidden, limit: 2 });
+		discussions.value = selectDiscussions(candidates, list, { personalize, hidden });
 		weekPreview.value = preview;
 		posts.value = list;
 		updated = Date.now();

@@ -36,6 +36,8 @@ export type Keys = (
 	'latestPreferencesUpdate' |
 	'isSafeMode' |
 	`chatPins:${string}` |
+	`weekHint:${string}` |
+	`interactionTip:${string}` |
 	`topicPicks:${string}` |
 	`communityHistory:${string}` |
 	`temporaryHide:${string}` |

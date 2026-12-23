@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { categoryHash, categoryIcon, categoryTopics, findWork, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
+import { categoryHash, categoryIcon, categoryTopics, findWork, validWorks, mergeCategories, starterCategories, starterWorks } from '@/utility/interest-directory.js';
 import { topicMix, balanceRecommendations, canTune, hasHotSample, recentDiscussions, discoveryTopics, eventTopic, isCommunityEvent, rankPosts, reportStatus, seasonHighlights, startOfPeriod } from '@/utility/community-growth.js';
 
 test('activity discussion uses the first real hashtag, not a URL fragment', () => {
@@ -204,4 +204,12 @@ test('topic picks lead with interests, deduplicate overlapping posts and exclude
 test('empty category configuration still finds its namesake topic', () => {
 	const music = { ...starterCategories()[0], name: '音乐', topics: [], keywords: [] };
 	expect(categoryTopics([music], music, {}, ['动漫音乐', '电影'])).toEqual(['动漫音乐', '音乐']);
+});
+
+test('starter works mix categories and keep only the first choice for a shared topic', () => {
+	const shelf = (...tags: string[]) => tags.map(tag => ({ title: tag, tag, cover: '' }));
+	const items = starterWorks([shelf('电影A', '电影B'), shelf('剧集'), shelf('动漫', '电影a'), shelf('游戏', 'bad tag')]);
+	expect(items.map(work => work.tag)).toEqual(['电影a', '剧集', '动漫', '游戏', '电影b']);
+	expect(items[0].title).toBe('电影A');
+	expect(starterWorks([])).toEqual([]);
 });

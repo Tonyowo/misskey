@@ -52,6 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="!paginator.fetchingOlder.value">{{ paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}</div>
 			<MkLoading v-else :inline="true"/>
 		</button>
+		<slot v-if="!paginator.canFetchOlder.value" name="after"/>
 	</div>
 </component>
 </template>
@@ -260,7 +261,7 @@ if (props.src === 'home') {
 	watch([active, followChanged, paginator.fetching], () => {
 		if (!active.value || !followChanged.value || paginator.fetching.value) return;
 		followChanged.value = false;
-		if (!paginator.items.value.length && !paginator.queuedAheadItemsCount.value) void reloadTimeline();
+		if (!paginator.queuedAheadItemsCount.value && paginator.items.value.every(note => note.userId === $i?.id)) void reloadTimeline();
 	});
 }
 

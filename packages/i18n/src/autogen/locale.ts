@@ -18667,7 +18667,7 @@ export interface Locale extends ILocale {
     };
     "_communityLayout": {
         /**
-         * 興味のあるトピックを選択してください。後で変更できます。
+         * 選ぶと関連トピックを購読します。後で変更できます。
          */
         "pickTopics": string;
         /**
@@ -18675,9 +18675,57 @@ export interface Locale extends ILocale {
          */
         "categories": string;
         /**
-         * 作品から選ぶ
+         * 気になる作品
          */
         "chooseWorks": string;
+        /**
+         * 作品やトピックを検索
+         */
+        "findInterest": string;
+        /**
+         * 最初の投稿を書く
+         */
+        "firstPost": string;
+        /**
+         * 最近のお気に入りを紹介してみませんか？
+         */
+        "firstHint": string;
+        /**
+         * いいねはハート、返信は吹き出しをタップ。
+         */
+        "interactionTip": string;
+        /**
+         * 投稿しました
+         */
+        "published": string;
+        /**
+         * 投稿を見る
+         */
+        "openPost": string;
+        /**
+         * コメントやいいねは「メッセージ」の「アクティビティ」で確認できます。
+         */
+        "findActivity": string;
+        /**
+         * コメントを開いて会話に参加しましょう。
+         */
+        "replyTip": string;
+        /**
+         * 投稿を開いて反応を確認できます。
+         */
+        "likeTip": string;
+        /**
+         * フォロー中の話題
+         */
+        "yourTopics": string;
+        /**
+         * おすすめの話題
+         */
+        "suggestedDiscussions": string;
+        /**
+         * フォローする人を探す
+         */
+        "findPeers": string;
         /**
          * 他のトピック
          */

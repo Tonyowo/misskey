@@ -30,6 +30,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 					<span>{{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
 				</div>
+				<MkA v-for="hint in guideLinks(group.sourceIds)" :key="hint.to" :to="hint.to" :class="$style.hint">
+					<i class="ti" :class="hint.icon" aria-hidden="true"></i>
+					{{ hint.text }}
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
 				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" locateReply :interactionLabel="inbox ? interactionLabel(group.notification) : undefined"/>
 				<XNotification v-else :class="$style.content" :notification="group.notification" :withTime="true" :full="true" :inbox="inbox"/>
 			</div>
@@ -43,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onUnmounted, onMounted, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
+import { shallowRef, onUnmounted, onMounted, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { notificationTypes } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -61,6 +66,9 @@ import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-sep
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { groupNotifications } from '@/utility/notification-groups.js';
 import { updateCurrentAccount } from '@/accounts.js';
+import { $i } from '@/i.js';
+import { replyLocation } from '@/utility/community-content.js';
+import { canGuide, finishGuide, interactionKind } from '@/utility/first-week.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
@@ -87,6 +95,28 @@ const paginator = markRaw(new Paginator('i/notifications', {
 	})),
 }));
 const displayedNotifications = computed(() => groupNotifications(paginator.items.value, prefer.s.useGroupedNotifications));
+type GuideLink = { id: string; to: string; text: string; icon: string };
+const guided = shallowRef<Partial<Record<'like' | 'reply', GuideLink>>>({});
+
+function guideVisible(items: Misskey.entities.Notification[]) {
+	if (!$i || !props.inbox || props.previewOnly) return;
+	for (const item of items) {
+		const kind = interactionKind(item, $i.id);
+		if (!kind || guided.value[kind] || !canGuide($i, kind)) continue;
+		if (item.type !== 'reply' && item.type !== 'reaction') continue;
+		const labels = i18n.ts._communityLayout;
+		const link = item.type === 'reply' && item.note.replyId
+			? { to: replyLocation(item.note.replyId, item.note.id), text: labels.replyTip, icon: 'ti-message-circle' }
+			: { to: '/notes/' + item.note.id + '/reactions', text: labels.likeTip, icon: 'ti-heart' };
+		guided.value = { ...guided.value, [kind]: { id: item.id, ...link } };
+		finishGuide($i, kind);
+	}
+}
+
+function guideLinks(ids: string[]) {
+	return Object.values(guided.value).filter(link => ids.includes(link.id));
+}
+
 const visibleIds = new Map<Element, string[]>();
 const intersecting = new Set<Element>();
 let readTimer: number | null = null;
@@ -144,6 +174,7 @@ async function markVisibleRead() {
 		if (generation !== readGeneration) return;
 		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
+		guideVisible(unread.slice(0, 100));
 	} catch {
 		return; // A later visibility change can retry.
 	} finally {
@@ -278,6 +309,18 @@ function loadOnAppear() {
 </script>
 
 <style lang="scss" module>
+.hint {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 16px 4px;
+	font-size: 0.9em;
+	line-height: 1.5;
+
+	i { color: var(--MI_THEME-accent); font-size: 1.2em; }
+	i:last-child { margin-left: auto; font-size: 1em; }
+}
+
 .unread {
 	box-shadow: inset 3px 0 var(--MI_THEME-accent);
 	background: color-mix(in srgb, var(--MI_THEME-accent) 5%, var(--MI_THEME-panel));
