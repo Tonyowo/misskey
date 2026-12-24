@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</nav>
 		<div v-if="tab === 'saved'" :class="$style.tools">
 			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
-			<MkA to="/gallery#saved"><i class="ti ti-library-photo" aria-hidden="true"></i> {{ i18n.ts._portfolio.bookmarks }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA to="/gallery#saved"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._portfolio.bookmarks }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<MkA to="/my/clips"><i class="ti ti-folder" aria-hidden="true"></i> {{ i18n.ts._community.collections }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</div>
 		<div v-if="tab === 'posts'" :class="$style.tools">
@@ -156,9 +156,9 @@ const media = ref(false);
 const tabs = computed(() => [
 	{ key: 'saved', title: i18n.ts._communityProfile.saved, short: i18n.ts.favorites, icon: 'ti-bookmark', empty: i18n.ts._viewFeedback.saved },
 	{ key: 'likes', title: likesOnly.value ? i18n.ts._communityProfile.liked : i18n.ts._community.likes, short: library.likes, icon: 'ti-heart', empty: likesOnly.value ? labels.noLikes : i18n.ts._communityContent.noReactions },
+	{ key: 'comments', title: i18n.ts._communityProfile.commented, short: library.comments, icon: 'ti-message-circle', empty: labels.noComments },
 	{ key: 'history', title: labels.history, short: library.views, icon: 'ti-history', empty: labels.noViews },
 	{ key: 'posts', title: i18n.ts._community.topicMine, short: library.posts, icon: 'ti-notes', empty: i18n.ts.noNotes },
-	{ key: 'comments', title: i18n.ts._communityProfile.commented, short: library.comments, icon: 'ti-message-circle', empty: labels.noComments },
 ] as const);
 const current = computed(() => tabs.value.find(t => t.key === props.initialTab) ?? tabs.value[1]);
 const tab = computed(() => current.value.key);

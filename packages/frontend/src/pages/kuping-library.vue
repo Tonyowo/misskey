@@ -6,11 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<div :class="feed.bar">
-			<MkA to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
-			<strong>{{ kp.library }}</strong>
+		<MkProfileHeader :title="kp.library" fallback="/works">
 			<MkA to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
-		</div>
+		</MkProfileHeader>
 	</template>
 	<div :class="feed.feed">
 		<section v-if="$i" class="_panel" :class="$style.card">
@@ -33,7 +31,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="continuing.length" class="_panel" :class="$style.card">
 			<div :class="$style.heading">
 				<strong><i class="ti ti-player-play" aria-hidden="true"></i> {{ kp.track }}</strong>
-				<MkA class="_link" to="/works/calendar">{{ kp.calendarTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div :class="$style.continuing">
 				<div v-for="{ work, watched, length } in continuing" :key="work.id">
@@ -135,6 +132,7 @@ import MkButton from '@/components/MkButton.vue';
 import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XCover from './kuping-cover.vue';
+import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;

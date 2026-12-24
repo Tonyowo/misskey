@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.ts.inUse }} {{ bytes(usage, 1) }} / {{ bytes(capacity, 1) }}
 			<progress v-if="capacity > 0" :class="$style.meter" :aria-label="i18n.ts.usageAmount" :max="capacity" :value="usage"></progress>
 		</div>
+		<MkA v-if="$i.isAdmin" to="/my/drive" :class="ui.row"><i class="ti ti-cloud" aria-hidden="true"></i><span>{{ i18n.ts.drive }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA to="/settings/drive/cleaner" :class="ui.row"><i class="ti ti-folder" aria-hidden="true"></i><span>{{ labels.mediaFiles }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</SearchMarker>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-photo" aria-hidden="true"></i>{{ labels.compression }}</h2>

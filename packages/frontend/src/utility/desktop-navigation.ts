@@ -6,7 +6,7 @@
 import { getInboxItems } from '@/utility/inbox-navigation.js';
 
 export function getDesktopNavigationItems(items: readonly string[], compact = false, horizontal = false): string[] {
-	if (compact) return ['hot', 'topics', 'kuping', ...(horizontal ? ['search'] : []), '-', 'messages', 'favorites', 'profile'];
+	if (compact) return ['hot', 'topics', 'kuping', ...(horizontal ? ['search'] : []), '-', 'messages', 'profile'];
 
 	// Keep the stored menu intact so mobile navigation and legacy custom menus are preserved.
 	const unified = items.includes('messages');

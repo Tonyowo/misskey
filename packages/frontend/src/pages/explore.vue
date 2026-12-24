@@ -26,9 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-sparkles" aria-hidden="true"></i>{{ i18n.ts._community.recommended }}
 			</strong>
 			<div v-else :class="[feed.tabs, $style.topicTabs]" role="group" :aria-label="i18n.ts._community.topic">
-				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.boardBrowse }}</button>
+				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.findTopics }}</button>
 				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
-				<button type="button" class="_button" :aria-pressed="section === 'featured'" @click="tab = 'categories'">{{ i18n.ts._community.interestTab }}</button>
 				<button v-if="$i" type="button" class="_button" :class="$style.launch" :aria-expanded="creating" @click="creating = !creating">
 					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i> {{ creating ? i18n.ts.close : labels.topicLaunch }}
 				</button>
@@ -62,28 +61,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<template v-if="tab === 'topics'">
 		<div v-if="creating" :class="feed.feed" style="padding-bottom: 0;">
-			<div class="_panel _gaps_s" :class="$style.create">
+			<div class="_panel _gaps_s" :class="$style.create" @keydown.esc.stop="closeCreation">
+				<strong>{{ labels.topicLaunch }}</strong>
 				<MkInput v-model="name" autofocus :placeholder="labels.topicInput" :ariaLabel="labels.topicInput" @enter="write">
 					<template v-if="!name.trim().match(/^[#＃]/)" #prefix><i class="ti ti-hash" aria-hidden="true"></i></template>
 				</MkInput>
 				<small v-if="name.trim() && !tag" role="alert">{{ labels.invalidTopic }}</small>
 				<button v-else-if="lookupFailed" class="_textButton" @click="retry++">{{ i18n.ts.retry }}</button>
-				<small v-else-if="!count && !checking && !similar.length">{{ labels.topicCreateHint }}</small>
+				<small v-else-if="checking" role="status">{{ i18n.ts.loading }}</small>
+				<small v-else-if="!count">{{ labels.topicCreateHint }}</small>
 				<div v-if="similar.length" :class="$style.matches">
 					<small>{{ labels.topicMatch }}</small>
 					<MkA v-for="item in similar" :key="item" :to="topicPath(item)" class="_nowrap">#{{ item }}</MkA>
 				</div>
 				<div v-if="tag" :class="$style.preview">
-					<MkA class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
-					<MkButton rounded primary small :disabled="writing" @click="write">{{ labels.topicWrite }}</MkButton>
+					<MkA v-if="count" class="_link" :to="topicPath(tag)">
+						{{ i18n.tsx._community.publicPosts({ n: count }) }} · {{ labels.topicExisting }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+					<strong v-else class="_nowrap">#{{ tag }}</strong>
+					<MkButton rounded primary small :disabled="writing || checking" @click="write"><i class="ti ti-pencil" aria-hidden="true"></i> {{ count ? labels.topicPost : labels.topicWrite }}</MkButton>
 				</div>
-				<MkA v-if="tag && count" class="_link" :to="topicPath(tag)">
-					{{ i18n.tsx._community.publicPosts({ n: count }) }} · {{ labels.topicExisting }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</MkA>
 			</div>
 		</div>
-		<XFeatured v-if="section === 'featured'" initialSection="featured" :interest="initialTab"/>
-		<XTopics v-else discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
+		<XTopics discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
 			<XTopics :subscriptions="false" :class="$style.topicSearch"/>
 		</XTopics>
 	</template>
@@ -97,6 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XFeatured from './explore.featured.vue';
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -112,7 +113,6 @@ import { useGlobalEvent } from '@/events.js';
 import frame from './library/library.module.scss';
 import feed from './community-feed.module.scss';
 import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
-import XFeatured from './explore.featured.vue';
 import XTopics from './explore.topics.vue';
 import XUsers from './explore.users.vue';
 import XRoles from './explore.roles.vue';
@@ -180,7 +180,7 @@ const extra = computed(() => [
 ]);
 
 watch(() => props.initialTab, key => {
-	if (key === 'channels' && router.currentRoute.value.path === '/explore') router.replace('/explore', { hash: 'topics' });
+	if (['channels', 'categories', 'featured'].includes(key ?? '') && router.currentRoute.value.path === '/explore') router.replace('/explore', { hash: 'topics' });
 }, { immediate: true });
 
 const section = computed(() => {
@@ -190,10 +190,10 @@ const section = computed(() => {
 	if (key === 'groups' && !people.value.some(t => t.key === key)) return 'users';
 	if (key === 'channels') return 'topics';
 	if (key === 'roles' || key === 'events' || key === 'topics' || key === 'week') return key;
-	return [...people.value, ...extra.value].find(t => t.key === key)?.key ?? 'featured';
+	return [...people.value, ...extra.value].find(t => t.key === key)?.key ?? 'topics';
 });
 const tab = computed({
-	get: () => section.value === 'subscriptions' || section.value === 'featured' ? 'topics' : people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
+	get: () => section.value === 'subscriptions' ? 'topics' : people.value.some(item => item.key === section.value) ? 'users' : section.value === 'week' ? 'hot' : section.value,
 	set: (value: string) => {
 		if (value === 'kuping') {
 			router.push('/works');
@@ -218,6 +218,10 @@ function reload() {
 	page.value?.scrollToTop();
 }
 
+function closeCreation(event: KeyboardEvent) {
+	if (!event.isComposing && event.keyCode !== 229) creating.value = false;
+}
+
 const writing = ref(false);
 const name = ref('');
 const tag = computed(() => topicName(name.value));
@@ -226,7 +230,7 @@ const similar = ref<string[]>([]);
 const checking = ref(false);
 const lookupFailed = ref(false);
 const retry = ref(0);
-watch(tab, () => {
+watch(section, () => {
 	personal.value = discussionPreferences().personalize;
 	creating.value = false;
 	showRule.value = false;
@@ -242,11 +246,17 @@ watch([creating, tag, retry], ([open, key], _, onCleanup) => {
 	checking.value = !!(open && key);
 	if (!open || !key) return;
 	const controller = new AbortController();
+	const timeout = window.setTimeout(() => {
+		controller.abort();
+		checking.value = false;
+		lookupFailed.value = true;
+	}, 10000);
 	const timer = window.setTimeout(async () => {
 		const [result, matches] = await Promise.all([
 			misskeyApi('hashtags/overview', { tag: key }, undefined, controller.signal).catch(() => null),
 			misskeyApi('hashtags/discover', { query: key }, undefined, controller.signal).catch(() => null),
 		]);
+		window.clearTimeout(timeout);
 		if (controller.signal.aborted) return;
 		checking.value = false;
 		lookupFailed.value = !result || !matches;
@@ -255,12 +265,13 @@ watch([creating, tag, retry], ([open, key], _, onCleanup) => {
 	}, 350);
 	onCleanup(() => {
 		window.clearTimeout(timer);
+		window.clearTimeout(timeout);
 		controller.abort();
 	});
 });
 
 async function write() {
-	if (!$i || !tag.value || writing.value) return;
+	if (!$i || !tag.value || writing.value || checking.value) return;
 	writing.value = true;
 	try {
 		await os.post(discussionPost(tag.value, $i.id));
@@ -419,7 +430,7 @@ definePage(() => ({
 	gap: 10px;
 	align-items: center;
 	justify-content: space-between;
-	a { min-width: 0; font-weight: 600; }
+	a, strong { min-width: 0; overflow-wrap: anywhere; }
 	button { flex: none; }
 }
 </style>

@@ -12,7 +12,8 @@ import { i18n } from '@/i18n.js';
 
 const { getUsers, getTrends } = vi.hoisted(() => ({ getUsers: vi.fn(), getTrends: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: getUsers, misskeyApiGet: getTrends }));
-vi.mock('@/router.js', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const route = ref({ route: { path: '/' }, props: new Map<string, string>() });
+vi.mock('@/router.js', () => ({ useRouter: () => ({ currentRef: route, push: vi.fn() }) }));
 vi.mock('@/i.js', () => ({ $i: { id: 'viewer', mutedWords: [], hardMutedWords: [] } }));
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: () => false }));
 vi.mock('@/composables/use-note-capture.js', () => ({ useNoteCapture: () => ({ subscribe: vi.fn() }) }));
@@ -131,6 +132,13 @@ describe('community home sidebar', () => {
 		expect(view.queryByText('test')).toBeNull();
 		await view.rerender({ roomsEnabled: false });
 		expect(view.queryByText('Drawing')).toBeNull();
+		route.value = { route: { path: '/explore' }, props: new Map([['initialTab', 'topics']]) };
+		await nextTick();
+		expect(view.queryByText('art')).toBeNull();
+		expect(view.getByText(i18n.ts._community.myTopics)).toBeTruthy();
+		route.value = { route: { path: '/' }, props: new Map() };
+		await nextTick();
+		expect(view.getByText('art')).toBeTruthy();
 		expect(getUsers.mock.calls.filter(([endpoint]) => endpoint === 'hashtags/discover')).toHaveLength(1);
 	});
 

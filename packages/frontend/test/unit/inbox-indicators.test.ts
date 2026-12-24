@@ -25,6 +25,15 @@ beforeEach(() => {
 });
 
 describe('inbox navigation indicators', () => {
+	test('announcements and inaccessible chat do not light the inbox', () => {
+		$i!.hasUnreadAnnouncement = true;
+		expect(unref(navbarItemDef.messages.indicated)).toBe(false);
+		$i!.policies.chatAvailability = 'unavailable';
+		$i!.hasUnreadChatMessages = true;
+		expect(unref(navbarItemDef.messages.indicated)).toBe(false);
+		$i!.hasUnreadAnnouncement = false;
+	});
+
 	test('notifications light the unified inbox and the optional notification shortcut', () => {
 		$i!.hasUnreadNotification = true;
 		expect(unref(navbarItemDef.notifications.indicated)).toBe(true);

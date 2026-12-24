@@ -128,6 +128,10 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/security',
 		active: ['security', 'email'].includes(menuSection.value),
 	}, {
+		icon: 'ti ti-checklist',
+		text: i18n.ts._discipline.title,
+		to: '/my/discipline',
+	}, {
 		icon: 'ti ti-lock',
 		text: i18n.ts.privacy,
 		to: '/settings/privacy',
@@ -186,7 +190,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: prefs.advanced,
 		to: '/settings/other',
 		active: ['other', 'plugin', 'connect', 'account-data', 'profiles'].includes(menuSection.value),
-	}, {
+	}, ...($i && (!instance.disableRegistration || $i.policies.canInvite) ? [{
+		icon: 'ti ti-user-plus',
+		text: i18n.ts._toolbox.inviteFriends,
+		to: '/invite',
+	}] : []), {
 		icon: 'ti ti-help-circle',
 		text: i18n.ts._communityGuide.help,
 		to: '/contact',

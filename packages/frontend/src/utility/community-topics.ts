@@ -50,3 +50,8 @@ export function topicBoards(rows: readonly TopicActivity[], hidden: readonly str
 	const fresh = visible.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
 	return { hot, active, fresh };
 }
+
+export function suggestedTopics(candidates: string[], hidden: readonly string[], subscribed: readonly string[], hot: readonly TopicActivity[]) {
+	const excluded = new Set([...hidden, ...subscribed, ...hot.map(row => row.tag)]);
+	return topicNames(candidates).filter(tag => !excluded.has(tag)).slice(0, 5);
+}

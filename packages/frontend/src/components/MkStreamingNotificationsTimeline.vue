@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tag="div"
 		>
 			<div v-for="(group, i) in displayedNotifications" :key="group.notification.id" v-observe-notification="group.sourceIds" :data-scroll-anchor="group.notification.id" :class="[$style.item, { [$style.unread]: !group.notification.isRead }]">
-				<div v-if="i > 0 && isSeparatorNeeded(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)" :class="$style.date">
+				<div v-if="!inbox && i > 0 && isSeparatorNeeded(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)" :class="$style.date">
 					<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.prevText }}</span>
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 					<span>{{ getSeparatorInfo(displayedNotifications[i -1].notification.createdAt, group.notification.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { shallowRef, onUnmounted, onMounted, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
+import { shallowRef, onUnmounted, onMounted, onActivated, onDeactivated, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { notificationTypes } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -121,7 +121,10 @@ const visibleIds = new Map<Element, string[]>();
 const intersecting = new Set<Element>();
 let readTimer: number | null = null;
 let marking = false;
+let active = true;
+let failures = 0;
 let readGeneration = 0;
+let receiptVersion = 0;
 
 function markAllRead() {
 	readGeneration++;
@@ -130,7 +133,7 @@ function markAllRead() {
 
 const observer = new IntersectionObserver(entries => {
 	for (const entry of entries) {
-		if (entry.isIntersecting && visibleIds.has(entry.target)) {
+		if (entry.isIntersecting && (entry.intersectionRatio ?? 1) >= 0.1 && visibleIds.has(entry.target)) {
 			intersecting.add(entry.target);
 		} else {
 			intersecting.delete(entry.target);
@@ -156,31 +159,33 @@ const vObserveNotification: ObjectDirective<Element, string[]> = {
 	},
 };
 
-function scheduleRead() {
-	if (props.previewOnly || readTimer != null || marking || window.document.hidden) return;
-	readTimer = window.setTimeout(() => { readTimer = null; void markVisibleRead(); }, 200);
+function scheduleRead(delay = 350) {
+	if (!active || props.previewOnly || readTimer != null || marking || window.document.hidden) return;
+	readTimer = window.setTimeout(() => { readTimer = null; void markVisibleRead(); }, delay);
 }
 
 async function markVisibleRead() {
-	if (props.previewOnly || window.document.hidden || marking) return;
+	if (!active || props.previewOnly || window.document.hidden || marking) return;
 	const visible = new Set([...intersecting].flatMap(el => visibleIds.get(el) ?? []));
 	const unread = paginator.items.value.filter(item => visible.has(item.id) && !item.isRead);
-	const ids = unread.slice(0, 100).map(item => item.id);
+	const ids = [...new Set(unread.map(item => item.id))].slice(0, 100);
 	if (!ids.length) return;
 	marking = true;
 	const generation = readGeneration;
+	const version = receiptVersion;
 	try {
 		const { unreadCount } = await misskeyApi('notifications/read', { notificationIds: ids });
 		if (generation !== readGeneration) return;
-		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
+		failures = 0;
+		if (version === receiptVersion) updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
 		guideVisible(unread.slice(0, 100));
 	} catch {
-		return; // A later visibility change can retry.
+		failures++;
 	} finally {
 		marking = false;
 	}
-	if (intersecting.size > 0) scheduleRead();
+	if (intersecting.size > 0 && failures <= 3) scheduleRead(failures ? 1500 * 2 ** (failures - 1) : 350);
 }
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -248,7 +253,7 @@ watch(visibility, () => {
 function onNotification(notification: Misskey.entities.Notification) {
 	const isMuted = props.excludeTypes ? props.excludeTypes.includes(notification.type as typeof notificationTypes[number]) : false;
 
-	if (!isMuted) {
+	if (!isMuted && !paginator.items.value.some(item => item.id === notification.id)) {
 		if (isTop() && !isPausingUpdate) {
 			paginator.prepend(notification);
 		} else {
@@ -263,7 +268,19 @@ function reload() {
 
 let connection: Misskey.IChannelConnection<Misskey.Channels['main']> | null = null;
 
+function resumeRead() {
+	failures = 0;
+	scheduleRead();
+}
+
+onDeactivated(() => { active = false; });
+onActivated(() => {
+	active = true;
+	resumeRead();
+});
+
 onMounted(() => {
+	window.addEventListener('online', resumeRead);
 	paginator.init();
 
 	if (paginator.computedParams) {
@@ -278,6 +295,7 @@ onMounted(() => {
 	}
 	connection.on('notificationFlushed', reload);
 	connection.on('notificationsRead', ({ notificationIds, unreadCount }) => {
+		receiptVersion++;
 		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 		for (const item of paginator.items.value) if (notificationIds.includes(item.id)) item.isRead = true;
 	});
@@ -288,6 +306,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	active = false;
+	readGeneration++;
+	window.removeEventListener('online', resumeRead);
 	observer.disconnect();
 	visibleIds.clear();
 	intersecting.clear();

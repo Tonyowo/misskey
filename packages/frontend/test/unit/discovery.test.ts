@@ -9,6 +9,7 @@ import { defineComponent, h, ref } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 
+vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async () => ({})), misskeyApiGet: vi.fn(async () => []) }));
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
 const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false }));
 vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice', policies: { chatAvailability: 'available' } }; } }));
@@ -81,21 +82,20 @@ test('old channel links open topics and keep groups separate', async () => {
 	expect(guest.getByTestId('users')).toBeTruthy();
 });
 
-test('opens the interest directory from topics', async () => {
-	const view = open('topics');
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interestTab }));
-	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'categories' });
-	await view.rerender({ initialTab: 'categories' });
-	expect(view.getByTestId('featured')).toBeTruthy();
+test.each(['categories', 'featured'])('routes old %s links to discovery without a category tab', key => {
+	const view = open(key);
+	expect(view.queryByRole('button', { name: i18n.ts._community.interestTab })).toBeNull();
+	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'topics' });
+	expect(view.getByTestId('topics')).toBeTruthy();
 });
 
-test('desktop discovery keeps filters in the header without a duplicate title row', async () => {
+test('desktop keeps recommendations and ranking help without a duplicate title row', async () => {
 	const view = open('hot', true);
 	expect(view.queryByTestId('discovery-tabs')).toBeNull();
-	await fireEvent.click(view.getByText(i18n.ts._communityGrowth.weekRange));
-	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'week' });
+	expect(view.getByTestId('featured')).toBeTruthy();
+	expect(view.queryByText(i18n.ts._communityGrowth.weekRange)).toBeNull();
 	await view.rerender({ initialTab: 'week' });
-	expect(view.getByText(i18n.ts._communityGrowth.weekRange).getAttribute('aria-pressed')).toBe('true');
+	expect(view.getByTestId('featured')).toBeTruthy();
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.rankingRule }));
 	expect(view.getByText(i18n.ts._communityGrowth.rank)).toBeTruthy();
 	await view.rerender({ initialTab: 'topics' });
@@ -109,5 +109,5 @@ test('mobile keeps the primary navigation above the active controls', async () =
 	expect(view.getByTestId('discovery-tabs')).toBeTruthy();
 	await view.rerender({ initialTab: 'topics' });
 	expect(view.getByTestId('discovery-tabs')).toBeTruthy();
-	expect(view.getByText(i18n.ts._community.boardBrowse)).toBeTruthy();
+	expect(view.getByText(i18n.ts._community.findTopics)).toBeTruthy();
 });

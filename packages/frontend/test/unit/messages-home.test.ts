@@ -63,6 +63,7 @@ describe('message destination', () => {
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
 		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.mentions }));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes').getAttribute('data-visibility')).toBe('specified');
 		expect(view.queryByTestId('activity')).toBeNull();
@@ -82,6 +83,7 @@ describe('message destination', () => {
 		expect(view.getByTestId('activity').getAttribute('data-excluded')).not.toContain('app');
 		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.mentions }));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.direct }));
 		expect(view.getByTestId('private-notes')).toBeTruthy();
 		expect(view.queryByTestId('conversations')).toBeNull();
@@ -165,4 +167,17 @@ describe('message destination', () => {
 		expect(updateCurrentAccount).toHaveBeenCalledWith({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 		expect(emitChatHomeInvalidated).not.toHaveBeenCalled();
 	});
+});
+
+test('security and achievements are distinct from interaction activity', async () => {
+	const view = render(ChatHome, { ...options, props: { tab: 'notifications' } });
+	const excludes = () => view.getByTestId('activity').getAttribute('data-excluded')?.split(',');
+	await fireEvent.click(view.getByText(i18n.ts.security));
+	expect(excludes()).not.toContain('login');
+	expect(excludes()).not.toContain('createToken');
+	expect(excludes()).toContain('achievementEarned');
+	await fireEvent.click(view.getByText(i18n.ts.achievements));
+	expect(excludes()).not.toContain('achievementEarned');
+	expect(excludes()).toContain('login');
+	expect(excludes()).toContain('reaction');
 });

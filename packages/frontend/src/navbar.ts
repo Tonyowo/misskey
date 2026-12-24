@@ -29,7 +29,7 @@ export const navbarItemDef = reactive<{
 	messages: {
 		title: i18n.ts._community.messages, icon: 'ti ti-messages', to: '/my/messages',
 		show: computed(() => $i != null),
-		indicated: computed(() => Boolean($i?.hasUnreadChatMessages || $i?.hasUnreadNotification || $i?.hasUnreadAnnouncement)),
+		indicated: computed(() => Boolean($i?.hasUnreadNotification || ($i?.policies.chatAvailability !== 'unavailable' && $i?.hasUnreadChatMessages))),
 	},
 	publish: { title: i18n.ts._community.publish, icon: 'ti ti-pencil', action: () => { os.post(); } },
 	profile: {

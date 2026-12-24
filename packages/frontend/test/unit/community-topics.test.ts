@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { cleanup, render, waitFor } from '@testing-library/vue';
-import { topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -20,6 +20,12 @@ afterEach(() => {
 });
 
 describe('topic discovery', () => {
+	test('normalizes suggestions and fills five slots after removing hidden, subscribed and trending topics', () => {
+		const hot = [{ tag: '摄影', authors: 3, posts: 6, latest: 1, created: null, participated: false }];
+		expect(suggestedTopics(['＃摄影', 'A', '音乐', '游戏', '#游戏', '映画', '猫', '鸟', '海', '山'], ['a'], ['音乐'], hot))
+			.toEqual(['游戏', '映画', '猫', '鸟', '海']);
+	});
+
 	test('accepts Chinese hashtag pairs, normalizes full-width forms and deduplicates', () => {
 		expect(topicNames([' ＃周末读书会＃ ', '#周末读书会', 'Ｍisskey', 'MISSKEY', '100％开心', null])).toEqual(['周末读书会', 'misskey', '100%开心']);
 		expect(topicPath('100%开心')).toBe('/tags/100%25%E5%BC%80%E5%BF%83');

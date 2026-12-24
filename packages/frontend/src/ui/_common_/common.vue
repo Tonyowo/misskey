@@ -117,6 +117,7 @@ import { activeToast, dismissToast, visibleModals } from '@/utility/feedback.js'
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import { swInject } from './sw-inject.js';
+import { notificationKey, recentEventIds } from '@/utility/notification-groups.js';
 import XNotification from './notification.vue';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
@@ -141,9 +142,11 @@ const dev = _DEV_;
 const feedbackPaused = computed(() => visibleModals.value > 0 || !!drawerMenuShowing.value || !!widgetsShowing.value);
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
+const firstAlert = recentEventIds();
+
 function onNotification(notification: Misskey.entities.Notification) {
 	// Achievements remain available in the notification history without interrupting the current task.
-	if (notification.type === 'achievementEarned') return;
+	if (notification.type === 'achievementEarned' || notification.isRead || !firstAlert(notificationKey(notification))) return;
 	if (window.document.visibilityState === 'visible' && !activeToast.value && !feedbackPaused.value) {
 		// A transient toast must not mark the entire notification history as read.
 		notifications.value = [notification];

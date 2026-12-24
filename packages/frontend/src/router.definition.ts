@@ -616,7 +616,7 @@ export const ROUTE_DEF = [{
 		? route : { ...route, component: page(() => import('@/pages/not-found.vue')) }),
 }, {
 	path: '/my',
-	component: page(() => import('@/pages/my.vue')),
+	redirect: () => $i ? `/@${$i.username}` : '/',
 	loginRequired: true,
 }, {
 	path: '/my/discipline',

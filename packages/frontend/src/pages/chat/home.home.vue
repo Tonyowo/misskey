@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</label>
 	</section>
 
-	<div v-if="!searchMode" :class="$style.filters" role="toolbar" :aria-label="i18n.ts.filter">
+	<div v-if="!searchMode" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 		<button
 			v-for="item in filterItems"
 			:key="item.value"
@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-pressed="currentFilter === item.value"
 			@click="currentFilter = item.value"
 		>
-			<span>{{ item.label }}</span><span v-if="item.value === 'unread' && historyStats.unread" :class="$style.count">{{ historyStats.unread }}</span>
+			<span>{{ item.label }}</span>
 		</button>
 	</div>
 
@@ -126,12 +126,6 @@ const searchFailed = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
 const groupSearchResults = ref<Misskey.entities.ChatRoom[]>([]);
 const currentFilter = ref<ChatConversationFilter>(props.filter);
-const historyStats = ref<ChatHistoryStats>({
-	all: 0,
-	unread: 0,
-	direct: 0,
-	group: 0,
-});
 const searchMode = computed(() => searchQuery.value.trim().length > 0);
 const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 	value: 'all',
@@ -255,7 +249,6 @@ function triggerImmediateSearch() {
 }
 
 function onHistoryStats(stats: ChatHistoryStats) {
-	historyStats.value = stats;
 	emit('unread', stats.unread);
 }
 
@@ -346,9 +339,9 @@ watch(searchQuery, (value) => {
 }
 
 .filterChip {
-	flex: none;
+	flex: 1 0 auto;
 	min-height: 44px;
-	padding-inline: 12px;
+	padding-inline: 6px;
 	border-radius: 999px;
 	font-size: .92em;
 	border-block: 6px solid transparent;
@@ -360,8 +353,6 @@ watch(searchQuery, (value) => {
 	color: var(--MI_THEME-accent);
 	font-weight: 600;
 }
-
-.count { margin-left: 4px; }
 
 .searchSectionHeader {
 	display: flex;

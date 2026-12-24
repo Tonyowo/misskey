@@ -9,7 +9,7 @@ import { getDesktopNavigationItems, navigationSection } from '@/utility/desktop-
 describe('desktop community navigation', () => {
 	test('compact mode shows the same destinations for legacy and community accounts', () => {
 		const menu = Object.freeze(['notifications', 'drive', 'channels']);
-		expect(getDesktopNavigationItems(menu, true)).toEqual(['hot', 'topics', 'kuping', '-', 'messages', 'favorites', 'profile']);
+		expect(getDesktopNavigationItems(menu, true)).toEqual(['hot', 'topics', 'kuping', '-', 'messages', 'profile']);
 		expect(getDesktopNavigationItems(menu, false)).toEqual(['notifications', 'drive']);
 		expect(menu).toContain('channels');
 	});
@@ -49,7 +49,8 @@ test('navigation follows details without double-selecting parent and pinned item
 		expect(navigationSection('/explore', menu, false, false, tab)).toBe('topics');
 	}
 	expect(section('/tags/:tag')).toBe('topics');
-	expect(section('/my/favorites')).toBe('favorites');
+	expect(section('/my/favorites')).toBe('profile');
+	expect(section('/my/favorites', ['favorites'])).toBe('favorites');
 	expect(section('/announcements')).toBe('messages');
 	expect(section('/works/library')).toBe('kuping');
 	expect(section('/my/notifications')).toBe('messages');

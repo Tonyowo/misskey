@@ -21,7 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="card.portrait"><MkAvatar :class="card.avatar" :user="user" indicator/></div>
 							<div :class="card.actions">
 								<button class="_button" :class="card.action" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-								<MkA v-if="$i?.id === user.id" to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
+								<template v-if="$i?.id === user.id">
+									<button v-if="mobile" class="_button" :class="card.action" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
+									<MkA to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
+								</template>
 								<template v-else>
 									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
@@ -48,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
 							</MkFukidashi>
 						</div>
-						<div v-if="iAmModerator" class="moderationNote">
+						<div v-if="iAmModerator && $i?.id !== user.id" class="moderationNote">
 							<MkTextarea v-if="editModerationNote || (moderationNote != null && moderationNote !== '')" v-model="moderationNote" manualSave @savingStateChange="(changed) => { isModerationNoteDirty = changed; }">
 								<template #label>{{ i18n.ts.moderationNote }}</template>
 								<template #caption>{{ i18n.ts.moderationNoteDescription }}</template>
@@ -97,6 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span>{{ i18n.ts._communityProfile.followers }}</span>
 							</MkA>
 						</div>
+						<MyShortcuts v-if="$i?.id === user.id" :user="user"/>
 					</div>
 				</div>
 
@@ -156,7 +160,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
+import { defineAsyncComponent, inject, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
+import MyShortcuts from '../my.vue';
 import card from '../profile-card.module.scss';
 import feed from '../community-feed.module.scss';
 import * as Misskey from 'misskey-js';
@@ -186,6 +191,7 @@ import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js
 import { confetti } from '@/utility/confetti.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { shareUrl } from '@/utility/share-url.js';
 import { useRouter } from '@/router.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import MkSparkle from '@/components/MkSparkle.vue';
@@ -234,6 +240,7 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const mobile = inject('communityMobileLayout', ref(false));
 
 const user = ref(props.user);
 const canChat = computed(() => $i && canWriteInDirectChat({

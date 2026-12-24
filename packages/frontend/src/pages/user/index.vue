@@ -6,8 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
 	<template #header>
-		<MkProfileHeader :title="i18n.ts._communityProfile.publicPage">
-			<button v-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
+		<MkProfileHeader :class="{ [$style.staff]: own && mobile && iAmModerator }" :title="own ? i18n.ts._community.myProfile : i18n.ts._communityProfile.publicPage">
+			<div v-if="own && mobile" :class="$style.actions">
+				<MkA v-if="iAmModerator" to="/admin" :aria-label="i18n.ts.controlPanel"><i class="ti ti-dashboard" aria-hidden="true"></i></MkA>
+				<MkA to="/settings" :aria-label="i18n.ts.settings"><i class="ti ti-settings" aria-hidden="true"></i></MkA>
+			</div>
+			<button v-else-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :timelineControls="timelineControls" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
@@ -58,7 +62,7 @@ import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import { $i } from '@/i.js';
+import { $i, iAmModerator } from '@/i.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 
 const XHome = defineAsyncComponent(() => import('./home.vue'));
@@ -93,9 +97,14 @@ const showSort = ref(false);
 const timelineControls = ref(false);
 const hasMedia = ref<boolean | null>(null);
 const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
+const mobile = inject('communityMobileLayout', ref(false));
+const own = computed(() => !!$i && user.value?.id === $i.id);
 const profileOwner = inject<ShallowRef<Misskey.entities.User | null> | null>('profileOwner', null);
 const active = ref(true);
-onActivated(() => { active.value = true; });
+onActivated(() => {
+	if (!active.value && own.value) void refreshUser().catch(() => undefined);
+	active.value = true;
+});
 onDeactivated(() => { active.value = false; });
 watchEffect(onCleanup => {
 	if (!profileOwner || router !== mainRouter || !active.value || !user.value) return;
@@ -234,7 +243,7 @@ const allTabs = computed(() => user.value ? [{
 }] : []);
 
 const headerTabs = computed(() => {
-	const localTabs = ['home', 'replies', 'files', 'gallery'];
+	const localTabs = ['home', 'replies', 'files'];
 	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
 		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
@@ -278,6 +287,25 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+div.staff {
+	grid-template-columns: 94px minmax(0, 1fr) 94px;
+	> button { width: 54px; }
+}
+
+.actions {
+	display: flex;
+	justify-content: center;
+
+	> a {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		font-size: 18px;
+		&:hover { color: var(--MI_THEME-accent); text-decoration: none; }
+	}
+}
+
 .local button {
 	flex: 1 0 auto;
 	padding-inline: clamp(4px, 1.5vw, 14px);

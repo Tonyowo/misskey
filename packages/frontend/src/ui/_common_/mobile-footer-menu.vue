@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
 		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
-			<i v-if="item.key === 'messages' && ($i?.hasUnreadChatMessages || $i?.hasUnreadNotification || $i?.hasUnreadAnnouncement)" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
+			<i v-if="item.key === 'messages' && navbarItemDef.messages.indicated" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
 		</span>
 		<span class="_nowrap" :class="$style.label">{{ item.label }}</span>
 	</button>

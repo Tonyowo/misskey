@@ -30,7 +30,7 @@ mainRouter.addListener('push', ctx => {
 	const state = {
 		fromApp: true,
 		...(fromConversationList(ctx.beforeFullPath, ctx.fullPath) ? { fromConversationList: true } : {}),
-		...(ctx.fullPath.startsWith('/settings/') && (ctx.beforeFullPath === '/my' || ctx.beforeFullPath.startsWith('/settings')) ? { fromSettingsEntry: true } : {}),
+		...(ctx.fullPath.startsWith('/settings/') && (ctx.beforeFullPath === '/my' || ($i && ctx.beforeFullPath.split(/[/?#]/u)[1] === `@${$i.username}`) || ctx.beforeFullPath.startsWith('/settings')) ? { fromSettingsEntry: true } : {}),
 	};
 	window.history.pushState(state, '', ctx.fullPath);
 });

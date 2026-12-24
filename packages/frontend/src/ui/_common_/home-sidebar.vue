@@ -6,7 +6,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
 	<XQuickSearch v-if="!embedded" :class="$style.search" :tags="trends.map(row => row.tag)"/>
-	<section v-if="!embedded && trends.length" class="_panel" :class="$style.panel">
+	<section v-if="!embedded && discovering" class="_panel" :class="$style.panel">
+		<header>
+			<i class="ti ti-hash" aria-hidden="true"></i>
+			<strong>{{ i18n.ts._community.myTopics }}</strong>
+			<MkA to="/explore#subscriptions">{{ i18n.ts.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		</header>
+		<MkLoading v-if="loading"/>
+		<MkError v-else-if="failed" @retry="refresh"/>
+		<small v-else-if="!topics.length">{{ i18n.ts._community.topicsHint }}</small>
+		<MkA v-for="tag in topics.slice(0, 5)" :key="tag" :to="topicPath(tag)" :class="$style.topic">
+			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
+	</section>
+	<section v-else-if="!embedded && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
@@ -69,6 +82,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { version } from '@@/js/config.js';
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
+import { useRouter } from '@/router.js';
 import { instance } from '@/instance.js';
 import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
 import { i18n } from '@/i18n.js';
@@ -126,7 +140,12 @@ watch(() => props.roomsEnabled, async (enabled, _, onCleanup) => {
 	} catch { /* Room suggestions are optional. */ }
 }, { immediate: true });
 
-const { topics, loading } = useTopicSubscriptions();
+const router = useRouter();
+const discovering = computed(() => {
+	const route = router.currentRef.value;
+	return route.route.path === '/explore' && route.props.get('initialTab') === 'topics';
+});
+const { topics, loading, failed, refresh } = useTopicSubscriptions();
 const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : topics.value);
 watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 </script>

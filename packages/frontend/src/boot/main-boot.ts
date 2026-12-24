@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { recentEventIds, unreadSignals } from '@/utility/notification-groups.js';
 import { createApp, defineAsyncComponent, markRaw, watch } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
@@ -315,18 +316,24 @@ export async function mainBoot() {
 				updateCurrentAccount(i);
 			});
 
-			main.on('notificationsRead', ({ unreadCount }) => {
+			const signals = unreadSignals();
+			main.on('notification', item => signals.delivered(item.id));
+			const firstMessage = recentEventIds();
+			main.on('notificationsRead', ({ notificationIds, unreadCount }) => {
+				signals.receipt(notificationIds);
 				updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
 			});
 
 			main.on('readAllNotifications', () => {
+				signals.receipt([]);
 				updateCurrentAccount({
 					hasUnreadNotification: false,
 					unreadNotificationsCount: 0,
 				});
 			});
 
-			main.on('unreadNotification', () => {
+			main.on('unreadNotification', notification => {
+				if (!signals.unread(notification.id)) return;
 				const unreadNotificationsCount = ($i?.unreadNotificationsCount ?? 0) + 1;
 				updateCurrentAccount({
 					hasUnreadNotification: true,
@@ -360,7 +367,8 @@ export async function mainBoot() {
 				scheduleChatRefresh();
 			});
 
-			main.on('newChatMessage', () => {
+			main.on('newChatMessage', message => {
+				if (!firstMessage(message.id)) return;
 				updateCurrentAccount({ hasUnreadChatMessages: true });
 				scheduleChatRefresh();
 				sound.playMisskeySfx('chatMessage');

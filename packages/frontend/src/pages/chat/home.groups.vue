@@ -685,8 +685,8 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 		min-height: 66px;
 		padding: 6px;
 		border-radius: 12px;
-		background: var(--MI_THEME-panel);
-		font-size: .85em;
+		background: var(--MI_THEME-bg);
+		font-size: .9em;
 		overflow-wrap: anywhere;
 		i { font-size: 20px; color: var(--MI_THEME-accent); }
 		&:hover, &[aria-expanded=true] { background: var(--MI_THEME-accentedBg); }
@@ -733,7 +733,8 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 }
 
 .filterChip {
-	padding: 8px 14px;
+	min-height: 40px;
+	padding: 6px 12px;
 	border-radius: 999px;
 	font-size: 0.9rem;
 	background: color-mix(in srgb, var(--MI_THEME-bg) 82%, var(--MI_THEME-panel) 18%);

@@ -16,7 +16,7 @@ import { mainRouter, useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import feed from '@/pages/community-feed.module.scss';
 
-const props = defineProps<{ title: string; parentPath?: '/settings'; fallback?: '/announcements' | '/channels' | '/explore' | '/my' | '/my/clips' }>();
+const props = defineProps<{ title: string; parentPath?: '/settings'; fallback?: '/announcements' | '/channels' | '/explore' | '/my' | '/my/clips' | '/works' }>();
 const router = useRouter();
 
 function goBack() {
