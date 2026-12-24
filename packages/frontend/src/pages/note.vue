@@ -46,7 +46,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkAvatar v-if="$i" :user="$i" :class="$style.avatar" :link="false"/>
 			<button class="_button _nowrap" :class="$style.placeholder" @click="post.reply()">{{ i18n.ts._community.writeComment }}</button>
 			<button class="_button" :aria-label="i18n.ts.emoji" @click="post.reply('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
-			<button class="_button" :aria-label="i18n.ts._community.comment" @click="post.reply()"><i class="ti ti-send" aria-hidden="true"></i></button>
 		</div>
 	</template>
 </PageWithHeader>

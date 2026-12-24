@@ -192,9 +192,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-repeat"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
 				</button>
-				<button v-else-if="!archived && !compact" :class="$style.footerButton" class="_button" :aria-label="i18n.ts._community.reposts" disabled>
-					<i class="ti ti-ban"></i>
-				</button>
 				<button
 					v-if="!archived"
 					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
@@ -233,8 +230,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-dots"></i>
 				</button>
 			</footer>
-			<MkA v-if="groupReplies && !visitorPreview && (discussion || appearNote.repliesCount > 0)" :class="$style.discussion" :to="discussion ? replyLocation(appearNote.id, discussion.latest) : '/notes/' + appearNote.id + '/replies'" @click.stop>
-				{{ discussion ? i18n.tsx._communityContent.newReplies({ count: discussion.count }) : i18n.ts._communityContent.discussion }}
+			<MkA v-if="groupReplies && !visitorPreview && discussion && !discussionLink" :class="$style.discussion" :to="replyLocation(appearNote.id, discussion.latest)" @click.stop>
+				{{ i18n.tsx._communityContent.newReplies({ count: discussion.count }) }}
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</div>
@@ -1385,7 +1382,7 @@ const keymap = {
 	.main {
 		display: block;
 		container-type: inline-size;
-	overflow-x: clip;
+		overflow-x: clip;
 	}
 	.main > .cardHeader { margin-bottom: 4px; }
 
@@ -1461,9 +1458,8 @@ const keymap = {
 	gap: 4px;
 	grid-column: 1 / -1;
 	min-height: 44px;
-	padding-inline: 12px;
-	border-radius: var(--MI-radius);
-	background: var(--MI_THEME-buttonBg);
+	width: fit-content;
+	color: var(--MI_THEME-accent);
 	font-size: .92em;
 }
 

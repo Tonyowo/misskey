@@ -39,6 +39,7 @@ vi.mock('@/composables/use-note.js', async () => {
 			isLong: ref(false),
 			displayText: ref(props.note.text),
 			previews: ref([]),
+			editorialTopics: ref([]),
 			previewReady: vi.fn(),
 			canRenote: true,
 			...actions,
@@ -87,6 +88,22 @@ afterEach(() => {
 });
 
 describe('comment actions', () => {
+	test('keeps the comment count without a second link unless new replies arrive', async () => {
+		const view = render(MkNote, { ...options, props: { note: comment(), groupReplies: true } });
+		expect(view.queryByText(i18n.ts._communityContent.discussion)).toBeNull();
+		const button = view.getByRole('button', { name: i18n.ts._community.comment });
+		expect(button.textContent).toContain('1');
+		await fireEvent.click(button);
+		expect(actions.reply).toHaveBeenCalledOnce();
+
+		await view.rerender({ discussion: { count: 2, latest: 'latest' } });
+		const label = i18n.tsx._communityContent.newReplies({ count: 2 });
+		expect(view.getByText(label).getAttribute('to')).toContain('comment=latest');
+		await view.rerender({ discussionLink: '/notes/comment/replies' });
+		expect(view.queryByText(label)).toBeNull();
+		expect(view.getByText(i18n.ts._communityLayout.openReplies)).toBeTruthy();
+	});
+
 	test('opens the parent discussion at the selected reply from an interaction card', async () => {
 		const view = render(MkNote, { ...options, props: { note: comment(), locateReply: true } });
 		await fireEvent.click(view.getByText('comment body'));

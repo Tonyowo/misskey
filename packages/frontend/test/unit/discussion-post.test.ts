@@ -4,7 +4,7 @@
  */
 
 import { expect, test, vi } from 'vitest';
-import { discussionLabel, discussionPost } from '@/utility/discussion-post.js';
+import { discussionLabel, discussionPost, pastedNoteId } from '@/utility/discussion-post.js';
 import { appendTopics } from '@/utility/community-content.js';
 
 vi.mock('@/i18n.js', () => ({
@@ -33,4 +33,15 @@ test('regular topics and character discussions do not pick up an episode warning
 	expect(character.initialCw).toBeUndefined();
 	expect(discussionLabel('夏天_小满')).toBe('夏天_小满');
 	expect(discussionLabel('夏天_ep0')).toBe('夏天_ep0');
+});
+
+test('quotes only the note ID from a single local discussion URL', () => {
+	const site = 'https://example.test';
+	const post = site + '/notes/abc123';
+	for (const suffix of ['', '/', '?a=b', '#anchor', '/replies?comment=child', '/renotes', '/reactions/']) {
+		expect(pastedNoteId(post + suffix, site)).toBe('abc123');
+	}
+	for (const text of [site + '/notes/', post + '/bad', post + ' hello', post + '?id=1 cover', post + '\n' + post, 'https://other.test/notes/abc123']) {
+		expect(pastedNoteId(text, site)).toBeUndefined();
+	}
 });

@@ -22,7 +22,7 @@ vi.mock('@/navbar.js', async () => {
 	const { reactive, computed } = await import('vue');
 	const { $i } = await import('@/i.js');
 	return { navbarItemDef: reactive({
-		messages: { indicated: computed(() => $i!.hasUnreadChatMessages) },
+		messages: { indicated: computed(() => $i!.hasUnreadNotification || $i!.hasUnreadChatMessages) },
 		chat: { indicated: computed(() => $i!.hasUnreadChatMessages) },
 	}) };
 });

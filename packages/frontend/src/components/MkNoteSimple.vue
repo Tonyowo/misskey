@@ -7,14 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div
 	v-if="note && !note.deletedAt && !note.isHidden"
 	data-preview-scope
-	:class="[$style.root, quote && $style.quote]"
+	:class="[$style.root, quote && $style.quote, replyPreview && $style.preview]"
 	:role="quote ? 'link' : undefined"
 	:tabindex="quote ? 0 : undefined"
 	:aria-label="quote ? i18n.ts._communityViewing.detail : undefined"
 	@click="onClick"
 	@keydown.enter.self="openOriginal"
 >
-	<MkAvatar :class="[$style.avatar, !quote && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="note.user" link preview/>
+	<MkAvatar :class="[$style.avatar, !quote && !replyPreview && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="note.user" link preview/>
 	<div :class="$style.main">
 		<MkNoteHeader :class="$style.header" :note="note" :mini="true"/>
 		<div :class="$style.content">
@@ -120,7 +120,7 @@ watch(() => [note.value?.id, note.value?.cw, note.value?.updatedAt, note.value?.
 	filesOpen.value = false;
 });
 
-if (props.quote || liveNote) {
+if (props.quote || props.replyPreview || liveNote) {
 	useGlobalEvent('noteDeleted', id => {
 		if (id === note.value?.id) deleted.value = true;
 	});
@@ -208,6 +208,11 @@ if (liveNote) {
 		width: 48px;
 		height: 48px;
 	}
+}
+
+.root.preview {
+	.avatar { width: 30px; height: 30px; }
+	.header { margin-bottom: 5px; }
 }
 
 .root.quote {

@@ -18,3 +18,9 @@ export function discussionPost(tag: string, accountId: string, parent?: string, 
 		localDraftKey: `topic:${encodeURIComponent(tag)}:${accountId}`,
 	};
 }
+
+// A discussion link points to the original note, even when it locates a reply.
+export function pastedNoteId(text: string, site: string): string | undefined {
+	if (!text.startsWith(site + '/notes/') || /\s/u.test(text)) return;
+	return /^\/notes\/([a-zA-Z0-9_-]{1,64})(?:\/(?:replies|renotes|reactions))?\/?(?:[?#].*)?$/u.exec(text.slice(site.length))?.[1];
+}

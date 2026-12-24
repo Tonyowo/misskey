@@ -158,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
 					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
 						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
-						<p v-if="commentCount > 0" :class="$style.footerButtonCount">{{ commentCount > 999 ? '999+' : number(commentCount) }}</p>
+						<p v-if="!standalone && commentCount > 0" :class="$style.footerButtonCount">{{ commentCount > 999 ? '999+' : number(commentCount) }}</p>
 					</button>
 					<button
 						v-if="!archived && canRenote"
@@ -168,10 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:aria-label="i18n.ts._community.reposts" @click="renote()"
 					>
 						<i class="ti ti-repeat"></i><span :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
-						<p v-if="repostCount > 0" :class="$style.footerButtonCount">{{ repostCount > 999 ? '999+' : number(repostCount) }}</p>
-					</button>
-					<button v-else-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.reposts" disabled>
-						<i class="ti ti-ban"></i>
+						<p v-if="!standalone && repostCount > 0" :class="$style.footerButtonCount">{{ repostCount > 999 ? '999+' : number(repostCount) }}</p>
 					</button>
 					<button
 						v-if="!archived"
@@ -187,7 +184,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
 							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
-							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+							<span v-if="likeCount > 0 && (!standalone || likeCount !== $appearNote.reactionCount)" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
 						</template>
 					</button>
 					<button
@@ -212,17 +209,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</article>
 		<p v-if="hasCw && !showContent && appearNote.tags?.some(tag => parseEpisode(tag))" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
 		<template v-else>
-			<div :class="$style.tabs">
+			<div ref="interactionBar" :class="$style.tabs">
 				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
 				<button class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
 				<button class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}<span v-if="$appearNote.reactionCount > 0" :class="$style.tabCount">{{ number($appearNote.reactionCount) }}</span></button>
+				<div v-if="tab === 'replies' && showFilters" :class="$style.commentFilters">
+					<label :class="$style.sort">
+						<select v-model="commentOrder" :aria-label="i18n.ts.sort" @keydown.stop>
+							<option v-for="order in commentOrders" :key="order" :value="order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</option>
+						</select>
+						<i class="ti ti-chevron-down" aria-hidden="true"></i>
+					</label>
+					<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
+				</div>
 			</div>
 			<div>
 				<div v-if="tab === 'replies'">
-					<div ref="commentFilters" :class="$style.commentFilters" @click="loadComments = true">
-						<button v-for="order in commentOrders" :key="order" class="_button" :aria-pressed="commentOrder === order" @click="commentOrder = order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</button>
-						<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
-					</div>
 					<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
 					<section v-if="commentId && !authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
 						<div :class="$style.context">
@@ -462,9 +464,9 @@ const reactionsPaginator = computed(() => markRaw(new Paginator('notes/reactions
 	params: { noteId: appearNote.id, type: reactionTabType.value },
 })));
 
-const commentFilters = useTemplateRef('commentFilters');
+const interactionBar = useTemplateRef('interactionBar');
 const loadComments = ref(!props.visitorPage || !!props.commentId || !!props.resumeReplyId || typeof IntersectionObserver === 'undefined');
-watch(commentFilters, (element, _, cleanup) => {
+watch(interactionBar, (element, _, cleanup) => {
 	if (!element || loadComments.value) return;
 	const observer = new IntersectionObserver(entries => {
 		if (entries.some(entry => entry.isIntersecting)) {
@@ -480,6 +482,7 @@ const commentOrders = ['newest', 'hot', 'oldest'] as const;
 const commentOrder = ref<typeof commentOrders[number]>('newest');
 // In the author's view the thread is rooted at the post itself.
 const authorOnly = ref(!!props.resumeReplyId && !props.commentId);
+const showFilters = computed(() => commentCount.value > 0 || authorOnly.value || commentOrder.value !== 'newest');
 const targetEl = useTemplateRef('targetEl');
 const located = ref<Misskey.entities.Note | null>();
 const targetError = ref(false);
@@ -838,7 +841,7 @@ const keymap = {
 
 .hotHint {
 	display: block;
-	padding: 0 16px 10px;
+	padding: 10px 16px 0;
 	opacity: .8;
 }
 
@@ -877,27 +880,46 @@ const keymap = {
 }
 
 .commentFilters {
-	flex-wrap: wrap;
 	display: flex;
-	padding: 10px 12px 0;
-	gap: 4px;
-	font-size: 0.9em;
+	align-items: center;
+	gap: 6px;
+	margin-inline-start: auto;
+	padding-inline: 8px;
+	font-size: .9em;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 
-	button {
-		min-width: 44px;
+	button, select {
 		min-height: 44px;
-		padding: 8px 12px;
+		padding-inline: 10px;
 		border-radius: 22px;
+		white-space: nowrap;
+	}
 
-		&:last-child {
-			margin-inline-start: auto;
-		}
+	button[aria-pressed="true"] {
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+	}
+}
 
-		&[aria-pressed="true"] {
-			background: color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
-			color: var(--MI_THEME-accent);
-			font-weight: bold;
-		}
+.sort {
+	position: relative;
+	select {
+		appearance: none;
+		border: 0;
+		color: inherit;
+		background: transparent;
+		cursor: pointer;
+		padding-inline-end: 26px;
+		font: inherit;
+	}
+	option { background: var(--MI_THEME-panel); }
+	i {
+		position: absolute;
+		inset-inline-end: 8px;
+		top: 50%;
+		transform: translateY(-50%);
+		pointer-events: none;
 	}
 }
 
@@ -925,6 +947,8 @@ const keymap = {
 }
 
 .tabs {
+	flex-wrap: wrap;
+	align-items: center;
 	border-top: solid 0.5px var(--MI_THEME-divider);
 	border-bottom: solid 0.5px var(--MI_THEME-divider);
 	display: flex;
@@ -1137,15 +1161,11 @@ const keymap = {
 			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
 		}
 	}
-	.commentFilters {
-		padding: calc(var(--inset) - 6px) var(--inset) 0;
-		button {
-			background: var(--MI_THEME-bg);
-			&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); }
-			border-block: 5px solid var(--MI_THEME-panel);
-			min-width: 52px;
-			padding-inline: 12px;
-			background-clip: padding-box;
+	@container (max-width: 490px) {
+		.commentFilters {
+			flex-basis: 100%;
+			justify-content: space-between;
+			padding: 0;
 		}
 	}
 
@@ -1158,7 +1178,6 @@ const keymap = {
 		.gallery { margin-top: 9px; }
 		.tab { min-height: 54px; padding-inline: 12px; }
 		.footerButton { font-size: 1rem; }
-		.commentFilters button { min-width: 46px; padding-inline: 10px; }
 	}
 }
 </style>

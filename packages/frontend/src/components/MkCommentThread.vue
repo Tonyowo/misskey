@@ -423,7 +423,7 @@ async function loadReplies(open = true) {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	margin-inline: calc(var(--inset, 16px) + var(--reply-indent)) var(--inset, 16px);
+	margin-inline: calc(var(--inset, 16px) + var(--comment-avatar, 36px) + var(--comment-gap, 12px)) var(--inset, 16px);
 	gap: 0 16px;
 
 	> .loadReplies { margin-inline-start: 0; }
