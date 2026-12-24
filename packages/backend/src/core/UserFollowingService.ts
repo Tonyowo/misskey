@@ -630,15 +630,19 @@ export class UserFollowingService implements OnModuleInit {
 	 */
 	@bindThis
 	public async rejectFollowRequest(user: Local, follower: Both): Promise<void> {
+		if (this.meta.federation === 'none' && follower.host != null) return;
+		const request = await this.followRequestsRepository.findOneBy({ followeeId: user.id, followerId: follower.id });
+		// A concurrent approval or withdrawal must not trigger an unfollow or reject a new request.
+		if (!request || !(await this.followRequestsRepository.delete(request.id)).affected) return;
+
 		if (this.userEntityService.isRemoteUser(follower)) {
-			this.deliverReject(user, follower);
-		}
-
-		await this.removeFollowRequest(user, follower);
-
-		if (this.userEntityService.isLocalUser(follower)) {
+			this.sendReject(user, follower, request.requestId ?? undefined);
+		} else if (this.userEntityService.isLocalUser(follower)) {
 			this.publishUnfollow(user, follower);
 		}
+		this.userEntityService.pack(user.id, user, {
+			schema: 'MeDetailed',
+		}).then(packed => this.globalEventService.publishMainStream(user.id, 'meUpdated', packed)).catch(err => logger.error(err));
 	}
 
 	/**
@@ -721,7 +725,10 @@ export class UserFollowingService implements OnModuleInit {
 			}),
 		]);
 
-		const followActivityId = request?.requestId ?? following?.requestId ?? undefined;
+		this.sendReject(followee, follower, request?.requestId ?? following?.requestId ?? undefined);
+	}
+
+	private sendReject(followee: Local, follower: Remote, followActivityId?: string): void {
 		const content = this.apRendererService.addContext(this.apRendererService.renderReject(this.apRendererService.renderFollow(follower, followee, followActivityId), followee));
 		this.queueService.deliver(followee, content, follower.inbox, false);
 	}

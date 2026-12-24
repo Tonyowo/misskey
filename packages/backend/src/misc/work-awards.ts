@@ -37,7 +37,7 @@ export function awardWindow(now: number, year = new Date(now + beijing).getUTCFu
 	const end = Date.UTC(year, 11, 25) - beijing;
 	const reveal = Date.UTC(year, 11, 31) - beijing;
 	const phase = now < vote ? 'nomination' : now < end ? 'vote' : now < reveal ? 'count' : 'result';
-	return { year, phase, start: new Date(start), end: new Date(end) } as const;
+	return { year, phase, cancelled: year === 2026, start: new Date(start), end: new Date(end) } as const;
 }
 
 // Every work reaching the threshold qualifies. A late entry cannot displace an earlier one.

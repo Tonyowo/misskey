@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="term" class="_button" data-suggestion :class="$style.row" @click="submit(term)">
 			<i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ term }}</strong>
 		</button>
-		<template v-if="!term || recent.length">
+		<template v-if="recent.length || (!term && failed)">
 			<header>
 				<strong>{{ labels.recent }}</strong>
 				<button v-if="!term && recent.length" class="_textButton" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
@@ -29,11 +29,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button" :class="$style.remove" :aria-label="i18n.ts.remove + ' ' + word" @click="forget(word)"><i class="ti ti-x" aria-hidden="true"></i></button>
 			</div>
 		</template>
+		<component :is="mobile ? 'button' : MkA" v-for="work in works" :key="'work-' + work.id" data-suggestion :class="$style.row" class="_button" :to="mobile ? undefined : '/works/' + work.id" @click="select('/works/' + work.id)">
+			<XCover :work="work" :class="$style.poster"/>
+			<span class="_nowrap"><strong :class="$style.name" class="_nowrap">{{ work.title }}</strong><small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}</small></span>
+		</component>
 		<component :is="mobile ? 'button' : MkA" v-for="user in users" :key="user.id" data-suggestion :class="$style.row" class="_button" :to="mobile ? undefined : userPage(user)" @click="select(userPage(user))">
 			<MkAvatar :user="user" :link="false" :class="$style.avatar"/>
 			<span class="_nowrap"><strong class="_nowrap" :class="$style.name"><MkUserName :user="user"/></strong><MkAcct :user="user" class="_nowrap"/></span>
 		</component>
-		<header v-if="!term && topics.length"><strong>{{ labels.popular }}</strong></header>
+		<header v-if="!term && topics.length"><strong>{{ labels.trending }}</strong></header>
 		<component :is="mobile ? 'button' : MkA" v-for="tag in topics" :key="tag" class="_button" :to="mobile ? undefined : topicPath(tag)" data-suggestion :class="$style.row" @click="select(topicPath(tag))">
 			<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ tag }}</span>
 		</component>
@@ -43,22 +47,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { entities } from 'misskey-js';
+import { computed, onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import XCover from '@/pages/kuping-cover.vue';
+import { catalogueName } from '@/utility/interest-directory.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
-import { usersSearchAvailable } from '@/utility/check-permissions.js';
+import { useSearchSuggestions } from '@/composables/use-search-suggestions.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { viewportBounds } from '@/pages/chat/mobile-layout.js';
 import { miLocalStorage } from '@/local-storage.js';
 import MkA from '@/components/global/MkA.vue';
 import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { quickSearchTopics, stageSearch } from '@/utility/search-session.js';
+import { matchingHistory, quickSearchTopics, stageSearch } from '@/utility/search-session.js';
 
 const props = defineProps<{ tags: string[]; mobile?: boolean }>();
 const emit = defineEmits<{ cancel: []; navigate: [path: string] }>();
@@ -72,10 +77,10 @@ const field = useTemplateRef('field');
 const input = ref('');
 const open = ref(false);
 const term = computed(() => normalizeQuery(input.value));
-const users = shallowRef<entities.UserLite[]>([]);
-const recent = computed(() => enabled.value && !failed.value ? items.value.map(item => item.value)
-	.filter(word => word.toLowerCase().includes(term.value.toLowerCase())).slice(0, 5) : []);
-const topics = computed(() => (props.mobile ? mobileTags.value : props.tags).filter(tag => tag.toLowerCase().includes(term.value.replace(/^#/u, '').toLowerCase())).slice(0, 3));
+const recent = computed(() => enabled.value && !failed.value ? matchingHistory(items.value, term.value) : []);
+const trends = () => props.mobile ? mobileTags.value : props.tags;
+const { users, works, topics: matched } = useSearchSuggestions(() => open.value ? term.value : '', () => 'all', trends);
+const topics = computed(() => term.value ? matched.value : trends().slice(0, 3));
 
 onMounted(() => {
 	if (!props.mobile) return;
@@ -168,24 +173,6 @@ function submit(word: string) {
 	close();
 }
 
-watch([open, term, usersSearchAvailable], ([visible, value, allowed], _, onCleanup) => {
-	users.value = [];
-	const query = value.replace(/^@/u, '');
-	if (!visible || !allowed || !query || value.startsWith('#') || query.length > 100) return;
-	const controller = new AbortController();
-	const timer = window.setTimeout(async () => {
-		try {
-			const rows = await misskeyApi('users/search', { query, origin: 'local', limit: 3 }, undefined, controller.signal);
-			if (!controller.signal.aborted) users.value = rows.filter(user => user.host == null);
-		} catch {
-			// The full search and local history remain usable when suggestions fail.
-		}
-	}, 300);
-	onCleanup(() => {
-		window.clearTimeout(timer);
-		controller.abort();
-	});
-});
 </script>
 
 <style lang="scss" module>
@@ -264,6 +251,9 @@ watch([open, term, usersSearchAvailable], ([visible, value, allowed], _, onClean
 .name {
 	display: block;
 }
+
+.poster { flex: none; width: 32px; }
+.row small { color: var(--MI_THEME-muted); }
 
 .avatar {
 	flex: none;

@@ -216,8 +216,8 @@ async function remove(id: string, user: entities.UserLite) {
 		await os.apiWithDialog(endpoint, { userId: user.id });
 		if (endpoint === 'blocking/delete') {
 			authorFilter.setBlocked(user.id, false);
-			invalidateRelationships();
 		}
+		invalidateRelationships();
 		if (endpoint === 'mute/delete') authorFilter.setMuted(user.id, false);
 		source.removeItem(id);
 		if (source.items.value.length === 0) await source.reload();

@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="tab !== 'topics'" class="_textButton" @click="tab = 'topics'">{{ i18n.ts._communityContent.searchTopics }}</button>
 		</MkInfo>
 		<div v-if="suggestions.length" :class="$style.chips">
-			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)">{{ word }}</button>
+			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)"><i class="ti ti-history" aria-hidden="true"></i> {{ word }}</button>
 		</div>
 		<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
 		<details v-if="canRefine" ref="options" class="_panel" :class="$style.options">
@@ -54,29 +54,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</form>
 		</details>
 		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
-		<template v-else>
+		<section v-else-if="typing" class="_panel" :class="[$style.panel, $style.matches]">
+			<button type="button" class="_button" @click="submit(input)"><i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ typing }}</strong></button>
+			<MkA v-for="work in works" :key="'work-' + work.id" :to="'/works/' + work.id">
+				<XCover :work="work" :class="$style.poster"/>
+				<strong class="_nowrap">{{ work.title }}</strong>
+				<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}</small>
+			</MkA>
+			<MkA v-for="tag in topics" :key="'tag-' + tag" :to="topicPath(tag)">
+				<i class="ti ti-hash" aria-hidden="true"></i><strong class="_nowrap">{{ tag }}</strong><small>{{ i18n.ts._community.topic }}</small>
+			</MkA>
+			<MkA v-for="user in users" :key="user.id" :to="userPage(user)">
+				<MkAvatar :user="user" :link="false" :class="$style.avatar"/>
+				<strong class="_nowrap"><MkUserName :user="user"/></strong><small class="_nowrap"><MkAcct :user="user"/></small>
+			</MkA>
+		</section>
+		<template v-if="!typing && !query">
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<strong :class="$style.grow"><i class="ti ti-history" aria-hidden="true"></i> {{ labels.recent }}</strong>
-					<button class="_textButton" :disabled="!items.length && !failed" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
+					<button v-if="items.length || failed" class="_textButton" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
 				</div>
-				<div v-if="items.length" :class="$style.chips">
+				<div v-if="enabled && !failed && items.length" :class="$style.chips">
 					<span v-for="item in expanded ? items : items.slice(0, 6)" :key="item.value" :class="$style.row">
 						<button class="_button _nowrap" @click="submit(item.value)">{{ item.value }}</button>
 						<button class="_button" :aria-label="i18n.ts.remove + ' ' + item.value" @click="remove(item.value)"><i class="ti ti-x" aria-hidden="true"></i></button>
 					</span>
 				</div>
-				<button v-if="items.length > 6" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
+				<button v-if="enabled && !failed && items.length > 6" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
 				<MkSwitch :modelValue="enabled" :ariaLabel="labels.saveSearches" @update:modelValue="toggle">
 					{{ labels.saveSearches }}
 					<template #caption>{{ labels.recentHint }}</template>
 				</MkSwitch>
 			</section>
 		</template>
-		<template v-if="!query">
+		<template v-if="!query && !typing">
 			<section class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
-					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ $i ? labels.hot : labels.trending }}</strong>
+					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ labels.trending }}</strong>
 					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 				</div>
 				<small v-if="$i && tags.length">{{ labels.basis }}</small>
@@ -116,10 +131,14 @@ import { i18n } from '@/i18n.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { randomId } from '@/utility/random-id.js';
-import { readSearch, saveSearch, takeSearch } from '@/utility/search-session.js';
+import { hiddenTopics, useSearchSuggestions } from '@/composables/use-search-suggestions.js';
+import XCover from './kuping-cover.vue';
+import { catalogueName } from '@/utility/interest-directory.js';
+import { userPage } from '@@/js/user.js';
+import { matchingHistory, readSearch, saveSearch, takeSearch } from '@/utility/search-session.js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { normalizeQuery } from '@/utility/community-history.js';
-import { topicBoards, topicNames } from '@/utility/community-topics.js';
+import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
 import { notesSearchAvailable, usersSearchAvailable } from '@/utility/check-permissions.js';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -141,8 +160,8 @@ function clearInput() {
 const tabs = computed(() => [
 	{ key: 'all', title: labels.all },
 	...notesSearchAvailable.value ? [{ key: 'notes', title: i18n.ts.notes }] : [],
-	{ key: 'topics', title: i18n.ts._community.topic },
 	...usersSearchAvailable.value ? [{ key: 'users', title: i18n.ts.users }] : [],
+	{ key: 'topics', title: i18n.ts._community.topic },
 	{ key: 'works', title: i18n.ts._kuping.name },
 ]);
 const searchScope = computed(() => new Intl.ListFormat(lang).format(tabs.value.slice(1).map(item => item.title)));
@@ -254,12 +273,9 @@ const revision = ref(0);
 const tags = ref<string[]>([]);
 const loading = ref(false);
 const error = ref(false);
-const suggestions = computed(() => {
-	const term = normalizeQuery(input.value).toLowerCase();
-	if (!term || term === query.value.toLowerCase()) return [];
-	const words = [...(enabled.value ? items.value.map(item => item.value) : []), ...tags.value.map(tag => '#' + tag)];
-	return [...new Set(words.filter(word => word.toLowerCase().includes(term)))].slice(0, 5);
-});
+const typing = computed(() => query.value ? '' : normalizeQuery(input.value));
+const suggestions = computed(() => enabled.value && !failed.value && typing.value ? matchingHistory(items.value, typing.value) : []);
+const { works, users, topics } = useSearchSuggestions(() => typing.value, () => tab.value, () => tags.value);
 
 watch(tabs, available => {
 	if (!available.some(item => item.key === tab.value)) tab.value = 'all';
@@ -298,7 +314,7 @@ async function trends() {
 	error.value = false;
 	try {
 		if ($i) {
-			const rows = topicBoards(await misskeyApi('hashtags/discover', {}), []).hot.filter(row => row.tag.length <= 100).slice(0, 10);
+			const rows = topicBoards(await misskeyApi('hashtags/discover', {}), hiddenTopics()).hot.filter(row => row.tag.length <= 100).slice(0, 10);
 			counts.value = new Map(rows.map(row => [row.tag, row.posts]));
 			tags.value = rows.map(row => row.tag);
 		} else {
@@ -453,6 +469,24 @@ void trends();
 			padding: 10px;
 		}
 	}
+}
+
+.matches {
+	button { width: 100%; text-align: start; box-sizing: border-box; }
+	a, button {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 48px;
+		padding: 5px 8px;
+		border-radius: 10px;
+		&:hover, &:focus-visible { background: var(--MI_THEME-buttonHoverBg); }
+	}
+	strong { flex: 1; min-width: 0; }
+	small { max-width: 52%; }
+	i, .avatar, .poster { flex: none; width: 34px; }
+	i { color: var(--MI_THEME-accent); font-size: 22px; text-align: center; }
+	.avatar { height: 34px; }
 }
 
 .ranks {

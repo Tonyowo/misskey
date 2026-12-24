@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { normalizeQuery } from '@/utility/community-history.js';
+import { topicName } from '@/utility/community-topics.js';
 import type { HistoryEntry } from '@/utility/community-history.js';
 
 const modes = ['latest', 'popular', 'media', 'poll'] as const;
@@ -52,4 +54,22 @@ export async function quickSearchTopics(account: string, load: () => Promise<str
 	const tags = await load();
 	if (!signal.aborted) suggestions = { account, expires: performance.now() + 30000, tags };
 	return tags;
+}
+
+export function searchTerms(input: string) {
+	const raw = normalizeQuery(input);
+	const handle = raw.startsWith('@');
+	const hashtag = raw.startsWith('#');
+	const title = raw.match(/^《([^《》]+)》$/u)?.[1].trim();
+	const tag = handle ? null : topicName(hashtag && !raw.endsWith('#') ? raw : (title || raw).replace(/\s+/gu, ''));
+	const text = hashtag && tag ? tag : title || raw;
+	return { tag, handle, hashtag, workQuery: title ? raw : text, text: text === '@' || text === '#' ? '' : text };
+}
+
+export function matchingHistory(items: HistoryEntry[], input: string) {
+	const key = normalizeQuery(input).toLowerCase();
+	const match = (item: HistoryEntry) => normalizeQuery(item.value).toLowerCase();
+	return items.filter(item => match(item) !== key && match(item).includes(key))
+		.sort((a, b) => Number(match(b).startsWith(key)) - Number(match(a).startsWith(key)))
+		.slice(0, key ? 3 : 5).map(item => item.value);
 }

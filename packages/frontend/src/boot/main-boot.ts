@@ -341,9 +341,9 @@ export async function mainBoot() {
 				});
 			});
 
-			main.on('follow', () => {
+			main.on('follow', (user) => {
 				if ($i?.followingCount === 0) void refreshCurrentAccount();
-				globalEvents.emit('followConfirmed');
+				globalEvents.emit('followConfirmed', user.id);
 			});
 
 			main.on('chatJoinRequestResolved', (result) => {

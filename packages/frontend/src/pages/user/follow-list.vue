@@ -21,7 +21,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ labels.visibility }} · {{ scope === 'public' ? i18n.ts.public : scope === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe }}
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
-				<div v-else-if="current === 'mutual'" :class="$style.scope"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>{{ labels.mutualHint }}</div>
 				<div :class="$style.tools">
 					<label :class="$style.search">
 						<i class="ti ti-search" aria-hidden="true"></i>
@@ -35,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkPagination v-slot="{ items }" :key="listKey" :paginator="list">
 					<div>
 						<XRelationRow v-for="person in items.map(item => type === 'followers' ? item.follower! : item.followee!)" :key="person.id" :user="person">
-							<MkA v-if="current === 'mutual' && canChat(person)" :class="$style.chat" :to="'/chat/user/' + person.id">{{ labels.direct }}</MkA>
-							<MkFollowButton v-else-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation @changed="invalidateRelationships"/>
+							<MkA v-if="current === 'mutual' && canChat(person)" :class="$style.chat" :aria-label="labels.direct + ' @' + formatAccount(person)" :title="labels.direct" :to="'/chat/user/' + person.id"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+							<MkFollowButton v-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation/>
 							<button v-if="mine" class="_button" :class="$style.manage" :aria-label="i18n.ts.more + ' @' + formatAccount(person)" @click="manage($event, person)">
 								<i class="ti ti-dots" aria-hidden="true"></i>
 							</button>
@@ -55,7 +54,7 @@ import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vu
 import * as Misskey from 'misskey-js';
 import { acct as formatAccount, userPage } from '@@/js/user.js';
 import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
-import { invalidateRelationships, useRelationshipRefresh } from './relationship-cache.js';
+import { useRelationshipRefresh } from './relationship-cache.js';
 import frame from '../library/library.module.scss';
 import XRelationTabs from './relation-tabs.vue';
 import XRelationRow from './relation-row.vue';
@@ -126,13 +125,11 @@ async function load(account: string) {
 
 function manage(ev: MouseEvent, person: Misskey.entities.UserDetailed) {
 	os.popupMenu([
-		{ type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(person) },
-		canChat(person) ? { type: 'link', icon: 'ti ti-message-circle', text: labels.direct, to: '/chat/user/' + person.id } : null,
+		current.value !== 'mutual' && canChat(person) ? { type: 'link', icon: 'ti ti-message-circle', text: labels.direct, to: '/chat/user/' + person.id } : null,
 		person.host && person.canFederate && !person.isBlocked && !person.isBlocking ? {
 			icon: 'ti ti-mail', text: i18n.ts._communityViewing.contact,
 			action: () => { os.post({ specified: person, initialText: '@' + formatAccount(person) + ' ' }); },
 		} : null,
-		{ type: 'divider' },
 		...getProtectionMenu(person),
 		person.isFollowed ? { icon: 'ti ti-link-off', text: labels.removeFollower, action: () => removeFollower(person) } : null,
 	], ev.currentTarget as HTMLElement);
@@ -144,9 +141,10 @@ function canChat(person: Misskey.entities.UserDetailed) {
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([
-		{ text: i18n.ts.reload, action: () => load(props.acct) },
-		user.value ? { type: 'link', text: i18n.ts.profile, to: userPage(user.value) } : null,
-		{ type: 'link', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
+		{ icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => load(props.acct) },
+		user.value ? { type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(user.value) } : null,
+		{ type: 'link', icon: 'ti ti-user-plus', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
+		{ type: 'link', icon: 'ti ti-ban', text: i18n.ts._communityLayout.mute, to: '/settings/mute-block' },
 	], ev.currentTarget as HTMLElement);
 }
 
@@ -241,7 +239,8 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 .chat {
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: center;
+	font-size: 18px;
 	min-width: 44px;
 	min-height: 44px;
 	color: var(--MI_THEME-accent);

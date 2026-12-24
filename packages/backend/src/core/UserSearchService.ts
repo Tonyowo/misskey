@@ -235,8 +235,9 @@ export class UserSearchService {
 		const activeThreshold = new Date(Date.now() - (1000 * 60 * 60 * 24 * 30)); // 30日
 
 		query = query.normalize('NFKC').trim();
+		const remote = /^@([^@\s]+)@([^@\s]+)$/u.exec(query);
 		const handle = query.startsWith('@') && !query.includes(' ') && query.indexOf('@', 1) === -1;
-		const term = (handle ? query.slice(1) : query).toLowerCase();
+		const term = (remote?.[1] ?? (handle ? query.slice(1) : query)).toLowerCase();
 		if (!term) return [];
 
 		const mutingQuery = meId == null ? null : this.mutingsRepository.createQueryBuilder('muting')
@@ -249,7 +250,9 @@ export class UserSearchService {
 			.where('prof.description ILIKE :query');
 		const nameQuery = this.usersRepository.createQueryBuilder('user')
 			.where(new Brackets(qb => {
-				if (handle) {
+				if (remote) {
+					qb.where('user.usernameLower = :exact AND user.host = :remoteHost', { remoteHost: remote[2].toLowerCase() });
+				} else if (handle) {
 					qb.where('user.usernameLower LIKE :prefix');
 				} else {
 					qb.where('user.name ILIKE :query')

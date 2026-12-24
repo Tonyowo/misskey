@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="current === item.key" @click="current !== item.key && router.replaceByPath(item.to)">
 		{{ item.title }}
 		<small v-if="current !== 'requests' && item.count != null">{{ item.count }}</small>
-		<i v-if="item.key === 'requests' && $i?.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests"></i>
+		<i v-if="current !== 'requests' && item.key === 'requests' && $i?.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests"></i>
 	</button>
 </div>
 </template>

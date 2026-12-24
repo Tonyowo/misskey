@@ -63,6 +63,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const window = awardWindow(now, Math.min(ps.year ?? currentYear, currentYear));
 			const ballots = me && !token ? await manager.query<{ category: string; workId: string }[]>(awardBallots +
 				' SELECT category, "workId" FROM ballots', [window.year, me.id]) : [];
+			// Retain personal ballot receipts, but do not calculate nominees or publish a result.
+			if (window.cancelled) return { year: window.year, currentYear, minimum, ballots, phase: window.phase, items: [] };
 			const rows = await nominees(manager, window);
 			const works = new Map((await manager.findBy(MiCommunityWork, { id: In(rows.map(row => row.id)) })).map(work => [work.id, work]));
 			const votes = await manager.query<{ id: string; category: string; mine: boolean; votes: number }[]>(awardBallots + `

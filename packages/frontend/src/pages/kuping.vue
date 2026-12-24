@@ -120,13 +120,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkError v-if="discoveryError" @retry="discover"/>
 		</section>
 		<XRecommendations v-if="$i && !featured && !category && !text.trim()" :hotIds="shelfIds"/>
-		<div v-if="!rail && !featured && !category && !text.trim()" :class="$style.links">
-			<MkA to="/works/awards" class="_panel" :class="$style.peers">
-				<i class="ti ti-trophy" aria-hidden="true"></i>
-				<div><strong>{{ kp.awardTitle }}</strong><small>{{ kp.awardLead }}</small></div>
-				<i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
-			<MkA v-if="$i" to="/works/peers" class="_panel" :class="$style.peers">
+		<div v-if="$i && !rail && !featured && !category && !text.trim()" :class="$style.links">
+			<MkA to="/works/peers" class="_panel" :class="$style.peers">
 				<i class="ti ti-user-heart" aria-hidden="true"></i>
 				<div><strong>{{ kp.peersTitle }}</strong><small>{{ kp.peersLead }}</small></div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>

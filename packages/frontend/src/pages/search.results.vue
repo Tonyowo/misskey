@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' || section.key === 'works' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
 			<strong><i class="ti" :class="section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
-			<button class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<button v-if="section.more" class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 		<template v-if="section.key === 'topics'">
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img v-if="covers?.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="feed.cover" alt="" referrerpolicy="no-referrer"/>
 					<i v-else class="ti ti-hash" :class="feed.cover" aria-hidden="true"></i>
 					<span class="_nowrap">
-						<strong># {{ tag }}</strong>
+						<strong>{{ tag }}</strong>
 						<small v-if="covers?.get(tag)">{{ covers.get(tag)?.label }}</small>
 					</span>
 				</MkA>
@@ -62,12 +62,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA :to="'/works/' + work.id" :class="[$style.topic, $style.work]">
 					<XCover :work="work" :class="$style.poster"/>
 					<span class="_nowrap">
-						<strong>{{ work.title }}</strong>
+						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 						<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
 						<small v-if="work.count"><b>★</b> {{ work.average.toFixed(1) }}</small>
 					</span>
 				</MkA>
-				<MkA v-if="work.tag" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-if="work.tag && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 		</template>
 		<MkError v-if="section.error" @retry="section.load"/>
@@ -91,7 +91,8 @@ import MkNote from '@/components/MkNote.vue';
 import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { topicName, topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
+import { searchTerms } from '@/utility/search-session.js';
+import { topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
@@ -103,12 +104,9 @@ const props = defineProps<{ constraints?: { userId?: string; rangeStartAt?: numb
 const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter] }>();
 const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
-const limit = mixed ? 2 : 15;
+const limit = mixed ? 3 : 15;
 const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => mixed || props.tab === 'topics');
-const explicitTopic = props.query.startsWith('#');
-const explicitUser = props.query.startsWith('@');
-const tag = topicName(props.query) ?? (!explicitUser && !explicitTopic ? topicName(props.query.replace(/\s+/gu, '')) : null);
-const query = props.query.startsWith('#') && tag ? tag : props.query;
+const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic } = searchTerms(props.query);
 const filters = [
 	{ key: 'latest', title: labels.latest },
 	{ key: 'popular', title: labels.popular },
@@ -133,8 +131,8 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 				offset += limit;
 				// A user may match both their name and their profile.
 				const unique = new Map([...state.items, ...page].map(item => [typeof item === 'string' ? item : item.id, item]));
-				state.items = [...unique.values()].slice(0, mixed ? limit : undefined);
-				state.more = page.length >= limit;
+				state.items = [...unique.values()].slice(0, mixed ? limit - 1 : undefined);
+				state.more = mixed ? unique.size > state.items.length : page.length >= limit;
 			} catch {
 				state.error = true;
 			} finally {
@@ -142,7 +140,8 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 			}
 		},
 	});
-	if (title && (mixed || props.tab === key)) void state.load();
+	const relevant = mixed ? !(explicitUser && (key === 'works' || key === 'topics')) && !(explicitTopic && key === 'users') : props.tab === key;
+	if (query && title && relevant) void state.load();
 	return state;
 }
 
@@ -167,7 +166,7 @@ const notes = section<entities.Note>('notes', (_, last) => {
 			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
 		});
 });
-const works = section('works', offset => misskeyApi('works/search', { query, limit, offset }));
+const works = section('works', offset => misskeyApi('works/search', { query: workQuery, limit, offset }));
 const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
 const sections = computed(() => results.filter(s => s.items.length));
 const failures = computed(() => results.filter(s => s.error));
@@ -207,7 +206,11 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 .row strong i { margin-inline-end: 7px; color: var(--MI_THEME-accent); }
 
 .poster { flex: none; width: 60px; }
-.work { flex: 1; }
+.work {
+	flex: 1;
+	strong { display: block; }
+	b { color: var(--MI_THEME-accent); }
+}
 .discuss {
 	display: inline-flex;
 	align-items: center;

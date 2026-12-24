@@ -241,6 +241,17 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		});
 	});
 
+	test('rejects only a consumed request and refreshes the receiver pending state', async () => {
+		requests.findOneBy.mockResolvedValue({ id: 'req1', requestId: REMOTE_FOLLOW_ID } as MiFollowRequest);
+		requests.delete.mockResolvedValueOnce({ affected: 0, raw: [] }).mockResolvedValueOnce({ affected: 1, raw: [] });
+		await service.rejectFollowRequest(localUser, remoteUser);
+		expect(queue.deliver).not.toHaveBeenCalled();
+		expect(userEntity.pack).not.toHaveBeenCalled();
+		await service.rejectFollowRequest(localUser, remoteUser);
+		expect(lastDelivered()?.object.id).toBe(REMOTE_FOLLOW_ID);
+		expect(userEntity.pack).toHaveBeenCalledWith(localUser.id, localUser, { schema: 'MeDetailed' });
+	});
+
 	test('フォローリクエストを取り消したときの Undo は、送信した Follow の ID を参照する', async () => {
 		requests.findOneBy.mockResolvedValue({ id: 'req1', requestId: null } as MiFollowRequest);
 

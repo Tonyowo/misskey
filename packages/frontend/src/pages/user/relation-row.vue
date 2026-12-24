@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :link="false" :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user"/></strong>
-			<small dir="ltr">@{{ acct(user) }}</small>
+			<small dir="ltr">@{{ user.username }}<template v-if="user.host"><wbr/>@{{ user.host }}</template></small>
 		</span>
 	</MkA>
 	<slot/>
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import type { entities } from 'misskey-js';
-import { acct, userPage } from '@@/js/user.js';
+import { userPage } from '@@/js/user.js';
 
 defineProps<{ user: entities.UserLite }>();
 </script>
@@ -40,6 +40,7 @@ defineProps<{ user: entities.UserLite }>();
 @media (max-width: 480px) {
 	.person { gap: 8px; }
 	.row { gap: 2px; }
+	.row .identity small { font-size: .86rem; text-wrap: balance; }
 }
 
 .person {

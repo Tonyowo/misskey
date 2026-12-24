@@ -99,3 +99,18 @@ test('combines mixed failures and retries only failed sections without losing su
 	expect(search.mock.calls.filter(([path]) => path === 'notes/search')).toHaveLength(1);
 	expect(view.queryByText('71')).not.toBeNull();
 });
+
+test.each([
+	['@alice', ['users/search', 'notes/search']],
+	['#画展#', ['hashtags/search', 'notes/search-by-tag', 'works/search']],
+	['《画展》', ['users/search', 'hashtags/search', 'notes/search', 'works/search']],
+] as const)('directs %s to relevant sections and hides redundant see-all actions', async (query, paths) => {
+	search.mockImplementation(async path => path.startsWith('notes/') ? [{ id: '72' }] : []);
+	const view = render(SearchResults, {
+		props: { query, filter: 'latest', tab: 'all', tabs: ['users', 'topics', 'works', 'notes'].map(key => ({ key, title: key })) },
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
+	});
+	await view.findByText('72');
+	expect(search.mock.calls.map(([path]) => path)).toEqual(paths);
+	expect(view.queryByText(i18n.ts._communitySearch.seeAll)).toBeNull();
+});

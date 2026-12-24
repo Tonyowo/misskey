@@ -42,7 +42,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => db.transaction(async manager => {
 			await lockWorkLinks(manager);
 			const window = awardWindow(Date.now());
-			if (me.isBot || window.year !== ps.year || window.phase !== 'vote') throw new ApiError(meta.errors.invalid);
+			if (window.cancelled || me.isBot || window.year !== ps.year || window.phase !== 'vote') throw new ApiError(meta.errors.invalid);
 			const key = { year: ps.year, category: ps.category, userId: me.id };
 			const legacyKey = { ...key, category: 'screen' };
 			const legacy = ps.category === 'film' || ps.category === 'tv'

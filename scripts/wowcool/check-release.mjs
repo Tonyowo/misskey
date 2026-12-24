@@ -18,7 +18,12 @@ assert(timeline.includes('if (communityHome.value) return sidebarSearch.value ? 
 assert(!timeline.includes('ti-adjustments-horizontal'));
 assert(!read('packages/frontend/src/ui/_common_/navbar.vue').includes('communitySidebarSearch'));
 const row = read('packages/frontend/src/pages/user/relation-row.vue');
-for (const part of ['@{{ acct(user) }}', 'userPage(user)', 'overflow-wrap: anywhere']) assert(row.includes(part), part);
+for (const part of ['@{{ user.username }}', 'v-if="user.host"><wbr/>@{{ user.host }}', 'userPage(user)', 'overflow-wrap: anywhere']) assert(row.includes(part), part);
+
+assert(!read('packages/frontend/src/router.definition.ts').includes("import('@/pages/kuping-awards.vue')"));
+for (const page of ['kuping', 'kuping-sidebar', 'kuping-ranking']) {
+	assert(!read('packages/frontend/src/pages/' + page + '.vue').includes('/works/awards'), page);
+}
 
 const vite = 'built/_frontend_vite_';
 const manifest = JSON.parse(read(vite + '/manifest.json'));

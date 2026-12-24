@@ -31,7 +31,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button class="_button" :disabled="!periodOffset" :aria-label="kp.rankLater" @click="change(selected, category, periodOffset - 1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				</template>
 				<span v-else>{{ selected === 'hot' ? kp.rankWeek : kp.rankAllTime }}</span>
-				<MkA v-if="selected === 'year'" class="_link" :class="$style.awardLink" :to="result && Number(result.period) >= 2026 ? '/works/awards?year=' + result.period : '/works/awards'">{{ kp.awards }}</MkA>
 				<button class="_button" :class="$style.info" :disabled="!result" :aria-expanded="!!result && rules" @click="rules = !rules"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.rankRules }}</button>
 			</div>
 			<div v-if="rules && result" :class="$style.rules">
@@ -231,7 +230,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	button { min-width: 38px; min-height: 44px; }
 	button:disabled { opacity: .38; }
 }
-.meta > :not(.awardLink) + .info { margin-left: auto; }
+.meta > .info { margin-left: auto; }
 .info {
 	display: inline-flex;
 	align-items: center;
@@ -239,7 +238,6 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	padding-inline: 6px;
 	&:enabled:hover, &[aria-expanded=true] { color: var(--MI_THEME-accent); }
 }
-.awardLink { margin-left: auto; padding: 12px 8px; }
 .rules { font-size: 14px; line-height: 1.75; padding: 4px 0 14px; }
 .item {
 	display: grid;

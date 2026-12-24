@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <button
-	v-if="user.host == null || instance.federation !== 'none' || isFollowing || hasPendingFollowRequestFromYou"
+	v-if="!blocked && user.id !== $i?.id && (user.host == null || instance.federation !== 'none' || isFollowing || hasPendingFollowRequestFromYou)"
 	class="_button"
 	:class="[$style.root, { [$style.wait]: wait, [$style.active]: isFollowing || hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large, [$style.suggested]: suggested, [$style.relation]: relation }]"
-	:aria-label="retryRelation ? i18n.ts.retry : checking ? i18n.ts.loading : relation || (suggested && !full) ? suggestionLabel : undefined"
+	:aria-label="retryRelation ? i18n.ts.retry : checking ? i18n.ts.loading : suggestionLabel"
 	:disabled="wait || checking"
 	@click="onClick"
 >
@@ -16,15 +16,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-if="full" :class="$style.text">{{ i18n.ts.retry }}</span><i class="ti ti-refresh" aria-hidden="true"></i>
 	</template>
 	<template v-else-if="!wait && !checking">
-		<template v-if="hasPendingFollowRequestFromYou && user.isLocked">
+		<template v-if="hasPendingFollowRequestFromYou">
 			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequestPending }}</span><i class="ti ti-hourglass-empty"></i>
 		</template>
-		<template v-else-if="hasPendingFollowRequestFromYou && !user.isLocked">
-			<!-- つまりリモートフォローの場合。 -->
-			<span v-if="full" :class="$style.text">{{ i18n.ts.processing }}</span><MkLoading :em="true" :colored="false"/>
-		</template>
 		<template v-else-if="isFollowing">
-			<span v-if="full" :class="$style.text">{{ user.isFollowed ? i18n.ts._communityRelations.mutual : relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i>
+			<span v-if="full" :class="$style.text">{{ isFollowed ? i18n.ts._communityRelations.mutual : relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i><i v-else-if="isFollowed" class="ti ti-arrows-exchange" aria-hidden="true"></i>
 		</template>
 		<template v-else-if="!isFollowing && user.isLocked">
 			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
@@ -54,6 +50,7 @@ import { pleaseLogin } from '@/utility/please-login.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { haptic } from '@/utility/haptic.js';
+import { invalidateRelationships } from '@/pages/user/relationship-cache.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed,
@@ -71,15 +68,21 @@ const emit = defineEmits<{
 	(_: 'update:user', value: Misskey.entities.UserDetailed): void
 }>();
 
+const blocked = ref(props.user.isBlocking || props.user.isBlocked);
+watch(() => [props.user, props.user.isBlocking, props.user.isBlocked], () => {
+	blocked.value = props.user.isBlocking || props.user.isBlocked;
+});
+const isFollowed = ref(props.user.isFollowed);
+watch(() => props.user.isFollowed, value => { isFollowed.value = value; });
 const isFollowing = ref(props.user.isFollowing);
 const hasPendingFollowRequestFromYou = ref(props.user.hasPendingFollowRequestFromYou);
 const wait = ref(false);
 const checking = ref(false);
 const retryRelation = ref(false);
-const followLabel = computed(() => props.user.isFollowed ? i18n.ts._socialHub.back : i18n.ts.follow);
+const followLabel = computed(() => isFollowed.value ? i18n.ts._socialHub.back : i18n.ts.follow);
 const suggestionLabel = computed(() => {
 	const action = isFollowing.value ? i18n.ts.unfollow
-		: hasPendingFollowRequestFromYou.value ? i18n.ts.followRequestPending
+		: hasPendingFollowRequestFromYou.value ? i18n.ts.cancel + ' · ' + i18n.ts.followRequestPending
 		: props.user.isLocked ? i18n.ts.followRequest : followLabel.value;
 	return action + ' @' + acct(props.user);
 });
@@ -87,6 +90,7 @@ const connection = useStream().useChannel('main');
 
 let revision = 0;
 watch(() => props.user, (user, previous) => {
+	isFollowed.value = user.isFollowed;
 	if (user.isFollowing == null) {
 		if (user.id !== previous.id) {
 			revision++;
@@ -124,9 +128,14 @@ function onFollowChange(user: Misskey.entities.UserDetailed) {
 		revision++;
 		checking.value = retryRelation.value = false;
 		isFollowing.value = user.isFollowing;
+		blocked.value = (user.isBlocking ?? props.user.isBlocking) || (user.isBlocked ?? props.user.isBlocked);
+		isFollowed.value = user.isFollowed ?? isFollowed.value;
 		emit('update:user', {
 			...props.user,
+			isBlocking: user.isBlocking ?? props.user.isBlocking,
+			isBlocked: user.isBlocked ?? props.user.isBlocked,
 			isFollowing: user.isFollowing,
+			isFollowed: isFollowed.value,
 			notify: user.notify,
 			withReplies: user.withReplies,
 			hasPendingFollowRequestFromYou: user.hasPendingFollowRequestFromYou,
@@ -138,13 +147,13 @@ function onFollowChange(user: Misskey.entities.UserDetailed) {
 let disposed = false;
 
 async function onClick() {
-	if (wait.value || checking.value) return;
+	if (blocked.value || wait.value || checking.value) return;
 	if (retryRelation.value) {
 		await refreshRelation();
 		return;
 	}
 	const userId = props.user.id;
-	const stale = () => disposed || props.user.id !== userId;
+	const stale = () => disposed || blocked.value || props.user.id !== userId;
 	wait.value = true;
 	try {
 		const isLoggedIn = await pleaseLogin({
@@ -221,6 +230,7 @@ async function onClick() {
 				claimAchievement('following300');
 			}
 		}
+		invalidateRelationships();
 		if (stale()) return;
 		await refreshRelation();
 		if (!stale()) emit('changed');

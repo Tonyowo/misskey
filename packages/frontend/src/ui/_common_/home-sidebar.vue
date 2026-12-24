@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
-	<XQuickSearch v-if="!embedded" :class="$style.search" :tags="trends.map(row => row.tag)"/>
+	<XQuickSearch v-if="!embedded && !searching" :class="$style.search" :tags="trends.map(row => row.tag)"/>
 	<section v-if="!embedded && discovering" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-hash" aria-hidden="true"></i>
@@ -141,9 +141,10 @@ watch(() => props.roomsEnabled, async (enabled, _, onCleanup) => {
 }, { immediate: true });
 
 const router = useRouter();
+const searching = computed(() => router.currentRef.value.route.path === '/search');
 const discovering = computed(() => {
 	const route = router.currentRef.value;
-	return route.route.path === '/explore' && route.props.get('initialTab') === 'topics';
+	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');
 });
 const { topics, loading, failed, refresh } = useTopicSubscriptions();
 const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : topics.value);

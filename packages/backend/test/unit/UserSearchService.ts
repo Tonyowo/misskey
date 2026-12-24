@@ -136,6 +136,15 @@ describe('UserSearchService', () => {
 		await app.close();
 	});
 
+	test('matches a complete federated handle only within the requested scope', async () => {
+		const handle = '＠BoBBy＠EXAMPLE.com';
+		expect((await service.search(handle, root.id)).map(user => user.id)).toEqual([bobby.id]);
+		expect(await service.search(handle, root.id, { origin: 'local' })).toEqual([]);
+		expect(await service.search('@bob@example.com', root.id)).toEqual([]);
+		await setSuspended([bobby]);
+		expect(await service.search(handle, root.id)).toEqual([]);
+	});
+
 	describe('searchByUsernameAndHost', () => {
 		test('the signed-in admin picker finds an unfollowed local account before its first login', async () => {
 			const account = await createUser({ username: 'NewArtist', usernameLower: 'newartist', updatedAt: null, lastActiveDate: null });

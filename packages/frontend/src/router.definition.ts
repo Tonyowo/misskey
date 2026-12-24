@@ -272,8 +272,7 @@ export const ROUTE_DEF = [{
 	query: { q: 'query', featured: 'featured', category: 'initialCategory' },
 }, {
 	path: '/works/awards',
-	component: page(() => import('@/pages/kuping-awards.vue')),
-	query: { year: 'year' },
+	redirect: () => '/works/ranking?board=year',
 }, {
 	path: '/works/ranking',
 	reuseOnQueryChange: true,

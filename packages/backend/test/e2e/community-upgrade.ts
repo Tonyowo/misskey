@@ -1285,7 +1285,13 @@ describe('community upgrade', () => {
 		const report = async (member: MiLocalUser | null = voter) => await awards.exec({ year }, member, null) as Misskey.entities.WorksAwardsResponse;
 		const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2032-12-10T15:59:59Z'));
 		try {
+			await db.query('UPDATE work_score_event SET "createdAt" = $1 WHERE "workId" = ANY($2::uuid[])', ['2026-06-01', works.map(work => work.id)]);
+			clock.mockReturnValue(Date.parse('2026-12-15T00:00:00Z'));
+			await expect(ballot.exec({ year: 2026, category: 'film', workId: works[0].id, previous: null }, voter, null)).rejects.toMatchObject({ code: 'INVALID_AWARD_VOTE' });
+			clock.mockReturnValue(Date.parse('2026-12-31T00:00:00Z'));
+			expect((await awards.exec({}, voter, null)).items).toEqual([]);
 			await db.query('UPDATE work_score_event SET "createdAt" = $1 WHERE "workId" = ANY($2::uuid[])', ['2032-06-01', works.map(work => work.id)]);
+			clock.mockReturnValue(Date.parse('2032-12-10T15:59:59Z'));
 			expect((await report()).phase).toBe('nomination');
 			await expect(cast(works[0].id)).rejects.toMatchObject({ code: 'INVALID_AWARD_VOTE' });
 			clock.mockReturnValue(Date.parse('2032-12-10T16:00:00Z'));

@@ -50,3 +50,30 @@ test('an unknown relationship only retries the read, never a follow', async () =
 	await waitFor(() => expect(view.getByText(i18n.ts.youFollowing)).toBeTruthy());
 	expect(api.mock.calls.map(call => call[0])).toEqual(['users/relation', 'users/relation']);
 });
+
+test('an unlocked account awaiting approval shows a pending state without a permanent spinner', () => {
+	const view = render(MkFollowButton, { props: { user: { ...user, isLocked: false, hasPendingFollowRequestFromYou: true }, full: true }, global });
+	expect(view.getByText(i18n.ts.followRequestPending)).toBeTruthy();
+	expect(view.queryByText(i18n.ts.processing)).toBeNull();
+});
+
+test('limited federation permits managing existing contacts only and blocks hide follow actions', async () => {
+	const remote = { ...user, host: 'photo.example.invalid' };
+	const view = render(MkFollowButton, { props: { user: remote, full: true, relation: true }, global });
+	expect(view.queryByRole('button')).toBeNull();
+	await view.rerender({ user: { ...remote, isFollowing: true, isFollowed: true } });
+	expect(view.getByText(i18n.ts._communityRelations.mutual)).toBeTruthy();
+	await view.rerender({ user: { ...user, isBlocking: true } });
+	expect(view.queryByRole('button')).toBeNull();
+	await view.rerender({ user: { ...user, isBlocked: true } });
+	expect(view.queryByRole('button')).toBeNull();
+});
+
+test('an icon-only action has a name and disappears when the relation resolves as blocked', async () => {
+	const deferred = Promise.withResolvers<{ isFollowing: boolean; isBlocked: boolean }>();
+	api.mockReturnValueOnce(deferred.promise);
+	const view = render(MkFollowButton, { props: { user: { ...user, isFollowing: undefined } }, global });
+	expect(view.getByRole('button', { name: i18n.ts.loading })).toBeTruthy();
+	deferred.resolve({ isFollowing: false, isBlocked: true });
+	await waitFor(() => expect(view.queryByRole('button')).toBeNull());
+});

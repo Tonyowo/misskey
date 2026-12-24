@@ -38,6 +38,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 				userId: user.id,
 			}).then(() => {
 				user.isMuted = false;
+				invalidateRelationships();
 				authorFilter.setMuted(user.id, false);
 			}).catch(() => { /* apiWithDialog reports failures */ });
 		} else {
@@ -70,6 +71,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 				expiresAt,
 			}).then(() => {
 				user.isMuted = true;
+				invalidateRelationships();
 				authorFilter.setMuted(user.id, true, expiresAt);
 				globalEvents.emit('authorExcluded', user.id);
 			}).catch(() => { /* apiWithDialog reports failures */ });
@@ -81,6 +83,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 			userId: user.id,
 		}).then(() => {
 			user.isRenoteMuted = !user.isRenoteMuted;
+			invalidateRelationships();
 		}).catch(() => { /* apiWithDialog reports failures */ });
 	}
 

@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { localHistory } from '@/utility/community-history.js';
-import { quickSearchTopics, readSearch, saveSearch } from '@/utility/search-session.js';
+import { matchingHistory, quickSearchTopics, readSearch, saveSearch, searchTerms } from '@/utility/search-session.js';
 
 const tabs = [{ key: 'notes' }];
 afterEach(() => {
@@ -65,4 +65,20 @@ test('aborted and failed quick topics are retried', async () => {
 	await expect(quickSearchTopics('c', load, signal)).rejects.toThrow('offline');
 	await quickSearchTopics('c', load, signal);
 	expect(load).toHaveBeenCalledTimes(3);
+});
+
+test('matches book titles, full-width handles and balanced hashtag markers without losing season numbers', () => {
+	expect(searchTerms('《星际穿越》')).toMatchObject({ tag: '星际穿越', text: '星际穿越' });
+	expect(searchTerms('＃巨人 第二季＃')).toMatchObject({ tag: '巨人第二季', hashtag: true });
+	expect(searchTerms('＠alice＠example.org')).toMatchObject({ text: '@alice@example.org', tag: null, handle: true });
+	expect(searchTerms('#摄影 夜景')).toMatchObject({ text: '#摄影 夜景', tag: null });
+	expect(searchTerms('《Blade Runner 2049》')).toMatchObject({ workQuery: '《Blade Runner 2049》', text: 'Blade Runner 2049' });
+	expect(searchTerms('C++').text).toBe('C++');
+	expect(searchTerms('#').text).toBe('');
+});
+
+test('ranks prefixes above substring matches and omits the active term', () => {
+	const entries = ['my game', 'Game', 'Game 2'].map(value => ({ value, time: 1 }));
+	expect(matchingHistory(entries, ' ＧＡＭＥ ')).toEqual(['Game 2', 'my game']);
+	expect(matchingHistory(entries, '')).toEqual(entries.map(item => item.value));
 });

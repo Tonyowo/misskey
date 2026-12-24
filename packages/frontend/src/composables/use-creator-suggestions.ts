@@ -17,7 +17,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const error = ref(false);
 	const rules = hideList()?.rules;
 	const people = computed(() => items.value.filter(({ user, note, tag }) => {
-		if (!$i) return false;
+		if (!$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
 		const filters = rules?.value ?? [];
 		if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
 		return !note || (!matchHiddenNote(note, $i.id, filters) &&
@@ -85,10 +85,14 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	});
 	useGlobalEvent('noteDeleted', drop);
 	useGlobalEvent('noteUpdated', note => drop(note.id));
-	useGlobalEvent('authorExcluded', id => {
+
+	function excludeUser(id: string) {
 		if (request) void recommend();
 		else items.value = items.value.filter(item => item.user.id !== id);
-	});
+	}
+
+	useGlobalEvent('authorExcluded', excludeUser);
+	useGlobalEvent('followConfirmed', excludeUser);
 	const timer = window.setInterval(() => {
 		if (!request && items.value.length) resume();
 	}, 120000);
