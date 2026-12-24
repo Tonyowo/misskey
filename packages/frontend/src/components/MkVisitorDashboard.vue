@@ -15,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p :class="$style.description">{{ labels.tagline }}</p>
 		<MkInfo :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
 		<div :class="$style.actions">
-			<MkButton primary full rounded data-testid="signup" @click="signup()">{{ lang === 'en-US' ? i18n.ts.signup : labels.newAccount }}</MkButton>
-			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
+			<MkButton primary full rounded data-testid="signup" @click="signup">{{ lang === 'en-US' ? i18n.ts.signup : labels.newAccount }}</MkButton>
+			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin">{{ i18n.ts.login }}</MkButton>
 		</div>
 		<footer :class="$style.footer">
 			<button

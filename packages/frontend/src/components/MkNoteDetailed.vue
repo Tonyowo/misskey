@@ -192,9 +192,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</button>
 					<button
 						v-if="$i"
-						v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
+						ref="bookmark" v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
 						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
-						:disabled="saving" @click.stop="saveNote"
+						:disabled="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
+						@pointerdown="startHold($event, true)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
+						@touchend="endTouch" @contextmenu.stop.prevent="bookmarkMenu" @keydown.alt.down.stop.prevent="clip()"
+						@click.stop="clickBookmark($event, saveNote)"
 					>
 						<MkFavoriteIcon :saved="saved"/>
 					</button>
@@ -361,6 +364,7 @@ const menuButton = useTemplateRef('menuButton');
 const renoteButton = useTemplateRef('renoteButton');
 const renoteTime = useTemplateRef('renoteTime');
 const likeButton = useTemplateRef('likeButton');
+const bookmark = useTemplateRef('bookmark');
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
 
@@ -388,7 +392,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike,
+	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -400,6 +404,7 @@ const {
 	renoteButton,
 	renoteTime,
 	reactButton: likeButton,
+	bookmark,
 	clipButton,
 }, {
 	forceCapture: true,

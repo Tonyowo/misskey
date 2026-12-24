@@ -99,9 +99,9 @@ export async function getNoteClipMenu(props: {
 			})).canceled) return;
 			await addToClip(clip, allowPublic);
 		},
-	})), { type: 'divider' }, {
-		icon: 'ti ti-plus',
-		text: i18n.ts.createNew,
+	})), ...(clips.length ? [{ type: 'divider' as const }] : []), {
+		icon: 'ti ti-folder-plus',
+		text: i18n.ts.createNewClip,
 		action: async () => {
 			const { canceled, result } = await os.form(i18n.ts.createNewClip, {
 				name: {
@@ -140,7 +140,7 @@ export async function getNoteClipMenu(props: {
 
 export function getAbuseNoteMenu(note: Misskey.entities.Note, text: string): MenuItem {
 	return {
-		icon: 'ti ti-exclamation-circle',
+		icon: 'ti ti-flag',
 		text,
 		action: async (): Promise<void> => {
 			const { checkNoteWordMute } = await import('@/composables/use-note.js');
@@ -191,7 +191,7 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 
 export function getNoteMenu(props: {
 	hideTranslation?: boolean;
-	footer?: { clip: boolean; compact: boolean };
+	footer?: { compact: boolean };
 	note: Misskey.entities.Note;
 	translation: Ref<Misskey.entities.NotesTranslateResponse | null>;
 	translating: Ref<boolean>;
@@ -291,36 +291,27 @@ export function getNoteMenu(props: {
 	}
 
 	function addCopyActions(): void {
-		if (props.footer?.compact) {
-			const menuTitle = i18n.ts._postTools.copyShare;
-			menuItems.push({
-				icon: 'ti ti-share',
-				text: menuTitle,
-				action: () => os.popupMenu([
-					appearNote.text ? { icon: 'ti ti-copy', text: i18n.ts.copyContent, action: copyContent } : null,
-					getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink),
-					isSupportShare() ? { icon: 'ti ti-share', text: i18n.ts.share, action: share } : null,
-				], null, { menuTitle }),
+		const actions: MenuItem[] = [getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink)];
+		if (appearNote.text) actions.push({ icon: 'ti ti-copy', text: i18n.ts.copyContent, action: copyContent });
+		if (isSupportShare()) actions.push({ icon: 'ti ti-share', text: i18n.ts.share, action: share });
+		if (link) {
+			actions.push({
+				icon: 'ti ti-link',
+				text: i18n.ts.copyRemoteLink,
+				action: () => { copyToClipboard(link); },
+			}, {
+				icon: 'ti ti-external-link',
+				text: i18n.ts.showOnRemote,
+				action: () => { window.open(link, '_blank', 'noopener'); },
 			});
-			return;
+		} else {
+			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
+			if (embedMenu) actions.push(embedMenu);
 		}
-		if (!props.footer) menuItems.push({
-			icon: 'ti ti-info-circle',
-			text: i18n.ts.details,
-			action: openDetail,
-		});
-		if (appearNote.text) menuItems.push({
-			icon: 'ti ti-copy',
-			text: i18n.ts.copyContent,
-			action: copyContent,
-		});
-		menuItems.push(getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink));
-		if (isSupportShare()) {
-			menuItems.push({
-				icon: 'ti ti-share',
-				text: i18n.ts.share,
-				action: share,
-			});
+		if (props.footer) {
+			menuItems.push({ type: 'parent', icon: 'ti ti-share', text: i18n.ts.share, children: actions });
+		} else {
+			menuItems.push({ icon: 'ti ti-info-circle', text: i18n.ts.details, action: openDetail }, ...actions);
 		}
 	}
 
@@ -401,27 +392,6 @@ export function getNoteMenu(props: {
 
 		addCopyActions();
 
-		if (link) {
-			menuItems.push({
-				icon: 'ti ti-link',
-				text: i18n.ts.copyRemoteLink,
-				action: () => {
-					copyToClipboard(link);
-				},
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.showOnRemote,
-				action: () => {
-					window.open(link, '_blank', 'noopener');
-				},
-			});
-		} else {
-			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
-			if (embedMenu != null) {
-				menuItems.push(embedMenu);
-			}
-		}
-
 		if (!props.hideTranslation && ((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable))) {
 			menuItems.push({
 				icon: 'ti ti-language-hiragana',
@@ -441,43 +411,32 @@ export function getNoteMenu(props: {
 			text: i18n.ts.favorite,
 			action: () => changeFavorite(appearNote.id, true, async () => {
 				try {
-					await os.popupMenu(await getNoteClipMenu(props));
+					await os.popupMenu(await getNoteClipMenu(props), null, { menuTitle: i18n.ts._communityContent.addCollection });
 				} catch {
 					os.alert({ type: 'error', text: i18n.ts.somethingHappened });
 				}
 			}),
 		}).catch(() => ({ type: 'label' as const, text: i18n.ts._communityContent.favoriteUnknown })));
 
-		if (!props.footer?.clip) menuItems.push({
-			icon: 'ti ti-folder-heart',
-			text: i18n.ts.clip,
-			action: async () => {
-				try {
-					await os.popupMenu(await getNoteClipMenu(props), null, { menuTitle: i18n.ts.clip });
-				} catch {
-					os.toast(i18n.ts.somethingHappened);
-				}
-			},
-		});
-
-		if (appearNote.userId !== $i.id) {
-			menuItems.push({
-				icon: 'ti ti-eye-off',
-				text: props.footer?.compact ? i18n.ts._postTools.hideComment : i18n.ts._communitySafety.post,
-				action: () => hideTemporarily({ kind: 'post', value: appearNote.id }),
-			}, getHideMenu(appearNote));
-			menuItems.push(getAbuseNoteMenu(appearNote, i18n.ts.reportAbuse));
-		}
-
-		menuItems.push(statePromise.then(state => state.isMutedThread ? {
-			icon: 'ti ti-message-off',
+		const thread = statePromise.then(state => state.isMutedThread ? {
+			icon: 'ti ti-bell',
 			text: i18n.ts._communitySafety.unthread,
 			action: () => toggleThreadMute(false),
 		} : {
 			icon: 'ti ti-message-off',
 			text: i18n.ts._communitySafety.thread,
 			action: () => toggleThreadMute(true),
-		}).catch(() => ({ type: 'label' as const, text: i18n.ts._communityContent.syncFailed })));
+		}).catch(() => ({ type: 'label' as const, text: i18n.ts._communityContent.syncFailed }));
+		if (appearNote.userId !== $i.id) {
+			menuItems.push(getHideMenu(appearNote, [{
+				icon: 'ti ti-eye-off',
+				text: props.footer?.compact ? i18n.ts._postTools.hideComment : i18n.ts._communitySafety.post,
+				action: () => hideTemporarily({ kind: 'post', value: appearNote.id }),
+			}, thread]));
+			menuItems.push(getAbuseNoteMenu(appearNote, i18n.ts.reportAbuse));
+		} else {
+			menuItems.push(thread);
+		}
 
 		if (appearNote.userId === $i.id) {
 			if (($i.pinnedNoteIds ?? []).includes(appearNote.id)) {
@@ -526,27 +485,6 @@ export function getNoteMenu(props: {
 		}
 	} else {
 		addCopyActions();
-
-		if (link != null) {
-			menuItems.push({
-				icon: 'ti ti-link',
-				text: i18n.ts.copyRemoteLink,
-				action: () => {
-					copyToClipboard(link);
-				},
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.showOnRemote,
-				action: () => {
-					window.open(link, '_blank', 'noopener');
-				},
-			});
-		} else {
-			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
-			if (embedMenu != null) {
-				menuItems.push(embedMenu);
-			}
-		}
 	}
 
 	const noteActions = getPluginHandlers('note_action');

@@ -20155,6 +20155,26 @@ export interface Locale extends ILocale {
          */
         "reach": ParameterizedString<"n" | "authors" | "repeat" | "hidden">;
         /**
+         * 興味なし
+         */
+        "skipPick": string;
+        /**
+         * この投稿だけ非表示
+         */
+        "skipPost": string;
+        /**
+         * この話題のおすすめを減らす
+         */
+        "fewerPicks": string;
+        /**
+         * この端末のおすすめに7日間反映します
+         */
+        "pickHint": string;
+        /**
+         * おすすめの調整をリセット
+         */
+        "resetPicks": string;
+        /**
          * 並び順について
          */
         "rankingRule": string;
@@ -20295,7 +20315,7 @@ export interface Locale extends ILocale {
          */
         "week": string;
         /**
-         * 公開投稿を反応・返信・リノート・集計したお気に入り・新しさで並べます。同じ人の反応は最高点のみを採用します。
+         * 最近の人気投稿と新しい話題を組み合わせ、同じ投稿や作者の連続を減らします。個人設定が有効な場合は購読、フォロー、視聴記録を参考にし、閲覧済みの投稿を後回しにします。
          */
         "rank": string;
         /**
@@ -20536,6 +20556,10 @@ export interface Locale extends ILocale {
          * クリップに追加
          */
         "addCollection": string;
+        /**
+         * 長押しまたは右クリックでクリップに追加
+         */
+        "collectionHint": string;
         /**
          * 公開クリップ「{name}」に追加しますか？
          */

@@ -33,7 +33,7 @@ export function hideTemporarily(target: HideTarget) {
 	}
 }
 
-export function getHideMenu(note: entities.Note): MenuItem {
+export function getHideMenu(note: entities.Note, extra: MenuItem[] = []): MenuItem {
 	const labels = i18n.ts._communitySafety;
 	const tags = [...new Set(note.tags ?? [])];
 	return {
@@ -47,6 +47,7 @@ export function getHideMenu(note: entities.Note): MenuItem {
 				? getProtectionMenu({ ...relation, username: note.user.username, host: note.user.host })
 				: [{ type: 'link', icon: 'ti ti-user', text: i18n.ts._messageCenter.viewProfile, to: userPage(note.user) }];
 			await os.popupMenu([
+				...extra,
 				...controls,
 				{ type: 'divider' },
 				{ type: 'label', text: labels.scope },

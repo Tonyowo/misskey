@@ -40,6 +40,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	 */
 	items: Ref<_T[]> | ShallowRef<_T[]>;
 	queuedAheadItemsCount: Ref<number>;
+	countQueued?(matches: (item: _T) => boolean): number;
 	fetching: Ref<boolean>;
 	fetchingOlder: Ref<boolean>;
 	fetchingNewer: Ref<boolean>;
@@ -112,6 +113,10 @@ export class Paginator<
 	private searchParamName: keyof E['req'] | 'search';
 	private canFetchDetection: 'safe' | 'limit' | null = null;
 	private aheadQueue: T[] = [];
+	public countQueued(matches: (item: T) => boolean): number {
+		return this.queuedAheadItemsCount.value ? this.aheadQueue.filter(matches).length : 0;
+	}
+
 	private useShallowRef: SRef;
 	private generation = 0;
 	// Only an HTTP response can confirm that there is no gap before this ID.
@@ -472,6 +477,7 @@ export class Paginator<
 		}
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 			this.aheadQueue.pop();
+			triggerRef(this.queuedAheadItemsCount);
 		}
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 		return true;

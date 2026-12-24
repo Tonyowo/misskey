@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, reactive, computed, watch, onScopeDispose } from 'vue';
+import { pickMenu } from '@/utility/recommendation-feedback.js';
+import { inject, ref, reactive, computed, watch, onScopeDispose } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
@@ -61,6 +62,7 @@ export interface UseNoteElements {
 	renoteButton?: Ref<HTMLElement | null>;
 	renoteTime?: Ref<HTMLElement | null>;
 	reactButton?: Ref<HTMLElement | null>;
+	bookmark?: Ref<HTMLElement | null>;
 	clipButton?: Ref<HTMLElement | null>;
 }
 
@@ -109,6 +111,7 @@ export function useNote(
 	els: UseNoteElements = {},
 	options: UseNoteOptions = {},
 ) {
+	const feedback = inject(pickMenu, null);
 	const inTimeline = options.inTimeline ?? false;
 	const tl_withSensitive = options.tl_withSensitive ?? ref(true);
 	const currentClip = options.currentClip ?? null;
@@ -354,15 +357,16 @@ export function useNote(
 
 	onScopeDispose(cancelHold);
 
-	function startHold(ev: PointerEvent) {
-		if (archived.value) return;
+	function startHold(ev: PointerEvent, collection = false) {
+		if (!collection && archived.value) return;
 		cancelHold();
 		held = false;
-		if (!ev.isPrimary || ev.button !== 0 || props.mock || appearNote.reactionAcceptance === 'likeOnly') return;
+		if (!ev.isPrimary || ev.button !== 0 || props.mock || (!collection && appearNote.reactionAcceptance === 'likeOnly')) return;
 		origin = { x: ev.clientX, y: ev.clientY };
 		holdTimer = window.setTimeout(() => {
 			held = true;
-			void react();
+			if (collection) void clip();
+			else void react();
 		}, 500);
 	}
 
@@ -370,6 +374,18 @@ export function useNote(
 	// picker backdrop and immediately dismisses it. Keep short taps native.
 	function endTouch(ev: TouchEvent) {
 		if (held && ev.cancelable) ev.preventDefault();
+	}
+
+	function clickBookmark(ev: MouseEvent, save: () => void) {
+		cancelHold();
+		if (!held || ev.detail === 0) save();
+		held = false;
+	}
+
+	function bookmarkMenu(ev: MouseEvent) {
+		if (held || ('pointerType' in ev && ev.pointerType === 'touch')) return;
+		cancelHold();
+		void clip();
 	}
 
 	function clickLike(ev: MouseEvent, mockCallback?: (reaction: string) => void) {
@@ -417,6 +433,7 @@ export function useNote(
 				currentClip: currentClip?.value,
 				currentAntenna: currentAntenna?.value ?? undefined,
 			});
+			if (feedback) menu.unshift(...feedback(rawNote));
 			addReactionActions(menu);
 			os.contextMenu(menu, ev).then(focus);
 		}
@@ -426,31 +443,37 @@ export function useNote(
 		if (props.mock || els.menuButton == null) return;
 		const menu = getNoteMenu({
 			note: rawNote,
-			footer: { clip: !!els.clipButton?.value?.getClientRects().length, compact: !!props.compact },
+			footer: { compact: !!props.compact },
 			translating,
 			translation,
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
 		});
 		if (appearNote.userId !== $i?.id || props.compact) addReactionActions(menu);
+		if (feedback) menu.unshift(...feedback(rawNote));
 		menuOpen.value = true;
 		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).finally(() => {
 			menuOpen.value = false;
 		});
 	}
 
+	let choosingClip = false;
+
 	async function clip(): Promise<void> {
-		if (props.mock || !$i) return;
+		if (props.mock || !$i || choosingClip) return;
+		choosingClip = true;
 		try {
 			const menu = await getNoteClipMenu({
 				note: rawNote,
 				currentClip: currentClip?.value,
 			});
-			const anchor = [els.clipButton?.value, els.menuButton?.value].find(el => el?.isConnected && el.getClientRects().length);
-			await os.popupMenu(menu, anchor ?? null);
+			const anchor = [els.bookmark?.value, els.clipButton?.value, els.menuButton?.value].find(el => el?.isConnected && el.getClientRects().length);
+			await os.popupMenu(menu, anchor ?? null, { menuTitle: i18n.ts._communityContent.addCollection });
 			focus();
 		} catch {
 			os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+		} finally {
+			choosingClip = false;
 		}
 	}
 
@@ -514,7 +537,7 @@ export function useNote(
 		collapsed,
 		renoteCollapsed,
 
-		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike,
+		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu,
 		// 導出値
 		isMyRenote,
 		displayText,

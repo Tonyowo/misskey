@@ -8,14 +8,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="modal"
 	:width="480"
 	:height="null"
-	branded auth :class="{ [$style.register]: page === 'signup' }"
+	:returnFocusTo="returnFocusTo" :authTitle="title" branded auth :class="{ [$style.register]: page === 'signup' }"
 	@click="page === 'signin' && onClose()"
 	@close="onClose"
 	@esc="onClose"
 	@closed="emit('closed')"
 >
 	<template #header><span aria-live="polite">{{ title }}</span></template>
-	<div ref="panel" :class="$style.panel" role="dialog" aria-modal="true" :aria-label="title">
+	<div ref="panel" :class="$style.panel">
 		<div v-if="startedSignin" v-show="page === 'signin'" :class="$style.content">
 			<MkSignin ref="form" inlineRecovery :autoSet="autoSet" :message="message" :openOnRemote="openOnRemote" :initialUsername="initialUsername" @recover="recover" @login="onLogin"/>
 			<button v-if="autoSet && !$i" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="signin-to-signup" @click="change('signup')">{{ labels.signupLink }}</button>
@@ -45,6 +45,7 @@ import { instance } from '@/instance.js';
 import { activeAuthWindows } from '@/utility/feedback.js';
 
 const props = withDefaults(defineProps<{
+	returnFocusTo?: HTMLElement | null;
 	initialPage?: 'signin' | 'signup';
 	autoSet?: boolean;
 	message?: string;
@@ -130,10 +131,6 @@ function showPanel(previousHeight?: number) {
 
 function onClose() {
 	if (busy.value) return;
-	if (page.value === 'recover') {
-		change('signin');
-		return;
-	}
 	emit('cancelled');
 	modal.value?.close();
 }

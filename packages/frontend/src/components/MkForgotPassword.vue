@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:width="480" auth
+	:authTitle="token ? labels.resetTitle : form?.sent ? labels.checkMail : labels.recoverTitle"
 	:height="null"
 	branded
 	@close="close"

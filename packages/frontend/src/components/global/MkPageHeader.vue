@@ -360,6 +360,11 @@ onUnmounted(() => {
 		--margin: 0;
 		display: grid;
 		grid-template-columns: var(--height) minmax(0, 1fr) var(--height);
+
+		&:has(> .buttons > .button:nth-child(2)) {
+			grid-template-columns: var(--height) minmax(0, 1fr) 88px;
+			> .buttons > .button { width: 44px; }
+		}
 	}
 
 	.upper > .tabs {

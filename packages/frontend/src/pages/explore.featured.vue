@@ -51,9 +51,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkNotesTimeline>
 	</template>
 	<template v-else-if="section === 'hot'">
-		<XSeason showEvent/>
-		<XHotWorks v-if="!sidebarSearch" compact/>
-		<XHot :refresh="refresh" :homeCard="communityHome" :week="initialSection === 'week'" @busy="emit('busy', $event)" @change="selectSection($event ? 'week' : 'hot')"/>
+		<XHot :refresh="refresh" :homeCard="communityHome" @busy="emit('busy', $event)">
+			<XSeason showEvent/>
+			<XHotWorks v-if="!sidebarSearch" compact/>
+		</XHot>
 	</template>
 	<MkNotesTimeline v-else-if="section === 'polls'" key="polls" :homeCard="communityHome" :paginator="polls" :withControl="false"/>
 	<template v-else-if="section === 'groups' && canBrowseGroups">

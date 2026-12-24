@@ -182,6 +182,8 @@ test.each(['notes/timeline', 'notes/local-timeline'] as const)('repairs gaps bef
 	const live = page('05')[0] as typeof feed.items.value[number];
 	expect(feed.enqueue(live)).toBe(true);
 	expect(feed.enqueue(live)).toBe(false);
+	expect(feed.countQueued(row => row.id === '05')).toBe(1);
+	expect(feed.countQueued(row => row.id !== '05')).toBe(0);
 	feed.releaseQueue(true);
 	await feed.fetchNewer({ timeline: true });
 	expect(feed.fetchNewerFailed.value).toBe(true);

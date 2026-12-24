@@ -189,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="['_button', $style.item, $style.parent, { [$style.active]: childShowingItem === item }]"
 				@mouseenter.prevent="preferClick ? null : showChildren(item, $event)"
 				@mousemove="parentMouseMove"
-				@keydown.enter.prevent="preferClick ? null : showChildren(item, $event)"
+				@keydown.enter.prevent="showChildren(item, $event)"
 				@click.prevent="!preferClick ? null : showChildren(item, $event)"
 			>
 				<i v-if="item.icon" class="ti-fw" :class="[$style.icon, item.icon]" style="pointer-events: none;"></i>

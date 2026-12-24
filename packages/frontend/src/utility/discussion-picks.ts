@@ -76,3 +76,24 @@ export function catchUp<T extends TimedPost>(notes: T[], lastVisit: number, view
 	const discussions = rankInterests(unread.filter(post => post.repliesCount > 0), [], [], now);
 	return discussionPicks(discussions, { displayed, hidden, limit: 2 });
 }
+
+type Desk = { host: string | null; username: string; verification?: { kind: string } | null };
+export function isEditorial(user: Desk) {
+	return !user.host && user.verification?.kind === 'official' && ['movie', 'anime', 'game'].includes(user.username.toLowerCase());
+}
+
+// The plaza stays chronological. Offer one optional link only on an editorial streak.
+export function editorialRun(notes: readonly { user: Desk; renoteId?: string | null; replyId?: string | null }[]) {
+	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
+}
+
+// Merge by position, not raw reaction counts. The two sources have different scoring scales.
+export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string> }) {
+	const interests = new Set(preferences.interests);
+	const ranked = [popular, discussions].flatMap((list, source) => list.map((post, index) => {
+		const affinity = post.tags?.some(tag => interests.has(tag.normalize('NFKC').toLowerCase().replace(/_ep[1-9][0-9]{0,3}$/u, '')));
+		const reduce = post.tags?.some(tag => preferences.reduced?.has(tag.normalize('NFKC').toLowerCase()));
+		return { post, rank: index * (source ? 3 : 1) + source - (affinity ? 5 : 0) + (reduce ? 80 : 0) };
+	})).sort((a, b) => a.rank - b.rank);
+	return discussionPicks(ranked.map(row => row.post), { ...preferences, limit: 60 });
+}

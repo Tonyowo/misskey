@@ -246,14 +246,14 @@ async function collect(note: entities.Note, ev: PointerEvent) {
 	const anchor = ev.currentTarget as HTMLElement;
 	try {
 		const menu = await getNoteClipMenu({ note });
-		if (anchor.isConnected) await os.popupMenu(menu, anchor);
+		if (anchor.isConnected) await os.popupMenu(menu, anchor, { menuTitle: i18n.ts._communityContent.addCollection });
 	} catch {
 		os.toast(i18n.ts.somethingHappened);
 	}
 }
 
 async function unsave(id: string) {
-	if (!(await os.confirm({ type: 'question', text: i18n.ts.unfavoriteConfirm, okText: i18n.ts.unfavorite })).canceled) await changeFavorite(id, false);
+	await changeFavorite(id, false);
 }
 
 function isHeart(note: entities.Note) {

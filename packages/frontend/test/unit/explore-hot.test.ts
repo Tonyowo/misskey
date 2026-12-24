@@ -4,10 +4,12 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { cleanup, render } from '@testing-library/vue';
 import ExploreHot from '@/pages/explore.hot.vue';
-import { i18n } from '@/i18n.js';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 
+vi.mock('@/os.js', () => ({}));
+vi.mock('@/composables/use-discovery-exposure.js', () => ({ recentDiscovery: () => new Set(['seen']) }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/pages/gallery/discovery.vue', () => ({ default: { props: ['period'], template: '<div data-testid="art" :data-period="period"/>' } }));
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
@@ -18,7 +20,7 @@ vi.mock('@/components/MkNote.vue', () => ({ default: { props: ['note'], template
 
 function show() {
 	return render(ExploreHot, {
-		props: { week: false },
+		props: { refresh: 0 },
 		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
 	});
 }
@@ -28,50 +30,56 @@ afterEach(() => {
 	api.mockReset();
 });
 
-test('labels the weekly preview separately and opens the full chart on demand', async () => {
-	api.mockResolvedValueOnce([{ id: 'weekly' }, { id: 'new' }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'weekly' }]);
+test('mixes both lists, deduplicates and prioritizes subscriptions over viewed posts', async () => {
+	api.mockResolvedValueOnce([{ id: 'new' }, { id: 'seen' }])
+		.mockResolvedValueOnce([{ id: 'seen' }, { id: 'new' }, { id: 'music', tags: ['music'] }])
+		.mockResolvedValueOnce({ music: 'music' });
 	const view = show();
-	await view.findByText('weekly');
-	expect(view.getByRole('status').textContent).toContain(i18n.ts._communityGrowth.weekRange);
-	expect(view.getByText('new')).toBeTruthy();
-	expect(api.mock.calls[2][1]).toEqual({ period: 'week', limit: 3 });
-	await fireEvent.click(view.getByRole('status').querySelector('button')!);
-	expect(view.emitted().change).toEqual([[true]]);
+	await view.findByText('new');
+	expect(view.getAllByText('seen')).toHaveLength(1);
+	expect(view.container.textContent).toBe('musicnewseen');
 });
 
-test('does not fetch a weekly preview for populated day charts', async () => {
-	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ id: 'daily' }]);
+test('a failed source does not drop the other one, refresh can recover', async () => {
+	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ id: 'daily' }]).mockResolvedValueOnce({});
 	const view = show();
 	await view.findByText('daily');
-	expect(view.queryByRole('status')).toBeNull();
-	expect(api).toHaveBeenCalledTimes(2);
+	api.mockResolvedValueOnce([{ id: 'new' }]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+	await view.rerender({ refresh: 1 });
+	await view.findByText('new');
+	expect(view.emitted().busy?.at(-1)).toEqual([false]);
 });
 
-test.each([true, false])('history and interest opt-in are scoped to the current user (%s)', async personal => {
+test.each([true, false])('respects the shared opt-out and exclusions (%s)', async personal => {
 	localStorage.setItem('topicPicks:reader', JSON.stringify({ personal, hidden: ['skip'] }));
-	localStorage.setItem('communityHistory:reader:views', JSON.stringify({ enabled: true, items: [{ value: 'read', time: Date.now() }] }));
 	try {
-		api.mockResolvedValueOnce([{ id: 'read' }, { id: 'hidden', tags: ['skip'] }, { id: 'fresh' }]).mockResolvedValueOnce([{ id: 'daily' }]);
+		api.mockResolvedValueOnce([{ id: 'seen' }, { id: 'hidden', tags: ['skip'] }, { id: 'fresh' }])
+			.mockResolvedValueOnce([{ id: 'mine', userId: 'reader' }]).mockResolvedValueOnce({});
 		const view = show();
 		await view.findByText('fresh');
-		expect(api.mock.calls[0][1]).toEqual({ discussions: true, personalize: personal, limit: 8 });
-		expect(view.queryByText('hidden')).toBeNull();
-		expect(Boolean(view.queryByText('read'))).toBe(!personal);
+		expect(api.mock.calls[0][1].personalize).toBe(personal);
+		expect(api).toHaveBeenCalledTimes(personal ? 3 : 2);
+		expect(view.container.textContent).toBe(personal ? 'freshseen' : 'seenfresh');
 	} finally {
 		localStorage.removeItem('topicPicks:reader');
-		localStorage.removeItem('communityHistory:reader:views');
 	}
 });
 
-test('header refresh reloads the selected chart and updates the art period', async () => {
-	api.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'daily' }]).mockResolvedValueOnce([{ id: 'weekly' }]).mockResolvedValueOnce([{ id: 'updated' }]);
-	const view = show();
-	await view.findByText('daily');
-	await view.rerender({ week: true });
-	await view.findByText('weekly');
-	expect(view.getByTestId('art').getAttribute('data-period')).toBe('week');
-	await view.rerender({ week: true, refresh: 1 });
-	await view.findByText('updated');
-	expect(api.mock.calls.at(-1)?.[1]).toEqual({ period: 'week', limit: 50 });
-	expect(view.emitted().busy?.at(-1)).toEqual([false]);
+test('negative feedback is reversible, account-scoped and expires', () => {
+	vi.useFakeTimers();
+	const feedback = recommendationFeedback('test');
+	try {
+		const undo = feedback.add('post', 'movie');
+		expect(recommendationFeedback('other').items.value).toEqual([]);
+		expect(recommendationFeedback('test').items.value).toHaveLength(1);
+		undo();
+		expect(feedback.items.value).toEqual([]);
+		feedback.add('next');
+		vi.advanceTimersByTime(7 * 86400000);
+		feedback.refresh();
+		expect(feedback.items.value).toEqual([]);
+	} finally {
+		feedback.reset();
+		vi.useRealTimers();
+	}
 });

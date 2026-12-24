@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { recommendationFeed, editorialRun, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -49,4 +49,23 @@ test('catch-up excludes read and hidden discussions and leaves chronology intact
 test('recent participation matters, explicit follows weigh more, stale popularity fades', () => {
 	const posts = [...returning.slice(0, 3), { ...returning[3], repliesCount: 500, createdAt: new Date(now - day * 30).toISOString() }];
 	expect(rankInterests(posts, ['tag2', 'tag3'], ['tag1'], now).map(row => row.id)).toEqual(['2', '1', '0', '3']);
+});
+
+test('only suggests discussion on a local official streak without moving the posts', () => {
+	const account = { user: { username: 'movie', host: null, verification: { kind: 'official' } } };
+	const list = Array(4).fill(account);
+	expect(editorialRun(list)).toBe(true);
+	expect(editorialRun(list.slice(1))).toBe(false);
+	expect(editorialRun([{ user: { username: 'other', host: null } }, ...list])).toBe(false);
+	expect(editorialRun([{ user: { ...account.user, host: 'test.example' } }, ...list])).toBe(false);
+	expect(editorialRun([{ ...account, renoteId: 'id' }, ...list])).toBe(false);
+});
+
+test('combines charts with original discussion without losing the author or repeating the same link', () => {
+	const a = { ...pool[0], text: 'https://example.org/news?utm_source=test' };
+	const b = { ...pool[1], text: 'https://example.org/news' };
+	const options = { interests: ['game'], hidden: ['anime'], viewed: new Set<string>() };
+	expect(recommendationFeed([a, ...pool.slice(2)], [b, a], options).map(n => n.id)).toEqual(['3', '0']);
+	expect(recommendationFeed([a, ...pool.slice(2)], [b, a], { ...options, reduced: new Set(['game']) }).map(n => n.id)).toEqual(['0', '3']);
+	expect(recommendationFeed([a, ...pool.slice(2)], [b, a], { ...options, viewed: new Set(['3']) }).map(n => n.id)).toEqual(['0', '3']);
 });

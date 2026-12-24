@@ -7,7 +7,14 @@ import { pulseDay, recordExposure, recordSignal } from '@/utility/community-puls
 import { computed, inject, provide, ref, watch } from 'vue';
 import type { InjectionKey, Ref } from 'vue';
 
-type Surface = 'home' | 'explore';
+type Surface = 'home' | 'explore' | 'plaza';
+
+// Keep recent screen impressions in memory. Never count a prefetched card as viewed.
+const recent = new Set<string>();
+export function recentDiscovery() {
+	ensureDay();
+	return new Set(recent);
+}
 const surface: InjectionKey<(id: string) => Surface | null> = Symbol('discovery');
 
 // In-memory only. No IDs are sent or saved across reloads/account changes.
@@ -22,6 +29,7 @@ function ensureDay() {
 	date = today;
 	impressions.value = [];
 	explored.value.clear();
+	recent.clear();
 }
 
 export function provideDiscovery(surfaceFor: (id: string) => Surface | null) {
@@ -61,6 +69,12 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: {
 			if (!location) return;
 			stop();
 			ensureDay();
+			if (!hidden.value) {
+				recent.delete(note.id);
+				recent.add(note.id);
+				if (recent.size > 150) recent.delete(recent.values().next().value!);
+			}
+			if (location === 'plaza') return;
 			if (location === 'explore') {
 				recordSignal(note.id, 'overlaps');
 				explored.value.add(note.id);

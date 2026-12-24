@@ -216,7 +216,7 @@ const community = inject('communityHome', ref(false));
 const directSearch = ref(Boolean(props.query));
 const compact = computed(() => community.value && !mobile.value && !props.featured && !directSearch.value);
 const discoveryTabs = [
-	{ key: 'hot', title: i18n.ts._communitySearch.popular },
+	{ key: 'hot', title: i18n.ts._community.recommended },
 	{ key: 'topics', title: i18n.ts._community.topic },
 	{ key: 'kuping', title: i18n.ts._kuping.name },
 ];

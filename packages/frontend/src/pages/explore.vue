@@ -21,11 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<template v-else-if="tab === 'hot' || tab === 'topics'" #header>
 		<MkPageHeader v-if="headerTabs.length" v-model:tab="tab" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome" :actions="headerActions"/>
-		<div :class="[$style.navigation, { [$style.secondary]: headerTabs.length }]">
-			<div v-if="tab === 'hot'" :class="feed.tabs" role="group" :aria-label="i18n.ts._communitySearch.popular" :aria-busy="busy">
-				<button type="button" class="_button" :aria-pressed="section !== 'week'" @click="tab = 'hot'">{{ growth.dayRange }}</button>
-				<button type="button" class="_button" :aria-pressed="section === 'week'" @click="tab = 'week'">{{ growth.weekRange }}</button>
-			</div>
+		<div v-if="tab !== 'hot' || !headerTabs.length" :class="[$style.navigation, { [$style.secondary]: headerTabs.length }]">
+			<strong v-if="tab === 'hot'" :class="$style.pickTitle">
+				<i class="ti ti-sparkles" aria-hidden="true"></i>{{ i18n.ts._community.recommended }}
+			</strong>
 			<div v-else :class="[feed.tabs, $style.topicTabs]" role="group" :aria-label="i18n.ts._community.topic">
 				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.boardBrowse }}</button>
 				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
@@ -46,7 +45,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="!headerTabs.length && !sidebarSearch" type="button" class="_button" :aria-label="i18n.ts.search" @click="search"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
 		</div>
-		<div v-if="tab === 'hot' && showRule" :class="$style.rule">{{ growth.rank }}</div>
+		<div v-if="tab === 'hot' && showRule" :class="$style.rule">
+			<div>{{ growth.rank }}</div>
+			<button v-if="headerTabs.length" type="button" class="_textButton" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</button>
+			<button v-if="$i" type="button" class="_textButton" @click="resetFeedback">{{ growth.resetPicks }}</button>
+			<MkSwitch v-if="$i" :modelValue="personal" :ariaLabel="growth.topicPersonal" @update:modelValue="togglePersonal">{{ growth.topicPersonal }}</MkSwitch>
+		</div>
 	</template>
 	<div v-if="tab === 'users'" :class="feed.feed">
 		<div v-if="people.length > 1" class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
@@ -95,6 +99,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
 import { prefer } from '@/preferences.js';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
+import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { miLocalStorage } from '@/local-storage.js';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import { topicName, topicPath } from '@/utility/community-topics.js';
@@ -119,11 +127,37 @@ const props = defineProps<{ initialTab?: string }>();
 const router = useRouter();
 const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
-const headerActions = computed(() => sidebarSearch.value ? [] : [{
-	icon: 'ti ti-search',
-	text: i18n.ts.search,
-	handler: search,
-}]);
+const personal = ref(discussionPreferences().personalize);
+
+function resetFeedback() {
+	if (!$i) return;
+	try {
+		recommendationFeedback($i.id).reset();
+		reload();
+	} catch { os.toast(i18n.ts._communitySearch.storageError); }
+}
+
+function togglePersonal(value: boolean) {
+	if (!$i) return;
+	try {
+		const key = `topicPicks:${$i.id}` as const;
+		miLocalStorage.setItemAsJson(key, { ...miLocalStorage.getItemAsJson(key), personal: value });
+		personal.value = value;
+		reload();
+	} catch {
+		os.toast(i18n.ts._communitySearch.storageError);
+	}
+}
+
+const headerActions = computed(() => [
+	...(tab.value === 'hot' && headerTabs.value.length ? [{
+		icon: 'ti ti-adjustments-horizontal',
+		text: growth.rankingRule,
+		highlighted: showRule.value,
+		handler: () => { showRule.value = !showRule.value; },
+	}] : []),
+	...(sidebarSearch.value ? [] : [{ icon: 'ti ti-search', text: i18n.ts.search, handler: search }]),
+]);
 
 const communityHome = inject('communityHome', ref(false));
 const mobileLayout = inject('communityMobileLayout', ref(false));
@@ -139,7 +173,7 @@ const people = computed(() => [
 	...($i?.policies.chatAvailability === 'available' ? [{ key: 'groups', title: i18n.ts._community.publicRooms, icon: 'ti ti-users-group' }] : []),
 ]);
 const extra = computed(() => [
-	{ key: 'hot', title: i18n.ts._communitySearch.popular },
+	{ key: 'hot', title: i18n.ts._community.recommended },
 	...($i ? [
 		{ key: 'polls', title: i18n.ts.poll },
 	] : []),
@@ -193,6 +227,7 @@ const checking = ref(false);
 const lookupFailed = ref(false);
 const retry = ref(0);
 watch(tab, () => {
+	personal.value = discussionPreferences().personalize;
 	creating.value = false;
 	showRule.value = false;
 	busy.value = false;
@@ -273,7 +308,7 @@ function peerMenu(ev: PointerEvent) {
 const headerTabs = computed(() => {
 	if (communityHome.value && !mobileLayout.value) return [];
 	return [
-		{ key: 'hot', title: i18n.ts._communitySearch.popular },
+		{ key: 'hot', title: i18n.ts._community.recommended },
 		{ key: 'topics', title: i18n.ts._community.topic },
 		{ key: 'kuping', title: i18n.ts._kuping.name },
 	];
@@ -281,12 +316,20 @@ const headerTabs = computed(() => {
 
 definePage(() => ({
 	needWideArea: peers.value || events.value,
-	title: events.value ? layout.eventLabel : peers.value ? layout.peers : tab.value === 'topics' ? i18n.ts._community.topic : i18n.ts._communitySearch.popular,
-	icon: tab.value === 'topics' ? 'ti ti-hash' : 'ti ti-flame',
+	title: events.value ? layout.eventLabel : peers.value ? layout.peers : tab.value === 'topics' ? i18n.ts._community.topic : i18n.ts._community.recommended,
+	icon: tab.value === 'topics' ? 'ti ti-hash' : 'ti ti-sparkles',
 }));
 </script>
 
 <style lang="scss" module>
+.pickTitle {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	min-height: 52px;
+	margin-inline-start: 12px;
+	i { color: var(--MI_THEME-accent); font-size: 1.2em; }
+}
 .navigation, .rule {
 	max-width: var(--home-width, 740px);
 	margin-inline: auto;
@@ -327,6 +370,7 @@ definePage(() => ({
 	line-height: 1.6;
 	max-height: 25dvh;
 	overflow: auto;
+	> button { margin-inline-end: 16px; min-height: 44px; }
 }
 .secondary {
 	border-top: 1px solid var(--MI_THEME-divider);

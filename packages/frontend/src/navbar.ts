@@ -66,8 +66,8 @@ export const navbarItemDef = reactive<{
 		to: '/my/follow-requests',
 	},
 	hot: {
-		title: i18n.ts._communitySearch.popular,
-		icon: 'ti ti-flame',
+		title: i18n.ts._community.recommended,
+		icon: 'ti ti-sparkles',
 		to: '/explore',
 	},
 	topics: {

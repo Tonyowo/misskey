@@ -9,17 +9,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<MkError v-else-if="paginator.error.value" :class="{ [$style.status]: visitorPreview }" @retry="paginator.init()"/>
 
-	<div v-else-if="paginator.items.value.length === 0 && paginator.queuedAheadItemsCount.value === 0" key="_empty_" :class="{ [$style.status]: visitorPreview }">
+	<div v-else-if="!visibleNotes.length && !paginator.canFetchOlder.value && queued === 0" key="_empty_" :class="{ [$style.status]: visitorPreview }">
 		<slot name="empty"><MkResult type="empty" :text="i18n.ts.noNotes"/></slot>
 	</div>
 
 	<div v-else ref="rootEl">
-		<div v-if="paginator.queuedAheadItemsCount.value > 0" :class="[$style.new, { [$style.floating]: smartUpdates }]">
+		<div v-if="queued > 0" :class="[$style.new, { [$style.floating]: smartUpdates }]">
 			<div v-if="!smartUpdates" :class="$style.newBg1"></div>
 			<div v-if="!smartUpdates" :class="$style.newBg2"></div>
 			<button type="button" class="_button" :class="$style.newButton" @click="releaseQueue()">
 				<i class="ti ti-arrow-up" aria-hidden="true"></i> {{ i18n.ts.newNote }}
-				<span v-if="smartUpdates" aria-live="polite">{{ paginator.queuedAheadItemsCount.value > 99 ? '99+' : paginator.queuedAheadItemsCount.value }}</span>
+				<span v-if="smartUpdates" aria-live="polite">{{ queued > 99 ? '99+' : queued }}</span>
 			</button>
 		</div>
 		<section v-if="highlights.length" class="_panel" :class="$style.digest">
@@ -41,6 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 			</template>
 		</section>
+
 		<component
 			:is="prefer.s.animation ? TransitionGroup : 'div'"
 			:class="[$style.notes, { [$style.home]: homeCard }]"
@@ -51,8 +52,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="$style.transition_x_move"
 			tag="div"
 		>
-			<template v-for="(note, i) in paginator.items.value" :key="note.id">
-				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
+			<template v-for="(note, i) in visibleNotes" :key="note.id">
+				<div v-if="i > 0 && isSeparatorNeeded(visibleNotes[i - 1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
 					<div :class="$style.date">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
@@ -65,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
-				<slot v-if="i === 0" name="afterFirst" :notes="paginator.items.value"/>
+				<slot v-if="i === 0" name="afterFirst" :notes="visibleNotes"/>
 			</template>
 		</component>
 		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
@@ -90,6 +91,7 @@ import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { canRemember, viewedPosts } from '@/utility/community-history.js';
 import { catchUp } from '@/utility/discussion-picks.js';
@@ -221,6 +223,24 @@ if (props.src === 'antenna') {
 	throw new Error('Unrecognized timeline type: ' + props.src);
 }
 
+// Keep the unfiltered rows as pagination cursors, including on completely filtered pages.
+function inScope(note: Misskey.entities.Note) {
+	if (!props.homeCard || !$i || props.visitorPreview) return true;
+	return props.src !== 'home' || (note.userId !== $i.id && !note.channelId);
+}
+
+const queued = computed(() => paginator.countQueued?.(inScope) ?? paginator.queuedAheadItemsCount.value);
+const visibleNotes = computed(() => paginator.items.value.filter(inScope));
+// Bound automatic lookahead when the first page contains only excluded authors.
+let lookahead = 0;
+watch([visibleNotes, paginator.fetching, paginator.fetchingOlder, paginator.canFetchOlder], ([rows, loading, older, more]) => {
+	if (loading) lookahead = 0;
+	if (loading || older || !more || rows.length || !props.homeCard || !paginator.items.value.length ||
+		paginator.fetchOlderFailed.value || lookahead >= 3 || !rootEl.value?.isConnected) return;
+	lookahead++;
+	void paginator.fetchOlder();
+}, { flush: 'post' });
+
 onMounted(() => {
 	// A partial cache can stop before the previous reading position on small screens.
 	const visit = $i && props.src === 'home' && props.homeCard ? feedState($i.id)?.followedAt : undefined;
@@ -311,6 +331,8 @@ function resumeReading() {
 	target?.querySelector('article')?.focus({ preventScroll: true });
 }
 
+if (props.homeCard && props.src === 'local' && $i && !props.visitorPreview) provideDiscovery(() => 'plaza');
+
 if (props.src === 'home') {
 	if ($i && props.homeCard) {
 		const user = $i.id;
@@ -357,7 +379,7 @@ if (props.src === 'home') {
 	watch([active, followChanged, paginator.fetching], () => {
 		if (!active.value || !followChanged.value || paginator.fetching.value) return;
 		followChanged.value = false;
-		if (!paginator.queuedAheadItemsCount.value && paginator.items.value.every(note => note.userId === $i?.id)) void reloadTimeline();
+		if (!queued.value && paginator.items.value.every(note => note.userId === $i?.id)) void reloadTimeline();
 	});
 }
 
@@ -378,7 +400,7 @@ function releaseQueue() {
 }
 
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
-	if (!paginator.enqueue(note)) return;
+	if (!paginator.enqueue(note) || !inScope(note)) return;
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
@@ -540,7 +562,7 @@ defineExpose({
 });
 
 function loadOnAppear() {
-	if (!paginator.fetchOlderFailed.value) void paginator.fetchOlder();
+	if (visibleNotes.value.length && !paginator.fetchOlderFailed.value) void paginator.fetchOlder();
 }
 </script>
 

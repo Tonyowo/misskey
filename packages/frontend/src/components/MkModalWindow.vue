@@ -4,10 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="emit('closed')" @esc="emit('esc')">
+<MkModal ref="modal" v-slot="{ type }" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="onClosed" @esc="emit('esc')">
 	<div
 		ref="rootEl"
 		:data-auth-window="auth || undefined"
+		:role="auth ? 'dialog' : undefined" :aria-modal="auth || undefined" :aria-label="authTitle" :tabindex="auth ? -1 : undefined"
 		:class="[$style.root, !branded ? $style.sheet : null, branded ? $style.branded : null, type === 'drawer' ? $style.asDrawer : null, height == null ? $style.autoHeight : null]"
 		:style="{ width: type === 'drawer' ? '' : `${width}px`, height: type === 'drawer' ? '' : height == null ? 'auto' : `min(${height}px, 100%)` }"
 		@keydown.esc="onEscape"
@@ -34,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { instance } from '@/instance.js';
 import MkModal from '@/components/MkModal.vue';
@@ -42,10 +43,12 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n';
 import { deviceKind } from '@/utility/device-kind.js';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	editor?: boolean;
 	branded?: boolean;
 	auth?: boolean;
+	authTitle?: string;
+	returnFocusTo?: HTMLElement | null;
 	withOkButton?: boolean;
 	withCloseButton?: boolean;
 	closeButtonPosition?: 'left' | 'right';
@@ -72,6 +75,49 @@ const emit = defineEmits<{
 const compact = window.matchMedia('(max-width: 600px)').matches;
 const modal = useTemplateRef('modal');
 
+const rootEl = useTemplateRef('rootEl');
+const opener = props.auth ? props.returnFocusTo ?? window.document.activeElement : null;
+
+function cycleAuthFocus(event: KeyboardEvent) {
+	const root = rootEl.value;
+	if (!root || event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+		root.closest('[inert]') || !root.getClientRects().length) return;
+	// Registration steps and recovery replace controls while the same window stays open.
+	const controls = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], iframe, summary, [tabindex], [contenteditable="true"]')]
+		.filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+			el.getClientRects().length && window.getComputedStyle(el).visibility === 'visible');
+	const current = window.document.activeElement;
+	const first = controls[0] ?? root;
+	const last = controls.at(-1) ?? root;
+	if (!root.contains(current) || current === root || current === (event.shiftKey ? first : last)) {
+		event.preventDefault();
+		(event.shiftKey ? last : first).focus();
+	}
+}
+
+onMounted(() => {
+	if (!props.auth) return;
+	window.document.addEventListener('keydown', cycleAuthFocus);
+	void nextTick(() => {
+		const root = rootEl.value;
+		if (root && !root.contains(window.document.activeElement) && !root.closest('[inert]')) {
+			(root.querySelector<HTMLInputElement>('input:enabled:not([type="hidden"])') ?? root).focus({ preventScroll: true });
+			if (!root.contains(window.document.activeElement)) root.focus({ preventScroll: true });
+		}
+	});
+});
+
+onBeforeUnmount(() => {
+	if (props.auth) window.document.removeEventListener('keydown', cycleAuthFocus);
+});
+
+function onClosed() {
+	emit('closed');
+	if (opener instanceof HTMLElement) void nextTick(() => {
+		if (opener.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
+	});
+}
+
 function close() {
 	modal.value?.close();
 }
@@ -79,7 +125,7 @@ function close() {
 function onEscape(event: KeyboardEvent) {
 	// The global hotkey handler skips text fields. Let IME candidates handle Escape first.
 	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
-	if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
+	if (!props.auth && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
 	event.stopPropagation();
 	emit('esc');
 }

@@ -8,11 +8,11 @@ import { cleanup, render } from '@testing-library/vue';
 import MkFavoriteIcon from '@/components/MkFavoriteIcon.vue';
 import { changeFavorite, useNoteFavorite, vObserveFavorite } from '@/composables/use-note-favorite.js';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn(), emit: vi.fn(), alert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), toast: vi.fn(), emit: vi.fn(), alert: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
 vi.mock('@/events.js', () => ({ globalEvents: { emit: mocks.emit } }));
-vi.mock('@/os.js', () => ({ toast: vi.fn(), confirm: mocks.confirm, alert: mocks.alert }));
+vi.mock('@/os.js', () => ({ toast: mocks.toast, alert: mocks.alert }));
 
 afterEach(() => {
 	cleanup();
@@ -37,16 +37,15 @@ describe('private favorites', () => {
 		expect(card.saving.value).toBe(false);
 	});
 
-	test('checks a pre-existing favorite and requires confirmation before removal', async () => {
+	test('removes a pre-existing favorite and lets the reader undo without opening a dialog', async () => {
 		const card = useNoteFavorite('second');
 		mocks.api.mockResolvedValue({ isFavorited: true });
-		mocks.confirm.mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false });
-		await card.saveNote();
-		expect(mocks.api).toHaveBeenCalledTimes(1);
-		expect(card.saved.value).toBe(true);
 		await card.saveNote();
 		expect(mocks.api).toHaveBeenLastCalledWith('notes/favorites/delete', { noteId: 'second' });
 		expect(card.saved.value).toBe(false);
+		await mocks.toast.mock.calls[0][1].run();
+		expect(mocks.api).toHaveBeenLastCalledWith('notes/favorites/create', { noteId: 'second' });
+		expect(card.saved.value).toBe(true);
 	});
 
 	test('never marks a failed save as successful', async () => {

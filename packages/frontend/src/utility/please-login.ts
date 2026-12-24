@@ -72,9 +72,11 @@ export async function pleaseLogin(opts: {
 	return false;
 }
 
-async function openAuth(initialPage: 'signin' | 'signup', cancel: () => void, message?: string, remote?: OpenOnRemoteOptions) {
+async function openAuth(initialPage: 'signin' | 'signup', cancel: () => void, message?: string, remote?: OpenOnRemoteOptions, trigger?: EventTarget | null) {
+	const opener = trigger instanceof HTMLElement ? trigger : window.document.activeElement;
 	const { dispose } = await popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
 		autoSet: true,
+		returnFocusTo: opener instanceof HTMLElement ? opener : null,
 		initialPage,
 		message,
 		openOnRemote: remote,
@@ -84,12 +86,12 @@ async function openAuth(initialPage: 'signin' | 'signup', cancel: () => void, me
 	});
 }
 
-export async function signin() {
+export async function signin(event?: Event) {
 	setLoginNote();
-	await openAuth('signin', () => setLoginNote());
+	await openAuth('signin', () => setLoginNote(), undefined, undefined, event?.currentTarget);
 }
 
-export async function signup() {
+export async function signup(event?: Event) {
 	setLoginNote();
-	await openAuth('signup', () => setLoginNote());
+	await openAuth('signup', () => setLoginNote(), undefined, undefined, event?.currentTarget);
 }

@@ -38,6 +38,7 @@ export type Keys = (
 	`chatPins:${string}` |
 	`weekHint:${string}` |
 	`interactionTip:${string}` |
+	`recommendationFeedback:${string}` |
 	`topicPicks:${string}` |
 	`feedSeen:${string}` |
 	`communityHistory:${string}` |

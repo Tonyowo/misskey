@@ -85,7 +85,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:onlyFiles="onlyFiles"
 			:sound="true"
 		>
-			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }"><XArt :notes="notes"/></template>
+			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }">
+				<XArt :notes="notes"/>
+				<XPlazaDiscussion v-if="$i && editorialRun(notes)" :notes="notes"/>
+			</template>
 			<template v-if="suggestPeople" #empty><XWelcome/></template>
 			<template v-else-if="src === 'home' && $i?.followingCount === 0" #empty>
 				<div class="_panel" :class="$style.welcome">
@@ -95,7 +98,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 				</div>
 			</template>
-			<template v-if="suggestPeople" #after><XWelcome :class="$style.after"/></template>
+			<template v-else-if="communityHome && src === 'home'" #empty>
+				<MkResult type="empty" :text="i18n.ts.noNotes">
+					<MkA class="_link" to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA> ·
+					<MkA class="_link" to="/explore">{{ i18n.ts._community.recommended }}</MkA>
+				</MkResult>
+			</template>
 		</MkStreamingNotesTimeline>
 		<div v-if="featured && fewPosts" :class="$style.fewPosts">
 			<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">
@@ -108,6 +116,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XPlazaDiscussion from './plaza-discussion.vue';
+import { editorialRun } from '@/utility/discussion-picks.js';
 import XArt from './gallery/discovery.vue';
 import { nextTick, defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
@@ -609,10 +619,6 @@ definePage(() => ({
 	min-width: 0;
 	column-gap: 12px;
 	a { max-width: 100%; line-height: 2.4; }
-}
-
-.after {
-	margin-top: var(--home-gap);
 }
 
 .tip {

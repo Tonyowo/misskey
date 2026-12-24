@@ -74,6 +74,32 @@ test.describe('After setup instance', () => {
 		await test.expect(identity).toHaveValue('alice');
 	});
 
+	test('visitor auth keeps Tab inside each step and restores the original trigger', async ({ page }) => {
+		await visitHome(page);
+		for (const [trigger, step, last] of [
+			['signin', '', 'signin-to-signup'],
+			['signup', '', 'signup-to-signin'],
+			['signin', 'signin-recover', 'recover-back'],
+			['signup', 'signup-to-signin', 'signin-to-signup'],
+		]) {
+			const opener = page.getByTestId(trigger);
+			await opener.click();
+			if (step) await page.getByTestId(step).click();
+			const dialog = page.locator('[data-auth-window]');
+			const close = dialog.getByTestId('modal-window-close');
+			await test.expect(dialog.getByTestId(last)).toBeVisible();
+			await close.focus();
+			await page.keyboard.press('Shift+Tab');
+			await test.expect(dialog.getByTestId(last)).toBeFocused();
+			await page.keyboard.press('Tab');
+			await test.expect(close).toBeFocused();
+			if (trigger === 'signin') await page.keyboard.press('Escape');
+			else await close.click();
+			await test.expect(dialog).toHaveCount(0);
+			await test.expect(opener).toBeFocused();
+		}
+	});
+
 	test('signup', async ({ page }) => {
 		await visitHome(page);
 

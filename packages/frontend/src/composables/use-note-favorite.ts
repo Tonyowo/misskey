@@ -120,7 +120,6 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 		if (save == null) {
 			const current = known.get(noteId) ?? (await misskeyApi('notes/state', { noteId })).isFavorited;
 			rememberFavorite(noteId, current);
-			if (current && (await os.confirm({ type: 'question', text: i18n.ts.unfavoriteConfirm, okText: i18n.ts.unfavorite })).canceled) return;
 			save = !current;
 		}
 		try {
@@ -133,7 +132,10 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 		globalEvents.emit('favoriteChanged', noteId, save);
 		if (save) claimAchievement('noteFavorited1');
 		os.toast(save ? i18n.ts._community.savedPrivate : i18n.ts._community.removedPrivate,
-			save && addToClip ? { label: i18n.ts._communityContent.addCollection, run: addToClip } : undefined, 'favorite:' + noteId);
+			save
+				? (addToClip ? { label: i18n.ts._communityContent.addCollection, run: addToClip } : undefined)
+				: { label: i18n.ts._communitySafety.undo, run: () => changeFavorite(noteId, true, addToClip) },
+			'favorite:' + noteId);
 	} catch (err) {
 		known.delete(noteId);
 		os.alert({ type: 'error', text: err instanceof Error ? err.message : i18n.ts.somethingHappened });
