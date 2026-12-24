@@ -9,8 +9,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="heading">
 			<i class="ti ti-dashboard" aria-hidden="true"></i>
 			<strong>{{ i18n.ts.controlPanel }}</strong>
+			<span class="role">{{ iAmAdmin ? i18n.ts.administrator : i18n.ts._communityPanel.staff }}</span>
 		</div>
-		<MkInfo v-if="thereIsUnresolvedAbuseReport" warn>{{ i18n.ts._communityPanel.reportsPending }} <MkA to="/admin/abuses" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
+		<MkA v-if="thereIsUnresolvedAbuseReport" to="/admin/abuses" class="pending">
+			<i class="ti ti-message-circle" aria-hidden="true"></i>
+			{{ i18n.ts._communityPanel.reportsPending }}
+			<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
 		<details v-if="warnings.length" class="warnings">
 			<summary>
 				<i class="ti ti-alert-triangle" aria-hidden="true"></i>
@@ -37,7 +42,6 @@ import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { PageMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import { iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { lookup } from '@/utility/lookup.js';
@@ -47,11 +51,11 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-lookup.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { useRouter } from '@/router.js';
-import { canOpenPanel } from '@/utility/admin-access.js';
+import { showPanelEntry } from '@/utility/admin-access.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
 
-const allowed = (path: string) => canOpenPanel(path, !!iAmAdmin);
-const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => filterSearchIndexes(genSearchIndexes(searchIndexes), item => !item.path || (allowed(item.path) && item.path.split(/[?#]/)[0] !== '/admin/emojis2')));
+const allowed = (path: string) => showPanelEntry(path, !!iAmAdmin);
+const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => filterSearchIndexes(genSearchIndexes(searchIndexes), item => !item.path || allowed(item.path)));
 
 const isEmpty = (x: string | null) => x == null || x === '';
 
@@ -133,7 +137,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/abuses',
 		active: currentPage.value?.route.name === 'abuses',
 	}, {
-		icon: 'ti ti-scale',
+		icon: 'ti ti-checklist',
 		text: i18n.ts._discipline.pending,
 		to: '/admin/appeals',
 		active: currentPage.value?.route.name === 'appeals',
@@ -165,7 +169,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.users,
 		to: '/admin/users',
 		active: currentPage.value?.route.name === 'users',
-	}, ...(iAmAdmin ? [{
+	}, {
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._team.title,
 		to: '/admin/team',
@@ -175,7 +179,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._accountVerification.title,
 		to: '/admin/verification',
 		active: currentPage.value?.route.name === 'verification',
-	}] : []), {
+	}, {
 		icon: 'ti ti-badges',
 		text: i18n.ts.roles,
 		to: '/admin/roles',
@@ -187,8 +191,8 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'invites',
 	}],
 }, {
-	title: i18n.ts._communityPanel.creative,
-	items: [...(iAmAdmin ? [{
+	title: i18n.ts._community.topic + ' · ' + i18n.ts._kuping.name,
+	items: [{
 		icon: 'ti ti-category',
 		text: i18n.ts._interestDirectory.title,
 		to: '/admin/interests',
@@ -203,7 +207,10 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._kuping.scoreAudit,
 		to: '/admin/work-scores',
 		active: currentPage.value?.route.name === 'work-scores',
-	}] : []), {
+	}],
+}, {
+	title: i18n.ts.appearance,
+	items: [{
 		icon: 'ti ti-paint',
 		text: i18n.ts.branding,
 		to: '/admin/branding',
@@ -218,11 +225,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.avatarDecorations,
 		to: '/admin/avatar-decorations',
 		active: currentPage.value?.route.name === 'avatarDecorations',
-	}, {
-		icon: 'ti ti-ad',
-		text: i18n.ts.ads,
-		to: '/admin/ads',
-		active: currentPage.value?.route.name === 'ads',
 	}],
 }, {
 	title: i18n.ts.settings,
@@ -247,16 +249,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/email-settings',
 		active: currentPage.value?.route.name === 'email-settings',
 	}, {
-		icon: 'ti ti-server',
-		text: i18n.ts._mediaManager.storage,
-		to: '/admin/storage',
-		active: currentPage.value?.route.name === 'storage',
-	}, {
-		icon: 'ti ti-cloud',
-		text: i18n.ts.objectStorage,
-		to: '/admin/object-storage',
-		active: currentPage.value?.route.name === 'object-storage',
-	}, {
 		icon: 'ti ti-link',
 		text: i18n.ts.externalServices,
 		to: '/admin/external-services',
@@ -274,6 +266,16 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.performance,
 		to: '/admin/performance',
 		active: currentPage.value?.route.name === 'performance',
+	}, {
+		icon: 'ti ti-server',
+		text: i18n.ts._mediaManager.storage,
+		to: '/admin/storage',
+		active: currentPage.value?.route.name === 'storage',
+	}, {
+		icon: 'ti ti-cloud',
+		text: i18n.ts.objectStorage,
+		to: '/admin/object-storage',
+		active: currentPage.value?.route.name === 'object-storage',
 	}, {
 		icon: 'ti ti-database',
 		text: i18n.ts.database,
@@ -294,11 +296,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.federationJobs,
 		to: '/admin/federation-job-queue',
 		active: currentPage.value?.route.name === 'federationJobQueue',
-	}, {
-		icon: 'ti ti-planet',
-		text: i18n.ts.relays,
-		to: '/admin/relays',
-		active: currentPage.value?.route.name === 'relays',
 	}],
 }]);
 
@@ -402,7 +399,7 @@ definePage(() => INFO.value);
 	> .nav {
 		max-height: 100%;
 		box-sizing: border-box;
-		padding: 16px 14px max(24px, env(safe-area-inset-bottom));
+		padding: 16px 14px calc(84px + env(safe-area-inset-bottom));
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
@@ -422,11 +419,34 @@ definePage(() => INFO.value);
 		}
 	}
 
+	.role {
+		margin-inline-start: auto;
+		border-radius: 20px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		font-size: .85rem;
+		padding: 5px 10px;
+	}
+
+	.pending {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin-bottom: 10px;
+		padding: 0 12px;
+		min-height: 44px;
+		font-size: .94rem;
+		color: var(--MI_THEME-infoWarnFg);
+		background: var(--MI_THEME-infoWarnBg);
+		border-radius: var(--MI-radius);
+		i:last-child { margin-inline-start: auto; }
+	}
+
 	.warnings {
 		margin: 10px 0 14px;
 		border-radius: var(--MI-radius);
-		background: var(--MI_THEME-infoWarnBg);
-		color: var(--MI_THEME-infoWarnFg);
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
 		font-size: .93rem;
 
 		summary {
@@ -516,14 +536,16 @@ definePage(() => INFO.value);
 			position: sticky;
 			top: 0;
 			width: 32%;
+			padding-bottom: 16px;
 			max-width: 256px;
 			box-sizing: border-box;
 			background: var(--MI_THEME-panel);
 			border-radius: var(--MI-radius);
-			margin-top: 24px;
+			margin-top: 16px;
 			box-shadow: var(--home-shadow);
 			overflow: auto;
-			height: calc(100cqh - 48px);
+			height: calc(100cqh - 32px);
+			overscroll-behavior: contain;
 		}
 
 		> .main {

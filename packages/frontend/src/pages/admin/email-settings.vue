@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<SearchMarker path="/admin/email-settings" :label="i18n.ts.emailServer" :keywords="['email']" icon="ti ti-mail">
-			<div class="_gaps_m">
+			<div class="_gaps_m" :inert="busy">
 				<SearchMarker>
 					<MkSwitch v-model="enableEmail">
 						<template #label><SearchLabel>{{ i18n.ts.enableEmail }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
@@ -15,6 +15,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkSwitch>
 				</SearchMarker>
 
+				<MkA class="_link" to="/admin/moderation">{{ i18n.ts.emailRequiredForSignup }} · {{ meta.emailRequiredForSignup ? i18n.ts.enabled : i18n.ts.disabled }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<FormInfo v-if="mailConflict" warn>{{ i18n.ts._communityPanel.mailLock }}</FormInfo>
+				<FormInfo v-else-if="enableEmail && !valid" warn>{{ i18n.ts._communityPanel.mailCheck }}</FormInfo>
 				<template v-if="enableEmail">
 					<SearchMarker>
 						<MkInput v-model="email" type="email">
@@ -26,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<FormSection>
 							<template #label><SearchLabel>{{ i18n.ts.smtpConfig }}</SearchLabel></template>
 
-							<div class="_gaps_m">
+							<div class="_gaps_m" :inert="busy">
 								<FormSplit :minWidth="280">
 									<SearchMarker>
 										<MkInput v-model="smtpHost">
@@ -34,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										</MkInput>
 									</SearchMarker>
 									<SearchMarker>
-										<MkInput v-model="smtpPort" type="number">
+										<MkInput v-model="smtpPort" type="number" :min="1" :max="65535">
 											<template #label><SearchLabel>{{ i18n.ts.smtpPort }}</SearchLabel></template>
 										</MkInput>
 									</SearchMarker>
@@ -71,9 +74,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-				<div class="_buttons">
-					<MkButton primary rounded full @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-					<MkButton rounded :disabled="!canTestEmail" @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
+				<div :class="$style.actions">
+					<MkButton primary rounded full :disabled="busy || !valid || !hasUnsavedChanges" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+					<MkButton full rounded :disabled="!canTestEmail" @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
 				</div>
 			</div>
 		</div>
@@ -108,9 +111,9 @@ const smtpPass = ref(meta.smtpPass);
 function getSettings() {
 	return {
 		enableEmail: enableEmail.value,
-		email: email.value,
+		email: email.value?.trim() ?? null,
 		smtpSecure: smtpSecure.value,
-		smtpHost: smtpHost.value,
+		smtpHost: smtpHost.value?.trim() ?? null,
 		smtpPort: smtpPort.value,
 		smtpUser: smtpUser.value,
 		smtpPass: smtpPass.value,
@@ -130,30 +133,51 @@ const hasUnsavedChanges = computed(() => {
 	const current = getSettings();
 	return (Object.keys(current) as (keyof typeof current)[]).some(key => normalizeSettingValue(current[key]) !== normalizeSettingValue(savedSettings.value[key]));
 });
-const canTestEmail = computed(() => !hasUnsavedChanges.value && savedSettings.value.enableEmail && (savedSettings.value.smtpHost ?? '').trim() !== '');
+const busy = ref(false);
+const mailConflict = computed(() => meta.emailRequiredForSignup && !enableEmail.value);
+const valid = computed(() => !mailConflict.value && (!enableEmail.value || (
+	/^[^\s@]+@[^\s@]+$/.test(email.value?.trim() ?? '') && !!smtpHost.value?.trim() &&
+	(smtpPort.value == null || Number.isNaN(smtpPort.value) || (Number.isInteger(smtpPort.value) && smtpPort.value >= 1 && smtpPort.value <= 65535))
+)));
+const canTestEmail = computed(() => !busy.value && valid.value && !hasUnsavedChanges.value && savedSettings.value.enableEmail && (savedSettings.value.smtpHost ?? '').trim() !== '');
 
 async function testEmail() {
-	const { canceled, result: destination } = await os.inputText({
-		title: 'To',
-		type: 'email',
-		default: instance.maintainerEmail ?? '',
-		placeholder: 'test@example.com',
-		minLength: 1,
-	});
-	if (canceled) return;
-	os.apiWithDialog('admin/send-email', {
-		to: destination,
-		subject: 'Test email',
-		text: 'Yo',
-	});
+	if (!canTestEmail.value) return;
+	busy.value = true;
+	try {
+		const { canceled, result: destination } = await os.inputText({
+			title: i18n.ts.emailAddress,
+			type: 'email',
+			default: instance.maintainerEmail ?? '',
+			placeholder: 'test@example.com',
+			minLength: 1,
+		});
+		if (canceled || !destination?.trim()) return;
+		await os.apiWithDialog('admin/send-email', {
+			to: destination.trim(),
+			subject: i18n.ts.testEmail,
+			text: i18n.ts._communityPanel.testBody,
+		});
+	} catch {
+		// apiWithDialog already displays the failure.
+	} finally {
+		busy.value = false;
+	}
 }
 
-function save() {
-	const settings = getSettings();
-	os.apiWithDialog('admin/update-meta', settings).then(() => {
+async function save() {
+	if (busy.value || !valid.value || !hasUnsavedChanges.value) return;
+	busy.value = true;
+	try {
+		const settings = getSettings();
+		await os.apiWithDialog('admin/update-meta', settings);
 		savedSettings.value = settings;
-		fetchInstance(true);
-	});
+		void fetchInstance(true);
+	} catch {
+		// apiWithDialog already displays the failure.
+	} finally {
+		busy.value = false;
+	}
 }
 
 const headerTabs = computed(() => []);
@@ -165,6 +189,12 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.actions {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+	gap: 8px;
+}
+
 .footer {
 	background: var(--MI_THEME-panel);
 	border-top: 1px solid var(--MI_THEME-divider);

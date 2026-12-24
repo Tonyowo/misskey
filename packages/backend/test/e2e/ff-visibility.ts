@@ -633,7 +633,7 @@ describe('FF visibility', () => {
 		const older = await api('users/following', { ...params, untilId: page.body[0].id }, owner);
 		assert.deepStrictEqual(older.body.map(item => item.followeeId), [first.id]);
 		assert.strictEqual((await api('users/following', params, bob)).status, 400);
-		assert.strictEqual((await api('users/following', params)).status, 400);
+		assert.strictEqual((await api('users/following', params)).status, 401);
 	});
 
 	describe('AP', () => {

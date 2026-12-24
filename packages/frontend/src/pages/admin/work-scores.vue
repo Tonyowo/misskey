@@ -6,12 +6,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div class="_spacer _gaps" :class="$style.page">
-		<MkInfo>{{ kp.auditHelp }}</MkInfo>
-		<div :class="$style.tabs" role="group" :aria-label="kp.scoreAudit">
+		<details :class="$style.help">
+			<summary>{{ i18n.ts.help }}</summary>
+			<MkInfo>{{ kp.auditHelp }}</MkInfo>
+		</details>
+		<div class="_panel" :class="$style.tabs" role="group" :aria-label="kp.scoreAudit">
 			<button v-for="tab in tabs" :key="tab.state" class="_button" :disabled="locked" :aria-pressed="state === tab.state" @click="switchTab(tab.state)">{{ tab.title }}</button>
 		</div>
 		<form :class="$style.search" @submit.prevent="search">
-			<MkInput v-model="query" :maxLength="120" :disabled="locked"><template #label>{{ kp.auditSearch }}</template></MkInput>
+			<MkInput v-model="query" type="search" :maxLength="120" :disabled="locked"><template #label>{{ kp.auditSearch }}</template></MkInput>
 			<MkButton rounded type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
 		</form>
 		<MkLoading v-if="loading && !rows.length"/>
@@ -171,7 +174,9 @@ definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-star' }));
 	flex-wrap: wrap;
 	gap: 8px 12px;
 }
+.help summary { cursor: pointer; color: var(--MI_THEME-fgTransparentWeak); line-height: 2; }
 .tabs {
+	padding: 6px;
 	gap: 4px;
 	button {
 		flex: 1;

@@ -57,16 +57,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</section>
 				<template v-else>
-					<section v-for="root in roots" :key="root.id" class="_panel" :class="$style.panel">
-						<div v-for="row in [root, ...rows.filter(c => c.parent === root.id)]" :key="row.id" :class="[$style.row, { [$style.child]: row.parent }]">
+					<MkInput v-model="filterText" type="search">
+						<template #label>{{ i18n.ts.search }} · {{ labels.topics }} / {{ labels.keywords }}</template>
+					</MkInput>
+					<MkResult v-if="!groups.length" type="empty" :text="i18n.ts.nothing"/>
+					<section v-for="{ root, items } in groups" :key="root.id" class="_panel" :class="$style.panel">
+						<div v-for="row in items" :key="row.id" :class="[$style.row, { [$style.child]: row.parent }]">
 							<button type="button" class="_button" :class="$style.name" :disabled="busy" :title="row.name" @click="edit(row)">
 								<i :class="categoryIcon(row.icon)" aria-hidden="true"></i>
 								<span class="_nowrap">{{ row.name }}</span>
 								<i v-if="row.hidden || root.hidden" class="ti ti-eye-off" :aria-label="i18n.ts.hide"></i>
 								<i class="ti ti-pencil" :aria-label="i18n.ts.edit"></i>
 							</button>
-							<button type="button" class="_button" :aria-label="labels.up" :disabled="busy || !neighbor(row, -1)" @click="move(row, -1)"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
-							<button type="button" class="_button" :aria-label="labels.down" :disabled="busy || !neighbor(row, 1)" @click="move(row, 1)"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
+							<button type="button" class="_button" :aria-label="labels.up" :disabled="busy || !!filterText.trim() || !neighbor(row, -1)" @click="move(row, -1)"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+							<button type="button" class="_button" :aria-label="labels.down" :disabled="busy || !!filterText.trim() || !neighbor(row, 1)" @click="move(row, 1)"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
 							<button type="button" class="_button" :aria-label="i18n.ts.more" :disabled="busy" @click="menu(row, $event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 						</div>
 					</section>
@@ -112,6 +116,16 @@ const defaults = starterCategories();
 const meta = await misskeyApi('admin/meta');
 const rows = ref<Category[]>(meta.interestCategories ?? defaults);
 const roots = computed(() => rows.value.filter(row => !row.parent));
+const filterText = ref('');
+const groups = computed(() => {
+	const term = filterText.value.trim().toLowerCase().replace(/^#/, '');
+	const matches = (row: Category) => [row.name, ...row.topics, ...row.keywords].some(value => value.toLowerCase().includes(term));
+	return roots.value.flatMap(root => {
+		const all = matches(root);
+		const children = rows.value.filter(row => row.parent === root.id && (all || matches(row)));
+		return all || children.length ? [{ root, items: [root, ...children] }] : [];
+	});
+});
 const draft = ref<Category | null>(null);
 const tags = ref('');
 const words = ref('');

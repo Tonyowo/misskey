@@ -7,7 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
-			<MkInfo>{{ i18n.ts._announcement.shouldNotBeUsedToPresentPermanentInfo }}</MkInfo>
+			<div class="_panel" :class="$style.tabs" role="group" :aria-label="i18n.ts.filter">
+				<button v-for="status in statuses" :key="status" class="_button" :disabled="loading || loadingMore || saving" :aria-pressed="announcementsStatus === status" @click="switchList(status)">{{ status === 'active' ? i18n.ts.enabled : i18n.ts.archived }}</button>
+			</div>
 			<MkInfo v-if="announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
 			<details v-if="announcementsStatus === 'active'">
@@ -23,10 +25,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkButton>
 				</div>
 			</details>
-
-			<MkSelect v-model="announcementsStatus" :items="announcementsStatusDef">
-				<template #label>{{ i18n.ts.filter }}</template>
-			</MkSelect>
 
 			<MkLoading v-if="loading"/>
 
@@ -47,12 +45,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #footer>
 						<div :class="$style.actions">
-							<MkButton rounded primary full @click="save(announcement)"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
-							<MkButton v-if="announcement.id != null" rounded :aria-label="i18n.ts.more" @click="manage(announcement, $event)"><i class="ti ti-dots"></i> {{ i18n.ts.more }}</MkButton>
+							<MkButton rounded primary full :disabled="saving || !announcement.title.trim() || !announcement.text.trim()" @click="save(announcement)"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+							<MkButton v-if="announcement.id != null" :disabled="saving" rounded :aria-label="i18n.ts.more" @click="manage(announcement, $event)"><i class="ti ti-dots"></i> {{ i18n.ts.more }}</MkButton>
+							<MkButton v-else rounded :disabled="saving" @click="discard(announcement)">{{ i18n.ts.cancel }}</MkButton>
 						</div>
 					</template>
 
-					<div class="_gaps">
+					<div class="_gaps" :inert="saving">
 						<MkInput v-model="announcement.title">
 							<template #label>{{ i18n.ts.title }}</template>
 							<template #caption>{{ i18n.ts._communityGrowth.eventHint }}</template>
@@ -105,7 +104,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkFolder>
 				<MkLoading v-if="loadingMore"/>
-				<MkButton @click="more()">
+				<MkError v-else-if="failed" @retry="refresh(hasMore)"/>
+				<MkResult v-else-if="!announcements.length" type="empty" :text="i18n.ts.nothing"/>
+				<MkButton v-else-if="hasMore" rounded full @click="refresh(true)">
 					<i class="ti ti-reload"></i>{{ i18n.ts.more }}
 				</MkButton>
 			</template>
@@ -115,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { ApiWithDialogCustomErrors } from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
@@ -138,16 +139,12 @@ import { genId } from '@/utility/id.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 
-const {
-	model: announcementsStatus,
-	def: announcementsStatusDef,
-} = useMkSelect({
-	items: [
-		{ label: i18n.ts.active, value: 'active' },
-		{ label: i18n.ts.archived, value: 'archived' },
-	],
-	initialValue: 'active',
-});
+const statuses = ['active', 'archived'] as const;
+const announcementsStatus = ref<typeof statuses[number]>('active');
+const saving = ref(false);
+const failed = ref(false);
+const cursor = ref<string>();
+const hasMore = computed(() => cursor.value != null);
 
 const categories = (instance.interestCategories ?? starterCategories()).filter(row => !row.hidden);
 const { model: category, def: categoryItems } = useMkSelect({
@@ -194,15 +191,27 @@ function toAutoArchiveAt(value: string, originalValue: Misskey.entities.AdminAnn
 	return value === '' ? null : new Date(value).getTime();
 }
 
-watch(announcementsStatus, (to) => {
-	loading.value = true;
-	misskeyApi('admin/announcements/list', {
-		status: to,
-	}).then(announcementResponse => {
-		announcements.value = announcementResponse.map(toEditableAnnouncement);
-		loading.value = false;
-	});
-}, { immediate: true });
+const snapshots = new WeakMap<EditableAnnouncement, string>();
+
+function remember(item: EditableAnnouncement) {
+	snapshots.set(item, JSON.stringify(item));
+}
+
+async function confirmDiscard() {
+	return !(await os.confirm({ type: 'warning', text: i18n.ts._imageEffector.discardChangesConfirm, okText: i18n.ts.discard })).canceled;
+}
+
+async function discard(item: EditableAnnouncement) {
+	if (await confirmDiscard()) announcements.value = announcements.value.filter(row => row !== item);
+}
+
+async function switchList(status: typeof statuses[number]) {
+	if (announcementsStatus.value === status) return;
+	if (announcements.value.some(item => snapshots.get(item) !== JSON.stringify(item)) && !await confirmDiscard()) return;
+	announcements.value = [];
+	announcementsStatus.value = status;
+	await refresh();
+}
 
 function add(prefix = '') {
 	announcements.value.unshift({
@@ -227,7 +236,11 @@ function manage(item: EditableAnnouncement, ev: MouseEvent) {
 	os.popupMenu([
 		!item.userId && item.title.startsWith('【活动】') ? {
 			icon: 'ti ti-copy', text: i18n.ts._communityEvent.copyEvent,
-			action: () => {
+			action: async () => {
+				if (announcementsStatus.value === 'archived') {
+					await switchList('active');
+					if (announcementsStatus.value === 'archived') return;
+				}
 				add(item.title);
 				Object.assign(announcements.value[0], { title: item.title, text: item.text, imageUrl: item.imageUrl, eventTarget: item.eventTarget, forExistingUsers: item.forExistingUsers });
 			},
@@ -257,7 +270,7 @@ async function archive(announcement: (typeof announcements)['value'][number]) {
 	const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._announcement.end, text: announcement.title, plainText: true, okText: i18n.ts.archive });
 	if (canceled) return;
 	await os.apiWithDialog('admin/announcements/update', { id: announcement.id, isActive: false });
-	refresh();
+	announcements.value = announcements.value.filter(row => row !== announcement);
 }
 
 async function unarchive(announcement: (typeof announcements)['value'][number]) {
@@ -268,10 +281,20 @@ async function unarchive(announcement: (typeof announcements)['value'][number]) 
 		isActive: true,
 		autoArchiveAt: ends && Date.parse(ends) <= Date.now() ? null : undefined,
 	}, undefined, announcementErrors);
-	refresh();
+	announcements.value = announcements.value.filter(row => row !== announcement);
 }
 
-async function save(announcement: (typeof announcements)['value'][number]) {
+async function save(announcement: EditableAnnouncement) {
+	if (saving.value) return;
+	saving.value = true;
+	try {
+		await persist(announcement);
+	} finally {
+		saving.value = false;
+	}
+}
+
+async function persist(announcement: EditableAnnouncement) {
 	if (!announcement.title.startsWith('【活动】')) announcement.eventTarget = null;
 	if (announcement.eventTarget === '') {
 		await os.alert({ type: 'warning', text: i18n.ts._communityGrowth.invalid });
@@ -294,11 +317,12 @@ async function save(announcement: (typeof announcements)['value'][number]) {
 		}
 	}
 	if (id == null) {
-		await os.apiWithDialog('admin/announcements/create', {
+		const created = await os.apiWithDialog('admin/announcements/create', {
 			...data,
 			autoArchiveAt: autoArchiveAtMs,
 		}, undefined, announcementErrors);
-		refresh();
+		announcement.id = created.id;
+		announcement.isActive = true;
 	} else {
 		await os.apiWithDialog('admin/announcements/update', {
 			...data,
@@ -307,28 +331,37 @@ async function save(announcement: (typeof announcements)['value'][number]) {
 			autoArchiveAt: autoArchiveAtMs,
 		}, undefined, announcementErrors);
 	}
+	announcement.originalAutoArchiveAt = autoArchiveAtMs == null ? null : new Date(autoArchiveAtMs).toISOString();
+	remember(announcement);
 }
 
-function more() {
-	loadingMore.value = true;
-	misskeyApi('admin/announcements/list', {
-		status: announcementsStatus.value,
-		untilId: announcements.value.reduce((acc, announcement) => announcement.id != null ? announcement : acc).id!,
-	}).then(announcementResponse => {
-		announcements.value = announcements.value.concat(announcementResponse.map(toEditableAnnouncement));
-		loadingMore.value = false;
-	});
+async function refresh(append = false) {
+	if (append) {
+		loadingMore.value = true;
+	} else {
+		loading.value = true;
+		announcements.value = announcements.value.filter(row => row.id == null);
+		cursor.value = undefined;
+	}
+	failed.value = false;
+	try {
+		const rows = await misskeyApi('admin/announcements/list', {
+			status: announcementsStatus.value,
+			limit: 11,
+			untilId: cursor.value,
+		});
+		const start = announcements.value.length;
+		announcements.value.push(...rows.slice(0, 10).map(toEditableAnnouncement));
+		announcements.value.slice(start).forEach(remember);
+		cursor.value = rows.length > 10 ? rows[9].id : undefined;
+	} catch {
+		failed.value = true;
+	} finally {
+		loading.value = loadingMore.value = false;
+	}
 }
 
-function refresh() {
-	loading.value = true;
-	misskeyApi('admin/announcements/list', {
-		status: announcementsStatus.value,
-	}).then(announcementResponse => {
-		announcements.value = announcementResponse.map(toEditableAnnouncement);
-		loading.value = false;
-	});
-}
+void refresh();
 
 const headerActions = computed(() => [{
 	asFullButton: true,
@@ -347,6 +380,18 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.tabs {
+	display: flex;
+	gap: 4px;
+	padding: 6px;
+	button {
+		flex: 1;
+		min-height: 44px;
+		border-radius: 22px;
+		&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
+	}
+}
+
 .section {
 	border-top: 1px solid var(--MI_THEME-divider);
 	margin: 4px 0 0;

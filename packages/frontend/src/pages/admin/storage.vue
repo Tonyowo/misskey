@@ -8,7 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer _gaps" :class="$style.page">
 		<div class="_buttons" :class="$style.actions">
 			<MkButton primary rounded :disabled="busy" @click="load(true)"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</MkButton>
-			<MkA to="/admin/object-storage">{{ i18n.ts.objectStorage }}</MkA>
+			<MkA class="_link" to="/admin/files">{{ i18n.ts.files }}</MkA>
+			<MkA class="_link" to="/admin/object-storage">{{ i18n.ts.objectStorage }}</MkA>
 		</div>
 		<MkLoading v-if="busy"/>
 		<MkInfo v-if="error" warn>{{ i18n.ts.error }}</MkInfo>

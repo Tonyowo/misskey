@@ -7,9 +7,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.root">
 	<Transition :name="prefer.s.animation ? '_transition_zoom' : ''" mode="out-in">
 		<MkLoading v-if="fetching"/>
+		<MkError v-else-if="!newUsers" @retry="fetch"/>
+		<div v-else-if="!newUsers.length">{{ i18n.ts.noUsers }}</div>
 		<div v-else class="users">
-			<MkA v-for="(user, i) in newUsers" :key="user.id" :to="`/admin/user/${user.id}`" class="user">
-				<MkUserCardMini :user="user"/>
+			<MkA v-for="user in newUsers" :key="user.id" :to="`/admin/user/${user.id}`" class="user">
+				<MkUserCardMini :user="user" :withChart="false"/>
 			</MkA>
 		</div>
 	</Transition>
@@ -22,19 +24,25 @@ import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
+import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
 const newUsers = ref<Misskey.entities.UserDetailed[] | null>(null);
 const fetching = ref(true);
 
 const fetch = async () => {
-	const _newUsers = await misskeyApi('admin/show-users', {
-		limit: 5,
-		sort: '+createdAt',
-		origin: 'local',
-	});
-	newUsers.value = _newUsers;
-	fetching.value = false;
+	if (!newUsers.value) fetching.value = true;
+	try {
+		newUsers.value = await misskeyApi('admin/show-users', {
+			limit: 6,
+			sort: '+createdAt',
+			origin: 'local',
+		});
+	} catch {
+		newUsers.value = null;
+	} finally {
+		fetching.value = false;
+	}
 };
 
 useInterval(fetch, 1000 * 60, {
@@ -48,7 +56,7 @@ useInterval(fetch, 1000 * 60, {
 	&:global {
 		> .users {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+			grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 1fr));
 			grid-gap: 12px;
 
 			.chart-move {

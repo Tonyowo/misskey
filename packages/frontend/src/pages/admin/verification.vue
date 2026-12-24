@@ -13,13 +13,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<small>{{ labels.help }}</small>
 			<form :class="$style.search" @submit.prevent="search">
-				<MkInput v-model="query" type="search" :disabled="busy" :maxLength="64"><template #label>{{ labels.search }}</template></MkInput>
-				<MkButton rounded primary type="submit" :disabled="busy">{{ i18n.ts.search }}</MkButton>
+				<MkInput v-model="query" type="search" :disabled="locked" :maxLength="64"><template #label>{{ labels.search }}</template></MkInput>
+				<MkButton rounded primary type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
 			</form>
 		</section>
 		<header :class="$style.heading">
 			<strong>{{ term ? i18n.ts.search + ' · @' + term : labels.list }}</strong>
-			<button v-if="term" class="_textButton" :disabled="busy" @click="query = ''; search()">{{ labels.list }}</button>
+			<button v-if="term" class="_textButton" :disabled="locked" @click="query = ''; search()">{{ labels.list }}</button>
 		</header>
 		<MkError v-if="failed" @retry="load"/>
 		<MkLoading v-else-if="loading"/>
@@ -28,17 +28,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.row">
 					<MkAvatar :user="user" :class="$style.avatar"/>
 					<div :class="$style.identity">
-						<MkA :to="userPage(user)" class="_nowrap"><strong><MkUserName :user="user"/></strong></MkA>
+						<MkA :to="`/admin/user/${user.id}`" class="_nowrap"><strong><MkUserName :user="user"/></strong></MkA>
 						<small class="_nowrap">@{{ user.username }}</small>
 					</div>
 					<small v-if="'isDeleted' in user && user.isDeleted">{{ i18n.ts.accountDeleted }}</small>
 					<template v-else-if="user.isSuspended">
 						<small>{{ i18n.ts.userSuspended }}</small>
-						<button v-if="user.verification" class="_textButton" :disabled="busy" @click="save(user, true)">{{ labels.revoke }}</button>
+						<button v-if="user.verification" class="_textButton" :disabled="locked" @click="save(user, true)">{{ labels.revoke }}</button>
 					</template>
-					<button v-else class="_button" :class="$style.action" :disabled="busy" @click="edit(user)">{{ user.verification ? labels.edit : labels.grant }}</button>
+					<button v-else class="_button" :class="$style.action" :disabled="locked" @click="edit(user)">{{ user.verification ? labels.edit : labels.grant }}</button>
 				</div>
-				<div v-if="user.verification">{{ labels[user.verification.kind] }} · {{ user.verification.description }}</div>
+				<div v-if="user.verification" :class="$style.badge"><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} · {{ user.verification.description }}</div>
 				<form v-if="editing === user.id" class="_gaps_s" :class="$style.form" @submit.prevent="save(user)">
 					<div :class="$style.kinds" role="group" :aria-label="labels.title">
 						<button v-for="type in kinds" :key="type" type="button" class="_button" :disabled="busy" :aria-pressed="type === kind" @click="kind = type"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</button>
@@ -56,8 +56,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</article>
 			<small v-if="!rows.length">{{ i18n.ts.nothing }}</small>
 			<div class="_buttons">
-				<MkButton v-if="offset" rounded :disabled="busy" @click="move(-1)">{{ i18n.ts.goBack }}</MkButton>
-				<MkButton v-if="more" rounded :disabled="busy" @click="move(1)">{{ i18n.ts.next }}</MkButton>
+				<MkButton v-if="offset" rounded :disabled="locked" @click="move(-1)">{{ i18n.ts.goBack }}</MkButton>
+				<MkButton v-if="more" rounded :disabled="locked" @click="move(1)">{{ i18n.ts.next }}</MkButton>
 			</div>
 		</template>
 	</div>
@@ -70,7 +70,6 @@ import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
-import { userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -91,9 +90,11 @@ const loading = ref(false);
 const saving = ref(false);
 const failed = ref(false);
 const busy = computed(() => loading.value || saving.value);
+const locked = computed(() => busy.value || !!editing.value);
 let disposed = false;
 
 function search() {
+	if (locked.value) return;
 	term.value = query.value.trim().replace(/^@/, '');
 	offset.value = 0;
 	void load();
@@ -179,9 +180,10 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-circle-check' }));
 }
 .legend {
 	grid-template-columns: repeat(4, minmax(0, 1fr));
-	> div { flex-direction: column; gap: 8px; }
-	> div svg { font-size: 30px; }
+	> div { flex-direction: row; gap: 6px; }
+	> div svg { font-size: 21px; }
 }
+.badge { overflow-wrap: anywhere; line-height: 1.6; }
 .avatar { width: 48px; height: 48px; flex: none; }
 .identity { flex: 1; min-width: 0; > * { display: block; } small { margin-top: 3px; } }
 .action { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); padding: 0 14px; min-height: 44px; border-radius: 24px; }

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker path="/admin/moderation" :label="i18n.ts.moderation" :keywords="['moderation']" icon="ti ti-shield" :inlining="['serverRules']">
 			<div class="_gaps_m">
 				<SearchMarker :keywords="['open', 'registration']">
-					<MkSwitch :modelValue="enableRegistration" @update:modelValue="onChange_enableRegistration">
+					<MkSwitch :key="registrationKey" :disabled="saving" :modelValue="enableRegistration" @update:modelValue="onChange_enableRegistration">
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.openRegistration }}</SearchLabel></template>
 						<template #caption>
 							<div><SearchText>{{ i18n.ts._serverSettings.thisSettingWillAutomaticallyOffWhenModeratorsInactive }}</SearchText></div>
@@ -19,13 +19,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker :keywords="['email', 'required', 'signup']">
-					<MkSwitch v-model="emailRequiredForSignup" @change="onChange_emailRequiredForSignup">
+					<MkSwitch :key="'mail-' + mailKey" :disabled="saving || (!emailRequiredForSignup && !mailReady)" :modelValue="emailRequiredForSignup" @update:modelValue="onChange_emailRequiredForSignup">
 						<template #label><SearchLabel>{{ i18n.ts.emailRequiredForSignup }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
 					</MkSwitch>
 				</SearchMarker>
 
+				<MkA class="_link" to="/admin/email-settings">
+					<i class="ti ti-mail" aria-hidden="true"></i> {{ mailReady ? i18n.ts.emailServer : i18n.ts.noEmailServerWarning }}
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+
 				<SearchMarker :keywords="['ugc', 'content', 'visibility', 'visitor', 'guest']">
-					<MkSelect v-model="ugcVisibilityForVisitor" :items="ugcVisibilityForVisitorDef" @update:modelValue="onChange_ugcVisibilityForVisitor">
+					<MkSelect :disabled="saving" :modelValue="ugcVisibilityForVisitor" :items="ugcVisibilityForVisitorDef" @update:modelValue="onChange_ugcVisibilityForVisitor">
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor }}</SearchLabel></template>
 						<template #caption>
 							<div><SearchText>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor_description }}</SearchText></div>
@@ -173,6 +178,10 @@ import MkSelect from '@/components/MkSelect.vue';
 
 const meta = await misskeyApi('admin/meta');
 
+const saving = ref(false);
+const registrationKey = ref(0);
+const mailKey = ref(0);
+const mailReady = meta.enableEmail && !!meta.email?.trim() && !!meta.smtpHost?.trim();
 const enableRegistration = ref(!meta.disableRegistration);
 const emailRequiredForSignup = ref(meta.emailRequiredForSignup);
 const {
@@ -195,38 +204,34 @@ const blockedHosts = ref(meta.blockedHosts.join('\n'));
 const silencedHosts = ref(meta.silencedHosts?.join('\n') ?? '');
 const mediaSilencedHosts = ref(meta.mediaSilencedHosts.join('\n'));
 
-async function onChange_enableRegistration(value: boolean) {
-	if (value) {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			text: i18n.ts.acknowledgeNotesAndEnable,
-		});
-		if (canceled) return;
+async function updateAccess(settings: Misskey.entities.AdminUpdateMetaRequest, apply: () => void, warn = false) {
+	if (saving.value) return;
+	saving.value = true;
+	try {
+		if (warn && (await os.confirm({ type: 'warning', text: i18n.ts.acknowledgeNotesAndEnable })).canceled) return;
+		await os.apiWithDialog('admin/update-meta', settings);
+		apply();
+		void fetchInstance(true);
+	} catch {
+		// apiWithDialog already displays the failure.
+	} finally {
+		saving.value = false;
 	}
-
-	enableRegistration.value = value;
-
-	os.apiWithDialog('admin/update-meta', {
-		disableRegistration: !value,
-	}).then(() => {
-		fetchInstance(true);
-	});
 }
 
-function onChange_emailRequiredForSignup(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		emailRequiredForSignup: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
+async function onChange_enableRegistration(value: boolean) {
+	await updateAccess({ disableRegistration: !value }, () => enableRegistration.value = value, value);
+	// A native checkbox toggles before confirmation, even if the request is cancelled.
+	if (enableRegistration.value !== value) registrationKey.value++;
+}
+
+async function onChange_emailRequiredForSignup(value: boolean) {
+	await updateAccess({ emailRequiredForSignup: value }, () => emailRequiredForSignup.value = value);
+	if (emailRequiredForSignup.value !== value) mailKey.value++;
 }
 
 function onChange_ugcVisibilityForVisitor(value: typeof ugcVisibilityForVisitor.value) {
-	os.apiWithDialog('admin/update-meta', {
-		ugcVisibilityForVisitor: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
+	return updateAccess({ ugcVisibilityForVisitor: value }, () => ugcVisibilityForVisitor.value = value);
 }
 
 function save_preservedUsernames() {

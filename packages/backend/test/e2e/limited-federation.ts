@@ -23,6 +23,8 @@ test('signed specified replies stay between the historical contacts', async () =
 	const db = await initTestDb(true);
 	try {
 		const root = await signup({ username: 'root' });
+		expect((await api('admin/update-meta', { federation: 'specified' }, root)).status).toBe(204);
+		expect((await api('admin/meta', {}, root)).body.limitedFederation).toBe(false);
 		const local = await signup({ username: 'recipient' });
 		const remote = await signup({ username: 'sender' });
 		const other = await signup({ username: 'other' });
@@ -35,6 +37,8 @@ test('signed specified replies stay between the historical contacts', async () =
 		await db.query(`UPDATE "user" SET host = $4, uri = $1, inbox = $2 WHERE id = $3`, [actor, actor + '/inbox', remote.id, remoteHost]);
 		await db.query('INSERT INTO user_publickey ("userId", "keyId", "keyPem") VALUES ($1, $2, $3)', [remote.id, keyId, keys.publicKey]);
 		expect((await api('admin/update-meta', { federation: 'none' }, root)).status).toBe(204);
+		expect((await api('admin/meta', {}, root)).body.limitedFederation).toBe(true);
+		expect((await api('admin/meta', {}, local)).status).toBe(403);
 
 		expect((await api('users/report-abuse', { userId: remote.id, comment: 'Local moderation only' }, local)).status).toBe(204);
 		const [report] = await db.query('SELECT id FROM abuse_user_report WHERE "targetUserId" = $1', [remote.id]);

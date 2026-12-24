@@ -7,8 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
+			<div class="_buttons">
+				<strong>{{ i18n.ts.state }} · {{ meta.limitedFederation ? i18n.ts._communityPanel.limitedMode : meta.federation === 'none' ? i18n.ts.none : meta.federation === 'specified' ? i18n.ts.specifyHost : i18n.ts.all }}</strong>
+				<MkA class="_link" to="/admin/settings">{{ i18n.ts.general }}</MkA>
+				<MkA class="_link" to="/admin/moderation">{{ i18n.ts.moderation }}</MkA>
+			</div>
+			<MkInfo v-if="meta.limitedFederation">{{ i18n.ts._communityPanel.limitedHint }}</MkInfo>
 			<div>
-				<MkInput v-model="host" :debounce="true" class="">
+				<MkInput v-model="host" debounce type="search">
 					<template #prefix><i class="ti ti-search"></i></template>
 					<template #label>{{ i18n.ts.host }}</template>
 				</MkInput>
@@ -22,10 +28,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</FormSplit>
 			</div>
 
-			<MkPagination v-slot="{items}" :key="host + state" :paginator="paginator">
+			<MkPagination v-slot="{items}" :paginator="paginator">
 				<div :class="$style.instances">
-					<MkA v-for="instance in items" :key="instance.id" v-tooltip.mfm="`Status: ${getStatus(instance)}`" :class="$style.instance" :to="`/instance-info/${instance.host}`">
-						<MkInstanceCardMini :instance="instance"/>
+					<MkA v-for="instance in items" :key="instance.id" v-tooltip="getStatus(instance)" :class="$style.instance" :to="`/instance-info/${instance.host}`">
+						<MkInstanceCardMini :instance="instance" :withChart="false"/>
+						<small>{{ getStatus(instance) }}</small>
 					</MkA>
 				</div>
 			</MkPagination>
@@ -37,6 +44,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
 import { computed, markRaw, ref } from 'vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -47,6 +56,7 @@ import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { Paginator } from '@/utility/paginator.js';
 
+const meta = await misskeyApi('admin/meta');
 const host = ref('');
 const {
 	model: state,
@@ -62,7 +72,7 @@ const {
 		{ label: i18n.ts.silence, value: 'silenced' },
 		{ label: i18n.ts.notResponding, value: 'notResponding' },
 	],
-	initialValue: 'federating',
+	initialValue: meta.limitedFederation ? 'all' : 'federating',
 });
 const {
 	model: sort,
@@ -89,7 +99,7 @@ const paginator = markRaw(new Paginator('federation/instances', {
 	offsetMode: true,
 	computedParams: computed(() => ({
 		sort: sort.value,
-		host: host.value !== '' ? host.value : null,
+		host: host.value.trim().toLowerCase() || null,
 		...(
 			state.value === 'federating' ? { federating: true, suspended: false, blocked: false } :
 			state.value === 'subscribing' ? { subscribing: true, suspended: false, blocked: false } :
@@ -103,20 +113,11 @@ const paginator = markRaw(new Paginator('federation/instances', {
 }));
 
 function getStatus(instance: Misskey.entities.FederationInstance) {
-	switch (instance.suspensionState) {
-		case 'manuallySuspended':
-			return 'Manually Suspended';
-		case 'goneSuspended':
-			return 'Automatically Suspended (Gone)';
-		case 'autoSuspendedForNotResponding':
-			return 'Automatically Suspended (Not Responding)';
-		case 'none':
-			break;
-	}
-	if (instance.isBlocked) return 'Blocked';
-	if (instance.isSilenced) return 'Silenced';
-	if (instance.isNotResponding) return 'Error';
-	return 'Alive';
+	if (instance.isBlocked) return i18n.ts.blocked;
+	if (instance.suspensionState !== 'none') return i18n.ts.suspended;
+	if (instance.isSilenced) return i18n.ts.silence;
+	if (instance.isNotResponding) return i18n.ts.notResponding;
+	return i18n.ts.normal;
 }
 
 const headerActions = computed(() => []);
@@ -132,9 +133,11 @@ definePage(() => ({
 <style lang="scss" module>
 .instances {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
 	grid-gap: 12px;
 }
+
+.instance small { display: block; margin: 4px 12px; color: var(--MI_THEME-fgTransparentWeak); }
 
 .instance:hover {
 	text-decoration: none;

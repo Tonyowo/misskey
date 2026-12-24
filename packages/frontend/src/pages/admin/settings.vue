@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker path="/admin/settings" :label="i18n.ts.general" :keywords="['general', 'settings']" icon="ti ti-settings">
 			<div class="_gaps_m">
 				<SearchMarker v-slot="slotProps" :keywords="['information', 'meta']">
-					<MkFolder :defaultOpen="true">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget || !meta.name || !meta.maintainerEmail">
+						<template #caption>{{ infoForm.savedState.name }}</template>
 						<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.info }}</SearchLabel></template>
 						<template v-if="infoForm.modified.value" #footer>
@@ -146,31 +147,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker v-slot="slotProps" :keywords="['ads']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-ad"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts._ad.adsSettings }}</SearchLabel></template>
-						<template v-if="adForm.modified.value" #footer>
-							<MkFormFooter :form="adForm"/>
-						</template>
-
-						<div class="_gaps">
-							<div class="_gaps_s">
-								<SearchMarker>
-									<MkInput v-model="adForm.state.notesPerOneAd" :min="0" type="number">
-										<template #label><SearchLabel>{{ i18n.ts._ad.notesPerOneAd }}</SearchLabel><span v-if="adForm.modifiedStates.notesPerOneAd" class="_modified">{{ i18n.ts.modified }}</span></template>
-										<template #caption>{{ i18n.ts._ad.setZeroToDisable }}</template>
-									</MkInput>
-								</SearchMarker>
-
-								<MkInfo v-if="adForm.state.notesPerOneAd > 0 && adForm.state.notesPerOneAd < 20" :warn="true">
-									{{ i18n.ts._ad.adsTooClose }}
-								</MkInfo>
-							</div>
-						</div>
-					</MkFolder>
-				</SearchMarker>
-
 				<SearchMarker v-slot="slotProps" :keywords="['url', 'preview']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-world-search"></i></SearchIcon></template>
@@ -258,19 +234,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.federation }}</SearchLabel></template>
 						<template v-if="federationForm.savedState.federation === 'all'" #suffix>{{ i18n.ts.all }}</template>
 						<template v-else-if="federationForm.savedState.federation === 'specified'" #suffix>{{ i18n.ts.specifyHost }}</template>
-						<template v-else-if="federationForm.savedState.federation === 'none'" #suffix>{{ i18n.ts.none }}</template>
+						<template v-else-if="federationForm.savedState.federation === 'none'" #suffix>{{ limited ? i18n.ts._communityPanel.limitedMode : i18n.ts.none }}</template>
 						<template v-if="federationForm.modified.value" #footer>
 							<MkFormFooter :form="federationForm"/>
 						</template>
 
 						<div class="_gaps">
 							<SearchMarker>
+								<MkInfo v-if="limited" :warn="federationForm.state.federation !== 'none'">{{ i18n.ts._communityPanel.limitedHint }}</MkInfo>
 								<MkRadios
 									v-model="federationForm.state.federation"
 									:options="[
 										{ value: 'all', label: i18n.ts.all },
 										{ value: 'specified', label: i18n.ts.specifyHost },
-										{ value: 'none', label: i18n.ts.none },
+										{ value: 'none', label: limited ? i18n.ts._communityPanel.limitedMode : i18n.ts.none },
 									]"
 								>
 									<template #label><SearchLabel>{{ i18n.ts.behavior }}</SearchLabel><span v-if="federationForm.modifiedStates.federation" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -385,7 +362,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -455,15 +432,6 @@ const serviceWorkerForm = useForm({
 	fetchInstance(true);
 });
 
-const adForm = useForm({
-	notesPerOneAd: meta.notesPerOneAd,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		notesPerOneAd: state.notesPerOneAd,
-	});
-	fetchInstance(true);
-});
-
 const urlPreviewForm = useForm({
 	urlPreviewEnabled: meta.urlPreviewEnabled,
 	urlPreviewAllowRedirect: meta.urlPreviewAllowRedirect,
@@ -487,6 +455,7 @@ const urlPreviewForm = useForm({
 	fetchInstance(true);
 });
 
+const limited = ref(meta.limitedFederation);
 const federationForm = useForm({
 	federation: meta.federation,
 	federationHosts: meta.federationHosts.join('\n'),
@@ -499,7 +468,7 @@ const federationForm = useForm({
 }, async (state) => {
 	await os.apiWithDialog('admin/update-meta', {
 		federation: state.federation,
-		federationHosts: state.federationHosts.split('\n'),
+		federationHosts: [...new Set(state.federationHosts.split('\n').map(host => host.trim().toLowerCase()).filter(Boolean))],
 		deliverSuspendedSoftware: state.deliverSuspendedSoftware,
 		signToActivityPubGet: state.signToActivityPubGet,
 		proxyRemoteFiles: state.proxyRemoteFiles,
@@ -507,6 +476,13 @@ const federationForm = useForm({
 		cacheRemoteFiles: state.cacheRemoteFiles,
 		cacheRemoteSensitiveFiles: state.cacheRemoteSensitiveFiles,
 	});
+	if (state.federation !== 'none') {
+		limited.value = false;
+	} else {
+		void misskeyApi('admin/meta').then(updated => {
+			if (updated.federation === federationForm.savedState.federation) limited.value = updated.limitedFederation;
+		}).catch(() => { /* Keep the last confirmed mode when offline. */ });
+	}
 	fetchInstance(true);
 });
 

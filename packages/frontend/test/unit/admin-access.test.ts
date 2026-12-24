@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { filterSearchIndexes } from '@/utility/inapp-search.js';
-import { canOpenPanel } from '@/utility/admin-access.js';
+import { canOpenPanel, showPanelEntry } from '@/utility/admin-access.js';
 
 describe('control panel navigation for staff', () => {
 	test.each([
@@ -32,4 +32,18 @@ test('search excludes descendants of unavailable settings', () => {
 		{ ...fields, id: 'files', path: '/admin/files' },
 	];
 	expect(filterSearchIndexes(items, item => !item.path || canOpenPanel(item.path, false))).toEqual([items[3]]);
+});
+
+test.each(['ads', 'relays', 'emojis2'])('keeps %s addressable without a second navigation entry', section => {
+	const path = '/admin/' + section + '?q=test#options';
+	expect(showPanelEntry(path, true)).toBe(false);
+	expect(canOpenPanel(path, true)).toBe(true);
+});
+
+test.each(['future-tool', 'roles/123/delete', 'users/settings', 'federation'])('does not grant implicit moderator access to %s', section => {
+	expect(canOpenPanel('/admin/' + section, false)).toBe(false);
+});
+
+test.each(['', 'appeals', 'chat-rooms', 'emojis', 'avatar-decorations', 'invites'])('keeps the staff route %s available', section => {
+	expect(showPanelEntry('/admin/' + section, false)).toBe(true);
 });

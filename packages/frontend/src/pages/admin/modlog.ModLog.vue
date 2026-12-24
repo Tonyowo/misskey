@@ -45,54 +45,59 @@ SPDX-License-Identifier: AGPL-3.0-only
 				].includes(log.type)
 			}"
 		>{{ i18n.ts._moderationLogTypes[log.type] }}</b>
-		<span v-if="log.type === 'discipline'">
-			· {{ log.info.action === 'issue' ? t[log.info.kind === 'mute' ? 'mute' : log.info.kind === 'freeze' ? 'freeze' : 'warn'] : t[log.info.action] }}
-			· #{{ log.info.userId }}
-		</span>
-		<span v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'suspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'unsuspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'resetPassword'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'assignRole'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }} <i class="ti ti-arrow-right"></i> {{ log.info.roleName }}</span>
-		<span v-else-if="log.type === 'unassignRole'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }} <i class="ti ti-equal-not"></i> {{ log.info.roleName }}</span>
-		<span v-else-if="log.type === 'createRole'">: {{ log.info.role.name }}</span>
-		<span v-else-if="log.type === 'updateRole'">: {{ log.info.before.name }}</span>
-		<span v-else-if="log.type === 'deleteRole'">: {{ log.info.role.name }}</span>
-		<span v-else-if="log.type === 'addCustomEmoji'">: {{ log.info.emoji.name }}</span>
-		<span v-else-if="log.type === 'updateCustomEmoji'">: {{ log.info.before.name }}</span>
-		<span v-else-if="log.type === 'deleteCustomEmoji'">: {{ log.info.emoji.name }}</span>
-		<span v-else-if="log.type === 'markSensitiveDriveFile'">: @{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
-		<span v-else-if="log.type === 'unmarkSensitiveDriveFile'">: @{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
-		<span v-else-if="log.type === 'suspendRemoteInstance'">: {{ log.info.host }}</span>
-		<span v-else-if="log.type === 'unsuspendRemoteInstance'">: {{ log.info.host }}</span>
-		<span v-else-if="log.type === 'createGlobalAnnouncement'">: {{ log.info.announcement.title }}</span>
-		<span v-else-if="log.type === 'updateGlobalAnnouncement'">: {{ log.info.before.title }}</span>
-		<span v-else-if="log.type === 'deleteGlobalAnnouncement'">: {{ log.info.announcement.title }}</span>
-		<span v-else-if="log.type === 'createUserAnnouncement'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'updateUserAnnouncement'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'deleteUserAnnouncement'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'deleteNote'">: @{{ log.info.noteUserUsername }}{{ log.info.noteUserHost ? '@' + log.info.noteUserHost : '' }}</span>
-		<span v-else-if="log.type === 'deleteDriveFile'">: @{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
-		<span v-else-if="log.type === 'unsetMfa'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'createAvatarDecoration'">: {{ log.info.avatarDecoration.name }}</span>
-		<span v-else-if="log.type === 'updateAvatarDecoration'">: {{ log.info.before.name }}</span>
-		<span v-else-if="log.type === 'deleteAvatarDecoration'">: {{ log.info.avatarDecoration.name }}</span>
-		<span v-else-if="log.type === 'createSystemWebhook'">: {{ log.info.webhook.name }}</span>
-		<span v-else-if="log.type === 'updateSystemWebhook'">: {{ log.info.before.name }}</span>
-		<span v-else-if="log.type === 'deleteSystemWebhook'">: {{ log.info.webhook.name }}</span>
-		<span v-else-if="log.type === 'createAbuseReportNotificationRecipient'">: {{ log.info.recipient.name }}</span>
-		<span v-else-if="log.type === 'updateAbuseReportNotificationRecipient'">: {{ log.info.before.name }}</span>
-		<span v-else-if="log.type === 'deleteAbuseReportNotificationRecipient'">: {{ log.info.recipient.name }}</span>
-		<span v-else-if="log.type === 'deleteAccount'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
-		<span v-else-if="log.type === 'deletePage'">: @{{ log.info.pageUserUsername }}</span>
-		<span v-else-if="log.type === 'deleteFlash'">: @{{ log.info.flashUserUsername }}</span>
-		<span v-else-if="log.type === 'deleteGalleryPost'">: @{{ log.info.postUserUsername }}</span>
-		<span v-else-if="log.type === 'deleteChatRoom'">: @{{ log.info.room.name }}</span>
+		<small :class="$style.time"><MkTime :time="log.createdAt"/></small>
+	</template>
+	<template #caption>
+		<div :class="$style.context">
+			<span v-if="log.type === 'discipline'">
+				{{ log.info.action === 'issue' ? t[log.info.kind === 'mute' ? 'mute' : log.info.kind === 'freeze' ? 'freeze' : 'warn'] : t[log.info.action] }}
+				· #{{ log.info.userId }}
+			</span>
+			<span v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'suspend'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'unsuspend'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'resetPassword'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'assignRole'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }} <i class="ti ti-arrow-right"></i> {{ log.info.roleName }}</span>
+			<span v-else-if="log.type === 'unassignRole'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }} <i class="ti ti-equal-not"></i> {{ log.info.roleName }}</span>
+			<span v-else-if="log.type === 'createRole'">{{ log.info.role.name }}</span>
+			<span v-else-if="log.type === 'updateRole'">{{ log.info.before.name }}</span>
+			<span v-else-if="log.type === 'deleteRole'">{{ log.info.role.name }}</span>
+			<span v-else-if="log.type === 'addCustomEmoji'">{{ log.info.emoji.name }}</span>
+			<span v-else-if="log.type === 'updateCustomEmoji'">{{ log.info.before.name }}</span>
+			<span v-else-if="log.type === 'deleteCustomEmoji'">{{ log.info.emoji.name }}</span>
+			<span v-else-if="log.type === 'markSensitiveDriveFile'">@{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
+			<span v-else-if="log.type === 'unmarkSensitiveDriveFile'">@{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
+			<span v-else-if="log.type === 'suspendRemoteInstance'">{{ log.info.host }}</span>
+			<span v-else-if="log.type === 'unsuspendRemoteInstance'">{{ log.info.host }}</span>
+			<span v-else-if="log.type === 'createGlobalAnnouncement'">{{ log.info.announcement.title }}</span>
+			<span v-else-if="log.type === 'updateGlobalAnnouncement'">{{ log.info.before.title }}</span>
+			<span v-else-if="log.type === 'deleteGlobalAnnouncement'">{{ log.info.announcement.title }}</span>
+			<span v-else-if="log.type === 'createUserAnnouncement'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'updateUserAnnouncement'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'deleteUserAnnouncement'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'deleteNote'">@{{ log.info.noteUserUsername }}{{ log.info.noteUserHost ? '@' + log.info.noteUserHost : '' }}</span>
+			<span v-else-if="log.type === 'deleteDriveFile'">@{{ log.info.fileUserUsername }}{{ log.info.fileUserHost ? '@' + log.info.fileUserHost : '' }}</span>
+			<span v-else-if="log.type === 'unsetMfa'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'createAvatarDecoration'">{{ log.info.avatarDecoration.name }}</span>
+			<span v-else-if="log.type === 'updateAvatarDecoration'">{{ log.info.before.name }}</span>
+			<span v-else-if="log.type === 'deleteAvatarDecoration'">{{ log.info.avatarDecoration.name }}</span>
+			<span v-else-if="log.type === 'createSystemWebhook'">{{ log.info.webhook.name }}</span>
+			<span v-else-if="log.type === 'updateSystemWebhook'">{{ log.info.before.name }}</span>
+			<span v-else-if="log.type === 'deleteSystemWebhook'">{{ log.info.webhook.name }}</span>
+			<span v-else-if="log.type === 'createAbuseReportNotificationRecipient'">{{ log.info.recipient.name }}</span>
+			<span v-else-if="log.type === 'updateAbuseReportNotificationRecipient'">{{ log.info.before.name }}</span>
+			<span v-else-if="log.type === 'deleteAbuseReportNotificationRecipient'">{{ log.info.recipient.name }}</span>
+			<span v-else-if="log.type === 'deleteAccount'">@{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
+			<span v-else-if="log.type === 'deletePage'">@{{ log.info.pageUserUsername }}</span>
+			<span v-else-if="log.type === 'deleteFlash'">@{{ log.info.flashUserUsername }}</span>
+			<span v-else-if="log.type === 'deleteGalleryPost'">@{{ log.info.postUserUsername }}</span>
+			<span v-else-if="log.type === 'deleteChatRoom'">@{{ log.info.room.name }}</span>
+		</div>
 	</template>
 	<template #icon>
 		<i v-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
 		<i v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'" class="ti ti-pencil"></i>
-		<i v-else-if="log.type === 'discipline'" class="ti ti-scale"></i>
+		<i v-else-if="log.type === 'discipline'" class="ti ti-checklist"></i>
 		<i v-else-if="log.type === 'resolveAbuseReport' || log.type === 'reviewAbuseReport'" class="ti ti-clipboard-check"></i>
 		<i v-else-if="log.type === 'suspend'" class="ti ti-user-x"></i>
 		<i v-else-if="log.type === 'unsuspend'" class="ti ti-user-check"></i>
@@ -135,9 +140,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i v-else-if="log.type === 'deleteFlash'" class="ti ti-trash"></i>
 		<i v-else-if="log.type === 'deleteGalleryPost'" class="ti ti-trash"></i>
 		<i v-else-if="log.type === 'deleteChatRoom'" class="ti ti-trash"></i>
-	</template>
-	<template #suffix>
-		<MkTime :time="log.createdAt"/>
 	</template>
 
 	<div>
@@ -264,6 +266,9 @@ const props = defineProps<{
 </script>
 
 <style lang="scss" module>
+.time { margin-inline-start: 8px; color: var(--MI_THEME-fgTransparentWeak); font-weight: 400; }
+.context { white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+
 .action {
 	margin-block: 12px;
 	padding: 12px;
@@ -276,7 +281,7 @@ const props = defineProps<{
 	background: #fff;
 	color: #000;
 	border-radius: 6px;
-	overflow: clip;
+	overflow: auto;
 }
 
 .logYellow {

@@ -20,5 +20,5 @@ import { i18n } from '@/i18n.js';
 const panel = useTemplateRef('panel');
 const actions = [{ icon: 'ti ti-refresh', text: i18n.ts.reload, handler: () => panel.value?.refresh() }];
 
-definePage(() => ({ title: i18n.ts._discipline.title, icon: 'ti ti-scale' }));
+definePage(() => ({ title: i18n.ts._discipline.title, icon: 'ti ti-checklist' }));
 </script>

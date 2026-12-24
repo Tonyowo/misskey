@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ i18n.ts.type }}</template>
 				</MkSelect>
 
-				<MkInput v-model="moderatorId" style="margin: 0; flex: 1;">
+				<MkInput v-model="moderatorId" debounce style="margin: 0; flex: 1;">
 					<template #label>{{ i18n.ts.moderator }}(ID)</template>
 				</MkInput>
 			</MkPaginationControl>
@@ -21,6 +21,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="paginator.fetching.value"/>
 
 				<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
+
+				<MkResult v-else-if="!timeline.length" type="empty" :text="i18n.ts.nothing"/>
 
 				<MkTl v-else :events="timeline" groupBy="d">
 					<template #left="{ event }">
@@ -36,14 +38,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkTl>
 			</component>
 
-			<MkButton primary rounded style="margin: 0 auto;" @click="fetchMore">{{ i18n.ts.loadMore }}</MkButton>
+			<MkButton v-if="canLoadMore" :disabled="paginator.fetchingOlder.value || paginator.fetchingNewer.value" rounded style="margin: 0 auto;" @click="fetchMore">{{ i18n.ts.loadMore }}</MkButton>
 		</div>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, markRaw, onMounted } from 'vue';
+import { computed, ref, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XModLog from './modlog.ModLog.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -76,11 +78,12 @@ const paginator = markRaw(new Paginator('admin/show-moderation-logs', {
 	canSearch: true,
 	computedParams: computed(() => ({
 		type: type.value,
-		userId: moderatorId.value === '' ? null : moderatorId.value,
+		userId: moderatorId.value.trim() || null,
 	})),
 }));
 
 paginator.init();
+watch([type, moderatorId], () => paginator.reload());
 
 const timeline = computed(() => {
 	return paginator.items.value.map(x => ({
@@ -89,6 +92,10 @@ const timeline = computed(() => {
 		data: x as Misskey.entities.ModerationLog,
 	}));
 });
+
+const canLoadMore = computed(() => !paginator.fetching.value && !paginator.error.value && (
+	paginator.order.value === 'oldest' ? paginator.canFetchNewer.value : paginator.canFetchOlder.value
+));
 
 function fetchMore() {
 	if (paginator.order.value === 'oldest') {

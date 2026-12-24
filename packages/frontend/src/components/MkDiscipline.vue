@@ -6,10 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section class="_gaps" :class="$style.root">
 	<div v-if="userId && !reportId" :class="$style.line">
-		<strong><i class="ti ti-scale" aria-hidden="true"></i> {{ t.manage }}</strong>
+		<strong><i class="ti ti-checklist" aria-hidden="true"></i> {{ t.manage }}</strong>
 		<button class="_button" :aria-label="i18n.ts.reload" :disabled="busy" @click="load()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 	</div>
-	<small v-if="queue">{{ t.reviewHint }}</small>
+	<MkInfo v-if="queue">{{ t.reviewHint }}</MkInfo>
 	<div v-if="userId && !reportId && !failed && ready && !active" class="_gaps_s">
 		<div class="_buttons">
 			<button v-for="k in kinds" :key="k" class="_button" :class="$style.choice" :aria-pressed="kind === k" :disabled="busy" @click="kind = k">{{ t[k] }}</button>
@@ -25,7 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<MkLoading v-if="!ready && !failed"/>
 	<MkButton v-if="failed" rounded :disabled="busy" @click="load()">{{ i18n.ts.retry }}</MkButton>
-	<small v-else-if="ready && !records.length && (!userId || reportId)">{{ queue ? t.clear : t.empty }}</small>
+	<MkResult v-else-if="queue && ready && !records.length" type="empty" :text="t.clear"/>
+	<small v-else-if="ready && !records.length && (!userId || reportId)">{{ t.empty }}</small>
 	<article v-for="item in records" :key="item.id" class="_gaps_s _panel">
 		<div :class="$style.line">
 			<strong>{{ label(item.kind) }}</strong>
@@ -73,6 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue';
 import type { entities } from 'misskey-js';
+import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -136,8 +138,12 @@ function scheduleExpiry() {
 	if (Number.isFinite(expiry)) timer = window.setTimeout(scheduleExpiry, expiry - now.value + 100);
 }
 
-function select(item: RecordItem, next: Action) {
+async function select(item: RecordItem, next: Action) {
 	if (busy.value) return;
+	if (selected.value && response.value.trim() && (selected.value !== item.id || action.value !== next)) {
+		if ((await os.confirm({ type: 'warning', text: i18n.ts._imageEffector.discardChangesConfirm })).canceled) return;
+		response.value = '';
+	}
 	if (selected.value !== item.id) response.value = '';
 	action.value = next;
 	selected.value = item.id;

@@ -17179,6 +17179,34 @@ export interface Locale extends ILocale {
     };
     "_communityPanel": {
         /**
+         * 限定連合
+         */
+        "limitedMode": string;
+        /**
+         * 既存のフォロー・フォロワーとの連合のみ有効です。リモート検索と新規フォローは無効です。連合設定を切り替えると限定連合が解除されます。
+         */
+        "limitedHint": string;
+        /**
+         * 送信元メールアドレス、SMTP ホスト名とポート（1–65535）を確認してください。
+         */
+        "mailCheck": string;
+        /**
+         * コミュニティからのテストメールです。このメールが届いたら送信成功です。
+         */
+        "testBody": string;
+        /**
+         * 登録にはメール認証が必要です。メール送信設定を確認してください。
+         */
+        "mailLock": string;
+        /**
+         * グリッド
+         */
+        "gridView": string;
+        /**
+         * 一覧
+         */
+        "fileList": string;
+        /**
          * このメモは管理者とモデレーターのみ閲覧できます。
          */
         "noteAccess": string;

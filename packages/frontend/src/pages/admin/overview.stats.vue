@@ -4,161 +4,110 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div>
-	<Transition :name="prefer.s.animation ? '_transition_zoom' : ''" mode="out-in">
-		<MkLoading v-if="fetching"/>
-		<div v-else-if="stats != null" :class="$style.root">
-			<div class="item _panel users">
-				<div class="icon" aria-hidden="true"><i class="ti ti-users"></i></div>
-				<div class="body">
-					<div class="value">
-						<MkNumber :value="stats.originalUsersCount"/>
-						<MkNumberDiff v-if="usersComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :aria-label="i18n.ts.dayOverDayChanges" :value="usersComparedToThePrevDay">
-							<template #before>Δ </template>
-						</MkNumberDiff>
-					</div>
-					<div class="label">{{ i18n.ts.users }}</div>
-				</div>
-			</div>
-			<div class="item _panel notes">
-				<div class="icon" aria-hidden="true"><i class="ti ti-pencil"></i></div>
-				<div class="body">
-					<div class="value">
-						<MkNumber :value="stats.originalNotesCount"/>
-						<MkNumberDiff v-if="notesComparedToThePrevDay != null" v-tooltip="i18n.ts.dayOverDayChanges" class="diff" :aria-label="i18n.ts.dayOverDayChanges" :value="notesComparedToThePrevDay">
-							<template #before>Δ </template>
-						</MkNumberDiff>
-					</div>
-					<div class="label">{{ i18n.ts.notes }}</div>
-				</div>
-			</div>
-			<div class="item _panel instances">
-				<div class="icon" aria-hidden="true"><i class="ti ti-planet"></i></div>
-				<div class="body">
-					<div class="value">
-						<MkNumber :value="stats.instances"/>
-					</div>
-					<div class="label">{{ i18n.ts._communityTools.servers }}</div>
-				</div>
-			</div>
-			<div class="item _panel emojis">
-				<div class="icon" aria-hidden="true"><i class="ti ti-icons"></i></div>
-				<div class="body">
-					<div class="value">
-						<MkNumber :value="customEmojis.length"/>
-					</div>
-					<div class="label">{{ i18n.ts.customEmojis }}</div>
-				</div>
-			</div>
-			<div class="item _panel online">
-				<div class="icon" aria-hidden="true"><i class="ti ti-access-point"></i></div>
-				<div class="body">
-					<div class="value">
-						<MkNumber v-if="onlineUsersCount != null" :value="onlineUsersCount"/>
-						<span v-else>—</span>
-					</div>
-					<div class="label">{{ i18n.ts.online }}</div>
-				</div>
+<section :class="$style.summary">
+	<header>
+		<strong>{{ labels.live }}</strong>
+		<small v-if="week">{{ week.start }} – {{ week.end }}</small>
+		<button type="button" class="_button" :aria-label="i18n.ts.reload" :disabled="loading" @click="load(true)"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+	</header>
+	<MkError v-if="failed" @retry="load(true)"/>
+	<MkLoading v-else-if="!week"/>
+	<template v-else>
+		<div :class="$style.grid">
+			<div v-for="item in cards" :key="item.title" :class="$style.card">
+				<span><i :class="item.icon" aria-hidden="true"></i>{{ item.title }}</span>
+				<div><b>{{ item.data.value }}</b> <small>{{ item.data.fraction }}</small></div>
 			</div>
 		</div>
-		<MkError v-else @retry="load"/>
-	</Transition>
-</div>
+		<footer>
+			<small>{{ labels.privacy }}</small>
+			<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		</footer>
+	</template>
+</section>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue';
-import * as Misskey from 'misskey-js';
-import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
-import MkNumberDiff from '@/components/MkNumberDiff.vue';
-import MkNumber from '@/components/MkNumber.vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import { loadPulse } from './load-pulse.js';
+import { metric } from '@/utility/community-comparison.js';
+import type { Period } from '@/utility/community-comparison.js';
 import { i18n } from '@/i18n.js';
-import { customEmojis } from '@/custom-emojis.js';
-import { prefer } from '@/preferences.js';
 
-const stats = ref<Misskey.entities.StatsResponse | null>(null);
-const usersComparedToThePrevDay = ref<number | null>(null);
-const notesComparedToThePrevDay = ref<number | null>(null);
-const onlineUsersCount = ref<number | null>(null);
-const fetching = ref(true);
+const labels = i18n.ts._communityPulse;
+const week = shallowRef<Period>();
+const failed = ref(false);
+const loading = ref(false);
+const cards = computed(() => {
+	const row = week.value;
+	if (!row) return [];
+	return [
+		{ title: labels.signups, icon: 'ti ti-user-plus', data: metric(row.signups) },
+		{ title: labels.activation, icon: 'ti ti-user-check', data: metric(row.activated, row.mature) },
+		{ title: labels.answer, icon: 'ti ti-messages', data: metric(row.answered, row.first) },
+		{ title: labels.reading, icon: 'ti ti-eye', data: metric(row.read, row.eligible) },
+	];
+});
 
-async function load() {
-	fetching.value = true;
+async function load(fresh = false) {
+	if (loading.value) return;
+	loading.value = true;
+	failed.value = false;
 	try {
-		stats.value = await misskeyApi('stats', {});
+		// Two completed comparison periods precede the current Shanghai week.
+		const rows = await loadPulse(fresh);
+		week.value = rows[2];
+		failed.value = !week.value;
 	} catch {
-		stats.value = null;
-		return;
+		failed.value = true;
 	} finally {
-		fetching.value = false;
+		loading.value = false;
 	}
-
-	const snapshot = stats.value;
-	if (snapshot == null) return;
-	await Promise.allSettled([
-		misskeyApiGet('get-online-users-count').then(res => {
-			onlineUsersCount.value = res.count;
-		}),
-		misskeyApiGet('charts/users', { limit: 2, span: 'day' }).then(chart => {
-			if (chart.local.total[1] != null) usersComparedToThePrevDay.value = snapshot.originalUsersCount - chart.local.total[1];
-		}),
-		misskeyApiGet('charts/notes', { limit: 2, span: 'day' }).then(chart => {
-			if (chart.local.total[1] != null) notesComparedToThePrevDay.value = snapshot.originalNotesCount - chart.local.total[1];
-		}),
-	]);
 }
 
 onMounted(load);
 </script>
 
 <style lang="scss" module>
-.root {
-	display: grid;
-	grid-template-columns: repeat(6, minmax(0, 1fr));
-	gap: 8px;
-
-	> :global(.item) {
-		grid-column: span 2;
-		padding: 12px 8px;
-		text-align: center;
-		background: var(--MI_THEME-bg);
-		border-radius: 12px;
-		overflow-wrap: anywhere;
-
-		&:nth-last-child(-n+2) { grid-column: span 3; }
-	}
-
-	:global(.icon) {
-		color: var(--MI_THEME-accent);
-		font-size: 1.25rem;
-		margin-bottom: 6px;
-	}
-
-	:global(.body) {
+.summary {
+	header, footer {
 		display: flex;
-		flex-direction: column-reverse;
-		gap: 5px;
-	}
-
-	:global(.value) {
-		display: flex;
+		align-items: center;
+		gap: 6px 12px;
 		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: center;
-		gap: 4px;
-		font-size: 1.25rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
 	}
 
-	:global(.label), :global(.diff) { font-size: .84rem; }
+	header strong { font-size: 1.08rem; }
+	header button {
+		margin-inline-start: auto;
+		width: 40px;
+		height: 40px;
+		border-radius: 50%;
+		color: var(--MI_THEME-accent);
+		&:hover { background: var(--MI_THEME-accentedBg); }
+	}
+
+	footer { justify-content: space-between; font-size: .94rem; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .88rem; }
 }
 
-@container adminForm (min-width: 640px) {
-	.root {
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+.grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	margin: 8px 0 14px;
+	gap: 10px;
+	@container adminForm (min-width: 690px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
-		> :global(.item), > :global(.item):nth-last-child(-n+2) { grid-column: auto; }
-	}
+.card {
+	padding: 14px 12px;
+	border-radius: 12px;
+	background: var(--MI_THEME-bg);
+	overflow-wrap: anywhere;
+	span { display: flex; align-items: center; gap: 6px; font-size: .92rem; }
+	i { color: var(--MI_THEME-accent); font-size: 1.15rem; }
+	div { margin-top: 8px; font-variant-numeric: tabular-nums; }
+	b { font-size: 1.38rem; }
+	@container adminForm (max-width: 380px) { padding: 12px 8px; }
 }
 </style>

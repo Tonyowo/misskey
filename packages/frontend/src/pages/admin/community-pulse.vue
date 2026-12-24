@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading || saving" @click="refresh"><i class="ti ti-refresh"></i></button>
 		</header>
-		<MkError v-if="failed" @retry="reload"/>
+		<MkError v-if="failed" @retry="reload(true)"/>
 		<MkLoading v-else-if="loading"/>
 		<template v-else-if="rows.length">
 			<div :class="$style.tabs">
@@ -80,6 +80,7 @@ import { i18n } from '@/i18n.js';
 import { iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { loadPulse } from './load-pulse.js';
 import { assessment, metric } from '@/utility/community-comparison.js';
 import type { Period } from '@/utility/community-comparison.js';
 import * as os from '@/os.js';
@@ -175,15 +176,15 @@ async function changeWeek(event: Event) {
 }
 
 async function refresh() {
-	if (await canDiscard()) await reload();
+	if (await canDiscard()) await reload(true);
 }
 
-async function reload() {
+async function reload(fresh = false) {
 	if (!iAmModerator) return;
 	loading.value = true;
 	failed.value = false;
 	try {
-		rows.value = await misskeyApi('admin/community-pulse', {}, undefined, AbortSignal.timeout?.(30000));
+		rows.value = await loadPulse(fresh);
 	} catch {
 		failed.value = true;
 	} finally {
@@ -203,7 +204,7 @@ async function save() {
 		};
 		await misskeyApi('admin/community-review', entry, undefined, AbortSignal.timeout?.(15000));
 		os.success();
-		await reload();
+		await reload(true);
 	} catch {
 		saveError.value = true;
 	} finally {

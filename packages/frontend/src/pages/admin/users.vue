@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #prefix>@</template>
 					<template #label>{{ i18n.ts.username }}</template>
 				</MkInput>
-				<MkInput v-model="searchHost" style="flex: 1;" type="text" :spellcheck="false" :disabled="paginator.computedParams?.value?.origin === 'local'">
+				<MkInput v-if="origin !== 'local'" v-model="searchHost" style="flex: 1;" type="text" :spellcheck="false">
 					<template #prefix>@</template>
 					<template #label>{{ i18n.ts.host }}</template>
 				</MkInput>
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkPagination v-slot="{items}" :paginator="paginator">
 				<div :class="$style.users">
 					<MkA v-for="user in items" :key="user.id" :class="$style.user" :to="`/admin/user/${user.id}`">
-						<MkUserCardMini :user="user"/>
+						<MkUserCardMini :user="user" :withChart="false"/>
 					</MkA>
 				</div>
 			</MkPagination>
@@ -47,7 +47,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, markRaw, ref, watchEffect } from 'vue';
-import * as Misskey from 'misskey-js';
 import { defaultMemoryStorage } from '@/memory-storage';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -64,7 +63,7 @@ import { Paginator } from '@/utility/paginator.js';
 
 type SearchQuery = {
 	sort?: '-createdAt' | '+createdAt' | '-updatedAt' | '+updatedAt';
-	state?: 'all' | 'available' | 'admin' | 'moderator' | 'suspended';
+	state?: 'all' | 'available' | 'admin' | 'moderator' | 'suspended' | 'verified';
 	origin?: 'combined' | 'local' | 'remote';
 	username?: string;
 	hostname?: string;
@@ -90,6 +89,7 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts.all, value: 'all' },
+		{ label: i18n.ts._accountVerification.list, value: 'verified' },
 		{ label: i18n.ts.normal, value: 'available' },
 		{ label: i18n.ts.administrator, value: 'admin' },
 		{ label: i18n.ts._communityPanel.staff, value: 'moderator' },
@@ -116,17 +116,11 @@ const paginator = markRaw(new Paginator('admin/show-users', {
 		sort: sort.value,
 		state: state.value,
 		origin: origin.value,
-		username: searchUsername.value,
-		hostname: searchHost.value,
+		username: searchUsername.value.trim().replace(/^@/, ''),
+		hostname: origin.value === 'local' ? '' : searchHost.value.trim().replace(/^@/, ''),
 	})),
 	offsetMode: true,
 }));
-
-function searchUser() {
-	os.selectUser({ includeSelf: true }).then(user => {
-		show(user);
-	});
-}
 
 async function addUser() {
 	const { canceled: canceled1, result: username } = await os.inputText({
@@ -148,10 +142,6 @@ async function addUser() {
 	});
 }
 
-function show(user: Misskey.entities.UserLite) {
-	os.pageWindow(`/admin/user/${user.id}`);
-}
-
 function resetQuery() {
 	sort.value = '+createdAt';
 	state.value = 'all';
@@ -160,11 +150,8 @@ function resetQuery() {
 	searchHost.value = '';
 }
 
-const headerActions = computed(() => [{
-	icon: 'ti ti-search',
-	text: i18n.ts.search,
-	handler: searchUser,
-}, ...(iAmAdmin ? [{
+const headerActions = computed(() => [
+	...(iAmAdmin ? [{
 	asFullButton: true,
 	icon: 'ti ti-user-plus',
 	text: i18n.ts.addUser,
@@ -183,8 +170,8 @@ watchEffect(() => {
 		sort: sort.value,
 		state: state.value,
 		origin: origin.value,
-		username: searchUsername.value,
-		hostname: searchHost.value,
+		username: searchUsername.value.trim().replace(/^@/, ''),
+		hostname: origin.value === 'local' ? '' : searchHost.value.trim().replace(/^@/, ''),
 	}));
 });
 

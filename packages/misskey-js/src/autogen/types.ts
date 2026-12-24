@@ -11476,6 +11476,7 @@ export interface operations {
                         urlPreviewUserAgent: string | null;
                         urlPreviewSummaryProxyUrl: string | null;
                         urlPreviewSensitiveList: string[];
+                        limitedFederation: boolean;
                         /** @enum {string} */
                         federation: 'all' | 'specified' | 'none';
                         federationHosts: string[];

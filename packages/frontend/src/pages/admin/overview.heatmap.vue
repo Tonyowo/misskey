@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import MkHeatmap from '@/components/MkHeatmap.vue';
 import MkSelect from '@/components/MkSelect.vue';
+import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
@@ -25,9 +26,11 @@ const {
 	items: [
 		{ label: i18n.ts._communityTools.active, value: 'active-users' },
 		{ label: i18n.ts.notes, value: 'notes' },
-		{ label: i18n.ts._communityPanel.received, value: 'ap-requests-inbox-received' },
-		{ label: i18n.ts._communityPanel.delivered, value: 'ap-requests-deliver-succeeded' },
-		{ label: i18n.ts._communityPanel.deliveryFailed, value: 'ap-requests-deliver-failed' },
+		...(iAmAdmin ? [
+			{ label: i18n.ts._communityPanel.received, value: 'ap-requests-inbox-received' as const },
+			{ label: i18n.ts._communityPanel.delivered, value: 'ap-requests-deliver-succeeded' as const },
+			{ label: i18n.ts._communityPanel.deliveryFailed, value: 'ap-requests-deliver-failed' as const },
+		] : []),
 	],
 	initialValue: 'active-users',
 });

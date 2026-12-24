@@ -31,18 +31,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ labels.summaryError }}
 				<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 			</div>
-			<div v-if="summary" class="_gaps_s">
-				<div :class="$style.heading">
+			<details v-if="summary" :class="$style.history">
+				<summary>
 					<strong>{{ labels.statistics }}</strong>
 					<small>{{ i18n.tsx._communityModeration.reviewCount({ total: summary.reviewed, changed: summary.changed }) }}</small>
-				</div>
+				</summary>
 				<div :class="$style.stats">
 					<div><b>{{ summary.resolved }}</b>{{ labels.resolved }}</div>
 					<div><b>{{ durationLabel(summary.averageSeconds) }}</b>{{ labels.processingTime }}</div>
 					<div><b>{{ changeRate(summary.changed, summary.reviewed) }}</b>{{ labels.changeRate }}</div>
 				</div>
 				<small :class="$style.hint">{{ labels.statsHint }}</small>
-			</div>
+			</details>
 		</section>
 
 		<div class="_panel _gaps_s" :class="$style.controls">
@@ -204,6 +204,12 @@ definePage(() => ({
 		font-size: 1.05em;
 		margin: 0;
 	}
+}
+
+.history {
+	summary { cursor: pointer; line-height: 2; }
+	small { margin-inline-start: 6px; }
+	.stats { margin-block: 10px; }
 }
 
 .heading {

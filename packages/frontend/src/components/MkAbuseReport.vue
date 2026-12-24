@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-else-if="note">
 						<div :class="$style.meta"><MkAcct :user="note.user"/><MkTime :time="note.createdAt" mode="detail"/></div>
 						<details v-if="note.cw != null">
-							<summary>{{ note.cw || i18n.ts.cw }}</summary>
+							<summary>{{ note.cw || i18n.ts._cw.show }}</summary>
 							<p>{{ note.text }}</p>
 						</details>
 						<p v-else-if="note.text">{{ note.text }}</p>

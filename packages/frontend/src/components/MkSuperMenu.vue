@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" class="rrevdjwu" :class="{ grid, settings: settingsList, mobile: settingsList === 'mobile' }">
 	<MkInput
-		v-if="searchIndex && searchIndex.length > 0"
+		v-if="searchIndex && (searchIndex.length > 0 || def.some(group => group.items.some(item => 'to' in item)))"
 		v-model="searchQuery"
 		:placeholder="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
 		:ariaLabel="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"

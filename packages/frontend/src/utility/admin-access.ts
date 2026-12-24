@@ -3,18 +3,22 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// These pages use admin-only endpoints. Keep moderator tools available independently.
-const restricted = new Set([
-	'job-queue', 'federation-job-queue', 'system-webhook', 'relays', 'abuse-report-notification-recipient', 'ads',
-	'team', 'verification', 'work-links', 'work-scores', 'interests', 'branding',
-	'settings', 'moderation', 'security', 'email-settings', 'storage', 'object-storage',
-	'external-services', 'performance', 'database', 'modlog',
+// Unknown sections stay admin-only until their API permissions are reviewed.
+const moderatorSections = new Set([
+	'', 'overview', 'community-pulse', 'announcements', 'abuses', 'appeals', 'chat-rooms',
+	'files', 'users', 'invites', 'emojis', 'emojis2', 'avatar-decorations',
 ]);
 
 export function canOpenPanel(path: string, admin: boolean): boolean {
+	const [base] = path.split(/[?#]/);
+	if (base !== '/admin' && !base.startsWith('/admin/')) return false;
 	if (admin) return true;
-	const [, root, section, id, action] = path.split(/[/?#]/);
-	if (root !== 'admin') return false;
-	if (section === 'roles') return id !== 'new' && action !== 'edit';
-	return !restricted.has(section);
+	const [, , section = '', id, action] = base.split('/');
+	if (section === 'roles') return id !== 'new' && action == null;
+	return id == null && moderatorSections.has(section);
+}
+
+export function showPanelEntry(path: string, admin: boolean): boolean {
+	const [base] = path.split(/[?#]/);
+	return canOpenPanel(path, admin) && !['/admin/emojis2', '/admin/ads', '/admin/relays'].includes(base);
 }

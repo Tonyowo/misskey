@@ -60,10 +60,7 @@ defineProps<{
 </script>
 
 <style lang="scss" module>
-@keyframes sensitive-blink {
-	0% { opacity: 1; }
-	50% { opacity: 0; }
-}
+.file { position: relative; overflow: hidden; border-radius: 12px; background: var(--MI_THEME-bg); }
 
 .list {
 	> .file {
@@ -80,12 +77,15 @@ defineProps<{
 	}
 
 	> .file > .thumbnail {
-		width: 128px;
-		height: 128px;
+		width: clamp(76px, 22vw, 112px);
+		aspect-ratio: 1;
+		flex: none;
 	}
 
 	> .file > .body {
-		margin-left: 0.3em;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		line-height: 1.55;
 		padding: 8px;
 		flex: 1;
 
@@ -97,7 +97,7 @@ defineProps<{
 
 .grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
 	grid-gap: 12px;
 
 	> .file {
@@ -121,6 +121,6 @@ defineProps<{
 	color: var(--MI_THEME-fgOnError);
 	border-radius: 4px;
 	font-size: 85%;
-	animation: sensitive-blink 1s infinite;
+
 }
 </style>

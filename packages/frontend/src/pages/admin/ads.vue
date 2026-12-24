@@ -6,6 +6,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
+		<MkFolder>
+			<template #label>{{ i18n.ts._ad.adsSettings }}</template>
+			<template v-if="adForm.modified.value" #footer>
+				<MkFormFooter :form="adForm"/>
+			</template>
+			<MkInput v-model="adForm.state.notesPerOneAd" :min="0" type="number">
+				<template #label>{{ i18n.ts._ad.notesPerOneAd }}</template>
+				<template #caption>{{ i18n.ts._ad.setZeroToDisable }}</template>
+			</MkInput>
+			<MkInfo v-if="adForm.state.notesPerOneAd > 0 && adForm.state.notesPerOneAd < 20" warn>{{ i18n.ts._ad.adsTooClose }}</MkInfo>
+		</MkFolder>
 		<MkSelect v-model="filterType" :items="filterTypeDef" :class="$style.input" @update:modelValue="filterItems">
 			<template #label>{{ i18n.ts.state }}</template>
 		</MkSelect>
@@ -103,6 +114,20 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+import { useForm } from '@/composables/use-form.js';
+import MkFormFooter from '@/components/MkFormFooter.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import { fetchInstance } from '@/instance.js';
+
+const meta = await misskeyApi('admin/meta');
+const adForm = useForm({
+	notesPerOneAd: meta.notesPerOneAd,
+}, async (state) => {
+	await os.apiWithDialog('admin/update-meta', {
+		notesPerOneAd: state.notesPerOneAd,
+	});
+	fetchInstance(true);
+});
 
 type Ad = Misskey.entities.Ad & {
 	place: 'square' | 'horizontal' | 'horizontal-big';

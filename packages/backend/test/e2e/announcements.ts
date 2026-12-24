@@ -18,6 +18,7 @@ describe('Announcements', () => {
 	});
 
 	test('自動アーカイブ日時を過ぎるとアクティブ一覧と公開一覧から除外される', async () => {
+		const reader = await signup({ username: 'annreader' });
 		const create = await api('admin/announcements/create', {
 			title: 'Scheduled announcement',
 			text: 'Text',
@@ -27,6 +28,9 @@ describe('Announcements', () => {
 
 		assert.strictEqual(create.status, 200);
 		const id = create.body.id;
+		const visible = await api('announcements', {}, reader);
+		assert.strictEqual(visible.status, 200);
+		assert.ok(visible.body.some(announcement => announcement.id === id));
 
 		const activeBeforeExpiry = await api('admin/announcements/list', {
 			status: 'active',
@@ -66,7 +70,8 @@ describe('Announcements', () => {
 		assert.ok(archivedAnnouncement);
 		assert.strictEqual(archivedAnnouncement.isActive, false);
 
-		const publicAnnouncements = await api('announcements', {});
+		assert.strictEqual((await api('announcements', {})).status, 401);
+		const publicAnnouncements = await api('announcements', {}, reader);
 		assert.strictEqual(publicAnnouncements.status, 200);
 		assert.strictEqual(publicAnnouncements.body.some(announcement => announcement.id === id), false);
 	});

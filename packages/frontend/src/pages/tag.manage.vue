@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button type="button" class="_button" :disabled="busy" :aria-label="i18n.ts.close" @click="emit('close')"><i class="ti ti-x" aria-hidden="true"></i></button>
 	</div>
 	<div :class="$style.tabs">
-		<button v-for="item in sections" :key="item.id" class="_button" :aria-pressed="tab === item.id" @click="tab = item.id">{{ item.text }}</button>
+		<button v-for="item in sections" :key="item.id" class="_button" :aria-pressed="tab === item.id" :disabled="busy" @click="tab = item.id">{{ item.text }}</button>
 	</div>
 	<template v-if="tab === 'profile'">
 		<div :class="$style.line">
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA class="_nowrap" :to="'/notes/' + note.id">{{ note.text?.replace(/\s+/g, ' ') || note.id }}</MkA>
 			<button class="_textButton" :disabled="busy" @click="save({ action: 'remove', noteId: note.id })">{{ t.govRemove }}</button>
 		</div>
-		<MkInput v-model="link" :placeholder="t.govHint" :ariaLabel="t.govHint"/>
+		<MkInput v-model="link" :disabled="busy" :placeholder="t.govHint" :ariaLabel="t.govHint"/>
 		<div :class="$style.line">
 			<MkButton small rounded :disabled="!noteId || busy" @click="save({ action: 'pin', noteId })"><i class="ti ti-pin" aria-hidden="true"></i> {{ t.govPin }}</MkButton>
 			<MkButton small rounded :disabled="!noteId || busy" @click="save({ action: 'feature', noteId })"><i class="ti ti-rosette" aria-hidden="true"></i> {{ t.govFeature }}</MkButton>
@@ -42,7 +42,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-if="loading"/>
 		<MkError v-else-if="failed" @retry="load"/>
 		<div v-for="note in recent" :key="note.id" :class="$style.line">
-			<button class="_button _nowrap" :class="$style.pick" :aria-pressed="noteId === note.id" @click="link = note.id">{{ note.user.name || note.user.username }} · {{ note.text?.replace(/\s+/g, ' ') || note.id }}</button>
+			<button class="_button" :disabled="busy" :class="$style.pick" :aria-pressed="noteId === note.id" @click="link = note.id">
+				<strong><MkAcct :user="note.user"/></strong>
+				<span>{{ note.text?.replace(/\s+/g, ' ') || note.id }}</span>
+			</button>
+			<a class="_link" rel="noopener" :href="'/notes/' + note.id" target="_blank" :aria-label="i18n.ts.openInNewTab"><i class="ti ti-external-link" aria-hidden="true"></i></a>
 		</div>
 	</template>
 	<template v-else>
@@ -129,7 +133,7 @@ async function save(change: Omit<entities.AdminTopicRequest, 'version' | 'tag'>)
 async function merge() {
 	const name = dest.value;
 	if (!name || name === props.data.canonical) return;
-	if ((await os.confirm({ type: 'warning', title: t.govConfirm, text: '#' + props.data.canonical + ' → #' + name + '\n' + t.govWarning })).canceled) return;
+	if ((await os.confirm({ type: 'warning', danger: true, plainText: true, title: t.govConfirm, text: '#' + props.data.canonical + ' → #' + name + '\n' + t.govWarning })).canceled) return;
 	await save({ action: 'merge', target: name });
 }
 </script>
@@ -155,7 +159,17 @@ async function merge() {
 	gap: 4px;
 	button { padding: 6px 10px; border-radius: 20px; font-size: .9em; }
 }
-.pick { width: 100%; text-align: start; padding: 8px; border-radius: 8px; box-sizing: border-box; }
+.line > .pick {
+	flex: 1;
+	min-width: 0;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+	text-align: start;
+	padding: 8px;
+	border-radius: 8px;
+	box-sizing: border-box;
+	span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
 .tabs button[aria-pressed=true], .pick[aria-pressed=true] {
 	background: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
