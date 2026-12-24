@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
 		<Mfm :text="episodeWarning ? i18n.ts._watchlist.ahead : getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="$style.collapsedRenoteTargetText" @click="renoteCollapsed = false"/>
 	</div>
-	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" :role="visitorPreview ? 'article' : 'link'" :tabindex="visitorPreview ? undefined : 0" :aria-label="i18n.ts.note" @click="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
+	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" :role="visitorPreview ? 'article' : 'link'" :tabindex="visitorPreview ? undefined : 0" :aria-label="i18n.ts.note" @click="onNoteClick" @auxclick="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
 		<MkAvatar :class="[$style.avatar, !compact && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">
@@ -290,7 +290,8 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
-import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
+import * as os from '@/os.js';
+import { noteClickTarget } from '@/utility/note-click.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
 import number from '@/filters/number.js';
@@ -450,7 +451,9 @@ const foldStyle = shallowRef<Record<string, string>>({});
 const isLong = computed(() => longCandidate.value && overflows.value);
 watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folded, button], _, cleanup) => {
 	if (!body || !candidate) return;
-	const observer = new ResizeObserver(() => {
+	let frame: number | undefined;
+	const measure = () => {
+		frame = undefined;
 		if (!body.clientWidth) return;
 		const line = Number.parseFloat(window.getComputedStyle(body).lineHeight);
 		const limit = line * 8;
@@ -500,10 +503,17 @@ watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folde
 			}
 		}
 		foldStyle.value = bottom ? { '--fold-height': (line * bottom) + 'px', '--fold-end': right + 'px', '--fold-width': width + 'px' } : {};
+	};
+	// Folding changes the height of observed ancestors. Commit outside resize delivery.
+	const observer = new ResizeObserver(() => {
+		if (frame == null) frame = window.requestAnimationFrame(measure);
 	});
 	observer.observe(body);
 	if (button && folded) observer.observe(button);
-	cleanup(() => observer.disconnect());
+	cleanup(() => {
+		observer.disconnect();
+		if (frame != null) window.cancelAnimationFrame(frame);
+	});
 }, { flush: 'post' });
 
 function revealFocusedLink(event: FocusEvent) {
@@ -585,8 +595,17 @@ function openNote() {
 }
 
 function onNoteClick(ev: MouseEvent) {
-	if (!shouldOpenNoteOnClick(ev)) return;
-	openNote();
+	const target = noteClickTarget(ev);
+	if (!target || props.mock) return;
+	if (target === 'page') return openNote();
+	if (props.visitorPreview) return;
+	ev.preventDefault();
+	const path = replyUrl.value ?? '/notes/' + appearNote.id;
+	if (target === 'window') {
+		os.pageWindow(path);
+	} else {
+		window.open(path, '_blank', 'noopener');
+	}
 }
 
 // Handle activation of nested links and controls by keyboard or assistive technology too.

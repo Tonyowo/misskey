@@ -204,8 +204,9 @@ if (window.innerWidth > 1024) {
 }
 
 function onContextmenu(ev: PointerEvent) {
+	if (ev.defaultPrevented || !(ev.target instanceof Element)) return;
+	if (ev.target.closest('input, textarea, select, img, video, audio, canvas, [contenteditable]:not([contenteditable="false"])')) return;
 	if (isLink(ev.target as HTMLElement)) return;
-	if (['INPUT', 'TEXTAREA', 'IMG', 'VIDEO', 'CANVAS'].includes((ev.target as HTMLElement).tagName) || (ev.target as HTMLElement).attributes.getNamedItem('contenteditable') != null) return;
 	if (window.getSelection()?.toString() !== '') return;
 	const path = mainRouter.getCurrentFullPath();
 	os.contextMenu([{
@@ -320,25 +321,18 @@ function onContextmenu(ev: PointerEvent) {
 	}
 
 	.widgets {
-		width: 300px;
 		border: 0;
-		padding: 18px 0;
-
-		@media (max-width: 1320px) {
-			width: 272px;
-			margin-right: 18px;
-		}
+		padding: 0 0 18px;
 	}
 
-	@media (min-width: 1440px) {
-		--home-chat-width: clamp(1020px, 30vw + 588px, 1200px);
-		--home-width: clamp(714px, 20vw + 426px, 834px);
-		--home-library-width: max(770px, var(--home-width));
-		--home-aside: clamp(300px, 10vw + 156px, 360px);
-		--home-gap: clamp(25px, 2vw - 3.8px, 34px);
+	@media (min-width: 1100px) {
+		--home-width: clamp(740px, 14vw + 552px, 834px);
+		--home-aside: clamp(256px, 12vw + 124px, 360px);
+		--home-gap: clamp(16px, 2vw - 6px, 34px);
+		--home-nav: clamp(164px, 18vw - 34px, 220px);
 
 		.nonTitlebarArea {
-			max-width: calc(220px + var(--home-width) + var(--home-aside) + 2 * var(--home-gap));
+			max-width: min(100% - 2 * var(--home-gap), var(--home-nav) + var(--home-width) + var(--home-aside) + 2 * var(--home-gap));
 		}
 
 		.sidebar + .contents {
@@ -347,11 +341,15 @@ function onContextmenu(ev: PointerEvent) {
 
 		.widgets {
 			width: var(--home-aside);
+			margin-right: 0;
+			overscroll-behavior: contain;
+			scroll-padding-top: 80px;
 		}
 	}
 
-	@media (min-width: 1100px) and (max-width: 1320px) {
-		--home-width: 758px;
+	@media (min-width: 1440px) {
+		--home-chat-width: clamp(1020px, 30vw + 588px, 1200px);
+		--home-library-width: max(770px, var(--home-width));
 	}
 
 	@media (max-width: 1099px) {

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</div>
 		<div :class="$style.middle">
-			<MkA v-if="!withFooter" v-tooltip.noDelay.right="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: section === 'home' }]" :aria-label="i18n.ts._community.home" :aria-current="section === 'home' ? 'page' : undefined" to="/">
+			<MkA v-if="!withFooter" v-tooltip.noDelay.right="community && !iconOnly ? null : (prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: section === 'home' }]" :aria-label="i18n.ts._community.home" :aria-current="section === 'home' ? 'page' : undefined" to="/">
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw" style="view-transition-name: navbar-homeIcon;"></i><span :class="$style.itemText">{{ (prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline) }}</span>
 			</MkA>
 			<template v-for="item in menu">
@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<component
 					:is="navbarItemDef[item].to ? 'MkA' : 'button'"
 					v-else-if="navbarItemDef[item] && (navbarItemDef[item].show == null || unref(navbarItemDef[item].show))"
-					v-tooltip.noDelay.right="navbarItemDef[item].title"
+					v-tooltip.noDelay.right="community && !iconOnly ? null : navbarItemDef[item].title"
 					class="_button"
 					:class="[$style.item, { [$style.active]: section === item }]"
 					:activeClass="section === null ? $style.active : null"
@@ -43,10 +43,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="$i?.hasUnreadAnnouncement && !menu.includes('announcements')" :class="$style.itemIndicator" aria-hidden="true"><i class="_indicatorCircle"></i></span>
 			</button>
 			<div :class="$style.divider"></div>
-			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip.noDelay.right="i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin">
+			<MkA v-if="$i != null && ($i.isAdmin || $i.isModerator)" v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts.controlPanel" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.controlPanel" to="/admin">
 				<i :class="$style.itemIcon" class="ti ti-dashboard ti-fw" style="view-transition-name: navbar-controlPanel;"></i><span :class="$style.itemText">{{ i18n.ts.controlPanel }}</span>
 			</MkA>
-			<MkA v-tooltip.noDelay.right="i18n.ts.settings" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.settings" to="/settings">
+			<MkA v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts.settings" :class="$style.item" :activeClass="$style.active" :aria-label="i18n.ts.settings" to="/settings">
 				<i :class="$style.itemIcon" class="ti ti-settings ti-fw" style="view-transition-name: navbar-settings;"></i><span :class="$style.itemText">{{ i18n.ts.settings }}</span>
 			</MkA>
 			<button v-if="community && iconOnly" v-tooltip.noDelay.right="modeLabel" type="button" class="_button" :class="$style.item" :aria-label="modeLabel" @click="toggleDarkMode">
@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
-			<button v-if="!withFooter" v-tooltip.noDelay.right="i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
+			<button v-if="!withFooter" v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
 				<i class="ti ti-pencil ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
 			<button v-if="$i != null" v-tooltip.noDelay.right="i18n.ts.switchAccount" type="button" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" class="_button" :class="[$style.account]" @click="openAccountMenu">
@@ -836,9 +836,7 @@ async function more(ev: MouseEvent) {
 }
 
 .community:not(.iconOnly) {
-	@media (min-width: 961px) and (max-width: 1320px) {
-		--nav-width: 200px;
-	}
+	--nav-width: var(--home-nav, 200px);
 
 	.top {
 		--top-height: 90px;
@@ -855,7 +853,7 @@ async function more(ev: MouseEvent) {
 
 	.item {
 		margin-top: 5px;
-		padding-left: 34px;
+		padding-left: clamp(24px, 4vw - 20px, 34px);
 		display: flex;
 		align-items: center;
 		min-height: max(49px, 3rem);
@@ -975,6 +973,38 @@ async function more(ev: MouseEvent) {
 		> :last-child {
 			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		}
+	}
+}
+
+.community {
+	.body { overflow: clip; }
+	.middle {
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		scroll-padding-block: 6px;
+	}
+	.top, .bottom {
+		&::before, &::after { display: none; }
+	}
+}
+
+@media (min-width: 1100px) and (max-width: 1320px) {
+	.community:not(.iconOnly) {
+		.bottom { grid-template-columns: minmax(0, 1fr) 48px; column-gap: 0; }
+		.account { margin-inline-start: 8px; padding-left: 6px; }
+		.avatar { width: 34px; margin-right: 7px; }
+	}
+}
+
+@media (max-height: 760px) {
+	.community:not(.iconOnly) {
+		.top { --top-height: 68px; }
+		.instanceIcon { width: 50px; height: 50px; }
+		.item { min-height: 42px; margin-top: 2px; }
+		.divider { margin-block: 9px; }
+		.bottom { padding-block: 10px; row-gap: 6px; }
+		.post { height: 44px; }
 	}
 }
 </style>

@@ -285,12 +285,12 @@ definePage(() => INFO.value);
 
 .vvcocwet.wide > .body {
 	display: grid;
-	grid-template-columns: 31% minmax(0, 1fr);
-	gap: 22px;
+	grid-template-columns: 230px minmax(0, 1fr);
+	gap: 16px;
 	align-items: start;
 
 	> .nav {
-		padding: 15px 20px;
+		padding: 15px 12px;
 		background: var(--MI_THEME-panel);
 		border-radius: var(--MI-radius);
 		box-shadow: var(--home-shadow);

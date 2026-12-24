@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="user.host == null && user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</MkInfo>
 
 					<div :key="user.id" class="main _panel" :class="card.card">
-						<div ref="bannerEl" class="banner-container" :class="card.cover">
+						<div ref="bannerEl" class="banner-container" :class="[card.cover, { [card.emptyCover]: !user.bannerUrl }]">
 							<div class="banner" :style="style"></div>
 						</div>
 						<div :class="card.top">
@@ -360,6 +360,7 @@ function calcBannerParallax() {
 }
 
 function initCalcBannerParallax() {
+	if (bannerParallaxResizeObserver) return;
 	const scrollEl = bannerEl.value ? getScrollContainer(bannerEl.value) : null;
 	if (scrollEl != null && CSS.supports('view-timeline-inset', 'auto 100px')) {
 		bannerParallaxResizeObserver = new ResizeObserver(() => {

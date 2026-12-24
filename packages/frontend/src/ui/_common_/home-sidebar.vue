@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
-	<XQuickSearch v-if="!embedded" :tags="trends.map(row => row.tag)"/>
+	<XQuickSearch v-if="!embedded" :class="$style.search" :tags="trends.map(row => row.tag)"/>
 	<section v-if="!embedded && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
@@ -151,6 +151,15 @@ watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 	i {
 		color: var(--MI_THEME-accent);
 	}
+}
+
+.sidebar > .search {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	padding-block: 14px 10px;
+	margin-bottom: -10px;
+	background: var(--MI_THEME-bg);
 }
 
 .sidebar {

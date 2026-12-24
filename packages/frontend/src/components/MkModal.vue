@@ -352,6 +352,10 @@ onMounted(() => {
 				window.visualViewport?.removeEventListener('scroll', updateDrawer);
 			});
 		}
+		if (modalType === 'popup' && anchorElement) {
+			window.addEventListener('resize', align);
+			onCleanup(() => window.removeEventListener('resize', align));
+		}
 		transformOrigin.value = 'center';
 		if (content.value) {
 			content.value.style.left = '';

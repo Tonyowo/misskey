@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="root" :class="[$style.root, { [$style.mobile]: mobile }]" :style="bounds" :role="mobile ? 'dialog' : undefined" :aria-modal="mobile || undefined" :aria-label="mobile ? i18n.ts.search : undefined" @keydown.esc.prevent="dismiss" @focusout="onBlur">
+<div ref="root" :class="[$style.root, { [$style.mobile]: mobile }]" :style="bounds" :role="mobile ? 'dialog' : undefined" :aria-modal="mobile || undefined" :aria-label="mobile ? i18n.ts.search : undefined" @keydown="onKeydown" @focusout="onBlur">
 	<div :class="$style.bar">
 		<form role="search" :class="$style.field" @submit.prevent="submit(term)">
 			<i class="ti ti-search" aria-hidden="true"></i>
@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="mobile" type="button" class="_textButton" :class="$style.cancel" @click="emit('cancel')">{{ i18n.ts.cancel }}</button>
 	</div>
 	<div v-if="open || mobile" class="_panel" :class="$style.panel" @mousedown.prevent>
-		<button v-if="term" class="_button" :class="$style.row" @click="submit(term)">
+		<button v-if="term" class="_button" data-suggestion :class="$style.row" @click="submit(term)">
 			<i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ term }}</strong>
 		</button>
 		<template v-if="!term || recent.length">
@@ -23,21 +23,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</header>
 			<div v-if="!recent.length" :class="$style.empty">{{ failed ? i18n.ts.error : i18n.ts.noHistory }}</div>
 			<div v-for="word in recent" :key="word" :class="$style.line">
-				<button class="_button" :class="$style.row" @click="submit(word)">
+				<button class="_button" data-suggestion :class="$style.row" @click="submit(word)">
 					<i class="ti ti-history" aria-hidden="true"></i><span class="_nowrap">{{ word }}</span>
 				</button>
 				<button class="_button" :class="$style.remove" :aria-label="i18n.ts.remove + ' ' + word" @click="forget(word)"><i class="ti ti-x" aria-hidden="true"></i></button>
 			</div>
 		</template>
-		<component :is="mobile ? 'button' : MkA" v-for="user in users" :key="user.id" :class="$style.row" class="_button" :to="mobile ? undefined : userPage(user)" @click="select(userPage(user))">
+		<component :is="mobile ? 'button' : MkA" v-for="user in users" :key="user.id" data-suggestion :class="$style.row" class="_button" :to="mobile ? undefined : userPage(user)" @click="select(userPage(user))">
 			<MkAvatar :user="user" :link="false" :class="$style.avatar"/>
 			<span class="_nowrap"><strong class="_nowrap" :class="$style.name"><MkUserName :user="user"/></strong><MkAcct :user="user" class="_nowrap"/></span>
 		</component>
 		<header v-if="!term && topics.length"><strong>{{ labels.popular }}</strong></header>
-		<component :is="mobile ? 'button' : MkA" v-for="tag in topics" :key="tag" class="_button" :to="mobile ? undefined : topicPath(tag)" :class="$style.row" @click="select(topicPath(tag))">
+		<component :is="mobile ? 'button' : MkA" v-for="tag in topics" :key="tag" class="_button" :to="mobile ? undefined : topicPath(tag)" data-suggestion :class="$style.row" @click="select(topicPath(tag))">
 			<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ tag }}</span>
 		</component>
-		<component :is="mobile ? 'button' : MkA" v-if="!term" class="_button" :class="$style.more" :to="mobile ? undefined : '/search'" @click="select('/search')">{{ i18n.ts.search }} <i class="ti ti-chevron-right" aria-hidden="true"></i></component>
+		<component :is="mobile ? 'button' : MkA" v-if="!term" class="_button" data-suggestion :class="$style.more" :to="mobile ? undefined : '/search'" @click="select('/search')">{{ i18n.ts.search }} <i class="ti ti-chevron-right" aria-hidden="true"></i></component>
 	</div>
 </div>
 </template>
@@ -119,6 +119,25 @@ function show() {
 function forget(word: string) {
 	field.value?.focus();
 	remove(word);
+}
+
+function onKeydown(event: KeyboardEvent) {
+	if (event.isComposing || event.defaultPrevented) return;
+	if (event.key === 'Escape') {
+		event.preventDefault();
+		dismiss();
+		return;
+	}
+	if (props.mobile || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+	if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+	const rows = Array.from(root.value?.querySelectorAll<HTMLElement>('[data-suggestion]') ?? []);
+	if (!open.value || !rows.length || !field.value) return;
+	const targets = [field.value, ...rows];
+	const index = targets.indexOf(event.target as HTMLElement);
+	if (index < 0) return;
+	event.preventDefault();
+	const step = event.key === 'ArrowDown' ? 1 : -1;
+	targets[(index + step + targets.length) % targets.length].focus();
 }
 
 function dismiss() {
@@ -228,7 +247,7 @@ watch([open, term, usersSearchAvailable], ([visible, value, allowed], _, onClean
 	min-height: 42px;
 	border-radius: 10px;
 
-	&:hover { background: var(--MI_THEME-buttonHoverBg); }
+	&:hover, &:focus-visible { background: var(--MI_THEME-buttonHoverBg); }
 }
 
 .row {

@@ -1352,7 +1352,7 @@ definePage(computed(() => {
 }
 
 .list {
-	flex: 0 0 max(310px, 34%);
+	flex: 0 0 clamp(284px, 32%, 360px);
 	border-inline-end: 1px solid var(--MI_THEME-divider);
 }
 

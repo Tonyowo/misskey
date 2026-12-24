@@ -572,6 +572,7 @@ definePage(() => ({
 		--MI-formFieldBg: var(--MI_THEME-bg);
 		padding: 0 17px 20px;
 		border-radius: 0;
+		@media (min-width: 961px) { border-radius: var(--MI-radius); overflow: clip; }
 		h2 { display: none; }
 		gap: 13px;
 		input, textarea { font-size: 16px; }

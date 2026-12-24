@@ -428,7 +428,7 @@ if (!props.side) definePage(() => ({
 	.shell.split { max-width: var(--home-chat-width, 1020px); }
 
 	.split .page {
-		flex: 0 0 max(310px, 34%);
+		flex: 0 0 clamp(284px, 32%, 360px);
 		border-inline-end: 1px solid var(--MI_THEME-divider);
 	}
 

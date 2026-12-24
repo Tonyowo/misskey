@@ -462,6 +462,16 @@ void load();
 	align-items: center;
 	> :first-child { align-self: start; width: 100%; }
 }
+@media (min-width: 961px) and (max-height: 720px) {
+	.panel { padding: 16px 18px; }
+	.intro { grid-template-columns: min(31%, 116px) minmax(0, 1fr); gap: 18px; }
+}
+.actions button, .scores button.mean {
+	&:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: 2px; }
+	@media (hover: hover) {
+		&:enabled:hover { box-shadow: inset 0 0 0 1px var(--MI_THEME-accent); }
+	}
+}
 .scores {
 	margin-top: 8px;
 	.mean, .unrated { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; min-height: 36px; line-height: 1.5; }

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { shouldOpenNoteOnClick } from '@/utility/note-click.js';
+import { noteClickTarget, shouldOpenNoteOnClick } from '@/utility/note-click.js';
 
 function createCard(content: string) {
 	const card = document.createElement('article');
@@ -75,6 +75,22 @@ describe('opening notes from their body', () => {
 		const { card, open } = createCard('<p>Post</p>');
 		click(card, options);
 		expect(open).not.toHaveBeenCalled();
+	});
+
+	test('routes modified clicks without hijacking links or selected text', () => {
+		const { card } = createCard('<p>Body</p><a href="#test">Link</a>');
+		const targets: Array<ReturnType<typeof noteClickTarget>> = [];
+		card.addEventListener('click', ev => targets.push(noteClickTarget(ev)));
+		card.addEventListener('auxclick', ev => targets.push(noteClickTarget(ev as MouseEvent)));
+		card.dispatchEvent(new MouseEvent('auxclick', { button: 1 }));
+		click(card, { metaKey: true });
+		click(card, { ctrlKey: true });
+		click(card, { shiftKey: true });
+		click(card, { button: 2 });
+		click(card.querySelector('a')!, { shiftKey: true });
+		window.getSelection()?.selectAllChildren(card.querySelector('p')!);
+		click(card, { ctrlKey: true });
+		expect(targets).toEqual(['tab', 'tab', 'tab', 'window', null, null, null]);
 	});
 
 	test('does not navigate after a child handles or cancels the click', () => {

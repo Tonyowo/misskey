@@ -434,7 +434,7 @@ export function useNote(
 		});
 		if (appearNote.userId !== $i?.id || props.compact) addReactionActions(menu);
 		menuOpen.value = true;
-		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).then(focus).finally(() => {
+		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).finally(() => {
 			menuOpen.value = false;
 		});
 	}

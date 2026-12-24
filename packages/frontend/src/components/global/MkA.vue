@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<a ref="el" :href="to" :class="active ? activeClass : null" @click="nav" @contextmenu.prevent.stop="onContextmenu">
+<a ref="el" :href="to" :class="active ? activeClass : null" @click="nav" @contextmenu.stop="onContextmenu">
 	<slot></slot>
 </a>
 </template>
@@ -51,6 +51,7 @@ const active = computed(() => {
 });
 
 function onContextmenu(ev: PointerEvent) {
+	if (ev.defaultPrevented) return;
 	const selection = window.getSelection();
 	if (selection && selection.toString() !== '') return;
 	os.contextMenu([{
@@ -88,6 +89,12 @@ function openWindow() {
 }
 
 function nav(ev: PointerEvent) {
+	if (ev.defaultPrevented) return;
+	const selection = window.getSelection();
+	if (ev.detail > 0 && selection && !selection.isCollapsed && selection.containsNode(ev.currentTarget as Node, true)) {
+		ev.preventDefault();
+		return;
+	}
 	// 制御キーとの組み合わせは無視（shiftを除く）
 	if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
 

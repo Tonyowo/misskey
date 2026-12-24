@@ -25,6 +25,13 @@
 	}
 }
 
+@media (min-width: 961px) {
+	.cover.emptyCover {
+		aspect-ratio: auto;
+		height: clamp(60px, 10cqi, 88px);
+	}
+}
+
 .top {
 	display: flex;
 	align-items: flex-end;

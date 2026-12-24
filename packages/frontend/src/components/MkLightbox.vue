@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@afterLeave="onAfterLeave"
 >
 	<!-- v-ifを使うとfalseになったとき(transitionが行われている間)子コンポーネントの更新が停止するのか子コンポーネントがアニメーションされなくなる -->
-	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" tabindex="-1" role="dialog" aria-modal="true" :aria-label="i18n.ts.preview + ' ' + (currentIndex + 1) + ' / ' + contents.length" :class="$style.root" :style="{ zIndex }">
+	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" tabindex="-1" role="dialog" aria-modal="true" :aria-label="i18n.ts.preview + ' ' + (currentIndex + 1) + ' / ' + contents.length" :class="$style.root" :style="{ zIndex }" @keydown.self="jumpToBoundary">
 		<div :class="[$style.bg, { [$style.visual]: contents[currentIndex]?.type !== 'audio' }]" class="_modalBg"></div>
 		<div ref="mainEl" :class="$style.main">
 			<div
@@ -233,6 +233,15 @@ onMounted(() => {
 	window.history.pushState(null, '', '#pswp');
 	window.addEventListener('popstate', onPopState);
 });
+
+function jumpToBoundary(event: KeyboardEvent) {
+	if (event.key !== 'Home' && event.key !== 'End') return;
+	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+	if (props.contents.length < 2 || props.contents[currentIndex.value]?.type !== 'image') return;
+	event.preventDefault();
+	currentIndex.value = event.key === 'Home' ? 0 : props.contents.length - 1;
+	scrollToCurrentIndex(false);
+}
 
 const keymap = {
 	'esc': () => close(),

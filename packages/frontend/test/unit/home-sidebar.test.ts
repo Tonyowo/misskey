@@ -54,6 +54,17 @@ describe('community home sidebar', () => {
 			const field = view.getByRole('searchbox');
 			field.focus();
 			await nextTick();
+			await fireEvent.keyDown(field, { key: 'ArrowDown', isComposing: true });
+			expect(document.activeElement).toBe(field);
+			await fireEvent.keyDown(field, { key: 'ArrowDown' });
+			expect(document.activeElement).toBe(view.getByText('first').closest('button'));
+			await fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+			expect(document.activeElement).toBe(view.getByText('second').closest('button'));
+			await fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+			expect(document.activeElement).toBe(view.getByText('first').closest('button'));
+			await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+			expect(document.activeElement).toBe(field);
+			await fireEvent.click(field);
 			await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' first' }));
 			expect(view.queryByText('first')).toBeNull();
 			expect(view.getByText('second')).toBeTruthy();
