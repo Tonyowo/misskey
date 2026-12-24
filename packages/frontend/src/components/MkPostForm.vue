@@ -1589,7 +1589,7 @@ async function post(ev?: PointerEvent) {
 				}
 
 				globalEvents.emit('notePosted', createdNote!);
-				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished();
+				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished(createdNote.text ?? '');
 				emit('posted');
 
 				if (postData.text && postData.visibility === 'public' && !postData.cw && !postData.text.includes('$[replyVisible') && createdNote?.userId === $i.id) {

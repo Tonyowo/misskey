@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader tab="kuping" :tabs="mobile && !featured && !directSearch ? discoveryTabs : []" @update:tab="navigate">
+<PageWithHeader tab="kuping" :tabs="mobile && !featured ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<MkPageHeader v-if="mobile && !featured && !directSearch" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: 'ti ti-search', text: i18n.ts.search, handler: openSearch }]" @update:tab="navigate"/>
-		<div v-else-if="!compact" :class="[feed.bar, $style.header]">
+		<MkPageHeader v-if="$i && mobile && !featured" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: i18n.ts._communityGuide.findWork, handler: toggleSearch }]" @update:tab="navigate"/>
+		<div v-else-if="featured || !$i" :class="[feed.bar, $style.header]">
 			<MkA v-if="featured || query || category" to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
 			<strong>{{ featured ? kp.featured : kp.name }}</strong>
@@ -17,26 +17,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button" :aria-label="i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
 		</div>
-		<div :class="[$style.tabs, { [$style.categoryBar]: compact, [$style.secondary]: mobile && !featured && !directSearch }]">
-			<div role="group" :aria-label="kp.all" :class="feed.tabs">
-				<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
-				<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
-			</div>
-			<div v-if="compact" :class="$style.tools">
-				<MkA v-if="$i && !rail" to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
-				<MkA v-if="$i && !rail" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
-				<button class="_button" :aria-label="kp.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i></button>
-			</div>
-		</div>
+		<XNav v-if="$i && !featured" current="discover">
+			<button v-if="!mobile" class="_button" :aria-label="i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-list-search'" aria-hidden="true"></i></button>
+		</XNav>
 		<div v-if="searchOpen" :class="$style.search">
-			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
+			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search" @keydown.esc="closeSearch"/>
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
-		<div v-if="mobile && !featured && !directSearch" class="_panel" :class="$style.shortcuts">
-			<MkA v-if="$i" to="/works/calendar"><i class="ti ti-calendar-event" aria-hidden="true"></i> {{ kp.calendarTitle }}</MkA>
-			<MkA v-if="$i" to="/works/library"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }}</MkA>
-			<button class="_button" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}</button>
+		<div role="group" :aria-label="kp.all" :class="[feed.tabs, $style.categories]">
+			<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
+			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
 		</div>
 		<XWorkAlerts v-if="$i && !featured && !category && !text.trim()"/>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
@@ -201,6 +192,7 @@ import { $i } from '@/i.js';
 import XRecommendations from './kuping-recommendations.vue';
 import XLookup from './kuping-lookup.vue';
 import XCover from './kuping-cover.vue';
+import XNav from './kuping-nav.vue';
 import feed from './community-feed.module.scss';
 
 const props = defineProps<{ query?: string; featured?: string; initialCategory?: string }>();
@@ -208,13 +200,8 @@ const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;
 const router = useRouter();
-const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const rail = inject('kupingRail', ref(false));
 const mobile = inject('communityMobileLayout', ref(false));
-const community = inject('communityHome', ref(false));
-// Typing in the inline search also updates the URL. Keep its navigation stable.
-const directSearch = ref(Boolean(props.query));
-const compact = computed(() => community.value && !mobile.value && !props.featured && !directSearch.value);
 const discoveryTabs = [
 	{ key: 'hot', title: i18n.ts._community.recommended },
 	{ key: 'topics', title: i18n.ts._community.topic },
@@ -303,6 +290,10 @@ onActivated(() => {
 	void discover();
 });
 
+function closeSearch(event: KeyboardEvent) {
+	if (!event.isComposing && event.keyCode !== 229 && searchOpen.value) void toggleSearch();
+}
+
 async function toggleSearch() {
 	searchOpen.value = !searchOpen.value;
 	if (!searchOpen.value) text.value = '';
@@ -344,7 +335,6 @@ async function load(append = false) {
 
 watch(() => props.initialCategory, value => category.value = selectedCategory(value));
 watch(() => props.query, q => {
-	if (!q || !searchOpen.value) directSearch.value = Boolean(q);
 	text.value = q?.slice(0, 120) ?? '';
 	searchOpen.value = !!text.value;
 });
@@ -452,13 +442,18 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 }
 .author { margin-bottom: 3px; }
 .avatar { width: 38px; height: 38px; }
-.shortcuts {
-	display: flex;
-	justify-content: space-evenly;
-	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
-	> * { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-size: .9rem; }
-	i { color: var(--MI_THEME-accent); }
+.categories.categories {
+	min-height: 46px;
+	button {
+		flex: 1 0 auto;
+		padding-inline: 6px;
+		font-size: .94rem;
+		&[aria-pressed=true] {
+			background: var(--MI_THEME-accentedBg);
+			border-radius: var(--MI-radius);
+			&::after { display: none; }
+		}
+	}
 }
 .tools {
 	display: flex;
@@ -472,21 +467,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	> i { justify-self: start; font-size: 20px; color: var(--MI_THEME-accent); }
 }
 
-.tabs > div { border-radius: inherit; }
-.secondary {
-	border-top: 1px solid var(--MI_THEME-divider);
-	> div { min-height: 44px; }
-}
-.tabs:has(+ .search) { border-radius: 0; }
-.categoryBar {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	> :first-child { justify-content: flex-start; padding-inline-start: 8px; }
-	.tools { padding-inline-end: 6px; }
-}
-
-.tabs, .search {
+.search {
 	max-width: var(--home-width, 740px);
 	margin-inline: auto;
 	background: var(--MI_THEME-panel);
@@ -690,7 +671,6 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	}
 	.hot:not(.shortShelf) .year { display: none; }
 	.tile strong { font-size: 13px; }
-	.tabs.tabs > div { border-radius: 0; min-height: 44px; button { padding-inline: clamp(6px, 2.5vw, 12px); } }
 }
 
 .grid.shortShelf {

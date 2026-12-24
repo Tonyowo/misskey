@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ work?.categoryName ? fmt.mediaProfileTitle({ name: catalogueName(work.category, work.categoryName, work.parent) }) : kp.detailTitle }}</strong>
 			<div>
 				<button v-if="work" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + '/works/' + work.id)"><i class="ti ti-share" aria-hidden="true"></i></button>
-				<MkA to="/works" :aria-label="kp.name"><i class="ti ti-star" aria-hidden="true"></i></MkA>
+				<MkA v-if="$i" to="/works/library" :aria-label="kp.library" :title="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
 			</div>
 		</div>
 	</template>

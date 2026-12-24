@@ -15,10 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkProfileHeader>
 	</template>
 	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :timelineControls="timelineControls" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
-		<template v-if="!prefer.s.showPageTabBarBottom" #tabs>
-			<div :class="[feed.tabs, { [$style.local]: local }]">
-				<button v-for="item in headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="item.onClick ? item.onClick($event) : tab = item.key">
-					{{ item.title }} <i v-if="item.onClick" class="ti ti-chevron-down" aria-hidden="true"></i>
+		<template #tabs>
+			<div v-if="!prefer.s.showPageTabBarBottom || sortable" :class="[feed.tabs, { [$style.local]: local }]">
+				<button v-for="item in prefer.s.showPageTabBarBottom ? [] : headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">
+					{{ item.title }}
+				</button>
+				<button v-if="sortable" class="_button" :class="$style.sort" :title="i18n.ts.sort" :aria-label="i18n.ts.sort" :aria-expanded="sorting" @click="sorting = !sorting">
+					<i class="ti ti-arrows-sort" aria-hidden="true"></i>
 				</button>
 			</div>
 		</template>
@@ -56,7 +59,6 @@ import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { shareUrl } from '@/utility/share-url.js';
-import * as os from '@/os.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -242,32 +244,21 @@ const allTabs = computed(() => user.value ? [{
 	icon: 'ti ti-code',
 }] : []);
 
+const sortable = computed(() => tab.value === 'files' || (local.value && ['home', 'replies', 'featured'].includes(tab.value)));
+const sorting = computed({
+	get: () => tab.value === 'files' ? showSort.value : timelineControls.value,
+	set: value => {
+		if (tab.value === 'files') showSort.value = value;
+		else timelineControls.value = value;
+	},
+});
+
 const headerTabs = computed(() => {
-	const localTabs = ['home', 'replies', 'files'];
-	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'about' ||
+	const localTabs = ['home', 'replies', 'files', 'achievements'];
+	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'achievements' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
 		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
-	const more = allTabs.value.filter(item => !(local.value ? localTabs : ['home', 'about', 'files', 'gallery']).includes(item.key) && (item.key !== 'raw' || prefer.s.devMode));
-	const selected = more.find(item => item.key === tab.value);
-	return [...primary.map(({ key, title }) => ({ key, title, onClick: undefined })), {
-		key: selected?.key ?? '',
-		title: local.value ? i18n.ts.more : selected?.title ?? i18n.ts.more,
-		onClick: (ev: PointerEvent) => {
-			if (!user.value) return;
-			const account = user.value;
-			os.popupMenu([...(tab.value === 'files' || (local.value && ['home', 'replies', 'featured'].includes(tab.value)) ? [{
-				type: 'switch' as const,
-				icon: 'ti ti-arrows-sort',
-				text: i18n.ts.sort,
-				ref: tab.value === 'files' ? showSort : timelineControls,
-			}] : []), ...more.map(item => ({
-				type: 'link' as const,
-				icon: item.icon,
-				text: item.title,
-				to: userPage(account, item.key),
-			}))], ev.currentTarget ?? ev.target);
-		},
-	}];
+	return primary.map(({ key, title }) => ({ key, title }));
 });
 
 definePage(() => ({
@@ -310,5 +301,11 @@ div.staff {
 	flex: 1 0 auto;
 	padding-inline: clamp(4px, 1.5vw, 14px);
 	min-height: 44px;
+}
+
+button.sort.sort {
+	flex: 0 0 44px;
+	padding: 0;
+	&[aria-expanded=true] { color: var(--MI_THEME-accent); }
 }
 </style>

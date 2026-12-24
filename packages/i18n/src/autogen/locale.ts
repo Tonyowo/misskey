@@ -14781,15 +14781,19 @@ export interface Locale extends ILocale {
          */
         "collapseDetails": string;
         /**
-         * 短評を書く
+         * レビューを書く
          */
         "writeShortReview": string;
+        /**
+         * 質問や考察、攻略情報はこちらへ。評価や感想はレビューへ。
+         */
+        "discussionHint": string;
         /**
          * 短評を編集
          */
         "editShortReview": string;
         /**
-         * レビューを書く
+         * 長文レビューを書く
          */
         "writeEssay": string;
         /**

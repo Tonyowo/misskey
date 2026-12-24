@@ -20,7 +20,7 @@ export interface PostFormProps {
 	specified?: Misskey.entities.UserLite;
 	initialText?: string;
 	initialHashtags?: string;
-	workEssay?: { title: string; footer: string; onPublished: () => void };
+	workEssay?: { title: string; footer: string; onPublished: (body: string) => void };
 	commentContext?: { targetId: string; topLevel: boolean };
 	initialAction?: 'media' | 'emoji' | 'topic';
 	initialCw?: string;

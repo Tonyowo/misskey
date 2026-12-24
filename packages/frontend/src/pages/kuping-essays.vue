@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section class="_panel" :class="$style.panel">
+<section v-if="!work || discussion" class="_panel" :class="$style.panel">
 	<div v-if="!work" :class="$style.heading">
 		<button class="_button" :aria-expanded="open" @click="toggle">
 			<i class="ti ti-file-description" aria-hidden="true"></i> {{ kp.essays }}
@@ -13,22 +13,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<small v-if="!work">{{ kp.essayLead }}</small>
 	<div v-if="open" :class="$style.actions">
-		<button v-if="work" class="_button" :class="feed.pill" :disabled="writing" @click="write"><i class="ti ti-pencil" aria-hidden="true"></i> {{ discussion ? i18n.ts._community.topicPost : kp.writeEssay }}</button>
+		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
 		<button v-for="mode in modes" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
 	</div>
+	<small v-if="discussion">{{ kp.discussionHint }}</small>
 	<MkA v-if="discussion && work" :to="topicPath(work.tag)" class="_link" :class="$style.topic">#{{ work.tag }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? i18n.ts.noNotes : kp.essayEmpty }}</div>
 </section>
 <template v-if="open">
-	<MkNote v-for="note in notes" :key="note.id" class="_panel" :data-scroll-anchor="note.id" :note="note" :workEssayFooter="footer" homeCard withHardMute/>
+	<slot :notes="notes" :busy="busy" :failed="failed" :more="more" :load="load" :footer="footer">
+		<MkNote v-for="note in notes" :key="note.id" class="_panel" :data-scroll-anchor="note.id" :note="note" :workEssayFooter="footer" homeCard withHardMute/>
+	</slot>
 	<MkLoading v-if="busy"/>
 	<MkError v-else-if="failed" @retry="load"/>
-	<button v-else-if="more" class="_button" :class="feed.pill" @click="load">{{ i18n.ts.loadMore }}</button>
+	<button v-else-if="more && !$slots.default" class="_button" :class="feed.pill" @click="load">{{ i18n.ts.loadMore }}</button>
 </template>
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import MkNote from '@/components/MkNote.vue';
@@ -40,10 +43,10 @@ import { discussionPost } from '@/utility/discussion-post.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { useGlobalEvent } from '@/events.js';
-import { essayFooter, essayQuery, discussionQuery, isEssay } from '@/utility/work-essay.js';
+import { appendUnique, essayFooter, essayQuery, discussionQuery, isEssay, isReviewShare } from '@/utility/work-essay.js';
 import feed from './community-feed.module.scss';
 
-const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean }>();
+const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean; order?: 'latest' | 'hot' | 'following' }>();
 const kp = i18n.ts._kuping;
 const modes = ['latest', 'popular'] as const;
 const sort = ref<typeof modes[number]>(props.work ? 'latest' : 'popular');
@@ -64,9 +67,18 @@ onUnmounted(() => {
 	request?.abort();
 });
 
-if (props.work) void load();
+watch(() => props.order, mode => {
+	if (props.work) changeSort(mode === 'hot' ? 'popular' : 'latest');
+}, { immediate: true });
+
+function refreshFollowing() {
+	if (props.order === 'following') changeSort('latest');
+}
+
+defineExpose({ write, refreshFollowing });
+
 useGlobalEvent('notePosted', note => {
-	if (props.discussion && props.work && note.tags?.includes(props.work.tag.normalize('NFKC').toLowerCase()) && note.visibility === 'public') changeSort('latest');
+	if (props.discussion && !isEssay(note.tags) && props.work && note.tags?.includes(props.work.tag.normalize('NFKC').toLowerCase()) && note.visibility === 'public') changeSort('latest');
 });
 
 function toggle() {
@@ -77,7 +89,7 @@ function toggle() {
 function changeSort(mode: typeof modes[number]) {
 	sort.value = mode;
 	cursor = undefined;
-	more.value = false;
+	more.value = true;
 	notes.value = [];
 	void load();
 }
@@ -99,11 +111,19 @@ async function load() {
 				untilScore: sort.value === 'popular' ? cursor?.searchScore : undefined,
 			}, undefined, current.signal);
 			if (current !== request || disposed) return;
-			more.value = rows.length > limit;
+			const hasNext = rows.length > limit;
 			const batch = rows.slice(0, limit);
-			const visible = batch.filter(note => !seen.has(note.id) && (!props.discussion || !isEssay(note.tags)));
+			let visible = batch.filter(note => !seen.has(note.id) && (!props.discussion ||
+				(!isEssay(note.tags) && !isReviewShare(note.text, url + '/works/' + props.work?.id))));
+			if (props.order === 'following' && visible.length) {
+				const relations = await misskeyApi('users/relation', { userId: [...new Set(visible.map(note => note.userId))] }, undefined, current.signal);
+				if (current !== request || disposed) return;
+				const followed = new Set((Array.isArray(relations) ? relations : [relations]).filter(r => r.isFollowing).map(r => r.id));
+				visible = visible.filter(note => followed.has(note.userId));
+			}
+			more.value = hasNext;
 			cursor = batch.at(-1);
-			if (visible.length) notes.value = [...notes.value, ...visible];
+			if (visible.length) notes.value = appendUnique(notes.value, visible, note => note.id);
 			if (visible.length || !more.value) break;
 		}
 	} catch {
@@ -114,7 +134,7 @@ async function load() {
 	}
 }
 
-async function write() {
+async function write(initialText = '', spoiler = false): Promise<string | undefined> {
 	const work = props.work;
 	if (!work || writing.value) return;
 	writing.value = true;
@@ -125,19 +145,23 @@ async function write() {
 			return;
 		}
 		if (!footer.value) return;
-		let published = false;
+		let published: string | undefined;
 		await os.post({
+			initialText,
+			initialCw: spoiler ? kp.spoiler : undefined,
 			localDraftKey: 'essay:' + work.id + ':' + $i?.id,
 			workEssay: {
 				title: work.title,
 				footer: footer.value,
-				onPublished: () => { published = true; },
+				onPublished: body => { published = body; },
 			},
 		});
 		if (!disposed && published) {
 			open.value = true;
-			changeSort('latest');
+			if (props.order === 'latest') changeSort('latest');
+			return published;
 		}
+		return undefined;
 	} finally {
 		writing.value = false;
 	}

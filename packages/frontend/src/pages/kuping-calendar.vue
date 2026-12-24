@@ -6,11 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<div :class="feed.bar">
-			<MkA to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
-			<strong>{{ kp.calendarTitle }}</strong>
-			<MkA to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
-		</div>
+		<XNav current="calendar"/>
 	</template>
 	<div :class="feed.feed">
 		<MkError v-if="failed || watchFailed" @retry="retry"/>
@@ -95,6 +91,7 @@ import { episodeTag } from '@/utility/watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { calendarLabel, unreadLabels } from './kuping-calendar-label.js';
 import XCover from './kuping-cover.vue';
+import XNav from './kuping-nav.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;

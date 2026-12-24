@@ -13,12 +13,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.heading"><i class="ti ti-chart-bar" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
 		<XDistribution :ratings="score"/>
 	</section>
-	<section v-if="$i" class="_panel" :class="$style.panel">
-		<MkA v-if="path !== '/works/library'" to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	<section v-if="$i && (!hub || stats || tracking.length || watchFailed || !watchlist)" class="_panel" :class="$style.panel">
+		<MkA v-if="!hub" to="/works/library" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<div v-if="hub && stats" :class="$style.heading"><i class="ti ti-books" aria-hidden="true"></i><strong>{{ kp.library }}</strong></div>
 		<div v-if="stats" :class="$style.stats">
 			<MkA v-for="(label, key) in labels" :key="key" :to="'/works/library?filter=' + key"><strong>{{ stats[key] }}</strong>{{ label }}</MkA>
 		</div>
-		<MkA v-if="path !== '/works/calendar'" to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-if="!hub" to="/works/calendar" :class="$style.heading"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>{{ kp.calendarTitle }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA v-if="tracking.length" to="/works/calendar?tab=shelf" :class="$style.heading">
 			<i class="ti ti-rss" aria-hidden="true"></i>
 			<strong>{{ kp.track }}</strong>
@@ -47,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 	</section>
 	<section class="_panel" :class="$style.panel">
-		<MkA v-if="path !== '/works'" :to="category ? '/works?category=' + encodeURIComponent(category) : '/works'" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
+		<MkA v-if="!hub" :to="category ? '/works?category=' + encodeURIComponent(category) : '/works'" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
 		<MkA v-if="$i && path !== '/works/peers'" to="/works/peers" :class="$style.heading"><i class="ti ti-user-heart" aria-hidden="true"></i>{{ kp.peersTitle }}</MkA>
 		<MkA v-if="path !== '/works/awards'" to="/works/awards" :class="$style.heading"><i class="ti ti-trophy" aria-hidden="true"></i>{{ kp.awards }}</MkA>
 		<MkA v-if="path !== '/works/ranking' && !ranked.length" :to="rankingPath()" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i>{{ kp.ranking }}</MkA>
@@ -77,6 +78,8 @@ const router = useRouter();
 const query = ref('');
 const score = inject(sidebarScoreKey, null);
 const path = computed(() => router.currentRoute.value.path);
+const hub = computed(() => ['/works/library', '/works/calendar'].includes(path.value) ||
+	(path.value === '/works' && !router.currentRef.value.props.get('featured')));
 const previewBoard = computed(() => path.value === '/works/ranking' && !['hot', 'month', 'year'].includes(String(router.currentRef.value.props.get('board'))) ? 'hot' : 'top');
 const labels = { want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated };
 const stats = shallowRef<Pick<entities.WorksLibraryResponse, keyof typeof labels>>();

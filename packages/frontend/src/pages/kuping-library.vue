@@ -6,9 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader :title="kp.library" fallback="/works">
-			<MkA to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
-		</MkProfileHeader>
+		<XNav current="library"/>
 	</template>
 	<div :class="feed.feed">
 		<section v-if="$i" class="_panel" :class="$style.card">
@@ -132,7 +130,7 @@ import MkButton from '@/components/MkButton.vue';
 import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XCover from './kuping-cover.vue';
-import MkProfileHeader from '@/components/MkProfileHeader.vue';
+import XNav from './kuping-nav.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;
