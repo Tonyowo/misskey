@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="!visitorPreview && prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="() => reloadTimeline()">
-	<MkLoading v-if="paginator.fetching.value" :class="{ [$style.status]: visitorPreview }"/>
+<component :is="!visitorPreview && prefer.s.enablePullToRefresh ? MkPullToRefresh : 'div'" :refresher="refreshByPull">
+	<MkLoading v-if="paginator.fetching.value && !paginator.items.value.length" :class="{ [$style.status]: visitorPreview }"/>
 
 	<MkError v-else-if="paginator.error.value" :class="{ [$style.status]: visitorPreview }" @retry="paginator.init()"/>
 
@@ -86,6 +86,7 @@ import type { BasicTimelineType } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
+import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
@@ -503,6 +504,21 @@ watch(() => props.withSensitive, reloadTimeline);
 onUnmounted(() => {
 	disconnectChannel();
 });
+
+async function refreshByPull() {
+	if (paginator.fetching.value || paginator.fetchingNewer.value) return;
+	if (!paginator.items.value.length) return reloadTimeline();
+
+	// Keep the current window readable while the live timeline catches up.
+	await paginator.init({ allowPartial: false, keepUntilSuccess: true });
+	if (!rootEl.value?.isConnected) return;
+	if (paginator.fetchNewerFailed.value) {
+		toast(window.navigator.onLine ? i18n.ts._viewFeedback.failed : i18n.ts._communityRecovery.offline);
+	} else {
+		recentReplies.value.clear();
+		adInsertionCounter = 0;
+	}
+}
 
 function reloadTimeline() {
 	recentReplies.value.clear();

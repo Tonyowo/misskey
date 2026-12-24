@@ -277,6 +277,13 @@ test('a brief live timeline visit skips duplicate requests but recovers on recon
 		await toggle();
 		await vi.advanceTimersByTimeAsync(500);
 		expect(fetch).toHaveBeenCalledTimes(2);
+		window.dispatchEvent(new Event('pageshow'));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(fetch).toHaveBeenCalledTimes(3);
 	} finally {
 		cleanup();
 		vi.useRealTimers();
@@ -300,4 +307,22 @@ test.each(['oldest', 'newest'] as const)('ranked galleries use the last visible 
 	if (order === 'oldest') await paginator.fetchNewer();
 	else await paginator.fetchOlder();
 	expect(api.mock.calls[1][1]).toMatchObject(order === 'oldest' ? { sinceId: '04' } : { untilId: '04' });
+});
+
+test('manual refresh keeps posts on failure and reconciles deletions and incoming posts on success', async () => {
+	const feed = new Paginator('notes/local-timeline', {});
+	api.mockResolvedValueOnce(page('02')).mockRejectedValueOnce(rateLimitError).mockResolvedValueOnce([...page('03'), ...page('01')]);
+	await feed.init();
+	await feed.init({ keepUntilSuccess: true });
+	expect(feed.items.value).toEqual(page('02'));
+	expect(feed.error.value).toBe(false);
+	expect(feed.fetchNewerFailed.value).toBe(true);
+	const refresh = feed.init({ keepUntilSuccess: true });
+	expect(feed.items.value).toEqual(page('02'));
+	feed.removeItem('01');
+	feed.enqueue(page('04')[0] as typeof feed.items.value[number]);
+	await refresh;
+	feed.releaseQueue(true);
+	expect(feed.items.value.map(row => row.id)).toEqual(['04', '03']);
+	expect(feed.fetchNewerFailed.value).toBe(false);
 });

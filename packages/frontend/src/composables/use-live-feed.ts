@@ -64,6 +64,10 @@ export function useLiveFeed(root: Readonly<Ref<HTMLElement | null>>, feed: IPagi
 		}, 350);
 	}
 
+	function onPageShow(event: PageTransitionEvent) {
+		if (event.persisted) resume();
+	}
+
 	function resume() {
 		if (!window.document.hidden) {
 			schedule();
@@ -96,6 +100,7 @@ export function useLiveFeed(root: Readonly<Ref<HTMLElement | null>>, feed: IPagi
 		active.value = true;
 		stream?.on('_connected_', recover);
 		window.addEventListener('online', resume);
+		window.addEventListener('pageshow', onPageShow);
 		window.document.addEventListener('visibilitychange', resume);
 	});
 	onActivated(() => {
@@ -124,6 +129,7 @@ export function useLiveFeed(root: Readonly<Ref<HTMLElement | null>>, feed: IPagi
 		pause();
 		stream?.off('_connected_', recover);
 		window.removeEventListener('online', resume);
+		window.removeEventListener('pageshow', onPageShow);
 		window.document.removeEventListener('visibilitychange', resume);
 	});
 }

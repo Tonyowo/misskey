@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<!-- v-ifを使うとfalseになったとき(transitionが行われている間)子コンポーネントの更新が停止するのか子コンポーネントがアニメーションされなくなる -->
 	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" tabindex="-1" role="dialog" aria-modal="true" :aria-label="i18n.ts.preview + ' ' + (currentIndex + 1) + ' / ' + contents.length" :class="$style.root" :style="{ zIndex }">
-		<div :class="[$style.bg, { [$style.photo]: contents[currentIndex]?.type === 'image' }]" class="_modalBg"></div>
+		<div :class="[$style.bg, { [$style.visual]: contents[currentIndex]?.type !== 'audio' }]" class="_modalBg"></div>
 		<div ref="mainEl" :class="$style.main">
 			<div
 				ref="itemsEl"
@@ -35,6 +35,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:user="user"
 						:initiallyRevealed="props.initiallyRevealedContentIds?.includes(content.id) ?? false"
 						:activated="activatedIndexes.has(i)"
+						:current="i === currentIndex && showing"
+						:viewportWidth="screenWidth"
+						:viewportHeight="screenHeight"
 						@close="onItemClose"
 						@horizontalSwipe="onHorizontalSwipe"
 						@prev="onPrev"
@@ -112,6 +115,7 @@ const closeAnimDuration = 200;
 const slideAnimDuration = 300;
 const zIndex = os.claimZIndex('high');
 const showing = ref(true);
+const screenHeight = ref(window.innerHeight);
 const screenWidth = ref(window.innerWidth);
 const contentsOffset = ref(currentIndex.value * -window.innerWidth);
 const enableSlideTransition = ref(false);
@@ -119,7 +123,8 @@ let currentScrollLeft = contentsOffset.value;
 
 function onResize() {
 	screenWidth.value = window.innerWidth;
-	scrollToCurrentIndex(prefer.s.animation);
+	screenHeight.value = window.innerHeight;
+	scrollToCurrentIndex(false);
 }
 
 window.addEventListener('resize', onResize, { passive: true });
@@ -276,7 +281,7 @@ defineExpose({
 	height: 100%;
 }
 
-.bg.photo {
+.bg.visual {
 	background: #101821;
 	backdrop-filter: none;
 }
@@ -312,9 +317,9 @@ defineExpose({
 .prevButton,
 .nextButton {
 	position: absolute;
-	top: 0;
-	width: 70px;
-	height: 100%;
+	top: calc(50% - 32px);
+	width: 64px;
+	height: 64px;
 	display: grid;
 	place-items: center;
 }

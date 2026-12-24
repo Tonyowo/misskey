@@ -54,7 +54,7 @@ const bounds = ref<ReturnType<typeof viewportBounds>>();
 const viewport = window.visualViewport;
 
 function updateBounds() {
-	bounds.value = viewport && window.matchMedia('(max-width: 600px)').matches ? viewportBounds(viewport) : undefined;
+	bounds.value = viewport && window.matchMedia('(max-width: 600px), (max-height: 500px) and (pointer: coarse)').matches ? viewportBounds(viewport) : undefined;
 }
 
 onMounted(() => {
@@ -109,10 +109,10 @@ function onModalClosed() {
 	margin: auto;
 	border-radius: 20px;
 
-	@media (max-width: 600px) {
+	@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
 		position: absolute;
 		inset: 0 0 auto;
-		width: 100%;
+		max-width: none;
 		height: 100%;
 		border-radius: 0;
 	}

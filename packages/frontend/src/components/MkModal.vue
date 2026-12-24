@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
-		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
+		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, bottom: type === 'drawer' ? drawerBottom + 'px' : undefined, '--drawer-height': type === 'drawer' ? 'calc(' + drawerHeight + 'px - 16px - env(safe-area-inset-top, 0px))' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
 		</div>
 	</div>
@@ -100,6 +100,18 @@ const emit = defineEmits<{
 provide(DI.inModal, true);
 
 const maxHeight = ref<number>();
+const drawerBottom = ref(0);
+const drawerHeight = ref(window.innerHeight);
+
+function updateDrawer() {
+	const viewport = window.visualViewport;
+	if (viewport && Math.abs(viewport.scale - 1) > 0.01) return;
+	const height = viewport?.height ?? window.innerHeight;
+	drawerHeight.value = height;
+	drawerBottom.value = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+	maxHeight.value = Math.max(1, Math.floor(Math.min(height - 32, Math.max(480, height * 2 / 3))));
+}
+
 const fixed = ref(false);
 const transformOrigin = ref('center');
 const showing = ref(true);
@@ -320,14 +332,26 @@ onMounted(() => {
 	watch([visible, () => props.anchorElement, type], ([isVisible, anchorElement, modalType], _, onCleanup) => {
 		if (!isVisible) return;
 		if (anchorElement) {
+			const previous = anchorElement.style.pointerEvents;
 			anchorElement.style.pointerEvents = 'none';
 			onCleanup(() => {
-				anchorElement.style.pointerEvents = 'auto';
+				anchorElement.style.pointerEvents = previous;
 			});
 		}
 
 		fixed.value = modalType === 'drawer' || getFixedContainer(anchorElement) != null;
-		maxHeight.value = modalType === 'drawer' ? window.innerHeight / 1.5 : undefined;
+		maxHeight.value = undefined;
+		if (modalType === 'drawer') {
+			updateDrawer();
+			window.addEventListener('resize', updateDrawer);
+			window.visualViewport?.addEventListener('resize', updateDrawer);
+			window.visualViewport?.addEventListener('scroll', updateDrawer);
+			onCleanup(() => {
+				window.removeEventListener('resize', updateDrawer);
+				window.visualViewport?.removeEventListener('resize', updateDrawer);
+				window.visualViewport?.removeEventListener('scroll', updateDrawer);
+			});
+		}
 		transformOrigin.value = 'center';
 		if (content.value) {
 			content.value.style.left = '';
@@ -481,8 +505,8 @@ defineExpose({
 			position: fixed;
 			top: 0;
 			bottom: 0;
-			left: 0;
-			right: 0;
+			left: env(safe-area-inset-left, 0px);
+			right: env(safe-area-inset-right, 0px);
 			margin: auto;
 			padding: 32px;
 			display: flex;
@@ -523,8 +547,8 @@ defineExpose({
 		> .content {
 			position: fixed;
 			bottom: 0;
-			left: 0;
-			right: 0;
+			left: env(safe-area-inset-left, 0px);
+			right: env(safe-area-inset-right, 0px);
 			margin: auto;
 		}
 	}

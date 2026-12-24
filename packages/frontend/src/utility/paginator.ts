@@ -57,7 +57,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	searchQuery: Ref<null | string>;
 	order: Ref<'newest' | 'oldest'>;
 
-	init(options?: { allowPartial?: boolean }): Promise<void>;
+	init(options?: { allowPartial?: boolean; keepUntilSuccess?: boolean }): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
 	fetchOlderBatch(limit: number): Promise<void>;
@@ -204,13 +204,17 @@ export class Paginator<
 		return this.items.value.map(x => x.id).sort().at(0);
 	}
 
-	public async init(options?: { allowPartial?: boolean }): Promise<void> {
+	public async init(options?: { allowPartial?: boolean; keepUntilSuccess?: boolean }): Promise<void> {
 		const generation = ++this.generation;
-		this.timelineCursor = undefined;
+		const keep = options?.keepUntilSuccess && this.items.value.length > 0;
+		const previousQueue = keep ? new Set(this.aheadQueue) : null;
 		this.removedDuringFetch.clear();
-		this.items.value = [];
-		this.aheadQueue = [];
-		this.queuedAheadItemsCount.value = 0;
+		if (!keep) {
+			this.timelineCursor = undefined;
+			this.items.value = [];
+			this.aheadQueue = [];
+			this.queuedAheadItemsCount.value = 0;
+		}
 		this.fetching.value = true;
 		this.fetchingOlder.value = false;
 		this.fetchingNewer.value = false;
@@ -238,7 +242,8 @@ export class Paginator<
 		if (generation !== this.generation) return;
 
 		if (apiRes == null) {
-			this.error.value = true;
+			this.error.value = !keep;
+			this.fetchNewerFailed.value = !!keep;
 			this.fetching.value = false;
 			return;
 		}
@@ -254,7 +259,13 @@ export class Paginator<
 		}
 
 		this.timelineCursor = apiRes[0]?.id;
-		this.pushItems(apiRes);
+		if (previousQueue) {
+			this.items.value = apiRes.filter(row => !this.removedDuringFetch.has(row.id));
+			this.aheadQueue = this.aheadQueue.filter(row => !previousQueue.has(row));
+			this.queuedAheadItemsCount.value = this.aheadQueue.length;
+		} else {
+			this.pushItems(apiRes);
+		}
 		if (this.aheadQueue.length) {
 			this.aheadQueue = this.aheadQueue.filter(item => !apiRes.some(row => row.id === item.id));
 			this.queuedAheadItemsCount.value = this.aheadQueue.length;
@@ -480,7 +491,7 @@ export class Paginator<
 	}
 
 	public removeItem(id: string): void {
-		if (this.fetchingNewer.value) this.removedDuringFetch.add(id);
+		if (this.fetching.value || this.fetchingNewer.value) this.removedDuringFetch.add(id);
 		this.aheadQueue = this.aheadQueue.filter(item => item.id !== id);
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 

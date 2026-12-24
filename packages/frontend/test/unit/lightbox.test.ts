@@ -405,3 +405,19 @@ describe('Lightbox background taps', () => {
 	});
 
 });
+
+test('video and image viewers put close first and keep image actions off videos', async () => {
+	const view = setup({ type: 'video', url: 'https://example.com/post.mp4' });
+	await nextTick();
+	expect(view.getAllByRole('button')[0].getAttribute('aria-label')).toBe(i18n.ts.close);
+	expect(view.queryByRole('link')).toBeNull();
+	expect(view.queryByRole('button', { name: i18n.ts.share })).toBeNull();
+});
+
+test('a stationary pinch does not start a continuous inertia loop', async () => {
+	const view = setup();
+	const frames = vi.spyOn(window, 'requestAnimationFrame');
+	await pinch(view.main, 360);
+	await nextTick();
+	expect(frames.mock.calls.some(([callback]) => callback.name === 'updateInertia')).toBe(false);
+});

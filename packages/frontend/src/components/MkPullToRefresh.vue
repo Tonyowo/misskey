@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<!-- 小数が含まれるとレンダリングが高頻度になりすぎパフォーマンスが悪化するためround -->
 	<div v-if="isPulling" :class="$style.frame" :style="`--frame-min-height: ${Math.round(pullDistance / (PULL_BRAKE_BASE + (pullDistance / PULL_BRAKE_FACTOR)))}px;`">
-		<div :class="$style.frameContent">
+		<div :class="$style.frameContent" role="status">
 			<MkLoading v-if="isRefreshing" :class="$style.loader" :em="true"/>
 			<i v-else class="ti ti-arrow-bar-to-down" :class="[$style.icon, { [$style.refresh]: isPulledEnough }]"></i>
 			<div :class="$style.text">
@@ -35,6 +35,7 @@ import { onMounted, onBeforeUnmount, onDeactivated, ref, useTemplateRef } from '
 import { getScrollContainer } from '@@/js/scroll.js';
 import { i18n } from '@/i18n.js';
 import { isHorizontalSwipeSwiping } from '@/utility/touch.js';
+import { toast } from '@/utility/feedback.js';
 import { haptic } from '@/utility/haptic.js';
 
 const SCROLL_STOP = 10;
@@ -101,7 +102,9 @@ function moveStartByMouse(event: MouseEvent) {
 
 function moveStartByTouch(event: TouchEvent) {
 	if (event.touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1) return cancelPull();
-	if ((event.target as Element).closest('input, textarea, select, video, audio, [contenteditable="true"]')) return;
+	const x = event.touches[0].clientX;
+	if (x < 24 || x > window.innerWidth - 24 || window.getSelection()?.isCollapsed === false) return cancelPull();
+	if ((event.target as Element).closest('input, textarea, select, video, audio, [contenteditable="true"], [role="slider"], [data-no-swipe]')) return cancelPull();
 	begin(event.touches[0].clientX, event.touches[0].clientY);
 }
 
@@ -164,10 +167,15 @@ function onPullRelease() {
 	if (startScreenY == null) return;
 	stopTracking();
 	if (!isPulledEnough.value) return animateTo(0, finish);
+	if (!window.navigator.onLine) {
+		toast(i18n.ts._communityRecovery.offline);
+		return animateTo(0, finish);
+	}
 	isPulledEnough.value = false;
 	isRefreshing.value = true;
 	const current = generation;
 	animateTo(FIRE_THRESHOLD, async () => {
+		if (current !== generation) return;
 		try {
 			emit('refresh');
 			await props.refresher();
@@ -234,13 +242,16 @@ onBeforeUnmount(() => {
 	position: absolute;
 	bottom: 0;
 	width: 100%;
-	margin: 5px 0;
+	margin: 10px 0;
 	display: flex;
-	flex-direction: column;
+	justify-content: center;
 	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	color: var(--MI_THEME-accent);
 
 	> .icon, > .loader {
-		margin: 6px 0;
+		font-size: 18px;
 	}
 
 	> .icon {
@@ -254,8 +265,8 @@ onBeforeUnmount(() => {
 	}
 
 	> .text {
-		margin: 5px 0;
-		font-size: 90%;
+		font-size: 13px;
+		font-weight: 500;
 	}
 }
 </style>

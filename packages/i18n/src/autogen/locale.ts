@@ -19293,6 +19293,26 @@ export interface Locale extends ILocale {
          */
         "originalImage": string;
         /**
+         * 再生
+         */
+        "playMedia": string;
+        /**
+         * 一時停止
+         */
+        "pauseMedia": string;
+        /**
+         * 消音
+         */
+        "muteMedia": string;
+        /**
+         * 消音を解除
+         */
+        "unmuteMedia": string;
+        /**
+         * 再生位置
+         */
+        "seekMedia": string;
+        /**
          * そのままリノート
          */
         "directRepost": string;

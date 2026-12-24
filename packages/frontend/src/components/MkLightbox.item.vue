@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="rootEl"
 	:class="[$style.root, {
 		[$style.reduceAnimation]: !animationEnabled,
+		[$style.videoViewer]: content.type === 'video',
 	}]"
 >
 	<div
@@ -152,12 +153,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div :class="[$style.header, { [$style.infoShowing]: infoShowing && !isZooming }]">
-		<div v-if="photo && !hasReader" :class="$style.photoBar">
+		<div v-if="!hasReader" :class="$style.photoBar">
 			<button class="_button" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x" aria-hidden="true"></i></button>
-			<b>{{ position }} / {{ total }}</b>
+			<b><template v-if="total > 1">{{ position }} / {{ total }}</template></b>
 			<div>
 				<button class="_button" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-				<button v-if="!hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
+				<button v-if="photo && !hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
 			</div>
 		</div>
 		<div v-else :class="$style.title" class="_acrylic">
@@ -185,7 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div v-if="!photo" :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
 		<div v-if="isMediaControlledByMisskey && !hide" :class="$style.mediaControl">
-			<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :externalVolumeControl="isVolumeHandledByVisualizer"/>
+			<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :current="current" :externalVolumeControl="isVolumeHandledByVisualizer"/>
 		</div>
 	</div>
 </div>
@@ -267,9 +268,13 @@ const props = withDefaults(defineProps<{
 	total: number;
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	activated: boolean;
+	current?: boolean;
+	viewportWidth?: number;
+	viewportHeight?: number;
 	initiallyRevealed?: boolean;
 }>(), {
 	initiallyRevealed: false,
+	current: true,
 });
 
 const emit = defineEmits<{
@@ -423,8 +428,8 @@ const padding = deviceKind === 'smartphone' || photo ? {
 function calcContentRenderingSize(content: Content) {
 	if (content.width == null || content.height == null || content.width === 0 || content.height === 0) return null;
 
-	const maxWidth = window.innerWidth - padding.left - padding.right;
-	const maxHeight = window.innerHeight - padding.top - padding.bottom;
+	const maxWidth = (props.viewportWidth ?? window.innerWidth) - padding.left - padding.right;
+	const maxHeight = (props.viewportHeight ?? window.innerHeight) - padding.top - padding.bottom;
 
 	const widthRatio = maxWidth / content.width;
 	const heightRatio = maxHeight / content.height;
@@ -436,16 +441,16 @@ function calcContentRenderingSize(content: Content) {
 	return { width, height };
 }
 
-const contentRenderingSize = calcContentRenderingSize(props.content);
-const getContentRenderingRect = () => contentRenderingSize != null ? {
-	left: (window.innerWidth - contentRenderingSize.width + padding.left - padding.right) / 2,
-	top: (window.innerHeight - contentRenderingSize.height + padding.top - padding.bottom) / 2,
-	width: contentRenderingSize.width,
-	height: contentRenderingSize.height,
+const contentRenderingSize = computed(() => calcContentRenderingSize(props.content));
+const getContentRenderingRect = () => contentRenderingSize.value != null ? {
+	left: (window.innerWidth - contentRenderingSize.value.width + padding.left - padding.right) / 2,
+	top: (window.innerHeight - contentRenderingSize.value.height + padding.top - padding.bottom) / 2,
+	width: contentRenderingSize.value.width,
+	height: contentRenderingSize.value.height,
 } : null;
 
 const hiddenStyle = computed(() => {
-	if (contentRenderingSize == null) {
+	if (contentRenderingSize.value == null) {
 		return {
 			width: '100%',
 			height: '100%',
@@ -453,8 +458,8 @@ const hiddenStyle = computed(() => {
 	}
 
 	return {
-		width: `${contentRenderingSize.width}px`,
-		height: `${contentRenderingSize.height}px`,
+		width: `${contentRenderingSize.value.width}px`,
+		height: `${contentRenderingSize.value.height}px`,
 	};
 });
 
@@ -754,6 +759,7 @@ function onPointerdown(ev: PointerEvent) {
 		pinchStartScale = transform.value.scale;
 	}
 
+	stopInertia();
 	isDragging = true;
 	isClick = pointerEventCache.size === 1;
 	clickAction = resolveClickAction(ev.target);
@@ -918,6 +924,10 @@ function onPointerup(ev: PointerEvent) {
 	}
 
 	onZoomGestureEnd();
+	if (isZooming.value && pointerEventCache.size === 0 && (Math.abs(pointerVec.x) >= 0.01 || Math.abs(pointerVec.y) >= 0.01)) {
+		latestInertiaTimeStamp = window.performance.now();
+		rafHandle = window.requestAnimationFrame(updateInertia);
+	}
 }
 
 const doubleTapDetector = makeDoubleTapDetector((ev) => {
@@ -985,8 +995,13 @@ let rafHandle: ReturnType<typeof window['requestAnimationFrame']> | null = null;
 let latestInertiaTimeStamp = 0;
 const inertiaFactor = 0.9;
 
+function stopInertia() {
+	if (rafHandle != null) window.cancelAnimationFrame(rafHandle);
+	rafHandle = null;
+}
+
 function updateInertia(timeStamp: number) {
-	rafHandle = window.requestAnimationFrame(updateInertia);
+	rafHandle = null;
 	const timeDelta = timeStamp - latestInertiaTimeStamp;
 	latestInertiaTimeStamp = timeStamp;
 	if (timeDelta > 100) return;
@@ -1001,20 +1016,17 @@ function updateInertia(timeStamp: number) {
 	});
 	pointerVec.x *= inertiaFactor ** (timeDelta / 16.67);
 	pointerVec.y *= inertiaFactor ** (timeDelta / 16.67);
+	rafHandle = window.requestAnimationFrame(updateInertia);
 }
 
 watch(isZooming, () => {
 	pointerVec = { x: 0, y: 0 };
-	if (isZooming.value) {
-		rafHandle = window.requestAnimationFrame(updateInertia);
-	} else {
-		if (rafHandle != null) window.cancelAnimationFrame(rafHandle);
-	}
+	stopInertia();
 });
 //#endregion
 
 function animateFromSourceToNeutral() {
-	if (rootEl.value == null) return;
+	if (rootEl.value == null || !props.current) return;
 
 	const sourceElement = props.content.sourceElement;
 	if (sourceElement == null || !props.activated) return;
@@ -1026,7 +1038,7 @@ function animateFromSourceToNeutral() {
 	transform.value.scale = 1;
 
 	nextTick(() => {
-		sourceElement.style.visibility = 'hidden';
+		if (props.current && rootEl.value) sourceElement.style.visibility = 'hidden';
 	});
 }
 
@@ -1092,6 +1104,7 @@ function safePlay(el: HTMLMediaElement) {
 }
 
 function playWhenAvailable() {
+	if (!props.current) return;
 	if (mediaEl.value != null) {
 		safePlay(mediaEl.value);
 		return;
@@ -1100,7 +1113,7 @@ function playWhenAvailable() {
 	// オーディオビジュアライザはlazy-loadのため、この時点ではまだ要素が無い可能性がある
 	const watchStop = watch(mediaEl, (newMediaEl) => {
 		if (newMediaEl == null) return;
-		safePlay(newMediaEl);
+		if (props.current) safePlay(newMediaEl);
 		watchStop();
 	});
 }
@@ -1185,9 +1198,8 @@ function onDeactive() {
 }
 
 onBeforeUnmount(() => {
-	if (rafHandle) {
-		window.cancelAnimationFrame(rafHandle);
-	}
+	if (mediaEl.value && !mediaEl.value.paused) mediaEl.value.pause();
+	stopInertia();
 });
 
 defineExpose({
@@ -1538,6 +1550,17 @@ defineExpose({
 	}
 }
 
+.videoViewer {
+	.mediaControl {
+		color-scheme: dark;
+		padding: 4px 10px;
+	}
+	.footer {
+		left: env(safe-area-inset-left, 0px);
+		right: env(safe-area-inset-right, 0px);
+	}
+}
+
 .photoNavigation {
 	position: absolute;
 	inset: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
@@ -1595,6 +1618,11 @@ defineExpose({
 	}
 }
 
+.photoBar, .videoViewer .mediaControl {
+	color: white;
+	background: #101821;
+}
+
 .photoBar {
 	display: grid;
 	grid-template-columns: 1fr auto 1fr;
@@ -1602,8 +1630,6 @@ defineExpose({
 	box-sizing: border-box;
 	height: 100%;
 	padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
-	color: white;
-	background: #101821;
 	font-size: 14px;
 
 	button, a {

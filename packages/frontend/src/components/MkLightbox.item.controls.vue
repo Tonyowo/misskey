@@ -8,12 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="[$style.seekbar]">
 		<MkMediaRange
 			v-model="rangePercent"
+			:label="i18n.ts._communityViewing.seekMedia"
 			:buffer="bufferedDataRatio"
 		/>
 	</div>
 
 	<div :class="[$style.controlsChild, $style.controlsLeft]">
-		<button class="_button" :class="$style.controlButton" @click="togglePlayPause">
+		<button class="_button" :class="$style.controlButton" :aria-label="isPlaying ? i18n.ts._communityViewing.pauseMedia : i18n.ts._communityViewing.playMedia" @click="togglePlayPause">
 			<i v-if="isPlaying" class="ti ti-player-pause"></i>
 			<i v-else class="ti ti-player-play"></i>
 		</button>
@@ -23,12 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="[$style.controlsChild, $style.controlsCenter]">
 	</div>
 	<div :class="[$style.controlsChild, $style.controlsRight]">
-		<button class="_button" :class="$style.controlButton" @click="toggleMute">
+		<button class="_button" :class="$style.controlButton" :aria-label="volume === 0 ? i18n.ts._communityViewing.unmuteMedia : i18n.ts._communityViewing.muteMedia" @click="toggleMute">
 			<i v-if="volume === 0" class="ti ti-volume-3"></i>
 			<i v-else class="ti ti-volume"></i>
 		</button>
-		<MkMediaRange v-model="volume"/>
-		<button class="_button" :class="$style.controlButton" @click="showMenu">
+		<MkMediaRange v-model="volume" :label="i18n.ts.volume"/>
+		<button class="_button" :class="$style.controlButton" :aria-label="i18n.ts.settings" @click="showMenu">
 			<i class="ti ti-settings"></i>
 		</button>
 	</div>
@@ -48,8 +49,10 @@ import MkMediaRange from '@/components/MkMediaRange.vue';
 const props = withDefaults(defineProps<{
 	/** 音量をメディア要素に適用しない（ビジュアライザー用） */
 	externalVolumeControl?: boolean;
+	current?: boolean;
 }>(), {
 	externalVolumeControl: false,
+	current: true,
 });
 
 const volume = defineModel<number>('volume', { required: true });
@@ -164,10 +167,13 @@ function togglePictureInPicture() {
 	}
 }
 
+let previousVolume = .25;
+
 function toggleMute() {
 	if (volume.value === 0) {
-		volume.value = .25;
+		volume.value = previousVolume;
 	} else {
+		previousVolume = volume.value;
 		volume.value = 0;
 	}
 }
@@ -340,6 +346,7 @@ function init() {
 			if (signal.aborted) return;
 			if (!had) {
 				el.loop = el.muted = true;
+				if (!props.current) return;
 				el.play().catch(err => {
 					if (_DEV_) console.warn('Failed to play media:', err);
 				});
@@ -398,9 +405,9 @@ defineExpose({
 	grid-template-areas:
 		"seekbar seekbar seekbar"
 		"left center right";
-	grid-template-columns: auto 1fr auto;
+	grid-template-columns: auto 1fr minmax(96px, auto);
 	align-items: center;
-	gap: 4px 8px;
+	gap: 2px 4px;
 	width: 100%;
 }
 
@@ -416,6 +423,7 @@ defineExpose({
 
 .controlsRight {
 	grid-area: right;
+	> div { min-width: 0; width: clamp(44px, 20vw, 126px); }
 }
 
 .controlsCenter {
@@ -424,7 +432,10 @@ defineExpose({
 }
 
 .controlButton {
-	padding: 6px;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	font-size: 18px;
 	border-radius: 4px;
 
 	&:disabled {
@@ -438,12 +449,14 @@ defineExpose({
 	}
 
 	&:focus-visible {
-		outline: none;
+		outline: 2px solid var(--MI_THEME-accent);
+		outline-offset: -2px;
 	}
 }
 
 .controlsTime {
-	font-size: 85%;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
 }
 
 .seekbar {

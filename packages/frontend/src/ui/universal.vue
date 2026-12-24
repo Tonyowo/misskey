@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<StackingRouterView v-if="prefer.s['experimental.stackingRouterView']" :class="$style.content"/>
 			<RouterView v-else :class="$style.content"/>
-			<XMobileFooterMenu v-if="isMobile && !mobileChat && !editingProfile && !((reading || libraryDetail) && communityHome)" ref="navFooter" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing"/>
+			<XMobileFooterMenu v-if="isMobile" v-model:drawerMenuShowing="drawerMenuShowing" v-model:widgetsShowing="widgetsShowing" :concealed="mobileChat || editingProfile || ((reading || libraryDetail) && communityHome)"/>
 		</div>
 
 		<div v-if="widgetsAllowed" :class="$style.widgets" :data-testid="wide ? 'desktop-widgets' : undefined">
@@ -224,6 +224,8 @@ function onContextmenu(ev: PointerEvent) {
 <style lang="scss" module>
 
 .root {
+	box-sizing: border-box;
+	padding-top: env(safe-area-inset-top, 0px);
 	height: 100dvh;
 	overflow: clip;
 	contain: strict;
@@ -265,6 +267,7 @@ function onContextmenu(ev: PointerEvent) {
 }
 
 .content {
+	margin-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 	flex: 1;
 	min-height: 0;
 }

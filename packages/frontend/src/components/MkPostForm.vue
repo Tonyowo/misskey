@@ -719,7 +719,7 @@ const editorBody = useTemplateRef('editorBody');
 let caretFrame = 0;
 
 function revealCaret() {
-	if (!props.dialogMode || !window.matchMedia('(max-width: 600px)').matches) return;
+	if (!props.dialogMode || !window.matchMedia('(max-width: 600px), (max-height: 500px) and (pointer: coarse)').matches) return;
 	window.cancelAnimationFrame(caretFrame);
 	caretFrame = window.requestAnimationFrame(() => {
 		const body = editorBody.value;
@@ -2815,9 +2815,10 @@ defineExpose({
 		span { overflow-wrap: anywhere; }
 	}
 
-	@media (max-width: 600px) {
+	@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
 		--compose-pad: 17px;
 		max-height: 100dvh;
+		padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 		.header {
 			padding: env(safe-area-inset-top, 0px) 15px 0;
 			min-height: 55px;
@@ -2828,6 +2829,12 @@ defineExpose({
 		.text { min-height: clamp(72px, var(--compose-viewport, 100dvh) - 346px, 142px); }
 		.topicChips { margin-block: 13px 16px; }
 		.closeButton { margin: 0 0 0 -11px; }
+	}
+	@media (max-height: 500px) and (pointer: coarse) {
+		.header { min-height: 44px; }
+		.editorBody { padding-block: 6px; }
+		.footerLeft { min-height: 44px; }
+		.footer { max-height: 45%; overflow-y: auto; }
 	}
 	@container (max-width: 480px) {
 		.footerLeft {

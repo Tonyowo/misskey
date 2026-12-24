@@ -13,11 +13,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkContentHidden v-else-if="hidden" :rule="hidden" @reveal="reveal"/>
 <div v-else :class="[$style.root, { [$style.isMe]: isMe && !standalone, [$style.result]: isSearchResult, [$style.standalone]: standalone }]">
 	<MkAvatar
-		:class="[$style.avatar, prefer.s.useStickyIcons ? $style.useSticky : null]"
+		:class="[$style.avatar, canMention ? $style.mentionable : null, prefer.s.useStickyIcons ? $style.useSticky : null]"
 		:user="message.fromUser!"
 		:link="!isMe"
 		:preview="false"
 		@pointerdown="onAvatarPointerDown"
+		@pointermove="onAvatarMove"
+		@click.capture="onAvatarClick"
+		@contextmenu.capture="onAvatarContextMenu"
 		@pointerup="clearAvatarLongPress"
 		@pointercancel="clearAvatarLongPress"
 		@pointerleave="clearAvatarLongPress"
@@ -91,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, provide, ref } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, provide, ref } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
@@ -191,7 +194,12 @@ const searchResultLabel = computed(() => {
 	return i18n.ts._toolbox.openChat;
 });
 
+const canMention = computed(() => !props.standalone && isRoomMessage.value && !isMe.value && props.message.fromUser != null && $i.policies.chatAvailability === 'available');
 let avatarLongPressTimer = 0;
+let avatarOrigin: { x: number; y: number } | null = null;
+let mentionedByHold = false;
+onBeforeUnmount(clearAvatarLongPress);
+onDeactivated(clearAvatarLongPress);
 
 provide(DI.mfmEmojiReactCallback, (reaction) => {
 	if ($i.policies.chatAvailability !== 'available' || isSystemMessage.value) return;
@@ -251,16 +259,35 @@ function mentionSender() {
 }
 
 function onAvatarPointerDown(ev: PointerEvent) {
-	if (!isRoomMessage.value || isMe.value || props.message.fromUser == null || $i.policies.chatAvailability !== 'available') return;
-
-	window.clearTimeout(avatarLongPressTimer);
+	clearAvatarLongPress();
+	mentionedByHold = false;
+	if (!ev.isPrimary || ev.button !== 0 || !canMention.value) return;
+	avatarOrigin = { x: ev.clientX, y: ev.clientY };
 	avatarLongPressTimer = window.setTimeout(() => {
-		ev.preventDefault();
+		mentionedByHold = true;
 		mentionSender();
 	}, 550);
 }
 
+function onAvatarMove(ev: PointerEvent) {
+	if (avatarOrigin && Math.hypot(ev.clientX - avatarOrigin.x, ev.clientY - avatarOrigin.y) > 8) clearAvatarLongPress();
+}
+
+function onAvatarContextMenu(ev: PointerEvent) {
+	if (ev.pointerType === 'mouse' || (!avatarOrigin && !mentionedByHold)) return;
+	ev.preventDefault();
+	ev.stopPropagation();
+}
+
+function onAvatarClick(ev: MouseEvent) {
+	if (!mentionedByHold || ev.detail === 0) return;
+	mentionedByHold = false;
+	ev.preventDefault();
+	ev.stopPropagation();
+}
+
 function clearAvatarLongPress() {
+	avatarOrigin = null;
 	window.clearTimeout(avatarLongPressTimer);
 	avatarLongPressTimer = 0;
 }
@@ -432,6 +459,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	flex: none;
 	width: 36px;
 	height: 36px;
+	&.mentionable { -webkit-touch-callout: none; }
 	&.useSticky { position: sticky; top: calc(16px + var(--MI-stickyTop, 0px)); }
 }
 

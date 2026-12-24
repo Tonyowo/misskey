@@ -108,3 +108,17 @@ describe('mobile community navigation', () => {
 		}
 	});
 });
+
+test('keeps one footer across detail visits and releases its spacing while hidden', async () => {
+	preferReactive.communityMobileNavigation = ref(true);
+	const previous = document.body.style.getPropertyValue('--MI-minBottomSpacing');
+	const view = render(MobileFooterMenu, options);
+	await nextTick();
+	const nav = view.getByRole('navigation');
+	await view.rerender({ concealed: true });
+	expect(view.queryByRole('navigation')).toBeNull();
+	expect(document.body.style.getPropertyValue('--MI-minBottomSpacing')).toBe(previous);
+	await view.rerender({ concealed: false });
+	expect(view.getByRole('navigation')).toBe(nav);
+	expect(document.body.style.getPropertyValue('--MI-minBottomSpacing')).toBe('var(--MI-minBottomSpacingMobile)');
+});

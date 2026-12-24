@@ -29,6 +29,19 @@ describe('MkMenu on touch devices', () => {
 		window.document.body.removeAttribute('inert');
 	});
 
+	test('only a deliberate downward swipe on the drawer heading dismisses it', async () => {
+		const view = render(MkMenu, { props: { items: [], menuTitle: 'Options', asDrawer: true } });
+		const title = view.getByText('Options');
+		for (const [x, y, end] of [[0, 35, 'touchend'], [120, 80, 'touchend'], [0, 80, 'touchcancel'], [0, 80, 'touchend']] as const) {
+			assert.isUndefined(view.emitted('close'));
+			await fireEvent.touchStart(title, { touches: [{ clientX: 0, clientY: 0 }] });
+			await fireEvent.touchMove(title, { touches: [{ clientX: x, clientY: y }] });
+			await fireEvent(title, new TouchEvent(end, { bubbles: true }));
+			await nextTick();
+		}
+		assert.deepEqual(view.emitted('close'), [[false]]);
+	});
+
 	test('keeps parent menus visible while opening touch child flyouts', async () => {
 		const Wrapper = defineComponent({
 			components: {

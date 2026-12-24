@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<nav v-if="communityNavigation" ref="rootEl" :class="[$style.root, $style.community]" :aria-label="i18n.ts.navbar">
+<nav v-if="communityNavigation" v-show="!concealed" ref="rootEl" :class="[$style.root, $style.community]" :aria-label="i18n.ts.navbar">
 	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
 		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span class="_nowrap" :class="$style.label">{{ item.label }}</span>
 	</button>
 </nav>
-<div v-else ref="legacyRootEl" :class="$style.root">
+<div v-else v-show="!concealed" ref="legacyRootEl" :class="$style.root">
 	<button :class="$style.item" class="_button" :aria-label="i18n.ts.menu" @click="drawerMenuShowing = true">
 		<div :class="$style.itemInner">
 			<i :class="$style.itemIcon" class="ti ti-menu-2"></i><span v-if="menuIndicated" :class="$style.itemIndicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
@@ -62,7 +62,7 @@ import { navbarItemDef } from '@/navbar.js';
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');
 const widgetsShowing = defineModel<boolean>('widgetsShowing');
 
-const props = defineProps<{ legacy?: boolean }>();
+const props = defineProps<{ legacy?: boolean; concealed?: boolean }>();
 const communityNavigation = computed(() => !props.legacy && prefer.r.communityMobileNavigation.value);
 
 function publish() {
@@ -95,7 +95,7 @@ const section = computed(() => {
 
 const primaryRoot = useTemplateRef('rootEl');
 const legacyRoot = useTemplateRef('legacyRootEl');
-const rootEl = computed(() => primaryRoot.value ?? legacyRoot.value);
+const rootEl = computed(() => props.concealed ? null : primaryRoot.value ?? legacyRoot.value);
 
 const menuIndicated = computed(() => {
 	for (const def in navbarItemDef) {
@@ -203,6 +203,8 @@ watch(rootEl, (el, _, onCleanup) => {
 
 .community {
 	grid-template-columns: repeat(5, minmax(0, 1fr));
+	padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+	flex: none;
 	color: var(--home-ink, var(--MI_THEME-navFg));
 
 	.item {
@@ -213,17 +215,15 @@ watch(rootEl, (el, _, onCleanup) => {
 		grid-template-rows: 35px 18px;
 
 		&.post .itemInner {
-			width: 50px;
-			max-width: none;
-			height: 50px;
-			margin-top: -20px;
+			width: 36px;
+			height: 36px;
+			margin-top: -2px;
 			border-radius: 50%;
-			box-shadow: 0 0 0 4px var(--MI_THEME-navBg);
 			background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
 			color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 
 			.itemIcon {
-				font-size: 26px;
+				font-size: 23px;
 			}
 		}
 

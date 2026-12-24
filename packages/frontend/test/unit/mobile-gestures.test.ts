@@ -11,6 +11,7 @@ import { haptic } from '@/utility/haptic.js';
 import { isHorizontalSwipeSwiping } from '@/utility/touch.js';
 
 vi.mock('@/preferences.js', () => ({ prefer: { r: { enableHorizontalSwipe: { value: true }, animation: { value: false } } } }));
+vi.mock('@/utility/feedback.js', () => ({ toast: vi.fn() }));
 vi.mock('@/utility/haptic.js', () => ({ haptic: vi.fn() }));
 vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el }));
 
@@ -68,4 +69,19 @@ test('cancel clears the pull prompt and only a released pull refreshes, even aft
 		expect(refresher).toHaveBeenCalledTimes(count);
 	}
 	expect(warn).toHaveBeenCalledWith('Pull to refresh failed', expect.any(Error));
+});
+
+test('edge swipes and offline pulls leave the current list intact', async () => {
+	const refresher = vi.fn();
+	const view = render(MkPullToRefresh, { props: { refresher }, global: { stubs: { MkLoading: true } } });
+	const el = view.container.firstElementChild!;
+	vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+	for (const x of [8, window.innerWidth - 8, 120]) {
+		await touch(el, 'touchstart', x, 100);
+		await touch(el, 'touchmove', x, 305);
+		expect(el.childElementCount).toBe(x === 120 ? 1 : 0);
+		await touch(el, 'touchend', x, 305);
+		await waitFor(() => expect(el.childElementCount).toBe(0));
+	}
+	expect(refresher).not.toHaveBeenCalled();
 });

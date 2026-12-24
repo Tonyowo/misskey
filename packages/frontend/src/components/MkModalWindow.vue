@@ -210,6 +210,10 @@ defineExpose({
 		.body { flex: 0 1 auto; min-height: 0; }
 	}
 
+	&.asDrawer {
+		max-height: var(--drawer-height, calc(100dvh - 16px));
+	}
+
 	.header, .body, .footer { background: var(--MI_THEME-panel); }
 	.header { border-bottom: 1px solid var(--MI_THEME-divider); }
 	.title {

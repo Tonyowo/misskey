@@ -25,7 +25,7 @@ function show(sidebar = true) {
 	return render(Welcome, {
 		global: {
 			provide: { communitySidebarSearch: ref(sidebar) },
-			stubs: { MkA: { template: '<a><slot/></a>' }, MkLoading: true },
+			stubs: { XArt: true, MkA: { template: '<a><slot/></a>' }, MkLoading: true },
 		},
 	});
 }

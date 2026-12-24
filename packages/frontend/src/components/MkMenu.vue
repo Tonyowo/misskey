@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div
 	role="menu"
 	:aria-label="menuTitle"
+	:style="asDrawer ? { translate: '0 ' + dragDistance + 'px', transition: dragDistance ? 'none' : 'translate 160ms ease-out' } : undefined"
 	:class="{
 		[$style.root]: true,
 		[$style.center]: align === 'center',
@@ -25,14 +26,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.menu"
 		:style="{
 			width: (width && !asDrawer) ? `${width}px` : '',
-			maxHeight: maxHeight ? `min(${maxHeight}px, calc(100dvh - 32px))` : 'calc(100dvh - 32px)',
+			maxHeight: maxHeight ? `min(${maxHeight}px, calc(100dvh - 32px), var(--drawer-height, 100dvh))` : 'calc(100dvh - 32px)',
 		}"
 		@keydown.stop="() => {}"
 		@contextmenu.self.prevent="() => {}"
 		@mousemove.passive="onMouseMove"
 		@mouseleave.passive="onMouseLeave"
 	>
-		<div v-if="menuTitle" :class="$style.heading">
+		<div
+			v-if="menuTitle"
+			:class="$style.heading"
+			@touchstart.passive="startDrag"
+			@touchmove.passive="moveDrag"
+			@touchend.passive="endDrag"
+			@touchcancel.passive="cancelDrag"
+		>
 			<strong>{{ menuTitle }}</strong>
 			<button class="_button" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
@@ -419,6 +427,38 @@ function clicked(fn: MenuAction, ev: PointerEvent, doClose = true) {
 
 	if (!doClose) return;
 	close(true);
+}
+
+const dragDistance = ref(0);
+let dragStart: Touch | undefined;
+
+function cancelDrag() {
+	dragStart = undefined;
+	dragDistance.value = 0;
+}
+
+function startDrag(event: TouchEvent) {
+	cancelDrag();
+	if (!props.asDrawer || event.touches.length !== 1 || (event.target as Element).closest('button')) return;
+	dragStart = event.touches[0];
+}
+
+function moveDrag(event: TouchEvent) {
+	if (!dragStart) return;
+	const point = event.touches[0];
+	if (event.touches.length !== 1 || point.identifier !== dragStart.identifier) return cancelDrag();
+	const distance = point.clientY - dragStart.clientY;
+	if (Math.abs(point.clientX - dragStart.clientX) > Math.max(12, distance)) return cancelDrag();
+	dragDistance.value = Math.max(0, distance);
+}
+
+function endDrag() {
+	if (dragDistance.value >= 64) {
+		dragStart = undefined;
+		close();
+	} else {
+		cancelDrag();
+	}
 }
 
 function close(actioned = false) {
@@ -881,6 +921,23 @@ function guardMouseMove(ev: MouseEvent) {
 	> .item { min-height: 50px; }
 	> .item:has(.item_content_text_caption) { min-height: 68px; }
 }
+.asDrawer .heading {
+	padding-top: 10px;
+	touch-action: pan-x pinch-zoom;
+	user-select: none;
+
+	&::before {
+		content: '';
+		position: absolute;
+		top: 8px;
+		left: calc(50% - 17px);
+		width: 34px;
+		height: 4px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--MI_THEME-fg) 22%, transparent);
+	}
+}
+
 .heading {
 	position: sticky;
 	inset-block-start: 0;
