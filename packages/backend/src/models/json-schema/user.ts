@@ -397,6 +397,7 @@ export const packedUserDetailedNotMeOnlySchema = {
 			type: 'array', optional: true, nullable: false,
 			items: { ref: 'Achievement' },
 		},
+		canPublishSubtitles: { type: 'boolean', nullable: false, optional: true },
 		verificationRevision: { type: 'string', nullable: true, optional: true },
 		moderationNote: {
 			type: 'string',

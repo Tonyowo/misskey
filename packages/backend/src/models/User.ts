@@ -60,7 +60,7 @@ export class MiUser {
 	public wornBadges: string[] | null;
 
 	@Column('jsonb', { nullable: true })
-	public verification: { kind: 'personal' | 'organization' | 'official' | null; description: string; revision: string } | null;
+	public verification: { kind: 'personal' | 'organization' | 'official' | null; description: string; canPublishSubtitles?: boolean; revision: string } | null;
 
 	@Column('integer', {
 		default: 0,

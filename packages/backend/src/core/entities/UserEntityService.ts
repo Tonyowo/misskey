@@ -573,6 +573,7 @@ export class UserEntityService implements OnModuleInit {
 					displayOrder: role.displayOrder,
 				}))),
 				memo: memo,
+				canPublishSubtitles: isMe || iAmModerator ? user.verification?.canPublishSubtitles === true : undefined,
 				verificationRevision: iAmModerator ? user.verification?.revision ?? null : undefined,
 				moderationNote: iAmModerator ? (profile!.moderationNote ?? '') : undefined,
 			} : {}),

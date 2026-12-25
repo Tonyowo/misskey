@@ -183,7 +183,7 @@ export class ApiCallService implements OnApplicationShutdown {
 				attributes: {
 					'api.endpoint': ep.name,
 					'error.id': errId,
-					'api.params': ep.name.endsWith('/discipline') || ep.name === 'works/library' || ep.name === 'works/update-library' ? '[REDACTED]' : data,
+					'api.params': ep.name.endsWith('/discipline') || ep.name === 'works/save-subtitle' || ep.name === 'works/library' || ep.name === 'works/update-library' ? '[REDACTED]' : data,
 				},
 				error: err,
 			});

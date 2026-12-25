@@ -4785,6 +4785,16 @@ export type paths = {
          */
         post: operations['works___replies'];
     };
+    '/works/save-subtitle': {
+        /**
+         * works/save-subtitle
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['works___save-subtitle'];
+    };
     '/works/score-history': {
         /**
          * works/score-history
@@ -4831,6 +4841,16 @@ export type paths = {
          *     **Credential required**: *Yes*
          */
         post: operations['works___sources'];
+    };
+    '/works/subtitles': {
+        /**
+         * works/subtitles
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['works___subtitles'];
     };
     '/works/update-library': {
         /**
@@ -4980,6 +5000,7 @@ export type components = {
             followedMessage?: string | null;
             memo: string | null;
             displayedAchievements?: components['schemas']['Achievement'][];
+            canPublishSubtitles?: boolean;
             verificationRevision?: string | null;
             moderationNote?: string;
             twoFactorEnabled?: boolean;
@@ -15632,6 +15653,7 @@ export interface operations {
                     revision: string | null;
                     /** @enum {string} */
                     kind: 'personal' | 'organization' | 'official' | 'revoke';
+                    canPublishSubtitles?: boolean;
                     description: string;
                 };
             };
@@ -45658,6 +45680,94 @@ export interface operations {
             };
         };
     };
+    'works___save-subtitle': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    id?: string;
+                    revision?: string;
+                    workId: string;
+                    /** @enum {string} */
+                    state: 'public' | 'draft' | 'hidden';
+                    language?: string;
+                    format?: string;
+                    source?: string;
+                    episode?: number;
+                    version?: string;
+                    url?: string;
+                    note?: string;
+                    confirmed?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'works___score-history': {
         requestBody: {
             content: {
@@ -46116,6 +46226,110 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    works___subtitles: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    id?: string;
+                    workId?: string;
+                    mine?: boolean;
+                    /** @enum {string} */
+                    state?: 'public' | 'draft' | 'hidden';
+                    /** @default 0 */
+                    offset?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                        revision: string;
+                        state: string;
+                        updatedAt: string;
+                        language: string;
+                        format: string;
+                        source: string;
+                        latest: number;
+                        work: {
+                            id: string;
+                            title: string;
+                            cover: string;
+                            year: number;
+                            total: number;
+                        };
+                        user: components['schemas']['UserLite'];
+                        entries: {
+                            episode: number;
+                            version: string;
+                            url: string;
+                            note: string;
+                            date: string;
+                        }[];
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

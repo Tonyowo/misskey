@@ -800,6 +800,8 @@ import type {
 	WorksRecommendationsResponse,
 	WorksRepliesRequest,
 	WorksRepliesResponse,
+	WorksSaveSubtitleRequest,
+	WorksSaveSubtitleResponse,
 	WorksScoreHistoryRequest,
 	WorksScoreHistoryResponse,
 	WorksSearchRequest,
@@ -809,6 +811,8 @@ import type {
 	WorksShowcaseRequest,
 	WorksShowcaseResponse,
 	WorksSourcesResponse,
+	WorksSubtitlesRequest,
+	WorksSubtitlesResponse,
 	WorksUpdateLibraryRequest,
 	WorksVolumeRequest,
 	WorksVolumeResponse,
@@ -1337,11 +1341,13 @@ export type Endpoints = {
 	'works/ratings': { req: WorksRatingsRequest; res: WorksRatingsResponse };
 	'works/recommendations': { req: WorksRecommendationsRequest; res: WorksRecommendationsResponse };
 	'works/replies': { req: WorksRepliesRequest; res: WorksRepliesResponse };
+	'works/save-subtitle': { req: WorksSaveSubtitleRequest; res: WorksSaveSubtitleResponse };
 	'works/score-history': { req: WorksScoreHistoryRequest; res: WorksScoreHistoryResponse };
 	'works/search': { req: WorksSearchRequest; res: WorksSearchResponse };
 	'works/show': { req: WorksShowRequest; res: WorksShowResponse };
 	'works/showcase': { req: WorksShowcaseRequest; res: WorksShowcaseResponse };
 	'works/sources': { req: EmptyRequest; res: WorksSourcesResponse };
+	'works/subtitles': { req: WorksSubtitlesRequest; res: WorksSubtitlesResponse };
 	'works/update-library': { req: WorksUpdateLibraryRequest; res: EmptyResponse };
 	'works/volume': { req: WorksVolumeRequest; res: WorksVolumeResponse };
 };

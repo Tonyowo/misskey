@@ -7,7 +7,7 @@ import type { EntityManager } from 'typeorm';
 import { MiDiscipline } from '@/models/Discipline.js';
 
 const publishing = new Set([
-	'notes/create', 'notes/update', 'works/rate', 'pages/create', 'pages/update',
+	'notes/create', 'notes/update', 'works/rate', 'works/save-subtitle', 'pages/create', 'pages/update',
 	'gallery/posts/create', 'gallery/posts/update', 'flash/create', 'flash/update',
 	'channels/create', 'channels/update', 'clips/create', 'clips/update',
 ]);

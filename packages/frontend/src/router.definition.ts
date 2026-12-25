@@ -293,6 +293,24 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/kuping-library.vue')),
 	loginRequired: true,
 }, {
+	path: '/works/subtitles/manage',
+	query: { state: 'initialState' },
+	component: page(() => import('@/pages/kuping-subtitles.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/subtitles/new/:workId',
+	component: page(() => import('@/pages/kuping-subtitles.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/subtitles/edit/:editionId',
+	component: page(() => import('@/pages/kuping-subtitles.vue')),
+	loginRequired: true,
+}, {
+	path: '/works/subtitles/:subtitleId',
+	query: { episode: 'selected' },
+	component: page(() => import('@/pages/kuping-subtitles.vue')),
+	loginRequired: true,
+}, {
 	path: '/works/:workId/people/:personKey',
 	component: page(() => import('@/pages/kuping-person.vue')),
 }, {

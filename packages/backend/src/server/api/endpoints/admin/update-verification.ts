@@ -34,6 +34,7 @@ export const paramDef = {
 		userId: { type: 'string', format: 'misskey:id' },
 		revision: { type: 'string', nullable: true, maxLength: 36 },
 		kind: { type: 'string', enum: ['personal', 'organization', 'official', 'revoke'] },
+		canPublishSubtitles: { type: 'boolean' },
 		description: { type: 'string', maxLength: 60, pattern: '^[^\\u0000-\\u001f\\u007f]*$' },
 	},
 	required: ['userId', 'revision', 'kind', 'description'],
@@ -55,12 +56,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					(ps.kind === 'revoke' ? !target.verification?.kind : !description || target.isSuspended)) {
 					throw new ApiError(meta.errors.conflict);
 				}
-				const verification = ps.kind === 'revoke' ? { kind: null, description: '', revision: randomUUID() } : { kind: ps.kind, description, revision: randomUUID() };
+				const canPublishSubtitles = (ps.kind === 'personal' || ps.kind === 'organization') &&
+					(ps.canPublishSubtitles ?? (ps.kind === target.verification?.kind && target.verification.canPublishSubtitles === true));
+				const verification = ps.kind === 'revoke' ? { kind: null, description: '', revision: randomUUID() } : { kind: ps.kind, description, canPublishSubtitles, revision: randomUUID() };
 				await manager.update(MiUser, target.id, { verification });
 				await logs.log(me, 'updateVerification', {
 					userId: target.id, userUsername: target.username, userHost: null,
-					before: target.verification?.kind ? target.verification.kind + ' · ' + target.verification.description : null,
-					after: verification?.kind ? verification.kind + ' · ' + verification.description : null,
+					before: target.verification?.kind ? target.verification.kind + ' · ' + target.verification.description + (target.verification.canPublishSubtitles ? ' · subtitles' : '') : null,
+					after: verification?.kind ? verification.kind + ' · ' + verification.description + (canPublishSubtitles ? ' · subtitles' : '') : null,
 				}, manager);
 				return target;
 			});

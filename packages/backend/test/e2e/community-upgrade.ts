@@ -760,15 +760,14 @@ describe('community upgrade', () => {
 		}
 	});
 
-	test('editorial window serializes public originals and allows replies and private posts', async () => {
+	test('editorial has no extra posting cooldown and allows replies and private posts', async () => {
 		const author = await signup({ username: 'movie' });
 		await db.getRepository(MiUser).update(author.id, { verification: { kind: 'official', revision: '1', description: 'cinema' } });
 		const create = (text: string) => api('notes/create', { text }, author);
 		const first = await post(author, { text: '今天推荐的第一部电影是什么？' });
 		await create('second');
 		const responses = await Promise.all([create('third'), create('fourth')]);
-		expect(responses.map(r => r.status).sort()).toEqual([200, 429]);
-		expect(Number(responses.find(r => r.status === 429)?.headers.get('retry-after'))).toBeGreaterThan(0);
+		expect(responses.map(r => r.status)).toEqual([200, 200]);
 		expect((await api('notes/create', { text: 'reply', replyId: first.id }, author)).status).toBe(200);
 		expect((await api('notes/create', { text: 'personal', visibility: 'followers' }, author)).status).toBe(200);
 		expect((await api('notes/featured', { discussions: true }, observer)).body.some(n => n.userId === author.id)).toBe(false);
@@ -1335,6 +1334,64 @@ describe('community upgrade', () => {
 			WHERE "workId" = $1`, [works[1].id]);
 		expect((await ranking('month', 1)).items).toMatchObject([{ work: { id: works[1].id, count: 5 } }]);
 		expect((await ranking('month')).items).toHaveLength(1);
+	});
+
+	test('subtitle grants, draft isolation, immutable editions and revocation', async () => {
+		const author = await signup({ username: 'subteam' });
+		const other = await signup({ username: 'subindividual' });
+		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
+		const category = {
+			id: 'anime', parent: '', name: '动漫', icon: 'movie', cover: '', topics: [], keywords: [], hidden: false, featured: false, home: false,
+			works: ['字幕测试第一季', '字幕测试第二季'].map(tag => ({ tag, characters: [], total: 12, episodes: 0, description: '' })),
+		};
+		await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser);
+		const [a, b] = (await api('works/search', { query: '字幕测试' }, observer)).body;
+		const data = { workId: a.id, language: '中文', format: 'ASS', source: 'WEB', state: 'public', episode: 2, confirmed: true, url: 'https://example.org/2' } as const;
+		expect((await api('works/save-subtitle', data, author)).status).toBe(400);
+		for (const member of [author, other]) {
+			expect((await api('admin/update-verification', {
+				userId: member.id, kind: member === author ? 'organization' : 'personal', description: '字幕', canPublishSubtitles: true, revision: null,
+			}, rootUser)).status).toBe(204);
+		}
+		expect((await api('works/save-subtitle', { ...data, episode: 13 }, author)).status).toBe(400);
+		expect((await api('works/save-subtitle', { ...data, confirmed: false }, author)).status).toBe(400);
+		const { id } = (await api('works/save-subtitle', { ...data, state: 'draft', episode: 1, url: '' }, author)).body;
+		expect(id).toBeTruthy();
+		const read = async () => (await api('works/subtitles', { id }, observer)).body;
+		expect(await read()).toEqual([]);
+		const [draft] = (await api('works/subtitles', { id, mine: true }, author)).body;
+		const edit = { ...data, id, revision: draft.revision };
+		expect((await api('works/save-subtitle', edit, other)).status).toBe(400);
+		expect((await api('works/save-subtitle', { ...edit, workId: b.id }, author)).status).toBe(400);
+		expect((await api('works/save-subtitle', { ...edit, url: 'javascript:alert(1)' }, author)).status).toBe(400);
+		expect((await api('works/save-subtitle', edit, author)).status).toBe(200);
+		expect((await read())[0].entries).toMatchObject([{ episode: 2 }]);
+		expect((await api('works/save-subtitle', data, author)).status).toBe(400);
+		expect((await api('works/save-subtitle', edit, author)).status).toBe(400);
+		const update = { ...edit, revision: (await read())[0].revision, episode: 3 };
+		expect((await api('works/save-subtitle', { ...update, format: 'SRT' }, author)).status).toBe(400);
+		expect((await api('works/save-subtitle', update, author)).status).toBe(200);
+		expect((await read())[0].entries).toMatchObject([{ episode: 3 }, { episode: 2 }]);
+		expect((await api('works/subtitles', { workId: b.id }, observer)).body).toEqual([]);
+		const second = await api('works/save-subtitle', { ...data, workId: b.id }, author);
+		expect(second.status).toBe(200);
+		expect(second.body.id).not.toBe(id);
+		expect((await api('works/save-subtitle', data, other)).status).toBe(200);
+		expect((await api('works/subtitles', { workId: a.id }, observer)).body).toHaveLength(2);
+		const hide = { workId: a.id, id, revision: (await read())[0].revision, state: 'hidden' } as const;
+		expect((await api('works/save-subtitle', hide, author)).status).toBe(200);
+		expect(await read()).toEqual([]);
+		const [hidden] = (await api('works/subtitles', { id, mine: true }, author)).body;
+		expect((await api('works/save-subtitle', { ...update, revision: hidden.revision }, author)).status).toBe(200);
+		expect((await read())[0].entries).toHaveLength(2);
+		expect((await api('blocking/create', { userId: author.id }, observer)).status).toBe(200);
+		expect(await read()).toEqual([]);
+		await api('blocking/delete', { userId: author.id }, observer);
+		expect(await read()).toHaveLength(1);
+		const revision = (await api('users/show', { userId: author.id }, rootUser)).body.verificationRevision ?? null;
+		expect((await api('admin/update-verification', { userId: author.id, kind: 'revoke', description: '', revision }, rootUser)).status).toBe(204);
+		expect(await read()).toEqual([]);
+		expect((await api('works/save-subtitle', { ...data, workId: b.id }, author)).status).toBe(400);
 	});
 
 	test('score signals require review, exclusion is reversible and never resurrects a prior vote', async () => {

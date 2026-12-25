@@ -102,7 +102,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="thread" :class="[feed.tabs, $style.thread]" role="group" :aria-label="kp.name">
 	<button v-for="(label, key) in sections" :key="key" class="_button" :aria-pressed="section === key" @click="selectSection(key)">{{ label }}</button>
 </div>
-<XEssays v-if="section === 'discussion'" :work="work" discussion/>
+<XSubtitles v-if="section === 'subtitles'" :key="work.id" :workId="work.id"/>
+<XEssays v-else-if="section === 'discussion'" :work="work" discussion/>
 <XEssays v-else-if="summary" ref="essays" :work="work" :order="sort">
 	<template #default="{ notes, busy: fetching, failed: error, more: hasMore, load: loadMore, footer }">
 		<section v-if="summary" class="_panel" :class="$style.panel">
@@ -157,6 +158,7 @@ import MkButton from '@/components/MkButton.vue';
 import { openJournal } from './kuping-journal.js';
 import MkNote from '@/components/MkNote.vue';
 import { appendUnique, reviewFeed } from '@/utility/work-essay.js';
+import XSubtitles from './kuping-subtitle-list.vue';
 import XEssays from './kuping-essays.vue';
 import feed from './community-feed.module.scss';
 import XCover from './kuping-cover.vue';
@@ -164,7 +166,7 @@ import XDistribution from './kuping-distribution.vue';
 import XInteractions from './kuping-interactions.vue';
 
 const kp = i18n.ts._kuping;
-const sections = { reviews: kp.threadTitle, discussion: kp.discussion };
+const sections = { reviews: kp.threadTitle, discussion: kp.discussion, subtitles: i18n.ts._subtitles.title };
 const section = ref<keyof typeof sections>('reviews');
 const essays = ref<InstanceType<typeof XEssays>>();
 const reviewInput = ref<HTMLTextAreaElement>();

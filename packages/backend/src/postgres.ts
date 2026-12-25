@@ -86,6 +86,7 @@ import { MiFlash } from '@/models/Flash.js';
 import { MiFlashLike } from '@/models/FlashLike.js';
 import { MiUserMemo } from '@/models/UserMemo.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
+import { MiWorkSubtitle } from '@/models/WorkSubtitle.js';
 import { MiWorkAwardVote } from '@/models/WorkAwardVote.js';
 import { MiWorkScoreEvent } from '@/models/WorkScoreEvent.js';
 import { MiWorkPreference } from '@/models/WorkPreference.js';
@@ -275,6 +276,7 @@ export const entities = [
 	MiUserMemo,
 	MiChatMessage,
 	MiWorkSync,
+	MiWorkSubtitle,
 	MiWorkAwardVote,
 	MiWorkScoreEvent,
 	MiWorkPreference,

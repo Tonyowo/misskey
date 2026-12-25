@@ -2603,6 +2603,8 @@ declare namespace entities {
         WorksRecommendationsResponse,
         WorksRepliesRequest,
         WorksRepliesResponse,
+        WorksSaveSubtitleRequest,
+        WorksSaveSubtitleResponse,
         WorksScoreHistoryRequest,
         WorksScoreHistoryResponse,
         WorksSearchRequest,
@@ -2612,6 +2614,8 @@ declare namespace entities {
         WorksShowcaseRequest,
         WorksShowcaseResponse,
         WorksSourcesResponse,
+        WorksSubtitlesRequest,
+        WorksSubtitlesResponse,
         WorksUpdateLibraryRequest,
         WorksVolumeRequest,
         WorksVolumeResponse,
@@ -4378,6 +4382,12 @@ type WorksRepliesRequest = operations['works___replies']['requestBody']['content
 type WorksRepliesResponse = operations['works___replies']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type WorksSaveSubtitleRequest = operations['works___save-subtitle']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSaveSubtitleResponse = operations['works___save-subtitle']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type WorksScoreHistoryRequest = operations['works___score-history']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -4403,6 +4413,12 @@ type WorksShowResponse = operations['works___show']['responses']['200']['content
 
 // @public (undocumented)
 type WorksSourcesResponse = operations['works___sources']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSubtitlesRequest = operations['works___subtitles']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksSubtitlesResponse = operations['works___subtitles']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type WorksUpdateLibraryRequest = operations['works___update-library']['requestBody']['content']['application/json'];

@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<XNav v-if="$i && !featured" current="discover">
+			<button v-if="$i.canPublishSubtitles" class="_button" :class="$style.subtitleManager" :title="i18n.ts._subtitles.manage" :aria-label="i18n.ts._subtitles.manage" @click="router.push('/works/subtitles/manage')"><i class="ti ti-badge-cc" aria-hidden="true"></i></button>
 			<button v-if="!mobile" class="_button" :aria-label="i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-list-search'" aria-hidden="true"></i></button>
 		</XNav>
 		<div v-if="searchOpen" :class="$style.search">
@@ -368,6 +369,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 </script>
 
 <style lang="scss" module>
+.subtitleManager.subtitleManager { left: 0; right: auto; }
 .links, .reviews {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));

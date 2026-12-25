@@ -16949,6 +16949,136 @@ export interface Locale extends ILocale {
          */
         "bot": string;
     };
+    "_subtitles": {
+        /**
+         * 字幕
+         */
+        "title": string;
+        /**
+         * 字幕管理
+         */
+        "manage": string;
+        /**
+         * 字幕の公開を許可
+         */
+        "permission": string;
+        /**
+         * 個人は青、字幕グループは金の認証です。無効にすると公開済みの字幕も非表示になります。
+         */
+        "help": string;
+        /**
+         * 字幕を公開
+         */
+        "publish": string;
+        /**
+         * 字幕を更新
+         */
+        "edit": string;
+        /**
+         * 字幕の詳細
+         */
+        "detail": string;
+        /**
+         * 公開中
+         */
+        "public": string;
+        /**
+         * 下書き
+         */
+        "draft": string;
+        /**
+         * 非公開
+         */
+        "hidden": string;
+        /**
+         * 非公開にする
+         */
+        "hide": string;
+        /**
+         * この版の全話を非公開にしますか？
+         */
+        "confirmHide": string;
+        /**
+         * 字幕はまだありません
+         */
+        "empty": string;
+        /**
+         * 字幕を表示できません
+         */
+        "missing": string;
+        /**
+         * 一括
+         */
+        "batch": string;
+        /**
+         * 話数
+         */
+        "episode": string;
+        /**
+         * 言語
+         */
+        "language": string;
+        /**
+         * 形式
+         */
+        "format": string;
+        /**
+         * 映像ソース
+         */
+        "source": string;
+        /**
+         * バージョン
+         */
+        "version": string;
+        /**
+         * 更新内容
+         */
+        "note": string;
+        /**
+         * 字幕リンク
+         */
+        "link": string;
+        /**
+         * 字幕を入手
+         */
+        "get": string;
+        /**
+         * コミュニティで共有
+         */
+        "share": string;
+        /**
+         * 公開権限があり、リンク先は字幕ファイルのみです。
+         */
+        "rights": string;
+        /**
+         * 同じ版が存在するか更新されました。字幕管理から開き直してください。
+         */
+        "conflict": string;
+        /**
+         * 作品、話数、HTTPS リンクを確認してください。
+         */
+        "invalid": string;
+        /**
+         * 字幕を公開する権限がありません
+         */
+        "denied": string;
+        /**
+         * 作品とシーズンを選択
+         */
+        "choose": string;
+        /**
+         * 話数を追加
+         */
+        "add": string;
+        /**
+         * 下書きを保存
+         */
+        "save": string;
+        /**
+         * 全話を再公開
+         */
+        "restore": string;
+    };
     "_accountVerification": {
         /**
          * アカウント認証

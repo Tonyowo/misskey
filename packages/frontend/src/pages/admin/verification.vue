@@ -38,15 +38,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<button v-else class="_button" :class="$style.action" :disabled="locked" @click="edit(user)">{{ user.verification ? labels.edit : labels.grant }}</button>
 				</div>
-				<div v-if="user.verification" :class="$style.badge"><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} · {{ user.verification.description }}</div>
+				<div v-if="user.verification" :class="$style.badge"><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} · {{ user.verification.description }}<span v-if="user.canPublishSubtitles"> · {{ i18n.ts._subtitles.permission }}</span></div>
 				<form v-if="editing === user.id" class="_gaps_s" :class="$style.form" @submit.prevent="save(user)">
 					<div :class="$style.kinds" role="group" :aria-label="labels.title">
-						<button v-for="type in kinds" :key="type" type="button" class="_button" :disabled="busy" :aria-pressed="type === kind" @click="kind = type"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</button>
+						<button v-for="type in kinds" :key="type" type="button" class="_button" :disabled="busy" :aria-pressed="type === kind" @click="kind !== type && (grant = false); kind = type"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</button>
 					</div>
 					<MkInput v-model="description" :maxLength="60" :disabled="busy">
 						<template #label>{{ labels.description }}</template>
 						<template #caption>{{ labels.hint }}</template>
 					</MkInput>
+					<MkSwitch v-if="kind !== 'official'" v-model="grant" :ariaLabel="i18n.ts._subtitles.permission" :disabled="busy">
+						{{ i18n.ts._subtitles.permission }}
+						<template #caption>{{ i18n.ts._subtitles.help }}</template>
+					</MkSwitch>
 					<div class="_buttons">
 						<MkButton rounded primary type="submit" :disabled="busy || !description.trim()">{{ i18n.ts.save }}</MkButton>
 						<MkButton rounded :disabled="busy" @click="editing = ''">{{ i18n.ts.cancel }}</MkButton>
@@ -72,6 +76,7 @@ import { definePage } from '@/page.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkVerification from '@/components/MkVerification.vue';
 
@@ -86,6 +91,7 @@ const limit = 12;
 const more = ref(false);
 const editing = ref('');
 const description = ref('');
+const grant = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const failed = ref(false);
@@ -127,6 +133,7 @@ async function load() {
 function edit(user: entities.UserDetailed) {
 	editing.value = user.id;
 	kind.value = user.verification?.kind ?? 'personal';
+	grant.value = !!user.canPublishSubtitles;
 	description.value = user.verification?.description ?? '';
 }
 
@@ -140,6 +147,7 @@ async function save(user: entities.UserDetailed, revoke = false) {
 		try {
 			await os.apiWithDialog('admin/update-verification', {
 				userId: user.id, kind: revoke ? 'revoke' : kind.value, description: revoke ? '' : description.value.trim(),
+				canPublishSubtitles: !revoke && kind.value !== 'official' && grant.value,
 				revision: user.verificationRevision ?? null,
 			}, undefined, { VERIFICATION_CHANGED: { text: labels.conflict } });
 		} catch (error) {
