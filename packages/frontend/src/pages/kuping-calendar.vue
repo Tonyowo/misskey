@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>
 		<XNav current="calendar"/>
 	</template>
-	<div :class="feed.feed">
+	<div ref="rootEl" :class="feed.feed">
 		<MkError v-if="failed || watchFailed" @retry="retry"/>
 		<MkLoading v-else-if="!result"/>
 		<template v-else>
@@ -37,12 +37,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ kp.calendarQuiet }}</span>
 					<MkA class="_link" to="/works/library">{{ kp.library }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
-				<div v-else-if="!rows.length" :class="$style.empty">
-					<i class="ti ti-calendar-event" aria-hidden="true"></i>
-					<p>{{ !items.length ? kp.calendarEmpty : selected === 'alerts' ? i18n.ts.noNotifications : selected ? kp.calendarDayEmpty : kp.calendarQuiet }}</p>
+				<MkResult v-else-if="!rows.length" type="empty" emptyIcon="ti-calendar-event" :text="!items.length ? kp.calendarEmpty : selected === 'alerts' ? i18n.ts.noNotifications : selected ? kp.calendarDayEmpty : kp.calendarQuiet">
 					<button v-if="items.length && selected !== 'shelf'" class="_textButton" @click="selected = 'shelf'">{{ kp.calendarShelf }}</button>
-					<MkA v-else class="_link" to="/works">{{ kp.explore }}</MkA>
-				</div>
+					<MkA v-else class="_link" to="/works">{{ kp.explore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</MkResult>
 			</section>
 			<section v-for="group in groups" :key="group.day" class="_panel" :class="$style.card">
 				<div v-if="preview" :class="$style.date">
@@ -54,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<time :datetime="group.day">{{ dayLabel.format(new Date(group.day)) }}</time>
 					<span>{{ group.rows.length }}</span>
 				</div>
-				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :class="$style.row">
+				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :data-scroll-anchor="key" :class="$style.row">
 					<MkA :to="'/works/' + item.id" :aria-label="item.title" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
 					<div>
 						<MkA :to="'/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ item.title }}</strong></MkA>
@@ -79,7 +77,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { catalogueName } from '@/utility/interest-directory.js';
-import { computed, ref, watch } from 'vue';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { lang } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -104,6 +103,7 @@ watch(() => props.tab, tab => {
 	selected.value = tab === 'alerts' || tab === 'shelf' ? tab : '';
 }, { immediate: true });
 const week = ref(0);
+useReadingPosition(useTemplateRef('rootEl'), () => JSON.stringify([week.value, selected.value]));
 const days = computed(() => result.value ? calendarWeek(result.value.today, week.value) : []);
 const monthFormat = new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'long', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
@@ -243,5 +243,4 @@ definePage(() => ({ title: kp.calendarTitle, icon: 'ti ti-calendar-event' }));
 	[aria-pressed=true], small:first-of-type { color: var(--MI_THEME-accent); }
 }
 .actions { flex-wrap: wrap; column-gap: 14px; font-size: 14px; a { display: inline-flex; min-height: 42px; align-items: center; } }
-.empty { padding: 36px 10px; text-align: center; i { font-size: 32px; color: var(--MI_THEME-accent); } }
 </style>

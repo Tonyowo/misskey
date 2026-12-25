@@ -14,6 +14,7 @@ export function getDesktopNavigationItems(items: readonly string[], compact = fa
 	const menu: string[] = [];
 	for (const item of getInboxItems(items)) {
 		if (item === 'channels' || item === 'publish' || (unified && item === 'chat')) continue;
+		if (item !== '-' && menu.includes(item)) continue;
 		if (item === '-' && (menu.length === 0 || menu.at(-1) === '-')) continue;
 		menu.push(item);
 	}
@@ -32,12 +33,12 @@ export function navigationSection(path: string, menu: readonly string[], ownProf
 			if (tab === 'users') return 'search';
 			return !tab || ['hot', 'week', 'events', 'polls'].includes(tab) ? 'hot' : 'topics';
 		}
-		if (path.startsWith('/announcements')) return 'messages';
 	}
 	if (path === '/explore' || path.startsWith('/tags/')) return 'explore';
 	if (path === '/channels' || path.startsWith('/channels/')) return menu.includes('topics') ? 'topics' : 'explore';
 	if (path === '/works' || path.startsWith('/works/')) return 'kuping';
 	if (path === '/search') return 'search';
+	if (path.startsWith('/announcements')) return menu.includes('announcements') ? 'announcements' : 'messages';
 	if (path === '/my/notifications' && menu.includes('notifications')) return 'notifications';
 	if (path === '/chat' || path.startsWith('/chat/') || path === '/my/messages' || path === '/my/notifications') {
 		return menu.includes('messages') ? 'messages' : 'chat';

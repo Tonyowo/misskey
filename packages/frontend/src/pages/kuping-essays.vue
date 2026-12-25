@@ -14,10 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<small v-if="!work">{{ kp.essayLead }}</small>
 	<div v-if="open" :class="$style.actions">
 		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
-		<button v-for="mode in modes" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
+		<button v-for="mode in (notes.length || busy || failed || more ? modes : [])" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
 	</div>
 	<small v-if="discussion">{{ kp.discussionHint }}</small>
-	<MkA v-if="discussion && work" :to="topicPath(work.tag)" class="_link" :class="$style.topic">#{{ work.tag }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	<MkA v-if="discussion && work?.tag" :to="topicPath(work.tag)" class="_link" :class="$style.topic">#{{ work.tag }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? i18n.ts.noNotes : kp.essayEmpty }}</div>
 </section>
 <template v-if="open">

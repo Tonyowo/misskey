@@ -356,7 +356,7 @@ void trends();
 	--MI-formFontSize: 16px;
 	--MI-controlRadius: 99px;
 	grid-template-columns: 51px minmax(0, 1fr) 58px;
-	min-height: 55px;
+	min-height: var(--community-header-height, 54px);
 
 	.submit {
 		font-size: 1rem;
@@ -366,6 +366,8 @@ void trends();
 }
 
 .clear {
+	min-width: var(--MI-touchTarget);
+	flex: none;
 	pointer-events: auto;
 	height: 44px;
 	width: 44px;

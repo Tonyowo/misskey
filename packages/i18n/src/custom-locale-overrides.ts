@@ -578,7 +578,7 @@ export const customLocaleOverrides = {
 			deleteReview: 'Delete rating and review',
 			noReviews: 'No reviews yet',
 			ratingStale: 'Changed elsewhere. Reload to continue.',
-			emptyShelf: 'No matching titles',
+			emptyShelf: 'No works yet',
 			mediaInfo: 'Creators, publisher or platforms',
 			addMedia: 'Add missing media categories',
 			sourceCheckFailed: 'Could not verify the source. Try again later.',
@@ -1896,6 +1896,7 @@ export const customLocaleOverrides = {
 		_socialHub: {
 			back: 'Follow back',
 			friends: 'Mutuals',
+			noMutuals: 'No mutuals yet. Search by name or username to start a chat.',
 			search: 'Search name or username',
 			more: 'More tools',
 			directed: 'Direct posts',
@@ -4408,6 +4409,7 @@ export const customLocaleOverrides = {
 		_socialHub: {
 			back: '回关',
 			friends: '互关好友',
+			noMutuals: '还没有互关好友，可以搜索昵称或账号发起私聊。',
 			search: '搜昵称或账号',
 			more: '更多工具',
 			directed: '指定帖',
@@ -5764,6 +5766,7 @@ export const customLocaleOverrides = {
 		_socialHub: {
 			back: '回追',
 			friends: '互相關注',
+			noMutuals: '還沒有互相關注的好友，可以搜尋暱稱或帳號發起私聊。',
 			search: '搜尋暱稱或帳號',
 			more: '更多工具',
 			directed: '指定貼文',

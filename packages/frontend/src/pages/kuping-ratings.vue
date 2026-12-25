@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section class="_panel" :class="$style.panel">
+<section data-scroll-anchor="work-summary" class="_panel" :class="$style.panel">
 	<div :class="$style.intro">
 		<XCover :work="work"/>
 		<div>
@@ -99,7 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<slot name="description"/>
 </section>
 <slot/>
-<div ref="thread" :class="[feed.tabs, $style.thread]" role="group" :aria-label="kp.name">
+<div ref="thread" data-scroll-anchor="work-thread" :class="[feed.tabs, $style.thread]" role="group" :aria-label="kp.name">
 	<button v-for="(label, key) in sections" :key="key" class="_button" :aria-pressed="section === key" @click="selectSection(key)">{{ label }}</button>
 </div>
 <XSubtitles v-if="section === 'subtitles'" :key="work.id" :workId="work.id"/>

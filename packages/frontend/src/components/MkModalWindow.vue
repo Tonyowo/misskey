@@ -239,8 +239,8 @@ defineExpose({
 	--MI-formBorder: var(--MI_THEME-divider);
 	--MI-controlRadius: 12px;
 	--MI-touchTarget: 44px;
-	--MI_THEME-headerHeight: 56px;
-	--MI_THEME-headerHeightNarrow: 54px;
+	--MI_THEME-headerHeight: var(--MI-sheetHeader);
+	--MI_THEME-headerHeightNarrow: var(--MI-sheetHeader);
 	border-radius: 20px;
 	max-width: 100%;
 
@@ -262,12 +262,19 @@ defineExpose({
 
 	.header, .body, .footer { background: var(--MI_THEME-panel); }
 	.header { border-bottom: 1px solid var(--MI_THEME-divider); }
+	.header:not(:has(.headerButton)) .title { padding-inline: 16px; }
+	.headerButton {
+		flex: none;
+		font-size: 18px;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		@media (hover: hover) { &:hover { color: var(--MI_THEME-accent); } }
+	}
 	.title {
 		text-align: center;
-		padding-left: 54px;
-		font-size: 1.08rem;
+		padding-left: var(--MI-sheetHeader);
+		font-size: var(--MI-sectionTitle);
 
-		&.titleWithLeadingButton { padding-inline: 0 54px; }
+		&.titleWithLeadingButton { padding-inline: 0 var(--MI-sheetHeader); }
 	}
 	.footer {
 		flex: none;

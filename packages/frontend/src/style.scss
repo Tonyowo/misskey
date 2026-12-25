@@ -17,6 +17,13 @@
 	--MI-controlRadius: 11px;
 	--MI-controlHeight: 40px;
 	--MI-touchTarget: 44px;
+	--MI-actionHeight: 36px;
+	--MI-sectionTitle: 1.07rem;
+	--MI-sheetHeader: 54px;
+
+	@media (pointer: coarse), (max-width: 600px) {
+		--MI-actionHeight: var(--MI-touchTarget);
+	}
 	--MI-cardPadding: clamp(16px, 3vw, 26px);
 	--MI-panelShadow: 0 4px 18px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 5%, transparent);
 	--MI-marginFull: 16px;

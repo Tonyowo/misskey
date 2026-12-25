@@ -42,11 +42,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:filter="filter"
 				:query="q"
 				@unread="historyUnread = $event"
+				@start="startChat"
+				@empty="emptyInbox = $event"
 				@update:filter="filter = $event"
 				@update:query="q = $event"
 			>
-				<template #tools>
-					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
+				<template #tools="{ empty }">
+					<button v-if="!empty && $i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
 					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" :aria-label="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i></button>
 				</template>
 				<div v-if="tasks.length" :class="$style.tasks">
@@ -67,8 +69,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</PageWithHeader>
 	<div v-if="tab === 'conversation' && !side" :class="$style.empty">
-		<i class="ti ti-messages" aria-hidden="true"></i>
-		{{ i18n.ts._messageCenter.pickChat }}
+		<template v-if="emptyInbox && !q && $i?.policies.chatAvailability === 'available'">
+			<i class="ti ti-user-search" aria-hidden="true"></i>
+			<MkA class="_link" to="/explore#users">{{ i18n.ts._community.explorePeople }}</MkA>
+		</template>
+		<template v-else>
+			<i class="ti ti-messages" aria-hidden="true"></i>
+			{{ i18n.ts._messageCenter.pickChat }}
+		</template>
 	</div>
 </div>
 </template>
@@ -152,6 +160,7 @@ const workCount = ref(0);
 const seriesCount = ref(0);
 const labels = i18n.ts._communityContent;
 const historyUnread = ref(0);
+const emptyInbox = ref(false);
 const tasks = computed(() => [
 	{ target: 'approvals' as const, label: i18n.ts._community.approvals, count: summary.value.pendingRequests },
 	{ target: 'invitations' as const, label: i18n.ts._community.invitations, count: summary.value.invitations },
@@ -500,9 +509,8 @@ if (!props.side) definePage(() => ({
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 56px;
+	min-height: var(--community-header-height, 54px);
 	padding-inline: 48px;
-	@media (max-width: 960px) { min-height: 56px; }
 }
 
 .tab {
@@ -510,7 +518,7 @@ if (!props.side) definePage(() => ({
 	font-size: 1rem;
 	padding-inline: clamp(5px, 2cqi, 14px);
 	white-space: nowrap;
-	min-height: 56px;
+	min-height: var(--community-header-height, 54px);
 	min-width: 48px;
 	align-self: stretch;
 	&[aria-pressed=true] {

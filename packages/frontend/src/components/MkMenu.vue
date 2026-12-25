@@ -912,7 +912,13 @@ function guardMouseMove(ev: MouseEvent) {
 .root.titled > .menu {
 	.item_content_text { white-space: normal; overflow-wrap: anywhere; }
 	padding-top: 0;
-	> .item { min-height: 44px; }
+	> .item {
+		min-height: var(--MI-touchTarget);
+		font-size: 1rem;
+		> .icon { width: 22px; text-align: center; font-size: 17px; }
+		.item_content_text_caption { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); opacity: 1; }
+		&:is(:active, .active, .danger) .item_content_text_caption { color: inherit; }
+	}
 	> .item:not(.danger, :active, .active) > .icon { color: var(--MI_THEME-accent); }
 	> .item > .avatar { width: 36px; height: 36px; flex: none; }
 }
@@ -943,14 +949,20 @@ function guardMouseMove(ev: MouseEvent) {
 	inset-block-start: 0;
 	z-index: 11;
 	display: grid;
-	grid-template-columns: 48px 1fr 48px;
+	grid-template-columns: var(--MI-sheetHeader) minmax(0, 1fr) var(--MI-sheetHeader);
 	align-items: center;
 	text-align: center;
-	min-height: 54px;
+	min-height: var(--MI-sheetHeader);
+	font-size: var(--MI-sectionTitle);
 	background: var(--MI_THEME-panel);
 	border-bottom: 1px solid var(--MI_THEME-divider);
 
-	strong { grid-column: 2; }
-	button { font-size: 18px; min-height: 44px; }
+	strong { grid-column: 2; overflow-wrap: anywhere; }
+	button {
+		font-size: 18px;
+		min-height: var(--MI-touchTarget);
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		@media (hover: hover) { &:hover { color: var(--MI_THEME-accent); } }
+	}
 }
 </style>

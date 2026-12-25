@@ -70,7 +70,10 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		min-height: 34px;
+		min-height: var(--MI-actionHeight);
+		min-width: var(--MI-actionHeight);
+		box-sizing: border-box;
+		&:has(> i:only-child):not(.home) { padding: 0; }
 		padding: 0 14px;
 		gap: 6px;
 		border-radius: 99px;
@@ -122,7 +125,14 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 30px;
-	padding: 17px var(--inset) var(--inset);
+	padding: 8px var(--inset);
+	> a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--MI-touchTarget);
+		min-width: var(--MI-touchTarget);
+		&:hover { text-decoration: none; color: var(--MI_THEME-accent); }
+	}
 	font-size: .93rem;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 
@@ -138,11 +148,11 @@
 	.top { --photo: 66px; }
 	.name { font-size: 1.25rem; margin-top: 5px; }
 	.top, .name, .bio, .stats { --inset: 16px; }
-	.stats { column-gap: 24px; padding-top: 14px; }
+	.stats { column-gap: 24px; padding-block: 4px; }
 
 	.actions {
 		gap: 7px;
-		padding-top: 45px;
+		padding-top: 38px;
 		> a, > .action { font-size: .82rem; padding: 0 10px; }
 	}
 }

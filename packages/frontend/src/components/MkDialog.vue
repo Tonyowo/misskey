@@ -237,7 +237,9 @@ function onInputKeydown(evt: KeyboardEvent) {
 .title {
 	margin: 0 0 8px 0;
 	font-weight: bold;
-	font-size: 1.1em;
+	font-size: var(--MI-sectionTitle);
+	line-height: 1.5;
+	text-wrap: balance;
 
 	& + .text {
 		margin-top: 8px;
@@ -261,7 +263,7 @@ function onInputKeydown(evt: KeyboardEvent) {
 
 .buttons {
 	margin-top: 22px;
-	> * { flex: 1 1 100px; min-height: 44px; }
+	> * { flex: 1 1 100px; min-height: var(--MI-touchTarget); }
 	display: flex;
 	gap: 8px;
 	flex-wrap: wrap;

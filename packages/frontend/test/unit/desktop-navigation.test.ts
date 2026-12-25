@@ -35,7 +35,7 @@ describe('desktop community navigation', () => {
 	});
 
 	test('keeps custom items in order and removes empty sections left by duplicate entries', () => {
-		expect(getDesktopNavigationItems(['publish', '-', 'messages', '-', 'profile', '-', 'announcements', '-', 'chat'])).toEqual(['messages', '-', 'profile', '-', 'announcements']);
+		expect(getDesktopNavigationItems(['publish', '-', 'messages', '-', 'profile', '-', 'announcements', '-', 'chat', 'profile'])).toEqual(['messages', '-', 'profile', '-', 'announcements']);
 	});
 });
 
@@ -52,6 +52,7 @@ test('navigation follows details without double-selecting parent and pinned item
 	expect(section('/my/favorites')).toBe('profile');
 	expect(section('/my/favorites', ['favorites'])).toBe('favorites');
 	expect(section('/announcements')).toBe('messages');
+	expect(section('/announcements', ['announcements'])).toBe('announcements');
 	expect(section('/works/library')).toBe('kuping');
 	expect(section('/my/notifications')).toBe('messages');
 	expect(section('/chat/room/:roomId')).toBe('messages');

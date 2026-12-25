@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>
 		<MkPageHeader v-if="$i && mobile && !featured" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: i18n.ts._communityGuide.findWork, handler: toggleSearch }]" @update:tab="navigate"/>
 		<div v-else-if="featured || !$i" :class="[feed.bar, $style.header]">
-			<MkA v-if="featured || query || category" to="/works" :aria-label="kp.name"><i class="ti ti-arrow-left" aria-hidden="true"></i></MkA>
+			<button v-if="featured || query || category" type="button" class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
 			<strong>{{ featured ? kp.featured : kp.name }}</strong>
 			<div :class="$style.tools">
@@ -156,10 +156,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkLoading v-if="loading"/>
 			<MkError v-else-if="failed" @retry="load(works.length > 0)"/>
-			<div v-else-if="!works.length" class="_gaps" :class="[$style.empty, { [$style.compact]: text.trim() && !featured }]">
-				<span>{{ text || category || featured ? kp.noMatch : kp.empty }}</span>
-				<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
-			</div>
+			<MkResult v-else-if="!works.length" type="empty" emptyIcon="ti-search" :text="text || category || featured ? kp.noMatch : kp.empty">
+				<button v-if="text || category" type="button" class="_textButton" @click="text = ''; category = ''">{{ i18n.ts.reset }}</button>
+				<MkA v-else-if="featured" class="_link" to="/works">{{ kp.explore }}</MkA>
+				<MkA v-else class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+			</MkResult>
 			<MkButton v-else-if="more" rounded full @click="load(true)">{{ i18n.ts.more }}</MkButton>
 		</section>
 		<XLookup v-if="$i && text.trim() && !featured && !loading && !failed && !more" :key="JSON.stringify([text, category])" :query="text.trim()" :category="category" @imported="load()"/>
@@ -178,7 +179,7 @@ import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, re
 import type { entities } from 'misskey-js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { changedWorkScore } from '@/composables/work-score.js';
-import { useRouter } from '@/router.js';
+import { mainRouter, useRouter } from '@/router.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -203,6 +204,11 @@ const discoveryTabs = [
 	{ key: 'topics', title: i18n.ts._community.topic },
 	{ key: 'kuping', title: i18n.ts._kuping.name },
 ];
+
+function back() {
+	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
+	else router.replace('/works');
+}
 
 function navigate(tab?: string) {
 	if (tab && tab !== 'kuping') router.push('/explore', { hash: tab });
@@ -381,7 +387,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
-	button { flex: none; font-size: 13px; min-height: 36px; }
+	button { flex: none; font-size: .93rem; min-height: var(--MI-touchTarget); }
 }
 @media (min-width: 601px) {
 	.grid.hot { grid-template-columns: repeat(var(--tiles), minmax(0, 1fr)); }
@@ -583,6 +589,12 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	}
 }
 .hot .tile { position: relative; }
+.heading > a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--MI-touchTarget);
+	margin-block: -10px;
+}
 .heading:has(> small) { flex-wrap: wrap; }
 .heading > small.rule { flex: 0 1 auto; white-space: normal; }
 
@@ -623,7 +635,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 17px;
-	h2 { margin: 0; font-size: 1.18rem; }
+	h2 { margin: 0; font-size: var(--MI-sectionTitle); }
 	i { color: var(--MI_THEME-brand, var(--MI_THEME-accent)); }
 }
 
@@ -648,8 +660,6 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	strong { margin-top: 5px; }
 	small { color: var(--home-muted, var(--MI_THEME-fg)); overflow-wrap: anywhere; }
 }
-.empty { text-align: center; padding-block: 36px; }
-.compact { padding-block: 4px; }
 
 @media (max-width: 600px) {
 	.hero { min-height: 136px; }

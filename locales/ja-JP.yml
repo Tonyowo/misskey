@@ -3202,6 +3202,7 @@ _postTools:
 _socialHub:
   back: "フォローバック"
   friends: "相互フォロー"
+  noMutuals: "相互フォローのユーザーはまだいません。名前またはユーザー名で検索できます。"
   search: "名前またはユーザー名で検索"
   more: "その他のツール"
   directed: "指名投稿"

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>
 		<XNav current="library"/>
 	</template>
-	<div :class="feed.feed">
+	<div ref="rootEl" :class="feed.feed">
 		<section v-if="$i" class="_panel" :class="$style.card">
 			<div :class="$style.owner">
 				<MkAvatar :user="$i" :class="$style.avatar"/>
@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<button v-if="managing || result?.items.length" class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
 			</div>
-			<div v-if="result" :class="$style.stats">
+			<div v-if="result && !emptyShelf" :class="$style.stats">
 				<button v-for="key in keys" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = filter === key ? 'all' : key">
 					<strong>{{ result[key] }}</strong>
 					<small>{{ labels[key] }}</small>
@@ -45,7 +45,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</section>
-		<section class="_panel" :class="$style.card">
+		<section v-if="emptyShelf" class="_panel">
+			<MkResult type="empty" emptyIcon="ti-books" :text="kp.emptyShelf">
+				<MkA class="_link" to="/works">{{ kp.explore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			</MkResult>
+		</section>
+		<section v-else class="_panel" :class="$style.card">
 			<div :class="[feed.tabs, $style.tabs]">
 				<button v-for="key in filters" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = key">{{ filterLabels[key] }}</button>
 			</div>
@@ -77,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkLoading v-if="loading && !result?.items.length"/>
 			<div v-else-if="result?.items.length" :class="$style.grid">
-				<article v-for="item in result.items" :key="item.work.id">
+				<article v-for="item in result.items" :key="item.work.id" :data-scroll-anchor="item.work.id">
 					<label v-if="managing" :class="$style.pick">
 						<input v-model="selected" type="checkbox" :disabled="busy || (selected.length >= 24 && !selected.includes(item.work.id))" :value="item.work.id"/>
 						<XCover :work="item.work"/>
@@ -99,7 +104,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<p v-else-if="!failed && filter === 'showcase' && !query && !category">{{ kp.journalEmpty }} · <button class="_textButton" @click="filter = 'rated'">{{ kp.rated }}</button></p>
 			<p v-else-if="!failed && (query || category || filter !== 'all')">{{ kp.journalEmpty }} · <button class="_textButton" @click="reset">{{ i18n.ts.reset }}</button></p>
-			<p v-else-if="!failed">{{ kp.emptyShelf }} · <MkA class="_link" to="/works">{{ kp.explore }}</MkA></p>
 			<MkError v-if="failed" @retry="load(!!result?.items.length)"/>
 			<MkButton v-else-if="result?.more" rounded full :disabled="loading" @click="load(true)">{{ i18n.ts.showMore }}</MkButton>
 		</section>
@@ -123,6 +127,7 @@ import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -167,6 +172,13 @@ const result = shallowRef<entities.WorksLibraryResponse>();
 const game = computed(() => result.value?.items.find(item => item.work.id === activeGame.value)?.work);
 const failed = ref(false);
 const loading = ref(false);
+const emptyShelf = computed(() => result.value?.items.length === 0 && !failed.value && !loading.value &&
+	!query.value && !search.value && !category.value && filter.value === 'all');
+
+useReadingPosition(useTemplateRef('rootEl'), () => query.value || search.value ? undefined : JSON.stringify([filter.value, category.value, sort.value]), () => {
+	return result.value?.more && !loading.value && !failed.value ? load(true) : undefined;
+});
+
 let current: AbortController | undefined;
 const continuing = computed(() => {
 	if (managing.value || watchFailed.value || query.value || category.value || filter.value !== 'all' || !result.value) return [];
@@ -186,14 +198,14 @@ async function advance(tag: string, watched: number) {
 	}
 }
 
-async function load(append = false) {
+async function load(append = false, refreshing = false) {
 	current?.abort();
 	const request = current = new AbortController();
 	const timer = window.setTimeout(() => request.abort(), 15000);
 	loading.value = true;
 	failed.value = false;
 	const items = append && result.value ? result.value.items : [];
-	if (!append && result.value) result.value = { ...result.value, items, more: false };
+	if (!append && !refreshing && result.value) result.value = { ...result.value, items, more: false };
 	try {
 		const page = await misskeyApi('works/library', { query: search.value, category: category.value, sort: sort.value, filter: filter.value, offset: items.length }, undefined, request.signal);
 		if (!request.signal.aborted) {
@@ -269,7 +281,7 @@ watch([filter, sort, category, search], () => {
 void refreshProgress();
 onActivated(() => {
 	void refreshProgress();
-	if (result.value && !loading.value && !managing.value) void load();
+	if (result.value && !loading.value && !managing.value) void load(false, true);
 });
 onUnmounted(() => current?.abort());
 definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));

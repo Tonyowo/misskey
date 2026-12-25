@@ -15,12 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-search" aria-hidden="true"></i>
 				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
 			</label>
-			<slot v-if="!searchMode" name="tools"/>
+			<slot v-if="!searchMode" name="tools" :empty="emptyInbox"/>
 			<button v-else class="_textButton" @click="clearSearch">{{ i18n.ts.cancel }}</button>
 		</div>
 	</section>
 
-	<div v-if="!searchMode" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
+	<div v-if="!searchMode && !emptyInbox" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 		<button
 			v-for="item in filterItems"
 			:key="item.value"
@@ -40,10 +40,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		inbox
 		:query="searchQuery"
 		:filter="searchMode ? 'all' : currentFilter"
-		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : undefined"
+		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : $i.policies.chatAvailability === 'available' ? i18n.ts._community.startChat : undefined"
 		@matches="hasConversations = $event"
-		@emptyAction="currentFilter = 'all'"
+		@emptyAction="onEmptyAction"
 		@stats="onHistoryStats"
+		@loadFailed="conversationCount = undefined"
 	/>
 
 	<MkFoldableSection v-if="searchMode && (!hasConversations || searching || searchFailed || searchResults.length > 0 || groupSearchResults.length > 0)" persistKey="chat-home-search-results">
@@ -117,6 +118,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'unread', count: number): void;
+	(ev: 'start'): void;
+	(ev: 'empty', value: boolean): void;
 	(ev: 'update:filter', value: ChatConversationFilter): void;
 	(ev: 'update:query', value: string): void;
 }>();
@@ -251,7 +254,17 @@ function triggerImmediateSearch() {
 	void runSearch();
 }
 
+const conversationCount = ref<number>();
+const emptyInbox = computed(() => conversationCount.value === 0 && currentFilter.value === 'all' && !searchMode.value);
+watch(emptyInbox, value => emit('empty', value));
+
+function onEmptyAction() {
+	if (currentFilter.value !== 'all') currentFilter.value = 'all';
+	else emit('start');
+}
+
 function onHistoryStats(stats: ChatHistoryStats) {
+	conversationCount.value = stats.all;
 	emit('unread', stats.unread);
 }
 

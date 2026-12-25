@@ -432,8 +432,8 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 	}
 	min-width: 66px;
 	max-width: none;
-	min-height: 34px;
-	height: 34px;
+	min-height: var(--MI-actionHeight);
+	height: auto;
 	padding: 0 11px;
 	font-size: .9rem;
 }

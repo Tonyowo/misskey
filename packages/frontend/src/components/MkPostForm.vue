@@ -2732,7 +2732,7 @@ defineExpose({
 		button {
 			background: var(--MI_THEME-accentedBg);
 			color: var(--MI_THEME-accent);
-			min-height: 32px;
+			min-height: var(--MI-actionHeight);
 			padding: 4px 12px;
 			font-size: 13px;
 			strong { font-weight: 500; }
@@ -2775,7 +2775,7 @@ defineExpose({
 			background: var(--MI_THEME-bg);
 			color: var(--MI_THEME-fg);
 			border-radius: 20px;
-			min-height: 32px;
+			min-height: var(--MI-actionHeight);
 			overflow-wrap: anywhere;
 		}
 	}

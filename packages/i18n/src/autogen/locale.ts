@@ -12054,6 +12054,10 @@ export interface Locale extends ILocale {
          */
         "friends": string;
         /**
+         * 相互フォローのユーザーはまだいません。名前またはユーザー名で検索できます。
+         */
+        "noMutuals": string;
+        /**
          * 名前またはユーザー名で検索
          */
         "search": string;

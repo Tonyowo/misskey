@@ -16,7 +16,7 @@
 	grid-template-columns: 54px minmax(0, 1fr) 54px;
 	min-height: var(--community-header-height, 58px);
 	text-align: center;
-	font-size: 1.07rem;
+	font-size: var(--MI-sectionTitle);
 	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 
 	> button, > a {
@@ -24,6 +24,11 @@
 		place-items: center;
 		min-height: 44px;
 		font-size: 18px;
+		border-radius: var(--MI-controlRadius);
+		&:focus-visible { outline-offset: -3px; }
+		@media (hover: hover) {
+			&:hover:not(:disabled) { color: var(--MI_THEME-accent); text-decoration: none; }
+		}
 	}
 }
 
@@ -54,6 +59,9 @@
 		flex: none;
 		min-width: 44px;
 		padding-inline: 16px;
+		@media (hover: hover) {
+			&:hover:not(:disabled) { color: var(--MI_THEME-accent); }
+		}
 		font-size: 1rem;
 
 		&[aria-pressed=true] {
@@ -74,7 +82,7 @@
 
 .pill {
 	flex: none;
-	min-height: 34px;
+	min-height: var(--MI-actionHeight);
 	padding: 0 14px;
 	border-radius: 99px;
 	background: var(--MI_THEME-accentedBg);

@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader :class="layout.bar" :title="current.title" fallback="/my">
-			<button v-if="!art" class="_button" :aria-label="full ? library.compact : library.full" :title="full ? library.compact : library.full" @click="full = !full">
+			<button v-if="!art && records.length" class="_button" :aria-label="full ? library.compact : library.full" :title="full ? library.compact : library.full" @click="full = !full">
 				<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 					<path v-if="full" d="M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10"/>
 					<g v-else><rect x="3" y="3" width="18" height="11" rx="2"/><path d="M4 18h16M4 22h10"/></g>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<div v-if="tab === 'saved'" :class="$style.tools">
 			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
-			<button v-if="!art" class="_button" :title="i18n.ts.sort" @click="sort">
+			<button v-if="!art && records.length > 1" class="_button" :title="i18n.ts.sort" @click="sort">
 				<i class="ti ti-arrows-sort" aria-hidden="true"></i> {{ favorites.order.value === 'newest' ? i18n.ts._order.newest : i18n.ts._order.oldest }}
 			</button>
 		</div>
@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input v-model="query" type="search" :aria-label="library.browse" :placeholder="library.browse" maxlength="100"/>
 		</div>
 		<MkPagination v-if="art" key="art" :paginator="artwork">
-			<template #empty><MkResult type="empty" emptyIcon="ti-photo" :text="i18n.ts._viewFeedback.saved"/></template>
+			<template #empty><MkResult type="empty" emptyIcon="ti-photo" :text="i18n.ts._kuping.emptyShelf"/></template>
 			<template #default="{ items: works }">
 				<div :class="$style.art">
 					<MkGalleryPostPreview v-for="post in works" :key="post.id" :post="post" compact/>
@@ -66,8 +66,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</MkPagination>
 		<template v-else-if="tab === 'history'">
-			<MkResult v-if="!items.length && !failed && enabled" type="empty" emptyIcon="ti-history" :text="labels.noViews"/>
-			<MkResult v-else-if="items.length && !filtered.length && visible.length === items.length" type="empty" emptyIcon="ti-search" :text="library.noResults"/>
+			<MkResult v-if="!items.length && !failed && enabled" type="empty" emptyIcon="ti-history" :text="labels.noViews">
+				<MkA class="_link" to="/explore">{{ i18n.ts._community.recommended }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			</MkResult>
+			<MkResult v-else-if="items.length && !filtered.length && visible.length === items.length" type="empty" emptyIcon="ti-search" :text="library.noResults">
+				<button v-if="query" class="_textButton" @click="query = ''">{{ i18n.ts.clear }}</button>
+			</MkResult>
 			<template v-for="(entry, index) in filtered" :key="entry.id">
 				<h2 v-if="!index || differentDay(entry.time, filtered[index - 1].time)" :class="layout.heading">{{ dayLabel(entry.time) }}</h2>
 				<div :class="$style.history">
@@ -94,12 +98,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPagination v-else :key="tab + likesOnly + media" :paginator="paginator" :forceDisableInfiniteScroll="!!query.trim()">
 			<template #empty>
 				<MkResult type="empty" :emptyIcon="current.icon" :text="current.empty">
-					<MkA v-if="tab === 'saved'" class="_link" to="/explore">{{ i18n.ts._community.discover }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					<MkA v-if="tab === 'saved'" class="_link" to="/explore">{{ i18n.ts._community.recommended }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</MkResult>
 			</template>
 			<template #default>
 				<div>
-					<MkResult v-if="!filtered.length && !morePages" type="empty" emptyIcon="ti-search" :text="library.noResults"/>
+					<MkResult v-if="!filtered.length && !morePages" type="empty" emptyIcon="ti-search" :text="library.noResults">
+						<button v-if="query" class="_textButton" @click="query = ''">{{ i18n.ts.clear }}</button>
+					</MkResult>
 					<template v-for="(entry, index) in filtered" :key="entry.id">
 						<h2 v-if="!index || differentDay(entry.time, filtered[index - 1].time)" :class="layout.heading">{{ dayLabel(entry.time) }}</h2>
 						<template v-if="entry.note">

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</template>
-	<div :class="feed.feed">
+	<div ref="rootEl" :class="feed.feed">
 		<MkLoading v-if="loading"/>
 		<MkError v-else-if="failed" @retry="load"/>
 		<section v-else-if="!work" class="_panel" :class="$style.panel">
@@ -79,7 +79,8 @@ import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { useInterval } from '@@/js/use-interval.js';
-import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import type { entities } from 'misskey-js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -156,6 +157,7 @@ async function load() {
 }
 
 watch(() => props.workId, load, { immediate: true });
+useReadingPosition(useTemplateRef('rootEl'), () => props.review || props.reply ? undefined : props.workId);
 let active = true;
 
 async function refreshPlans() {

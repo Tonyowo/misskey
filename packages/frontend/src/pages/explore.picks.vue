@@ -176,8 +176,8 @@ onUnmounted(() => request?.abort());
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		strong { flex: 1; }
-		button { min-height: 44px; min-width: 40px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+		strong { flex: 1; font-size: var(--MI-sectionTitle); }
+		button { min-height: 44px; min-width: var(--MI-touchTarget); color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 		button:hover, button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 	}
 }
@@ -200,11 +200,11 @@ onUnmounted(() => request?.abort());
 		min-width: 0;
 	}
 	b { color: var(--MI_THEME-accent); }
-	small { margin-left: auto; flex: none; opacity: .72; }
+	small { margin-left: auto; flex: none; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 	button {
 		display: grid;
 		place-items: center;
-		width: 42px;
+		width: var(--MI-touchTarget);
 		height: 44px;
 		margin-right: -6px;
 		color: var(--MI_THEME-accent);
@@ -213,6 +213,7 @@ onUnmounted(() => request?.abort());
 	}
 }
 .heading {
+	font-size: var(--MI-sectionTitle);
 	display: block;
 	border-top: 1px solid var(--MI_THEME-divider);
 	margin: 8px 0 10px;
@@ -235,7 +236,7 @@ onUnmounted(() => request?.abort());
 		max-width: 85%;
 		border-radius: 20px;
 		padding: 0 13px;
-		line-height: 36px;
+		line-height: var(--MI-actionHeight);
 		font-size: .95em;
 		color: var(--MI_THEME-accent);
 		background: var(--MI_THEME-accentedBg);

@@ -120,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 <MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
-	<MkButton v-if="emptyActionLabel" rounded :class="$style.retry" @click="emit('emptyAction')">{{ emptyActionLabel }}</MkButton>
+	<button v-if="emptyActionLabel" type="button" class="_button _link" @click="emit('emptyAction')">{{ emptyActionLabel }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 </MkResult>
 <MkLoading v-if="initializing"/>
 </template>
@@ -166,6 +166,7 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
+	(ev: 'loadFailed'): void;
 	(ev: 'stats', stats: ChatHistoryStats): void;
 	(ev: 'matches', value: boolean): void;
 	(ev: 'emptyAction'): void;
@@ -288,6 +289,7 @@ async function fetchHistory() {
 		applyFilter();
 	} catch {
 		fetchError.value = true;
+		emit('loadFailed');
 	} finally {
 		fetching.value = false;
 		initializing.value = false;
@@ -635,8 +637,6 @@ watch(() => props.filter, () => {
 .badgeWarn {
 	color: var(--MI_THEME-warnText, var(--MI_THEME-warn));
 }
-
-.retry { margin: 0 auto; min-height: 44px; }
 
 .inbox {
 	.message {

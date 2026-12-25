@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-if="pending && !sections.length"/>
 	<MkError v-else-if="!sections.length && failures.length" @retry="retryFailures"/>
 	<MkResult v-else-if="!sections.length" type="empty" :emptyIcon="topicFeed ? 'ti-messages' : 'ti-search'" :text="topicFeed ? i18n.ts.noNotes : labels.empty">
+		<MkA v-if="mixed && !topicFeed" class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkButton v-if="!topicFeed && tab === 'notes' && filter !== 'latest'" rounded :class="$style.retry" @click="emit('filter', 'latest')">{{ i18n.ts._viewFeedback.fresh }}</MkButton>
 		<button v-if="!mixed && !topicFeed" class="_textButton" @click="emit('select', 'all')">{{ labels.moreScope }}</button>
 	</MkResult>
@@ -28,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<template v-if="section.key === 'topics'">
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
-			<div v-for="(tag, index) in topicNames(tags.items)" :key="tag" :data-scroll-anchor="`topic-${index}`" :class="$style.item">
+			<div v-for="tag in topicNames(tags.items)" :key="tag" :data-scroll-anchor="`topic-${tag}`" :class="$style.item">
 				<MkA :class="$style.topic" :to="topicPath(tag)">
 					<img v-if="covers?.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="feed.cover" alt="" referrerpolicy="no-referrer"/>
 					<i v-else class="ti ti-hash" :class="feed.cover" aria-hidden="true"></i>
@@ -192,22 +193,27 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 }
 
 .panel {
-	padding: 4px 16px 15px;
+	padding: 4px 16px 16px;
+	&:not(:has(.row)) { padding-top: 16px; }
 	box-shadow: var(--home-shadow);
 	--MI-marginHalf: 0px;
 }
 
 .row {
-	font-size: 1.07rem;
+	min-height: var(--MI-touchTarget);
+	font-size: var(--MI-sectionTitle);
 	button { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 
-.list .row { margin: 0 5px -10px; }
+.list .row { margin: -6px 16px -10px; }
 .row strong i { margin-inline-end: 7px; color: var(--MI_THEME-accent); }
 
 .poster { flex: none; width: 60px; }
 .work {
+	min-width: 0;
 	flex: 1;
+	line-height: 1.6;
+	small { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 	strong { display: block; }
 	b { color: var(--MI_THEME-accent); }
 }

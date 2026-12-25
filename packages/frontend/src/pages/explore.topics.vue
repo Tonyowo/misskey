@@ -28,8 +28,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-for="tag in topics" :key="tag" class="_button _nowrap" :aria-pressed="selected === tag" @click="selected = tag">#{{ discussionLabel(tag) }}</button>
 				</div>
 			</section>
-			<MkResult v-else type="empty" :text="i18n.ts._community.topicsHint">
-				<MkButton primary rounded @click="emit('browse')">{{ i18n.ts._community.findTopics }}</MkButton>
+			<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsHint">
+				<button class="_button _link" type="button" @click="emit('browse')">{{ i18n.ts._community.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 			</MkResult>
 			<XUpdates v-if="$i && updateTags.length && !managing" :tags="updateTags" :displayed="displayed" @updates="discussionLinks = $event"/>
 			<template v-if="feed && !managing">

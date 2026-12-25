@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModalWindow
 	ref="dialogEl"
+	:height="chat ? null : undefined"
 	:withOkButton="!chat"
 	:okButtonDisabled="selected == null"
 	@click="cancel()"
@@ -15,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@closed="emit('closed')"
 >
 	<template #header>{{ chat ? i18n.ts._community.startChat : i18n.ts.selectUser }}</template>
-	<div>
+	<div :class="{ [$style.chat]: chat }">
 		<div :class="$style.form">
 			<MkInput v-if="computedLocalOnly" v-model="username" :autofocus="true">
 				<template #label>{{ chat ? i18n.ts._socialHub.search : i18n.ts.username }}</template>
@@ -33,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</FormSplit>
 		</div>
 		<div>
-			<div v-if="chat && !query" :class="$style.form">{{ i18n.ts._socialHub.friends }}</div>
+			<div v-if="chat && !query && users.length" :class="$style.label">{{ i18n.ts._socialHub.friends }}</div>
 			<MkLoading v-if="loading"/>
 			<MkError v-else-if="failed" @retry="retry++"/>
 			<div v-else-if="users.length" :class="$style.users">
@@ -45,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</button>
 			</div>
-			<div v-else-if="chat || query || host" :class="$style.empty">{{ i18n.ts.noUsers }}</div>
+			<MkResult v-else-if="chat || query || host" type="empty" :emptyIcon="chat && !query ? 'ti-users' : 'ti-user-search'" :text="chat && !query ? i18n.ts._socialHub.noMutuals : i18n.ts.noUsers"/>
 		</div>
 	</div>
 </MkModalWindow>
@@ -163,6 +164,14 @@ function cancel() {
 
 <style lang="scss" module>
 
+.chat {
+	height: min(350px, 58dvh);
+	display: flex;
+	flex-direction: column;
+	.form { flex: none; padding-block: 18px 12px; }
+	> :last-child { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+.label { padding: 8px var(--root-margin) 0; font-size: var(--MI-sectionTitle); font-weight: 600; }
 .form {
 	padding: calc(var(--root-margin) / 2) var(--root-margin);
 }
@@ -183,7 +192,7 @@ function cancel() {
 	font-size: 14px;
 
 	&:hover {
-		background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05));
+		background: var(--MI_THEME-buttonHoverBg);
 	}
 
 	&.selected {
@@ -208,12 +217,8 @@ function cancel() {
 }
 
 .userAcct {
-	opacity: 0.5;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	.selected & { color: inherit; }
 }
 
-.empty {
-	opacity: 0.7;
-	text-align: center;
-	padding: 16px;
-}
 </style>

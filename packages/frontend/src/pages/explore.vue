@@ -385,7 +385,7 @@ definePage(() => ({
 }
 .secondary {
 	border-top: 1px solid var(--MI_THEME-divider);
-	> :first-child { min-height: 44px; }
+	> :first-child { min-height: 54px; }
 }
 @media (max-width: 960px) {
 	.navigation, .rule { border-radius: 0; }
@@ -402,7 +402,7 @@ definePage(() => ({
 	button { padding-inline: clamp(8px, 2vw, 16px); }
 	button.launch {
 		align-self: center;
-		min-height: 36px;
+		min-height: var(--MI-actionHeight);
 		border-radius: 20px;
 		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);
