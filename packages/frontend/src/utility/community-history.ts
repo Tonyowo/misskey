@@ -32,9 +32,15 @@ export function localHistory(userId: string, kind: HistoryKind) {
 
 	function read(): HistoryState {
 		const raw = miLocalStorage.getItemAsJson(key);
+		const seen = new Set<string>();
 		const items = Array.isArray(raw?.items) ? raw.items.filter((item: HistoryEntry) =>
 			typeof item?.value === 'string' && valid(kind, item.value) && Number.isSafeInteger(item.time) && Number.isFinite(new Date(item.time).getTime()),
-		).slice(0, limits[kind]) : [];
+		).filter((item: HistoryEntry) => {
+			if (kind !== 'views') return true;
+			if (seen.has(item.value)) return false;
+			seen.add(item.value);
+			return true;
+		}).slice(0, limits[kind]) : [];
 		return { enabled: raw?.enabled !== false, items };
 	}
 

@@ -82,6 +82,8 @@ div.bar {
 }
 
 @media (max-width: 740px) {
+	.row { gap: 3px; }
+	.link { gap: 9px; }
 	div.bar { min-height: var(--community-header-height, 54px); }
 	.body {
 		padding: 20px 17px calc(24px + env(safe-area-inset-bottom));

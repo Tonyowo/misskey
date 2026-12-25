@@ -408,23 +408,15 @@ describe('クリップ', () => {
 		}
 	});
 
-	test.each([
-		{ label: '未認証', user: () => undefined },
-		{ label: '存在しないユーザーのもの', parameters: { userId: 'xxxxxxx' } },
-	])('の一覧は$labelでも取得できる', async ({ parameters, user }) => {
-		const clips = await createMany({ isPublic: true });
-		const res = await usersClips({
-			userId: alice.id,
-			limit: clips.length,
-			...parameters,
-		}, {
-			user: (user ?? (() => alice))(),
-		});
+	test('の一覧は存在しないユーザーなら空になる', async () => {
+		assert.deepStrictEqual(await usersClips({ userId: 'xxxxxxx' }, { user: alice }), []);
+	});
 
-		// 未認証で見たときはisFavoritedは入らない
-		for (const clip of res) {
-			assert.strictEqual('isFavorited' in clip, false);
-		}
+	test('公開クリップの一覧も内容も未認証では取得できない', async () => {
+		const clip = await create({ isPublic: true });
+		const assertion = { status: 401, code: 'CREDENTIAL_REQUIRED', id: '1384574d-a912-4b81-8601-c7b1c4085df1' };
+		await failedApiCall({ endpoint: 'users/clips', parameters: { userId: alice.id }, user: undefined }, assertion);
+		await failedApiCall({ endpoint: 'clips/notes', parameters: { clipId: clip.id }, user: undefined }, assertion);
 	});
 
 	test('の一覧はPrivateなクリップを含まない(自分のものであっても。)', async () => {
@@ -962,14 +954,14 @@ describe('クリップ', () => {
 			assert.deepStrictEqual(res.map(x => x.id), [aliceNote.id]);
 		});
 
-		test('はPublicなクリップなら認証なしでも取得できる。(非公開ノートは含まれない)', async () => {
+		test('はPublicなクリップなら認証済みの第三者も取得できる。(非公開ノートは含まれない)', async () => {
 			const publicClip = await create({ isPublic: true });
 			await addNote({ clipId: publicClip.id, noteId: aliceNote.id });
 			await addNote({ clipId: publicClip.id, noteId: aliceHomeNote.id });
 			await addNote({ clipId: publicClip.id, noteId: aliceFollowersNote.id });
 			await addNote({ clipId: publicClip.id, noteId: aliceSpecifiedNote.id });
 
-			const res = await notes({ clipId: publicClip.id }, { user: undefined });
+			const res = await notes({ clipId: publicClip.id }, { user: await signup() });
 			const expects = [
 				aliceNote, aliceHomeNote,
 			];
@@ -1008,8 +1000,9 @@ describe('クリップ', () => {
 				id: '1d7645e6-2b6d-4635-b0fe-fe22b0e72e00',
 			} },
 			{ label: '未認証でPrivateなクリップから', user: () => undefined, assertion: {
-				code: 'NO_SUCH_CLIP',
-				id: '1d7645e6-2b6d-4635-b0fe-fe22b0e72e00',
+				status: 401,
+				code: 'CREDENTIAL_REQUIRED',
+				id: '1384574d-a912-4b81-8601-c7b1c4085df1',
 			} },
 		])('は$labelだと取得できない', async ({ parameters, user, assertion }) => failedApiCall({
 			endpoint: 'clips/notes',

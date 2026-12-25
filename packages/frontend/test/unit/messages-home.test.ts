@@ -33,7 +33,7 @@ vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
-vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot/></div>' } }));
+vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot name="tools"/><slot/></div>' } }));
 vi.mock('@/pages/chat/home.groups.vue', () => ({ default: { template: '<div data-testid="groups"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { props: ['paginator'], template: '<div data-testid="private-notes" :data-visibility="paginator.options.params.visibility"/>' } }));
 

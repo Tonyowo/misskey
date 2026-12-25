@@ -21,7 +21,7 @@ export function primaryChatTab(tab: ChatHomeTab) {
 	return tab;
 }
 
-export const chatHomeFocusTargets = ['invitations', 'requests', 'approvals'] as const;
+export const chatHomeFocusTargets = ['invitations', 'requests', 'approvals', 'discover'] as const;
 export type ChatHomeFocusTarget = typeof chatHomeFocusTargets[number];
 
 function includes<const T extends readonly string[]>(values: T, value: string): value is T[number] {

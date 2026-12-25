@@ -37,3 +37,9 @@ test('restores filters only for an in-app navigation from the conversation list'
 	expect(fromConversationList('/my/messages', '/chat/messages/123')).toBe(false);
 	expect(fromConversationList('/@abc', '/chat/user/abc')).toBe(false);
 });
+
+test('room links return to the interest group directory only when opened there', () => {
+	expect(fromConversationList('/explore#groups', '/chat/room/abc')).toBe(true);
+	expect(fromConversationList('/explore#groups', '/chat/user/abc')).toBe(false);
+	expect(fromConversationList('/explore#users', '/chat/room/abc')).toBe(false);
+});

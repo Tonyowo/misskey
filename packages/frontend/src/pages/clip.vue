@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkNote v-if="full" :note="note" homeCard withHardMute/>
 						<XEntry v-else :note="note" :time="note.createdAt">
 							<template v-if="isOwned" #default>
-								<button class="_button" :class="$style.remove" :aria-label="i18n.ts.unclip" @click="remove(note.id)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+								<button class="_button" :class="$style.remove" :aria-label="i18n.ts.unclip" @click="remove(note.id)"><i class="ti ti-folder-minus" aria-hidden="true"></i></button>
 							</template>
 						</XEntry>
 					</template>
@@ -131,7 +131,7 @@ function menu(ev: PointerEvent) {
 async function remove(noteId: string) {
 	const target = clip.value;
 	if (!target || !isOwned.value) return;
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx.confirmToUnclipAlreadyClippedNote({ name: target.name }) });
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._communityLibrary.keepSaved({ name: target.name }) });
 	if (canceled) return;
 	await os.apiWithDialog('clips/remove-note', { clipId: target.id, noteId });
 	clipsCache.delete();

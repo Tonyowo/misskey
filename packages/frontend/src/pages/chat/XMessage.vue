@@ -35,9 +35,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="message.text || isMentionAll || message.replyId" :class="$style.bubble">
 			<div v-if="message.replyId" :class="$style.quote">
-				<button v-if="chain.length > 1" class="_button" :class="$style.expand" :aria-expanded="expanded" @click="expanded = !expanded">
+				<button v-if="chain.length > 1" class="_button" :class="$style.expand" :aria-expanded="expanded" :aria-label="expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain" :title="expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain" @click="expanded = !expanded">
 					<i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
-					{{ expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain }}
 				</button>
 				<button v-for="source in expanded ? chain : chain.slice(-1)" :key="source.id" class="_button" :class="$style.source" :disabled="!canLocate" :title="i18n.ts._communityContent.chatShowOriginal" @click="emit('locate', source.id)">
 					<bdi class="_nowrap">{{ source.author }}</bdi>
@@ -464,6 +463,8 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .quote {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
 	margin-bottom: 6px;
 	padding-inline-start: 9px;
 	border-inline-start: 2px solid var(--MI_THEME-accent);
@@ -485,8 +486,21 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	font-weight: 600;
 }
 
-.expand { min-height: 30px; }
+.expand {
+	grid-column: 2;
+	grid-row: 1;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	font-size: 16px;
+	&:hover { background: var(--MI_THEME-accentedBg); }
+
+}
 .source {
+	grid-column: 1;
+	min-width: 0;
 	padding-block: 3px;
 	+ .source { border-top: 1px solid var(--MI_THEME-divider); }
 	bdi { display: block; }

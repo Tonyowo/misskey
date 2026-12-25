@@ -61,7 +61,7 @@ test('recent topics stay within one account and are bounded', () => {
 test('removing the last loaded activity refills only when older items may remain', () => {
 	const items = ref(['one', 'two'].map(id => ({ id: 'entry-' + id, createdAt: '', note: { id } })));
 	const paginator = {
-		items, canFetchOlder: ref(true), reload: vi.fn(),
+		items, canFetchNewer: ref(false), order: ref<'oldest' | 'newest'>('newest'), canFetchOlder: ref(true), reload: vi.fn(),
 		removeItem: (id: string) => { items.value = items.value.filter(entry => entry.id !== id); },
 	};
 	removeActivityNote(paginator, 'one');
@@ -74,6 +74,11 @@ test('removing the last loaded activity refills only when older items may remain
 	items.value = [{ id: 'entry-three', createdAt: '', note: { id: 'three' } }];
 	removeActivityNote(paginator, 'three');
 	expect(paginator.reload).toHaveBeenCalledOnce();
+	paginator.order.value = 'oldest';
+	paginator.canFetchNewer.value = true;
+	items.value = [{ id: 'entry-four', createdAt: '', note: { id: 'four' } }];
+	removeActivityNote(paginator, 'four');
+	expect(paginator.reload).toHaveBeenCalledTimes(2);
 });
 
 test('reply gates cannot inflate the popular comment order', () => {

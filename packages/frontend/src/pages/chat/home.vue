@@ -13,9 +13,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 		<div :class="[$style.body, { [$style.conversations]: tab === 'conversation' }]">
-			<div v-if="tab === 'groups'" :class="$style.shortcuts">
+			<div v-if="tab === 'groups' && groupsFocusTarget && groupsFocusTarget !== 'discover'" :class="$style.shortcuts">
 				<button type="button" class="_button" @click="tab = 'conversation'"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ i18n.ts._messageCenter.backToChats }}</button>
-				<button v-if="groupsFocusTarget" type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._community.groups }}</button>
+				<button type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._community.groups }}</button>
 			</div>
 			<div v-else-if="tab === 'notifications'" :class="$style.links">
 				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" :class="$style.unseen" :aria-label="i18n.ts.youHaveUnreadAnnouncements">{{ i18n.ts.unread }}</span></MkA>
@@ -45,17 +45,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:filter="filter = $event"
 				@update:query="q = $event"
 			>
-				<div :class="$style.links">
-					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" @click="startChat"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.startChat }}</button>
-					<button type="button" class="_button" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i> {{ i18n.ts._messageCenter.groupHub }}</button>
-				</div>
+				<template #tools>
+					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
+					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" :aria-label="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i></button>
+				</template>
 				<div v-if="tasks.length" :class="$style.tasks">
 					<button v-for="item in tasks" :key="item.target" type="button" class="_button" @click="openGroups(item.target)">
 						{{ item.label }} <b v-if="!summaryFailed">{{ item.count }}</b>
 					</button>
 				</div>
 			</XHome>
-			<XGroups v-else-if="chatAvailable && tab === 'groups'" :key="groupsFocusTarget ?? 'all'" :focusTarget="groupsFocusTarget" :tasks="tasks" :summaryFailed="summaryFailed" @focus="openGroups"/>
+			<XGroups v-else-if="chatAvailable && tab === 'groups'" :key="taskTarget ?? 'all'" :focusTarget="taskTarget" :discover="groupsFocusTarget === 'discover'" :tasks="tasks" :summaryFailed="summaryFailed" @back="tab = 'conversation'" @focus="openGroups"/>
 			<div v-else-if="tab === 'interactions' || tab === 'notifications'" class="_gaps">
 				<MkA v-if="tab === 'interactions' && (category === 'followers' || category === 'interactions') && $i?.hasPendingReceivedFollowRequest" :class="$style.shortcuts" to="/my/follow-requests">{{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				<MkStreamingNotificationsTimeline ref="activity" :key="tab + (tab === 'notifications' ? systemCategory : category)" inbox :class="$style.notifications" :excludeTypes="excludeTypes"/>
@@ -132,6 +132,7 @@ const primaryTab = computed<ChatHomeTab>({
 const filter = ref<ChatConversationFilter>(parseChatHomeFilter(props.filter));
 const q = ref(props.q ?? '');
 const groupsFocusTarget = ref<GroupFocusTarget>(parseChatHomeFocus(props.focus));
+const taskTarget = computed(() => groupsFocusTarget.value === 'discover' ? null : groupsFocusTarget.value);
 const summaryFailed = ref(false);
 const summary = ref<entities.ChatSummaryResponse>({
 	invitations: 0,
@@ -542,6 +543,15 @@ if (!props.side) definePage(() => ({
 
 .body { padding: 0 18px 18px; }
 .conversations { padding-inline: 14px; }
+
+.tool {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	color: var(--MI_THEME-accent);
+	font-size: 20px;
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
+}
 
 .links, .tasks {
 	display: flex;

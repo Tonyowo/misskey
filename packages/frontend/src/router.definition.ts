@@ -666,6 +666,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/my/favorites',
+	query: { tab: 'section' },
 	component: page(() => import('@/pages/favorites.vue')),
 	loginRequired: true,
 }, {

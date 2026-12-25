@@ -49,7 +49,17 @@ export async function getNoteClipMenu(props: {
 
 	const appearNote = getAppearNote(props.note) ?? props.note;
 
-	const clips = await clipsCache.fetch();
+	async function list(noteId?: string) {
+		const result: Misskey.entities.Clip[] = [];
+		for (;;) {
+			const page = await misskeyApi('clips/list', { limit: 100, untilId: result.at(-1)?.id, noteId });
+			result.push(...page);
+			if (page.length < 100) return result;
+		}
+	}
+
+	const [clips, memberships] = await Promise.all([list(), list(appearNote.id)]);
+	const joined = new Set(memberships.map(c => c.id));
 
 	async function addToClip(clip: Misskey.entities.Clip, allowPublic: boolean) {
 		try {
@@ -61,17 +71,8 @@ export async function getNoteClipMenu(props: {
 						clipsCache.delete();
 						os.alert({ type: 'warning', text: i18n.ts._communityContent.clipChanged });
 					} else if (err.id === '734806c4-542c-463a-9311-15c512803965') {
-						const confirm = await os.confirm({
-							type: 'warning',
-							text: i18n.tsx.confirmToUnclipAlreadyClippedNote({ name: clip.name }),
-						});
-						if (!confirm.canceled) {
-							os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id })
-								.then(() => {
-									clipsCache.delete();
-									globalEvents.emit('noteRemovedFromClip', clip.id, appearNote.id);
-								}, () => { /* handled by apiWithDialog */ });
-						}
+						clipsCache.delete();
+						os.toast(i18n.ts._communityLibrary.inFolder);
 					} else {
 						os.alert({
 							type: 'error',
@@ -88,11 +89,20 @@ export async function getNoteClipMenu(props: {
 		claimAchievement('noteClipped1');
 	}
 
-	const menu: MenuItem[] = [...clips.map(clip => ({
+	const menu: MenuItem[] = [{ type: 'label', text: i18n.ts._communityLibrary.folderHint }, ...clips.map(clip => ({
 		text: getClipName(clip),
-		icon: clip.isPublic ? 'ti ti-world' : 'ti ti-lock',
-		caption: clip.isPublic ? i18n.ts.public : i18n.ts.private,
+		icon: joined.has(clip.id) ? 'ti ti-check' : clip.isPublic ? 'ti ti-world' : 'ti ti-lock',
+		caption: [joined.has(clip.id) ? i18n.ts._communityLibrary.inFolder : null, clip.isPublic ? i18n.ts.public : i18n.ts.private].filter(Boolean).join(' · '),
 		action: async () => {
+			if (joined.has(clip.id)) {
+				if ((await os.confirm({ type: 'question', text: i18n.tsx._communityLibrary.keepSaved({ name: clip.name }), okText: i18n.ts.unclip })).canceled) return;
+				try {
+					await os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id });
+					clipsCache.delete();
+					globalEvents.emit('noteRemovedFromClip', clip.id, appearNote.id);
+				} catch { /* handled by apiWithDialog */ }
+				return;
+			}
 			const allowPublic = clip.isPublic;
 			if (allowPublic && (await os.confirm({
 				type: 'question', text: i18n.tsx._communityContent.publicCollection({ name: clip.name }),

@@ -6,15 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader :class="layout.bar" :title="i18n.ts._community.collections" fallback="/my">
+		<MkProfileHeader :class="layout.bar" :title="i18n.ts._community.collections" fallback="/my/favorites">
 			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<div :class="layout.body">
+		<XSavedTabs active="folders"/>
 		<h2 :class="[layout.heading, $style.heading]">
-			<button class="_button" :aria-pressed="mine" @click="mine = true">{{ i18n.ts.myClips }}</button>
-			<button class="_button" :aria-pressed="!mine" @click="mine = false">{{ labels.likedClips }}</button>
-			<button v-if="mine" class="_button" @click="create">{{ labels.newFolder }}</button>
+			<button class="_button" :aria-pressed="mine" @click="mine = true">{{ labels.createdFolders }}</button>
+			<button class="_button" :aria-pressed="!mine" @click="mine = false">{{ labels.savedFolders }}</button>
+			<button v-if="mine" class="_button" @click="create"><i class="ti ti-plus" aria-hidden="true"></i> {{ labels.newFolder }}</button>
 		</h2>
 		<MkPagination :key="String(mine)" :paginator="mine ? paginator : favoritesPaginator" :withControl="mine && controls">
 			<template #empty><MkResult type="empty" emptyIcon="ti-folder-heart" :text="i18n.ts._clip.tip"/></template>
@@ -46,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onActivated, onDeactivated, ref, markRaw } from 'vue';
 import { useLibraryFilters } from '../library/filters.js';
+import XSavedTabs from '../library/saved-tabs.vue';
 import XCover from './cover.vue';
 import layout from '../library/library.module.scss';
 import { prefer } from '@/preferences.js';
@@ -67,7 +69,6 @@ function menu(ev: PointerEvent) {
 	os.popupMenu([
 		{ type: 'switch', text: labels.previews, ref: covers },
 		...(mine.value ? [{ type: 'switch' as const, text: i18n.ts.sort, ref: controls }] : []),
-		{ type: 'link', text: i18n.ts._communityProfile.saved, icon: 'ti ti-bookmark', to: '/my/favorites' },
 	], ev.currentTarget ?? ev.target);
 }
 
@@ -125,13 +126,13 @@ definePage(() => ({
 <style lang="scss" module>
 
 h2.heading {
-	margin: 0 0 12px;
+	margin: 12px 0;
 	justify-content: flex-start;
 	flex-wrap: wrap;
 
 	button { min-height: 44px; }
 	button[aria-pressed=false] { color: var(--MI_THEME-fg); font-weight: 400; }
-	button[aria-pressed=true] { box-shadow: inset 0 -2px var(--MI_THEME-accent); }
+	button[aria-pressed=true] { font-weight: 600; }
 	button:not([aria-pressed]) { margin-inline-start: auto; }
 }
 

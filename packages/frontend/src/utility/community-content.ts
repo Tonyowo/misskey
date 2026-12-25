@@ -45,11 +45,12 @@ export function isTallImage({ width, height }: { width?: number | null; height?:
 
 // Once the last visible entry is removed, the pager has no cursor or
 // "Load more" button. Refill from the first remaining record in that case.
-export function removeActivityNote(paginator: Pick<IPaginator<{ note: { id: string } }>, 'items' | 'removeItem' | 'canFetchOlder' | 'reload'>, noteId: string) {
+export function removeActivityNote(paginator: Pick<IPaginator<{ note: { id: string } }>, 'items' | 'removeItem' | 'canFetchOlder' | 'canFetchNewer' | 'order' | 'reload'>, noteId: string) {
 	const item = paginator.items.value.find(entry => entry.note.id === noteId);
 	if (!item) return;
 	paginator.removeItem(item.id);
-	if (!paginator.items.value.length && paginator.canFetchOlder.value) void paginator.reload();
+	const more = paginator.order.value === 'oldest' ? paginator.canFetchNewer : paginator.canFetchOlder;
+	if (!paginator.items.value.length && more.value) void paginator.reload();
 }
 
 export function replyLocation(parentId: string, id: string) {

@@ -18789,6 +18789,46 @@ export interface Locale extends ILocale {
     };
     "_communityLibrary": {
         /**
+         * 作品
+         */
+        "artwork": string;
+        /**
+         * 作成したもの
+         */
+        "createdFolders": string;
+        /**
+         * 保存したもの
+         */
+        "savedFolders": string;
+        /**
+         * 追加済み
+         */
+        "inFolder": string;
+        /**
+         * フォルダーと個人の保存は別々に管理されます。
+         */
+        "folderHint": string;
+        /**
+         * 「{name}」からのみ削除しますか？個人の保存には影響しません。
+         */
+        "keepSaved": ParameterizedString<"name">;
+        /**
+         * さらに検索
+         */
+        "moreMatches": string;
+        /**
+         * 一致する項目はありません
+         */
+        "noResults": string;
+        /**
+         * 本文やユーザーを検索
+         */
+        "browse": string;
+        /**
+         * この端末に履歴を保存
+         */
+        "localViews": string;
+        /**
          * 投稿
          */
         "posts": string;

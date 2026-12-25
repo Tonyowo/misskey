@@ -15,14 +15,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.titleBlock">
 			<div :class="$style.title">{{ room.name }}</div>
 			<div :class="$style.metaLine">
-				<span>{{ i18n.ts._groupChat.owner }} {{ room.owner.name ?? room.owner.username }}</span>
+				<span v-if="room.myRole !== 'owner'">{{ i18n.ts._groupChat.owner }} {{ room.owner.name ?? room.owner.username }}</span>
 				<span>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }}</span>
 			</div>
 		</div>
 	</div>
 	<div v-if="room.description" :class="$style.description">{{ room.description }}</div>
 	<div :class="$style.badges">
-		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">{{ i18n.ts._groupChat.joined }}</div>
+		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
 		<div v-else-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
 		<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
 		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>

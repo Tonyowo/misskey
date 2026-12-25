@@ -64,3 +64,23 @@ test('an unavailable emoji leaves the original reaction intact', async () => {
 		status: 400, code: 'NO_SUCH_NOTE', id: '033d0620-5bfe-4027-965d-980b0c85a3ea',
 	});
 });
+
+test('folder membership is owner scoped and independent of bookmarks', async () => {
+	const user = await signup();
+	const other = await signup();
+	const note = await post(other, { text: '画展' });
+	const params = { noteId: note.id };
+	const clip = (await api('clips/create', { name: '画展收藏', isPublic: false }, user)).body;
+	await api('clips/create', { name: '旅行', isPublic: false }, user);
+	assert.equal((await api('clips/list', params)).status, 401);
+	assert.equal((await api('notes/favorites/create', params, user)).status, 204);
+	assert.deepEqual((await api('clips/list', params, user)).body, []);
+	const args = { ...params, clipId: clip.id };
+	assert.equal((await api('clips/add-note', args, user)).status, 204);
+	assert.deepEqual((await api('clips/list', params, other)).body, []);
+	assert.equal((await api('notes/favorites/delete', params, user)).status, 204);
+	assert.deepEqual((await api('clips/list', params, user)).body.map(c => c.id), [clip.id]);
+	assert.equal((await api('clips/remove-note', args, user)).status, 204);
+	assert.deepEqual((await api('clips/list', params, user)).body, []);
+	assert.equal((await api('clips/list', {}, user)).body.length, 2);
+});

@@ -24051,6 +24051,8 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    /** Format: misskey:id */
+                    noteId?: string;
                     /** @default 10 */
                     limit?: number;
                     /** Format: misskey:id */

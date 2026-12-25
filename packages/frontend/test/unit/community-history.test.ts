@@ -77,3 +77,12 @@ test('batch removal keeps revisits made while confirming and preserves paused hi
 	const snapshot = entries.map(entry => entry.value === 'first' ? { ...entry, time: entry.time - 1 } : entry);
 	expect(views.removeEntries(snapshot)).toEqual({ enabled: false, items: [entries[1]] });
 });
+
+test('legacy duplicate views do not displace other records or duplicate row keys', () => {
+	const views = localHistory('a', 'views');
+	window.localStorage.setItem(views.key, JSON.stringify({ enabled: false, items: [
+		...Array.from({ length: 100 }, (_, index) => ({ value: 'same', time: 101 - index })),
+		{ value: 'older', time: 1 },
+	] }));
+	expect(views.read()).toEqual({ enabled: false, items: [{ value: 'same', time: 101 }, { value: 'older', time: 1 }] });
+});

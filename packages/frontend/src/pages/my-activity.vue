@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader :class="layout.bar" :title="current.title" fallback="/my">
-			<button class="_button" :aria-label="full ? library.compact : library.full" :title="full ? library.compact : library.full" @click="full = !full">
+			<button v-if="!art" class="_button" :aria-label="full ? library.compact : library.full" :title="full ? library.compact : library.full" @click="full = !full">
 				<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 					<path v-if="full" d="M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10"/>
 					<g v-else><rect x="3" y="3" width="18" height="11" rx="2"/><path d="M4 18h16M4 22h10"/></g>
@@ -16,14 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkProfileHeader>
 	</template>
 	<div :class="layout.body">
-		<nav :class="$style.tabs" :aria-label="i18n.ts._community.manageContent">
+		<XSavedTabs v-if="tab === 'saved'" :active="art ? 'art' : 'posts'"/>
+		<nav v-else-if="tab !== 'history'" :class="$style.tabs" :aria-label="i18n.ts._community.manageContent">
 			<button v-for="item in tabs" :key="item.key" class="_button" :aria-current="tab === item.key ? 'page' : undefined" @click="switchTab(item.key)">{{ item.short }}</button>
 		</nav>
-		<div v-if="tab === 'saved'" :class="$style.tools">
-			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
-			<MkA to="/gallery#saved"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._portfolio.bookmarks }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-			<MkA to="/my/clips"><i class="ti ti-folder" aria-hidden="true"></i> {{ i18n.ts._community.collections }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		</div>
 		<div v-if="tab === 'posts'" :class="$style.tools">
 			<div :class="layout.tabs">
 				<button class="_button" :aria-pressed="!media" @click="media = false">{{ i18n.ts.all }}</button>
@@ -39,25 +35,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<template v-if="tab === 'history'">
 			<div :class="$style.options">
-				<MkSwitch :modelValue="enabled" :ariaLabel="labels.saveViews" :disabled="failed" @update:modelValue="toggle">
-					{{ labels.saveViews }}
+				<MkSwitch :modelValue="enabled" :ariaLabel="library.localViews" :disabled="failed" @update:modelValue="toggle">
+					{{ library.localViews }}
 					<template #caption>{{ labels.historyHint }}</template>
 				</MkSwitch>
 				<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
 				<div v-if="items.length || failed" :class="$style.manage">
 					<button v-if="items.length" class="_textButton" @click="manage = !manage">{{ manage ? i18n.ts.cancel : i18n.ts.manage }}</button>
 					<button v-if="manage" class="_textButton" :disabled="!selected.size" @click="removeSelected">{{ library.removeOne }} ({{ selected.size }})</button>
-					<button v-else class="_textButton" @click="clear(labels.clearHistory)">{{ library.clearViews }}</button>
+					<button v-if="manage || failed" class="_textButton" @click="clear(labels.clearHistory)">{{ library.clearViews }}</button>
 				</div>
 			</div>
 		</template>
-		<div v-if="records.length || query" :class="$style.filter">
-			<i class="ti ti-search" aria-hidden="true"></i>
-			<input v-model="query" type="search" :aria-label="library.find" :placeholder="library.find" maxlength="100"/>
+		<div v-if="tab === 'saved'" :class="$style.tools">
+			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
+			<button v-if="!art" class="_button" :title="i18n.ts.sort" @click="sort">
+				<i class="ti ti-arrows-sort" aria-hidden="true"></i> {{ favorites.order.value === 'newest' ? i18n.ts._order.newest : i18n.ts._order.oldest }}
+			</button>
 		</div>
-		<template v-if="tab === 'history'">
+		<div v-if="!art && (records.length || query)" :class="$style.filter">
+			<i class="ti ti-search" aria-hidden="true"></i>
+			<input v-model="query" type="search" :aria-label="library.browse" :placeholder="library.browse" maxlength="100"/>
+		</div>
+		<MkPagination v-if="art" key="art" :paginator="artwork">
+			<template #empty><MkResult type="empty" emptyIcon="ti-photo" :text="i18n.ts._viewFeedback.saved"/></template>
+			<template #default="{ items: works }">
+				<div :class="$style.art">
+					<MkGalleryPostPreview v-for="post in works" :key="post.id" :post="post" compact/>
+				</div>
+			</template>
+		</MkPagination>
+		<template v-else-if="tab === 'history'">
 			<MkResult v-if="!items.length && !failed && enabled" type="empty" emptyIcon="ti-history" :text="labels.noViews"/>
-			<MkResult v-else-if="items.length && !filtered.length" type="empty" emptyIcon="ti-search" :text="library.noMatch"/>
+			<MkResult v-else-if="items.length && !filtered.length && visible.length === items.length" type="empty" emptyIcon="ti-search" :text="library.noResults"/>
 			<template v-for="(entry, index) in filtered" :key="entry.id">
 				<h2 v-if="!index || differentDay(entry.time, filtered[index - 1].time)" :class="layout.heading">{{ dayLabel(entry.time) }}</h2>
 				<div :class="$style.history">
@@ -79,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</template>
-			<MkButton v-if="visible.length < items.length" :disabled="historyBusy" rounded center @click="limit += 5">{{ i18n.ts.loadMore }}</MkButton>
+			<MkButton v-if="visible.length < items.length" :disabled="historyBusy" rounded center @click="limit += 10">{{ query.trim() ? library.moreMatches : i18n.ts.loadMore }}</MkButton>
 		</template>
 		<MkPagination v-else :key="tab + likesOnly + media" :paginator="paginator" :forceDisableInfiniteScroll="!!query.trim()">
 			<template #empty>
@@ -89,7 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<template #default>
 				<div>
-					<MkResult v-if="!filtered.length" type="empty" emptyIcon="ti-search" :text="library.noMatch"/>
+					<MkResult v-if="!filtered.length && !morePages" type="empty" emptyIcon="ti-search" :text="library.noResults"/>
 					<template v-for="(entry, index) in filtered" :key="entry.id">
 						<h2 v-if="!index || differentDay(entry.time, filtered[index - 1].time)" :class="layout.heading">{{ dayLabel(entry.time) }}</h2>
 						<template v-if="entry.note">
@@ -118,11 +128,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, markRaw, onActivated, onDeactivated, onBeforeUnmount, ref, shallowReactive, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import layout from './library/library.module.scss';
+import XSavedTabs from './library/saved-tabs.vue';
 import XEntry from './library/entry.vue';
 import { dayLabel, differentDay } from './library/dates.js';
 import { matchesEntry } from './library/preview.js';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import MkPagination from '@/components/MkPagination.vue';
+import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -146,7 +158,7 @@ import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import { getNoteMenu, getNoteClipMenu } from '@/utility/get-note-menu.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ initialTab?: string }>();
+const props = defineProps<{ initialTab?: string; art?: boolean }>();
 const me = ensureSignin();
 const router = useRouter();
 const labels = i18n.ts._communitySearch;
@@ -168,12 +180,14 @@ const manage = ref(false);
 const selected = ref(new Set<string>());
 const { items, failed, enabled, toggle, remove, removeEntries, clear } = useCommunityHistory(me.id, 'views');
 const likes = computed(() => markRaw(new Paginator('users/reactions', { limit: 15, params: { userId: me.id, likesOnly: likesOnly.value } })));
-const favorites = markRaw(new Paginator('i/favorites', { limit: 15 }));
+const favorites = markRaw(new Paginator('i/favorites', { limit: 15, canFetchDetection: 'limit' }));
 const posts = computed(() => markRaw(new Paginator('users/notes', { limit: 15, params: { userId: me.id, profileView: 'posts', withRenotes: false, withFiles: media.value } })));
 const comments = markRaw(new Paginator('users/notes', { limit: 15, params: { userId: me.id, repliesOnly: true, withChannelNotes: true } }));
 const paginator = computed(() => tab.value === 'saved' ? favorites : tab.value === 'likes' ? likes.value : tab.value === 'posts' ? posts.value : comments);
 const active = ref(true);
-const limit = ref(5);
+const artwork = markRaw(new Paginator('i/gallery/posts', { limit: 12, params: { saved: true } }));
+const morePages = computed(() => paginator.value.order.value === 'oldest' ? paginator.value.canFetchNewer.value : paginator.value.canFetchOlder.value);
+const limit = ref(10);
 const visible = computed(() => active.value && tab.value === 'history' ? items.value.slice(0, limit.value) : []);
 const loaded = shallowReactive(new Map<string, entities.Note | null>());
 const loading = new Map<string, AbortController>();
@@ -188,6 +202,13 @@ const filtered = computed(() => {
 	return records.value.filter(item => item.note ? matchesEntry(item.note, query.value, tab.value === 'comments') : !loaded.has(item.id));
 });
 
+function sort() {
+	const oldest = favorites.order.value === 'newest';
+	favorites.order.value = oldest ? 'oldest' : 'newest';
+	favorites.initialDirection = oldest ? 'newer' : 'older';
+	void favorites.reload();
+}
+
 function switchTab(key: string) {
 	if (tab.value === key) return;
 	if (key === 'saved') router.replace('/my/favorites');
@@ -198,7 +219,10 @@ watch([tab, media, likesOnly], () => {
 	query.value = '';
 	manage.value = false;
 });
-watch([manage, query, items], () => selected.value.clear());
+watch([manage, query, items], () => {
+	selected.value.clear();
+	if (!items.value.length) manage.value = false;
+});
 
 async function removeSelected() {
 	const entries = visible.value.filter(item => selected.value.has(item.value));
@@ -300,10 +324,13 @@ useGlobalEvent('noteUpdated', note => {
 		stop(note.id);
 		loaded.set(note.id, canRemember(note) ? note : null);
 	}
-	if (active.value && tab.value !== 'history' && records.value.some(item => item.note?.id === note.id || item.note?.replyId === note.id)) refreshSoon();
+	if (active.value && !props.art && tab.value !== 'history' && records.value.some(item => item.note?.id === note.id || item.note?.replyId === note.id)) refreshSoon();
+});
+useGlobalEvent('galleryBookmarkChanged', () => {
+	if (active.value && props.art) void artwork.reload();
 });
 useGlobalEvent('favoriteChanged', (id, saved) => {
-	if (!active.value || tab.value !== 'saved') return;
+	if (!active.value || props.art || tab.value !== 'saved') return;
 	if (saved) refreshSoon();
 	else removeActivityNote(favorites, id);
 });
@@ -313,7 +340,7 @@ useGlobalEvent('myReactionChanged', (id, reaction) => {
 	else refreshSoon();
 });
 onActivated(() => {
-	if (!active.value && tab.value !== 'history') void paginator.value.reload();
+	if (!active.value && tab.value !== 'history') void (props.art ? artwork : paginator.value).reload();
 	active.value = true;
 });
 onDeactivated(() => {
@@ -372,12 +399,23 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 }
 .tools { margin-top: 12px; }
 .manage button { min-height: 36px; }
-.options { margin-top: 16px; display: grid; gap: 8px; }
+.art { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(145px, 46%), 1fr)); gap: 12px; margin-top: 12px; }
+.options {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	> :first-child { flex: 1; min-width: 210px; }
+}
+.tools button { min-height: 40px; }
+.manage { color: var(--MI_THEME-accent); }
+
 .filter {
 	display: flex;
 	align-items: center;
 	gap: 9px;
-	margin-top: 14px;
+	margin-top: 8px;
 	padding-inline: 14px;
 	min-height: 42px;
 	background: var(--MI_THEME-bg);

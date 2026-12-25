@@ -4977,6 +4977,16 @@ _communityDiscovery:
   entries: "みんなの作品"
 
 _communityLibrary:
+  artwork: "作品"
+  createdFolders: "作成したもの"
+  savedFolders: "保存したもの"
+  inFolder: "追加済み"
+  folderHint: "フォルダーと個人の保存は別々に管理されます。"
+  keepSaved: "「{name}」からのみ削除しますか？個人の保存には影響しません。"
+  moreMatches: "さらに検索"
+  noResults: "一致する項目はありません"
+  browse: "本文やユーザーを検索"
+  localViews: "この端末に履歴を保存"
   posts: "投稿"
   likes: "いいね"
   comments: "返信"

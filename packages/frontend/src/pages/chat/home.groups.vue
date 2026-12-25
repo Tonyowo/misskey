@@ -5,15 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
-	<div v-else-if="!focusTarget" :class="$style.groupActions">
-		<button class="_button" :aria-expanded="showDiscover" @click="toggleDiscover">
-			<i :class="showDiscover ? 'ti ti-arrow-left' : 'ti ti-users-group'" aria-hidden="true"></i>
-			{{ showDiscover ? i18n.ts._messageCenter.groupHub : i18n.ts._community.discoverGroups }}
-		</button>
-		<button class="_button" @click="createRoom"><i class="ti ti-plus" aria-hidden="true"></i>{{ i18n.ts._community.newGroup }}</button>
-		<button class="_button" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i>{{ i18n.ts._community.joinLink }}</button>
+	<div v-if="!focusTarget" :class="$style.groupActions">
+		<button class="_button" :aria-label="labels.backToChats" :title="labels.backToChats" @click="emit('back')"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+		<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
+		<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
+		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-plus" aria-hidden="true"></i></button>
+		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
 	</div>
+	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 
 	<div v-if="fetchError && !showDiscover" class="_gaps_s">
 		<MkInfo warn>{{ i18n.ts._community.groupError }}</MkInfo>
@@ -23,7 +22,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<section v-if="showDiscover" class="_gaps_s">
-		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.discoverGroups }}</h2>
 		<div :class="$style.discoverControls">
 			<MkInput
 				v-model="discoverQuery"
@@ -61,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</section>
 
-	<div v-if="!focusTarget && (tasks.length || (summaryFailed && approvalRooms.length))" :class="$style.filters">
+	<div v-if="!focusTarget && !showDiscover && (tasks.length || (summaryFailed && approvalRooms.length))" :class="$style.filters">
 		<button v-for="item in tasks" :key="item.target" type="button" class="_button" :class="$style.filterChip" @click="emit('focus', item.target)">
 			{{ item.label }}<template v-if="!summaryFailed"> · {{ item.count }}</template>
 		</button>
@@ -152,9 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 
 	<section v-if="!focusTarget && !showDiscover" class="_gaps_s">
-		<h2 :class="$style.sectionTitle">{{ labels.groupName }}</h2>
-
-		<div :class="$style.filters">
+		<div v-if="allRooms.length > 1 || hasMore || roomFilter !== 'all'" :class="$style.filters">
 			<button
 				v-for="item in filterItems"
 				:key="item.value"
@@ -212,17 +208,18 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const $i = ensureSignin();
 const canManageGroups = computed(() => $i.policies.chatAvailability === 'available');
 
-type GroupFilter = 'all' | 'owned' | 'managed' | 'joined';
+type GroupFilter = 'all' | 'managed' | 'joined';
 const labels = i18n.ts._messageCenter;
 
 const router = useRouter();
 
 const props = defineProps<{
+	discover?: boolean;
 	focusTarget: ChatHomeFocusTarget | null;
 	summaryFailed: boolean;
 	tasks: { target: ChatHomeFocusTarget; label: string; count: number }[];
 }>();
-const emit = defineEmits<{ focus: [target: ChatHomeFocusTarget] }>();
+const emit = defineEmits<{ focus: [target: ChatHomeFocusTarget | null]; back: [] }>();
 
 const fetching = ref(true);
 const fetchError = ref(false);
@@ -232,7 +229,7 @@ let moreOwned = false;
 let moreJoined = false;
 const busy = ref(new Set<string>());
 const roomFilter = ref<GroupFilter>('all');
-const showDiscover = ref(false);
+const showDiscover = computed(() => !!props.discover && canManageGroups.value && !props.focusTarget);
 const ownedRooms = ref<Misskey.entities.ChatRoom[]>([]);
 const joiningMemberships = ref<Misskey.entities.ChatRoomMembership[]>([]);
 const invitations = ref<Misskey.entities.ChatRoomInvitation[]>([]);
@@ -255,9 +252,7 @@ const approvalLoadingRoomIds = ref<string[]>([]);
 const filterItems: { value: GroupFilter; label: string }[] = [{
 	value: 'all',
 	label: i18n.ts._groupChat.all,
-}, {
-	value: 'owned',
-	label: i18n.ts._groupChat.created,
+
 }, {
 	value: 'managed',
 	label: i18n.ts._groupChat.managed,
@@ -295,14 +290,10 @@ const allRooms = computed(() => {
 
 const filteredRooms = computed(() => {
 	switch (roomFilter.value) {
-		case 'owned':
-			return ownedRooms.value;
 		case 'managed':
 			return allRooms.value.filter(room => room.myRole === 'owner' || room.myRole === 'admin');
 		case 'joined':
-			return joiningMemberships.value
-				.map(membership => membership.room)
-				.filter((room): room is Misskey.entities.ChatRoom => room != null);
+			return allRooms.value.filter(room => room.myRole !== 'owner' && room.myRole !== 'admin');
 		case 'all':
 		default:
 			return allRooms.value;
@@ -445,12 +436,9 @@ async function createRoom() {
 	});
 }
 
-async function toggleDiscover() {
-	showDiscover.value = !showDiscover.value;
-	if (showDiscover.value) {
-		await fetchDiscoverRooms();
-	}
-}
+watch(showDiscover, visible => {
+	if (visible && active) void refreshDiscover();
+});
 
 async function refreshDiscover() {
 	discoverUntilId.value = null;
@@ -672,24 +660,22 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 
 <style lang="scss" module>
 .groupActions {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 6px;
+	display: flex;
+	align-items: center;
+	border-bottom: 1px solid var(--MI_THEME-divider);
 
 	button {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 5px;
-		min-height: 66px;
-		padding: 6px;
-		border-radius: 12px;
-		background: var(--MI_THEME-bg);
-		font-size: .9em;
+		min-width: 44px;
+		min-height: 48px;
 		overflow-wrap: anywhere;
-		i { font-size: 20px; color: var(--MI_THEME-accent); }
-		&:hover, &[aria-expanded=true] { background: var(--MI_THEME-accentedBg); }
+		i { font-size: 19px; }
+		&:hover { color: var(--MI_THEME-accent); }
+		&[aria-pressed] { flex: 1; }
+		&[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			font-weight: 600;
+			box-shadow: inset 0 -2px var(--MI_THEME-accent);
+		}
 	}
 }
 

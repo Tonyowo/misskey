@@ -8,6 +8,7 @@ export function isChatDetail(path: string) {
 }
 
 export function fromConversationList(from: string, to: string) {
+	if (/^\/explore\/?(?:\?[^#]*)?#groups$/.test(from)) return /^\/chat\/room\/[^/]+\/?$/.test(to.split(/[?#]/, 1)[0]);
 	return /^\/(?:my\/messages|chat)\/?(?:[?#]|$)/.test(from) && isChatDetail(to.split(/[?#]/, 1)[0]);
 }
 

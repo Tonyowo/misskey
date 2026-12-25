@@ -40,6 +40,8 @@ describe('chat home route helpers', () => {
 
 	test('parses only known focus values', () => {
 		expect(parseChatHomeFocus('approvals')).toBe('approvals');
+		expect(parseChatHomeFocus('discover')).toBe('discover');
+		expect(buildChatHomeQuery({ tab: 'groups', filter: 'group', q: '', focus: 'discover' })).toEqual({ tab: 'groups', filter: 'group', focus: 'discover' });
 		expect(parseChatHomeFocus('unknown')).toBeNull();
 	});
 

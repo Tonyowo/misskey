@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="inbox" :class="$style.summary">
 			<div :class="$style.line">
 				<b class="_nowrap">
-					<template v-if="item.message.toRoom">{{ item.message.toRoom.name }}</template>
+					<template v-if="item.message.toRoom"><i class="ti ti-users-group" :class="$style.groupMark" role="img" :aria-label="i18n.ts._community.groupChat"></i> {{ item.message.toRoom.name }}</template>
 					<template v-else-if="item.other">
 						<MkUserName :user="item.other"/>
 						<small v-if="query?.trim()"> <MkAcct :user="item.other"/></small>
@@ -435,6 +435,12 @@ watch(() => props.filter, () => {
 </script>
 
 <style lang="scss" module>
+.groupMark {
+	color: var(--MI_THEME-accent);
+	font-size: .95em;
+	margin-inline-end: 2px;
+}
+
 .message {
 	position: relative;
 	display: flex;

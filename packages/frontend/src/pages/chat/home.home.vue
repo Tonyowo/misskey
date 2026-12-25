@@ -10,10 +10,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}
 		</MkInfo>
 
-		<label :class="$style.search">
-			<i class="ti ti-search" aria-hidden="true"></i>
-			<input v-model="searchQuery" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
-		</label>
+		<div :class="$style.toolbar">
+			<label :class="$style.search">
+				<i class="ti ti-search" aria-hidden="true"></i>
+				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
+			</label>
+			<slot v-if="!searchMode" name="tools"/>
+			<button v-else class="_textButton" @click="clearSearch">{{ i18n.ts.cancel }}</button>
+		</div>
 	</section>
 
 	<div v-if="!searchMode" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
@@ -35,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkChatHistories
 		inbox
 		:query="searchQuery"
-		:filter="currentFilter"
+		:filter="searchMode ? 'all' : currentFilter"
 		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : undefined"
 		@matches="hasConversations = $event"
 		@emptyAction="currentFilter = 'all'"
@@ -49,10 +53,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="searching">
 				<MkLoading/>
 			</div>
-			<MkResult v-else-if="searchFailed" type="error">
-				<MkButton rounded @click="triggerImmediateSearch">{{ i18n.ts.retry }}</MkButton>
-			</MkResult>
 			<template v-else>
+				<MkInfo v-if="searchFailed" warn>
+					{{ i18n.ts._communityContent.syncFailed }} <button class="_textButton" @click="triggerImmediateSearch">{{ i18n.ts.retry }}</button>
+				</MkInfo>
 				<section v-if="searchResults.length > 0" class="_gaps_s">
 					<div :class="$style.searchSectionHeader">
 						<span>{{ i18n.ts._chat.messages }}</span>
@@ -75,14 +79,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</section>
 
-				<MkResult v-if="searchResults.length === 0 && groupSearchResults.length === 0" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty">
+				<MkResult v-if="!searchFailed && !hasConversations && searchResults.length === 0 && groupSearchResults.length === 0" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty">
 					<MkButton rounded :class="$style.retry" @click="clearSearch">{{ i18n.ts._viewFeedback.clear }}</MkButton>
 				</MkResult>
 			</template>
 		</div>
 	</MkFoldableSection>
-
-	<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 </div>
 </template>
 
@@ -175,34 +177,35 @@ async function runSearch(rawQuery = searchQuery.value) {
 	searching.value = true;
 
 	try {
-		const [messages, discoverRooms, ownedRooms, joiningRooms] = await Promise.all([
+		const [messages, discoverRooms, ownedRooms, joiningRooms] = await Promise.allSettled([
 			misskeyApi('chat/messages/search', {
 				query,
 				limit: 20,
 			}),
-			misskeyApi<Misskey.entities.ChatRoom[]>('chat/rooms/discover' as never, {
+			misskeyApi('chat/rooms/discover', {
 				query,
 				limit: 12,
-			} as never),
+			}),
 			misskeyApi('chat/rooms/owned', { limit: 50 }),
 			misskeyApi('chat/rooms/joining', { limit: 50 }),
 		]);
 
 		if (serial !== searchSerial) return;
 
+		searchFailed.value = [messages, discoverRooms, ownedRooms, joiningRooms].some(result => result.status === 'rejected');
 		const roomMap = new Map<string, Misskey.entities.ChatRoom>();
-		for (const ownedRoom of ownedRooms.filter(item => roomMatchesQuery(item, query))) {
+		for (const ownedRoom of (ownedRooms.status === 'fulfilled' ? ownedRooms.value : []).filter(item => roomMatchesQuery(item, query))) {
 			roomMap.set(ownedRoom.id, ownedRoom);
 		}
-		for (const membership of joiningRooms) {
+		for (const membership of joiningRooms.status === 'fulfilled' ? joiningRooms.value : []) {
 			if (membership.room == null || !roomMatchesQuery(membership.room, query)) continue;
 			roomMap.set(membership.room.id, membership.room);
 		}
-		for (const room of discoverRooms) {
-			roomMap.set(room.id, room);
+		for (const room of discoverRooms.status === 'fulfilled' ? discoverRooms.value : []) {
+			if (!roomMap.has(room.id)) roomMap.set(room.id, room);
 		}
 
-		searchResults.value = messages;
+		searchResults.value = messages.status === 'fulfilled' ? messages.value : [];
 		groupSearchResults.value = [...roomMap.values()].toSorted((a, b) => {
 			const aPriority = a.isJoined ? 0 : a.invitationExists ? 1 : 2;
 			const bPriority = b.isJoined ? 0 : b.invitationExists ? 1 : 2;
@@ -306,7 +309,16 @@ watch(searchQuery, (value) => {
 
 .retry { margin: 0 auto; min-height: 44px; }
 
+.toolbar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	button { min-height: 44px; }
+}
 .search {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: 8px;

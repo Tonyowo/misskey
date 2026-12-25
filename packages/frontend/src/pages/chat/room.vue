@@ -11,12 +11,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!split || tab !== 'chat'" type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<template v-if="tab === 'chat'">
 				<MkA v-if="user" :class="$style.identity" :to="userProfilePath" :title="userChatScopeLabel ?? i18n.ts._messageCenter.viewProfile">
-					<MkAvatar v-if="split" :class="$style.portrait" :user="user" :preview="false"/>
+					<MkAvatar :class="$style.portrait" :user="user" :preview="false"/>
 					<b class="_nowrap"><MkUserName :user="user"/></b>
 					<MkAcct class="_nowrap" :user="user"/>
 				</MkA>
-				<button v-else-if="room" class="_button" :class="$style.identity" @click="tab = 'details'">
-					<img v-if="split && room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
+				<button v-else-if="room" class="_button" :class="$style.identity" :title="i18n.ts._messageCenter.details" @click="tab = 'details'">
+					<img v-if="room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
 					<b class="_nowrap">{{ room.name }}</b>
 					<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
 					<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</span>
@@ -151,7 +151,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<section v-else-if="tab === 'details' && room" :class="$style.details">
-					<img v-if="room.avatarUrl" :class="$style.cover" :src="room.avatarUrl" alt="">
 					<div :class="$style.summary">
 						<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="">
 						<div>
@@ -159,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</div>
 						</div>
 					</div>
-					<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="roomRoleLabel"> · {{ i18n.ts.you }} · {{ roomRoleLabel }}</span></p>
+					<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="room.myRole === 'admin'"> · {{ i18n.ts.you }} · {{ i18n.ts._groupChat.admin }}</span></p>
 					<p v-if="room.description">{{ room.description }}</p>
 					<template v-if="room.isJoined && room.announcement">
 						<b>{{ i18n.ts._messageCenter.bulletin }}</b>
@@ -173,10 +172,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._roomDaily.quiet }}<span :class="$style.switch"></span>
 					</button>
 					<small v-if="canMute">{{ i18n.ts._roomDaily.muteHint }}</small>
-					<button v-if="room.canManageJoinRequests" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
+					<button v-if="room.canManageJoinRequests && room.pendingRequestCount" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
 						<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount || '' }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</button>
-					<button v-for="item in headerTabs.filter(t => t.key !== 'chat' && t.key !== 'details')" :key="item.key" class="_button" @click="tab = item.key">
+					<button v-for="item in headerTabs.filter(t => t.key === 'info' || t.key === 'members')" :key="item.key" class="_button" @click="tab = item.key">
 						<i :class="item.icon" aria-hidden="true"></i>{{ item.title }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</button>
 				</section>
@@ -336,13 +335,6 @@ const speakMuteNotice = computed(() => {
 	}
 
 	return parts.join(' ');
-});
-const roomRoleLabel = computed(() => {
-	switch (room.value?.myRole) {
-		case 'owner': return i18n.ts._groupChat.owner;
-		case 'admin': return i18n.ts._groupChat.admin;
-		default: return null;
-	}
 });
 const userChatScopeLabel = computed(() => {
 	if (canUseChatForm.value || !user.value?.canChat || user.value.host != null || user.value.isBlocked || user.value.isBlocking) return null;
@@ -1143,13 +1135,14 @@ onMounted(() => {
 });
 
 function back() {
-	if (tab.value !== 'chat') tab.value = 'chat';
+	if (tab.value === 'members' || tab.value === 'info') tab.value = 'details';
+	else if (tab.value !== 'chat') tab.value = 'chat';
 	else if (router === mainRouter && window.history.state?.fromConversationList) window.history.back();
 	else router.replace('/my/messages');
 }
 
 function showMenu(ev: MouseEvent) {
-	const menuItems: MenuItem[] = headerTabs.value.filter(item => item.key !== 'chat' && item.key !== 'search').map(item => ({
+	const menuItems: MenuItem[] = headerTabs.value.filter(item => item.key === 'details').map(item => ({
 		text: item.title, icon: item.icon, action: () => { tab.value = item.key; },
 	}));
 
@@ -1255,11 +1248,12 @@ const headerTabs = computed(() => room.value ? [{
 	key: 'search',
 	title: i18n.ts.search,
 	icon: 'ti ti-search',
-}] : []), {
+}] : []), ...(room.value.isJoined && $i.policies.chatAvailability === 'available' &&
+	(room.value.ownerId === $i.id || room.value.myRole === 'admin' || room.value.canInvite || room.value.canManageAnnouncement) ? [{
 	key: 'info',
 	title: i18n.ts.settings,
-	icon: 'ti ti-info-circle',
-}] : [{
+	icon: 'ti ti-settings',
+}] : [])] : [{
 	key: 'chat',
 	title: i18n.ts._communityContent.chat,
 	icon: 'ti ti-messages',
@@ -1403,7 +1397,7 @@ definePage(computed(() => {
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	b { font-size: 1.12rem; color: var(--MI_THEME-fg); }
 	> span:last-child {
-		flex: none;
+		flex: 0 1 auto;
 		max-width: 45%;
 		white-space: nowrap;
 	}
@@ -1446,7 +1440,6 @@ definePage(computed(() => {
 	background: var(--MI_THEME-panel);
 	padding: 0 18px 16px;
 	overflow-wrap: anywhere;
-	.cover { width: calc(100% + 36px); height: 130px; margin-inline: -18px; object-fit: cover; }
 	p { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); white-space: pre-wrap; line-height: 1.7; }
 	> button {
 		display: flex;
@@ -1492,7 +1485,7 @@ definePage(computed(() => {
 	align-items: center;
 	gap: 12px;
 	padding-top: 14px;
-	img { position: relative; width: 64px; height: 64px; margin-top: -28px; object-fit: cover; border-radius: 16px; border: 4px solid var(--MI_THEME-panel); }
+	img { position: relative; width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 16px; border: 4px solid var(--MI_THEME-panel); }
 	b { font-size: 1.16rem; }
 }
 
