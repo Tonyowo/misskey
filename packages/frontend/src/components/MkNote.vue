@@ -124,6 +124,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							{{ collapsed ? i18n.ts._communityContent.expandText : i18n.ts._kuping.collapseDetails }}
 						</button>
 					</div>
+					<div v-if="editorialTopics.length && (!hasCw || showContent)" :class="$style.editorialTopics">
+						<Mfm :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
+					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0" data-note-click-ignore :class="$style.media">
 						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
@@ -140,9 +143,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.poll"
 					/>
 					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
-						<template v-for="{ link, path } in previews" :key="link">
+						<template v-for="{ link, path, caption, leadImage } in previews" :key="link">
 							<MkWorkCard v-if="path && !visitorPreview" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
-							<MkUrlPreview v-else-if="!path" :url="link" compact :class="$style.urlPreview" @available="previewReady(link, $event)"/>
+							<MkUrlPreview v-else-if="!path" :url="link" :caption="caption" :leadImage="leadImage" compact :class="$style.urlPreview" @available="previewReady(link, $event)"/>
 						</template>
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote" data-note-click-ignore><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
@@ -394,7 +397,7 @@ const {
 	renoteCollapsed,
 	displayText,
 	parsed,
-	previews, previewReady,
+	previews, previewReady, editorialTopics,
 	isLong: longCandidate,
 	showTicker,
 	canRenote,
@@ -700,6 +703,14 @@ const keymap = {
 
 <style lang="scss" module>
 @use './note-actions.scss' as actions;
+
+.editorialTopics {
+	margin-top: 8px;
+	font-size: .94em;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
 .root {
 	position: relative;
 	font-size: 1.05em;

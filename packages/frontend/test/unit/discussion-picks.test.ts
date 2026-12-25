@@ -69,3 +69,14 @@ test('combines charts with original discussion without losing the author or repe
 	expect(recommendationFeed([a, ...pool.slice(2)], [b, a], { ...options, reduced: new Set(['game']) }).map(n => n.id)).toEqual(['0', '3']);
 	expect(recommendationFeed([a, ...pool.slice(2)], [b, a], { ...options, viewed: new Set(['3']) }).map(n => n.id)).toEqual(['0', '3']);
 });
+
+test('adds unseen subscriptions without displacing the first discussion or repeating its source', () => {
+	const options = { interests: ['film'], hidden: ['anime'], reduced: new Set(['game']), viewed: new Set(['read']) };
+	const chart = { ...pool[0], text: 'https://example.org/story' };
+	const extra = ['read', 'new', 'another', 'third', 'fourth'].map(id => ({ ...pool[0], userId: id, id }));
+	const result = recommendationFeed([chart], [pool[1]], options, [
+		{ ...chart, id: 'same', text: chart.text + '?utm_source=press' },
+		{ ...pool[3], tags: ['game_ep12'] }, pool[2], ...extra,
+	]);
+	expect(result.map(post => post.id)).toEqual(['0', '1', 'new', 'another', 'third']);
+});

@@ -4,11 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="pick" class="_panel" :class="$style.panel">
-	<MkA :to="'/notes/' + pick.id" :class="$style.link">
+<div v-if="picks.length" class="_panel" :class="$style.panel">
+	<MkA v-for="pick in picks" :key="pick.id" :to="'/notes/' + pick.id" :class="$style.link">
 		<MkAvatar :user="pick.user" linkDisabled :class="$style.avatar"/>
 		<div>
-			<strong>{{ i18n.ts._communityLayout.discussions }}</strong>
+			<strong v-if="pick === picks[0]">{{ i18n.ts._communityLayout.discussions }}</strong>
 			<div class="_nowrap">{{ pick.user.name || pick.user.username }} · {{ getNoteSummary(pick).replace(/\s+/gu, ' ') }}</div>
 		</div>
 	</MkA>
@@ -22,6 +22,8 @@ import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
 import { canRemember } from '@/utility/community-history.js';
+import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
@@ -31,7 +33,7 @@ import { $i } from '@/i.js';
 
 const props = defineProps<{ notes: entities.Note[] }>();
 const key = 'wowcool:plaza-discussion:' + $i?.id;
-const candidate = shallowRef<entities.Note>();
+const candidates = shallowRef<entities.Note[]>([]);
 const controller = new AbortController();
 const prefs = discussionPreferences();
 
@@ -44,42 +46,52 @@ function dismissed() {
 }
 
 function dismiss() {
-	candidate.value = undefined;
+	candidates.value = [];
 	try {
 		sessionStorage.setItem(key, '1');
 	} catch { /* Storage can be disabled. */ }
 }
 
-const pick = computed(() => {
-	const post = candidate.value;
-	if (!post || authorFilter.excludes(post.userId)) return;
-	return selectDiscussions([post], props.notes, prefs)[0];
+const picks = computed(() => {
+	if (!candidates.value.length) return [];
+	return selectDiscussions(candidates.value.filter(post => !authorFilter.excludes(post.userId)), props.notes, prefs);
 });
 
 if ($i && !dismissed()) {
 	misskeyApi('notes/featured', { discussions: true, personalize: prefs.personalize, limit: 8 }, undefined, controller.signal).then(rows => {
-		const eligible = rows.filter(n => canRemember(n) && !n.user.host && !n.renoteId && !n.replyId && !n.channelId &&
+		const recent = prefs.personalize ? recentDiscovery() : new Set<string>();
+		const skips = recommendationFeedback($i?.id ?? 'guest').items.value;
+		candidates.value = rows.filter(n => !recent.has(n.id) && !skips.some(item => item.post === n.id || (item.tag && n.tags?.includes(item.tag))) &&
+			canRemember(n) && !n.user.host && !n.renoteId && !n.replyId && !n.channelId &&
 			n.user.verification?.kind !== 'official' && !n.tags?.some(tag => parseEpisode(tag)) && !authorFilter.excludes(n.userId));
-		candidate.value = selectDiscussions(eligible, props.notes, prefs)[0];
 	}).catch(() => { /* Keep the timeline usable offline. */ });
 }
 onUnmounted(() => controller.abort());
-useGlobalEvent('noteDeleted', id => { if (candidate.value?.id === id) candidate.value = undefined; });
-useGlobalEvent('noteUpdated', note => { if (candidate.value?.id === note.id) candidate.value = undefined; });
-useGlobalEvent('authorExcluded', id => { if (candidate.value?.userId === id) candidate.value = undefined; });
+
+function removePost(id: string) {
+	candidates.value = candidates.value.filter(post => post.id !== id);
+}
+
+useGlobalEvent('noteDeleted', removePost);
+useGlobalEvent('noteUpdated', note => removePost(note.id));
+useGlobalEvent('authorExcluded', id => {
+	candidates.value = candidates.value.filter(post => post.userId !== id);
+});
 </script>
 
 <style lang="scss" module>
 .panel {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 40px;
 	align-items: center;
 	padding: 12px 10px 12px 18px;
 	gap: 8px;
-	button { width: 40px; height: 40px; }
+	button { grid-area: 1 / 2; width: 40px; height: 40px; }
 }
 
 .link {
-	flex: 1;
+	grid-column: 1;
+	min-height: 44px;
 	min-width: 0;
 	display: grid;
 	grid-template-columns: 36px minmax(0, 1fr);
@@ -87,6 +99,7 @@ useGlobalEvent('authorExcluded', id => { if (candidate.value?.userId === id) can
 	gap: 12px;
 	font-size: .93em;
 	line-height: 1.65;
+	> div { min-width: 0; }
 	strong { color: var(--MI_THEME-accent); }
 }
 

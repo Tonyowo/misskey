@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<template v-else-if="tab === 'hot' || tab === 'topics'" #header>
-		<MkPageHeader v-if="headerTabs.length" v-model:tab="tab" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome" :actions="headerActions"/>
+		<MkPageHeader v-if="headerTabs.length" v-model:tab="tab" reserveActions :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome" :actions="headerActions"/>
 		<div v-if="tab !== 'hot' || !headerTabs.length" :class="[$style.navigation, { [$style.secondary]: headerTabs.length }]">
 			<strong v-if="tab === 'hot'" :class="$style.pickTitle">
 				<i class="ti ti-sparkles" aria-hidden="true"></i>{{ i18n.ts._community.recommended }}

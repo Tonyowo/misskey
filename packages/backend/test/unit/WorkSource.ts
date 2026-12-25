@@ -4,16 +4,60 @@
  */
 
 import { describe, expect, test } from 'vitest';
+import { alreadyKnown, approvedNewsDetail, newsNameKeys, newsTitle, uniqueNewsHit } from '@/misc/editorial-discovery.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { classifySeason, discoveryFeed, feedCandidates, matchesWorkTerm, readWork, trendingShows, trendingSeasons } from '@/misc/work-source.js';
+import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, reviewedGame, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
 	const movie = {
 		type: 'Movie', title: '千と千尋の神隠し', display_title: '千与千寻', year: '2001',
 		uuid: '5pbd4BxJ5TYmRhqDaWMYoD', rating: 9, cover_image_url: 'https://example.org/image',
 	};
+
+	test('holds mixed subjects, split chapters and seasons for review', () => {
+		for (const text of ['《巨人》第三季', '《巨人》完结篇', '《巨人》2', '《巨人 S2》', '《巨人》Part 2', '《巨人》与《新作》', '《巨人 无限城篇》', '《巨人》前編', '《巨人》最終季', '《巨人》终章', '《巨人》无限城篇', '《巨人》下半']) {
+			expect(newsTitle('anime', text)).toBeNull();
+		}
+		expect(alreadyKnown(new Set(newsNameKeys('巨人 第二季')), { title: '巨人' })).toBe(true);
+		expect(newsTitle('game', '《星海》登陆 PS5')).toEqual({ title: '星海', category: 'game' });
+		expect(alreadyKnown(new Set(['星海']), { title: 'Stellar', aliases: '星海' })).toBe(true);
+	});
+
+	test('requires a single exact source and complete consistent detail', () => {
+		const title = newsTitle('movie', '电影《千与千寻》重映')!;
+		const detail = { ...movie, cover_image_url: 'https://neodb.social/image', release_date: '2001-07-20', description: '简介'.repeat(32) };
+		const hit = uniqueNewsHit('neodb', title, { data: [detail, detail] })!;
+		expect(uniqueNewsHit('neodb', title, { data: [movie, { ...movie, uuid: 'a'.repeat(22) }] })).toBeNull();
+		expect(approvedNewsDetail(title, hit, hit, detail)).toBe(true);
+		for (const change of [{ year: 2020 }, { description: '暂无简介' }, { releaseDate: '' }, { cover: '' }, { sourceUrl: 'other' }, { aliases: '剧场版' }]) {
+			expect(approvedNewsDetail(title, hit, { ...hit, ...change }, detail)).toBe(false);
+		}
+	});
+
+	test('uses a unique localized alternate for films and games only', () => {
+		const entry = { ...movie, title: '燕云十六声', display_title: '燕云十六声', type: 'Game',
+			localized_title: [{ lang: 'zh-cn', text: '燕云十六声' }, { lang: 'en', text: 'Where Winds Meet' }] };
+		expect(readWork('neodb', entry)?.aliases).toBe('Where Winds Meet');
+		expect(readWork('neodb', { ...entry, title: '游戏2', display_title: '游戏2' })?.aliases).toBe('');
+		expect(readWork('neodb', { ...entry, title: '作品 前篇', display_title: '作品 前篇' })?.aliases).toBe('');
+		expect(readWork('neodb', { ...entry, type: 'TVSeason' })?.aliases).toBe('');
+		expect(readWork('neodb', { ...entry, type: 'Movie', title: '原名' })?.aliases).toBe('原名');
+		expect(readWork('neodb', { ...entry, localized_title: [...entry.localized_title, { lang: 'en', text: 'Ambiguous' }] })?.aliases).toBe('');
+		expect(readWork('neodb', { ...entry, localized_title: [null, { lang: 'en', text: 'x'.repeat(121) }] })?.aliases).toBe('');
+	});
+
+	test('rotates reviewed games and rejects changed or incomplete detail', () => {
+		const [sourceUrl, title] = [...editorialGames][0];
+		expect(gameSuggestions(1)[0]).not.toBe(gameSuggestions(4)[0]);
+		const item = readWork('neodb', { ...movie, type: 'Game', display_title: title, uuid: sourceUrl.split('/').pop(),
+			cover_image_url: 'https://neodb.social/cover.jpg', release_date: '2001-01-01', description: 'A'.repeat(50) })!;
+		expect(reviewedGame(item)).toBe(true);
+		for (const change of [{ title: title + ' 2' }, { category: 'tv' }, { cover: '' }, { releaseDate: '' }, { description: '游戏' }]) {
+			expect(reviewedGame({ ...item, ...change })).toBe(false);
+		}
+	});
 
 	test('collects category credits without importing ratings or unbounded lists', () => {
 		expect(readWork('neodb', { ...movie, area: ['JP'], duration: 125, director: ['宫崎骏'] })?.mediaInfo).toBe('地区：JP · 时长：125 · 导演：宫崎骏');

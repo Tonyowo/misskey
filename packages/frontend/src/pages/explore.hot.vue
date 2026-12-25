@@ -26,11 +26,11 @@ import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { recommendationFeed } from '@/utility/discussion-picks.js';
-import { viewedPosts } from '@/utility/community-history.js';
+import { canRemember, viewedPosts } from '@/utility/community-history.js';
 import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { authorFilter } from '@/utility/author-filter.js';
-import { topicNames } from '@/utility/community-topics.js';
+import { topicNames, topicQuery } from '@/utility/community-topics.js';
 import { pickMenu, recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
@@ -82,6 +82,34 @@ let updated = 0;
 let lastPreferences = '';
 let request: AbortController | undefined;
 
+async function loadSubscriptions(hidden: string[], signal: AbortSignal) {
+	const registry = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope: ['client', 'community', 'topics'] }, undefined, signal);
+	const topics = topicNames(Object.values(registry)).filter(t => !hidden.includes(t)).slice(0, 100);
+	const matches: entities.Note[] = [];
+	if (topics.length && !signal.aborted) {
+		const controller = new AbortController();
+		const stop = () => controller.abort();
+		const timer = window.setTimeout(stop, 1500);
+		signal.addEventListener('abort', stop, { once: true });
+		try {
+			const rows = await misskeyApi('notes/search-by-tag', {
+				query: topicQuery(topics), discovery: true, limit: 20,
+			}, undefined, controller.signal);
+			const since = Date.now() - 7 * 86400000;
+			for (const row of rows) {
+				if (Date.parse(row.createdAt) >= since && canRemember(row) && !row.renoteId && !row.replyId &&
+					!row.channelId && !row.tags?.some(tag => /_ep[1-9][0-9]{0,3}$/u.test(tag))) matches.push(row);
+			}
+		} catch {
+			// Keep the regular chart and topic affinity if the supplement fails.
+		} finally {
+			window.clearTimeout(timer);
+			signal.removeEventListener('abort', stop);
+		}
+	}
+	return { topics, matches };
+}
+
 async function load() {
 	request?.abort();
 	const controller = new AbortController();
@@ -94,13 +122,13 @@ async function load() {
 	const prefs = discussionPreferences();
 	const { personalize, hidden } = prefs;
 	try {
-		const [discussion, chart, registry] = await Promise.allSettled([
+		const [discussion, chart, subscriptions] = await Promise.allSettled([
 			misskeyApi('notes/featured', { discussions: true, personalize, limit: 24 }, undefined, signal),
 			misskeyApi('notes/featured', { period: 'week', limit: 50 }, undefined, signal),
-			personalize ? misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope: ['client', 'community', 'topics'] }, undefined, signal) : {},
+			personalize && $i ? loadSubscriptions(hidden, signal) : { topics: [], matches: [] },
 		]);
 		if (request !== controller) return;
-		const topics = registry.status === 'fulfilled' ? topicNames(Object.values(registry.value)).filter(t => !hidden.includes(t)) : [];
+		const { topics, matches } = subscriptions.status === 'fulfilled' ? subscriptions.value : { topics: [], matches: [] };
 		const viewed = personalize ? viewedPosts($i?.id) : new Set<string>();
 		if (personalize) for (const id of recentDiscovery()) viewed.add(id);
 		feedback.refresh();
@@ -111,6 +139,7 @@ async function load() {
 			chart.status === 'fulfilled' ? chart.value.filter(eligible) : [],
 			discussion.status === 'fulfilled' ? discussion.value.filter(eligible) : [],
 			{ interests: topics, hidden, viewed, reduced },
+			matches.filter(eligible),
 		);
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
 			error.value = true;

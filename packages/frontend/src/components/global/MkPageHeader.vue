@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="show" ref="el" :class="[$style.root, { [$style.panel]: communityPanel, [$style.home]: communityHome && hasTabs }]">
-	<div :class="[$style.upper, { [$style.slim]: narrow, [$style.thin]: thin_ }]">
+	<div :class="[$style.upper, { [$style.reserveActions]: reserveActions, [$style.slim]: narrow, [$style.thin]: thin_ }]">
 		<button v-if="communityPanel" type="button" class="_button" :class="$style.button" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 		<span v-else-if="!thin_ && mobileLayout && communityHome && props.displayMyAvatar && $i" :class="$style.button">
 			<MkAvatar :class="$style.avatar" :user="$i" :link="false" :preview="false"/>
@@ -53,6 +53,7 @@ export type PageHeaderProps = {
 	overridePageMetadata?: PageMetadata;
 	tabs?: Tab[];
 	tab?: string;
+	reserveActions?: boolean;
 	actions?: PageHeaderItem[] | null;
 	thin?: boolean;
 	hideTitle?: boolean;
@@ -361,9 +362,18 @@ onUnmounted(() => {
 		display: grid;
 		grid-template-columns: var(--height) minmax(0, 1fr) var(--height);
 
-		&:has(> .buttons > .button:nth-child(2)) {
+		&:not(.reserveActions):has(> .buttons > .button:nth-child(2)) {
 			grid-template-columns: var(--height) minmax(0, 1fr) 88px;
 			> .buttons > .button { width: 44px; }
+		}
+
+		// Discovery has two actions on recommendations and one on the other tabs.
+		&.reserveActions {
+			grid-template-columns: 88px minmax(0, 1fr) 88px;
+			> .buttons {
+				justify-content: flex-end;
+				> .button { width: 44px; }
+			}
 		}
 	}
 

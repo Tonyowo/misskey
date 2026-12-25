@@ -9,7 +9,7 @@ import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import { extractUrlFromMfm, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { editorialSources, editorialFooter, extractUrlFromMfm, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 
 describe('standalone note links', () => {
@@ -41,6 +41,28 @@ describe('standalone note links', () => {
 		assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
 	});
 
+	test('moves captions to their own loaded cards and keeps the topic row outside folded text', () => {
+		const other = 'https://example.org/b';
+		const text = '正文\n开发者专访：' + link + '\n上线公告：' + other + '\n\n#游戏资讯 #游戏';
+		const nodes = mfm.parse(text);
+		const captions = editorialSources(nodes);
+		assert.equal(captions.get(link), '开发者专访');
+		assert.equal(captions.get(other), '上线公告');
+		const split = (urls: string[]) => editorialFooter(withoutPreviewLines(nodes, new Set(urls), captions));
+		assert.equal(mfm.toString(split([link]).body), '正文\n上线公告：' + other);
+		assert.equal(mfm.toString(split([other]).body), '正文\n开发者专访：' + link);
+		assert.equal(mfm.toString(split([link, other]).body), '正文');
+		assert.equal(mfm.toString(split([link, other]).topics), '#游戏资讯 #游戏');
+		assert.equal(mfm.toString(nodes), text);
+	});
+
+	test('never drops captions with repeated destinations, paragraphs or inline hashtags', () => {
+		const nodes = mfm.parse('原文：' + link + '\n专访：' + link + '\n正文 #游戏');
+		assert.equal(editorialSources(nodes).size, 0);
+		assert.deepEqual(editorialFooter(nodes).topics, []);
+		assert.equal(editorialSources(mfm.parse('公告：' + link + ' 详情')).size, 0);
+	});
+
 	test('groups fragments for preview requests but keeps separate query destinations', () => {
 		const nodes = mfm.parse([link, link + '#part', link + '?review=1', link + '?review=2'].join('\n'));
 		assert.deepEqual(extractUrlFromMfm(nodes), [link, link + '?review=1', link + '?review=2']);
@@ -61,7 +83,7 @@ describe('MkUrlPreview', () => {
 		assert.isFalse(hasInlinePreview(link, 'https://example.org/a'));
 	});
 
-	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200, compact = false): Promise<RenderResult> => {
+	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200, compact = false, leadImage = false): Promise<RenderResult> => {
 		if (!summary.player) {
 			summary.player = {
 				url: null,
@@ -82,7 +104,7 @@ describe('MkUrlPreview', () => {
 		});
 
 		const result = render(MkUrlPreview, {
-			props: { url: summary.url!, compact },
+			props: { url: summary.url!, compact, leadImage },
 			global: { directives, components },
 		});
 
@@ -170,6 +192,38 @@ describe('MkUrlPreview', () => {
 		const { container } = await renderPreviewBy({ url: 'https://x.com/example/status/123' }, 500);
 		assert.exists(container.querySelector('[data-preview-url]'));
 		assert.exists(container.querySelector('button'));
+	});
+
+	test('upgrades the editorial lead only and retries the original thumbnail after failure', async () => {
+		const thumbnail = 'https://media.example/proxy/preview.webp?url=https%3A%2F%2Fexample.org%2Fphoto&preview=1';
+		const summary = { title: 'News', thumbnail, url: 'https://example.org/news' };
+		const { container } = await renderPreviewBy(summary, 200, true, true);
+		const image = () => container.querySelector('img')!;
+		assert.include(image().src, '/static.webp?');
+		assert.equal(new URL(image().src).searchParams.get('static'), '1');
+		image().dispatchEvent(new Event('error'));
+		await Promise.resolve();
+		assert.equal(image().src, thumbnail);
+		const ordinary = await renderPreviewBy({ ...summary, url: 'https://example.org/post' }, 200, true);
+		assert.equal(ordinary.container.querySelector('img')?.src, thumbnail);
+		const hidden = await renderPreviewBy({ ...summary, url: 'https://example.org/private', sensitive: true }, 200, true, true);
+		assert.notExists(hidden.container.querySelector('img[src*="static.webp"]'));
+	});
+
+	test('uses the measured aspect ratio for editorial posters and retries tiny assets', async () => {
+		const thumbnail = '/proxy/preview.webp?url=https%3A%2F%2Fexample.org%2Fposter&preview=1';
+		for (const [width, height] of [[240, 400], [500, 250], [24, 24]]) {
+			const { container } = await renderPreviewBy({ title: 'News', thumbnail, url: 'https://example.org/' + width }, 200, true, true);
+			const image = container.querySelector('img')!;
+			Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+			image.dispatchEvent(new Event('load'));
+			await Promise.resolve();
+			if (width === 24) {
+				assert.equal(container.querySelector('img')?.getAttribute('src'), thumbnail);
+			} else {
+				assert.equal(container.querySelector('a')?.style.getPropertyValue('--news-ratio'), String(width / height));
+			}
+		}
 	});
 
 	test('keeps a glyph until the cover has usable pixels', async () => {
@@ -364,4 +418,15 @@ describe('MkUrlPreview', () => {
 		assert.strictEqual(iframe?.getAttribute('allow'), 'fullscreen;web-share');
 		assert.strictEqual(iframe?.getAttribute('sandbox'), 'allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin');
 	});
+});
+
+test('only a loaded work card replaces the URL on an editorial hashtag line', () => {
+	const url = 'https://example.org/works/9f6258a9-0750-41e5-81e8-bf3963513f83';
+	const nodes = mfm.parse('正文\n\n#番剧资讯 #胆大党 ' + url);
+	const ready = new Set([url]);
+	assert.equal(mfm.toString(editorialFooter(nodes, ready).topics), '#番剧资讯 #胆大党');
+	assert.equal(mfm.toString(editorialFooter(nodes, ready).body), '正文');
+	assert.include(mfm.toString(editorialFooter(nodes).body), url);
+	assert.include(mfm.toString(editorialFooter(mfm.parse('正文 #番剧资讯 ' + url), ready).body), url);
+	assert.equal(editorialSources(mfm.parse('展映详情（文旅中国）：' + url)).get(url), '展映详情（文旅中国）');
 });

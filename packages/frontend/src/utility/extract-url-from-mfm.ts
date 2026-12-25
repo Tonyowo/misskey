@@ -34,7 +34,7 @@ export function extractUrlFromMfm(nodes: mfm.MfmNode[], respectSilentFlag = true
 
 // Remove only standalone, exact URL lines represented by a working card.
 // Nested MFM, named links, fragments and prose must keep their destinations.
-export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<string>): mfm.MfmNode[] {
+export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<string>, captions?: ReadonlyMap<string, string>): mfm.MfmNode[] {
 	if (!ready.size) return nodes;
 	const result: mfm.MfmNode[] = [];
 	let trimNext = false;
@@ -43,11 +43,13 @@ export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<str
 	for (const [i, node] of nodes.entries()) {
 		const prev = nodes[i - 1];
 		const next = nodes[i + 1];
+		const caption = node.type === 'url' && prev?.type === 'text' && captions?.has(node.props.url) &&
+			prev.props.text.split('\n').at(-1)?.trim().replace(/[：:]$/u, '').trim() === captions.get(node.props.url);
 		if (node.type === 'url' && ready.has(node.props.url) &&
-			(!prev || (prev.type === 'text' && (/(?:^|\n)[ \t]*$/u.test(prev.props.text) || sourceLabel.test(prev.props.text)) && (i === 1 || prev.props.text.includes('\n')))) &&
+			(!prev || (prev.type === 'text' && (/(?:^|\n)[ \t]*$/u.test(prev.props.text) || sourceLabel.test(prev.props.text) || caption) && (i === 1 || prev.props.text.includes('\n')))) &&
 			(!next || (next.type === 'text' && /^[ \t]*(?:\r?\n|$)/u.test(next.props.text) && (i === nodes.length - 2 || next.props.text.includes('\n'))))) {
 			const tail = result.at(-1);
-			if (tail?.type === 'text' && sourceLabel.test(tail.props.text)) {
+			if (tail?.type === 'text' && (caption || sourceLabel.test(tail.props.text))) {
 				const text = tail.props.text.replace(/[^\n]+$/u, '');
 				result.pop();
 				if (text) result.push(mfm.TEXT(text));
@@ -73,4 +75,54 @@ export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<str
 		if (text) result.push(mfm.TEXT(text));
 	}
 	return result;
+}
+
+// Only the local editorial template uses a short caption followed by a bare URL.
+// Preserve the caption verbatim in the card, including when two sources have different roles.
+export function editorialSources(nodes: mfm.MfmNode[]) {
+	const captions = new Map<string, string>();
+	const repeated = new Set<string>();
+	for (const [i, node] of nodes.entries()) {
+		if (node.type !== 'url') continue;
+		const prev = nodes[i - 1];
+		const next = nodes[i + 1];
+		if (prev?.type !== 'text' || (i > 1 && !prev.props.text.includes('\n'))) continue;
+		if (next && (next.type !== 'text' || !/^[ \t]*\r?\n/u.test(next.props.text))) continue;
+		const label = /(?:^|\n)[ \t]*([\p{L}\p{N}·「」《》（）() +.-]{1,20})[：:][ \t]*$/u.exec(prev.props.text)?.[1].trim();
+		if (!label) continue;
+		if (captions.has(node.props.url)) repeated.add(node.props.url);
+		captions.set(node.props.url, label);
+	}
+	for (const url of repeated) captions.delete(url);
+	return captions;
+}
+
+export function editorialFooter(nodes: mfm.MfmNode[], readyWorks?: ReadonlySet<string>) {
+	// A loaded catalog card can replace a bare URL following a standalone topic row.
+	const end = nodes.at(-1);
+	const gap = nodes.at(-2);
+	const hasWork = end?.type === 'url' && readyWorks?.has(end.props.url) &&
+		gap?.type === 'text' && /^[ \t]+$/u.test(gap.props.text) && nodes.at(-3)?.type === 'hashtag';
+	const stop = hasWork ? nodes.length - 2 : nodes.length;
+	// Split only a trailing, standalone line of real MFM hashtags.
+	let start = stop;
+	for (let i = start - 1; i >= 0; i--) {
+		const node = nodes[i];
+		if (node.type === 'hashtag') start = i;
+		else if (node.type !== 'text' || !/^[ \t]*$/u.test(node.props.text)) break;
+	}
+	const prev = nodes[start - 1];
+	if (start === stop || prev?.type !== 'text' || !/\n[ \t]*$/u.test(prev.props.text)) return { body: nodes, topics: [] };
+	const body = nodes.slice(0, start);
+	while (body.length) {
+		const last = body.at(-1);
+		if (last?.type !== 'text') break;
+		body.pop();
+		const text = last.props.text.trimEnd();
+		if (text) {
+			body.push(mfm.TEXT(text));
+			break;
+		}
+	}
+	return { body, topics: nodes.slice(start, stop) };
 }

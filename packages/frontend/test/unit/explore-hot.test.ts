@@ -83,3 +83,15 @@ test('negative feedback is reversible, account-scoped and expires', () => {
 		vi.useRealTimers();
 	}
 });
+
+test('subscribed posts supplement a sparse feed without exposing restricted or stale posts', async () => {
+	const post = { id: 'fresh', tags: ['film'], visibility: 'public', createdAt: new Date().toISOString() };
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce({ film: 'film' })
+		.mockResolvedValueOnce([post, { ...post, id: 'old', createdAt: '2000-01-01' },
+			{ ...post, id: 'private', visibility: 'followers' }, { ...post, id: 'spoiler', tags: ['film_ep2'] },
+			{ ...post, id: 'cw', cw: 'warning' }, { ...post, id: 'sensitive', files: [{ isSensitive: true }] }]);
+	const view = show();
+	await view.findByText('fresh');
+	expect(view.container.textContent).toBe('fresh');
+	expect(api.mock.calls[3][1]).toMatchObject({ query: [['film']], discovery: true });
+});

@@ -3,12 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import type { EntityManager } from 'typeorm';
 import { DataSource, In, LessThanOrEqual, Like } from 'typeorm';
+import { IdService } from '@/core/IdService.js';
+import { StatusError } from '@/misc/status-error.js';
+import { alreadyKnown, approvedNewsDetail, newsKey, newsNameKeys, newsTitle, uniqueNewsHit } from '@/misc/editorial-discovery.js';
+import type { NewsTitle } from '@/misc/editorial-discovery.js';
 import { DI } from '@/di-symbols.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { MiCommunityWorkCredit } from '@/models/CommunityWorkCredit.js';
@@ -27,7 +32,7 @@ import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { workQuery } from '@/misc/work-query.js';
-import { classifySeason, discoveryFeed, feedCandidates, matchesWorkTerm, readWork, record, trendingSeasons, trendingShows } from '@/misc/work-source.js';
+import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, record, reviewedGame, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
@@ -133,6 +138,7 @@ export class WorkSyncService {
 		@Inject(DI.db) private db: DataSource,
 		private http: HttpRequestService,
 		@Inject(DI.redis) private redis: Redis.Redis,
+		@Inject(IdService) private idService?: IdService,
 	) {}
 
 	private async json(url: string, body?: string): Promise<unknown> {
@@ -568,6 +574,7 @@ export class WorkSyncService {
 			if (publicCategory(meta, feed.category)) {
 				await setTimeout(350);
 				const data = await this.json(feed.url).catch(() => null);
+				if (!bgm && feed.category === 'game') candidates.push(...gameSuggestions(row.cursor));
 				candidates.push(...feedCandidates(row.provider, row.cursor, data, feed));
 				if (feed.category === 'tv') {
 					for (const id of trendingShows(data, row.cursor)) {
@@ -599,7 +606,9 @@ export class WorkSyncService {
 			if (!visible.has(source) && (retry.kind === 'refresh' || seen.has(source))) pending.delete(source);
 		}
 		const fresh = [...new Set(primary)].filter(url => !seen.has(url));
-		const supplemental = new Set(candidates.filter(url => !seen.has(url)));
+		// Use at most one extra discovery slot within the existing batch limit.
+		const reviewed = candidates.find(url => editorialGames.has(url) && !seen.has(url) && !pending.has(url));
+		const supplemental = new Set(candidates.filter(url => !seen.has(url) && (!editorialGames.has(url) || url === reviewed)));
 		const urls = [...new Set([...fresh.slice(0, 4), ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
 		// Keep a rotating slot for airing series even after the entire calendar is known.
 		const airing = bgm && primary.find(url => visible.has(url));
@@ -636,6 +645,7 @@ export class WorkSyncService {
 					item = await this.resolveSeason(item, data, shows, true);
 				}
 				if (!item || item.sourceUrl !== source || !inCatalogue(item.category) ||
+					(context.kind !== 'refresh' && !reviewedGame(item)) ||
 					(context.kind === 'refresh' ? promotionalTitle(item.title) : admissionIssue(item)) ||
 					(parent && record(data).parent_uuid !== parent) ||
 					(context.kind === 'keyword' && !matchesWorkTerm(context.term, item)) ||
@@ -708,7 +718,9 @@ export class WorkSyncService {
 					continue;
 				}
 				const tag = previous?.tag ?? item.tag;
-				const aliases = item.aliases || previous?.aliases || '';
+				const aliases = item.category === 'film' || item.category === 'game'
+					? previous?.aliases || item.aliases || ''
+					: item.aliases || previous?.aliases || '';
 				// A partial refresh can omit individual credits. Retain only this provider's own fields.
 				const mediaInfo = previous && compatibleEdition(item, previous, 'refresh')
 					? supplementMedia(item.mediaInfo, previous.mediaInfo) : item.mediaInfo;
@@ -761,6 +773,85 @@ export class WorkSyncService {
 		});
 	}
 
+	private async newsNames(manager: EntityManager) {
+		const works = await manager.find(MiCommunityWork, { select: { title: true, aliases: true, tag: true } });
+		return new Set(works.flatMap(w => [w.title, w.aliases, w.tag]).filter(Boolean).flatMap(newsNameKeys));
+	}
+
+	private async discoverNews(since: string) {
+		const prefix = 'wowcool:work-news:';
+		if (!await this.redis.set(prefix + 'scan', '1', 'EX', 180, 'NX')) return;
+		const sources = await this.db.getRepository(MiWorkSync).findBy({ enabled: true });
+		if (!sources.length) return;
+		const query = `SELECT n.id, n.text, u."usernameLower" AS desk FROM "user" u JOIN note n ON n."userId" = u.id
+			WHERE u.host IS NULL AND u."usernameLower" IN ('game','movie','anime') AND u.verification->>'kind' = 'official'
+			AND NOT u."isSuspended" AND NOT u."isDeleted" AND n."userHost" IS NULL AND n.visibility = 'public'
+			AND n."replyId" IS NULL AND n."renoteId" IS NULL AND n."channelId" IS NULL AND n.cw IS NULL
+			AND n.id > $1 AND n.text LIKE '%《%》%' AND n.text NOT LIKE '%/works/%'`;
+		const posts: { id: string; text: string; desk: string }[] = await this.db.query(query + ' ORDER BY n.id DESC LIMIT 1000', [since]);
+		if (!posts.length) return;
+		const names = await this.newsNames(this.db.manager);
+		const candidates = new Map<string, { post: typeof posts[number]; title: NewsTitle; source: MiWorkSync; count: number }>();
+		const review: string[] = [];
+		for (const post of posts) {
+			const title = newsTitle(post.desk, post.text);
+			if (!title || title.category === 'tv') {
+				review.push(post.id);
+				continue;
+			}
+			if (alreadyKnown(names, title)) continue;
+			const source = sources.find(row => row.provider === (title.category === 'anime' ? 'bangumi' : 'neodb'));
+			if (!source) continue;
+			const key = prefix + createHash('sha256').update(title.category + ':' + newsKey(title.title)).digest('hex');
+			const prior = candidates.get(key);
+			if (prior) prior.count++;
+			else candidates.set(key, { post, title, source, count: 1 });
+		}
+		await this.redis.set(prefix + 'review', JSON.stringify(review), 'EX', 86400);
+		if (!candidates.size) return;
+		const entries = [...candidates.entries()].sort((a, b) => b[1].count - a[1].count);
+		const cooldown = await this.redis.mget(...entries.map(([key]) => key));
+		const blocked = await this.redis.mget(prefix + 'bangumi', prefix + 'neodb');
+		for (const [index, [key, { post, title, source }]] of entries.entries()) {
+			const provider = source.provider;
+			if (cooldown[index] || blocked[provider === 'bangumi' ? 0 : 1]) continue;
+			if (!await this.redis.set(key, post.id + ':checking', 'EX', 900, 'NX')) continue;
+			let result = 'retry';
+			try {
+				const search = provider === 'bangumi'
+					? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: title.title, sort: 'match', filter: { type: [2], nsfw: false } }))
+					: await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(title.title) + (title.category === 'game' ? '&category=game' : ''));
+				const hit = uniqueNewsHit(provider, title, search);
+				const data = hit && await this.detail(provider, hit.sourceUrl);
+				const item = data ? readWork(provider, data) : null;
+				result = 'review';
+				if (hit && item && approvedNewsDetail(title, hit, item, data)) {
+					const image = await this.http.send(item.cover, { timeout: 6000, redirect: 'error', size: 3000000 });
+					const info = await sharp(Buffer.from(await image.arrayBuffer()), { limitInputPixels: 24000000 }).metadata();
+					if (['jpeg', 'png', 'webp'].includes(info.format) && Math.min(info.width, info.height) >= 160 && info.width * info.height <= 24000000) {
+						result = await this.db.transaction(async manager => {
+							const settings = await manager.findOne(MiWorkSync, { where: { provider, enabled: true, revision: source.revision }, lock: { mode: 'pessimistic_read' } });
+							if (!settings) return 'retry';
+							const meta = await manager.findOneOrFail(MiMeta, { where: {}, order: { id: 'DESC' }, lock: { mode: 'pessimistic_read' } });
+							const category = publicCategory(meta, item.category);
+							if (!category || reservedTopic(meta, item.tag)) return 'review';
+							await lockWorkLinks(manager);
+							if (!(await manager.query(query + ' AND n.id = $2 AND n.text = $3', [since, post.id, post.text])).length) return 'withdrawn';
+							if (alreadyKnown(await this.newsNames(manager), item) || await manager.existsBy(MiCommunityWork, { sourceUrl: item.sourceUrl })) return 'known';
+							return await storeCandidate(manager, item, category) ?? 'review';
+						});
+					}
+				}
+			} catch (err) {
+				if (err instanceof StatusError && err.statusCode === 429) await this.redis.set(prefix + provider, '429', 'EX', 3600);
+				await this.redis.set(key, post.id + ':retry', 'EX', 900);
+				throw err;
+			}
+			await this.redis.set(key, post.id + ':' + result, 'EX', result === 'retry' ? 900 : 86400);
+			break;
+		}
+	}
+
 	public async run() {
 		const repo = this.db.getRepository(MiWorkSync);
 		const nextRun = LessThanOrEqual(new Date());
@@ -778,6 +869,7 @@ export class WorkSyncService {
 				errors.push(err);
 			}
 		}
+		if (this.idService) await this.discoverNews(this.idService.gen(Date.now() - 7 * 86400000)).catch(err => errors.push(err));
 		if (errors.length) throw new AggregateError(errors, 'Work synchronization failed');
 	}
 }

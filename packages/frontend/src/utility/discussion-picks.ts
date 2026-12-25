@@ -82,18 +82,30 @@ export function isEditorial(user: Desk) {
 	return !user.host && user.verification?.kind === 'official' && ['movie', 'anime', 'game'].includes(user.username.toLowerCase());
 }
 
-// The plaza stays chronological. Offer one optional link only on an editorial streak.
+// The plaza stays chronological. Offer a compact discussion panel only on an editorial streak.
 export function editorialRun(notes: readonly { user: Desk; renoteId?: string | null; replyId?: string | null }[]) {
 	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
 }
 
 // Merge by position, not raw reaction counts. The two sources have different scoring scales.
-export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string> }) {
+export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string> }, subscribed: T[] = []) {
 	const interests = new Set(preferences.interests);
+	const base = (tag: string) => tag.replace(/_ep[1-9][0-9]{0,3}$/u, '');
+	const matches = (tag: string, values?: Set<string>) => {
+		const name = tag.normalize('NFKC').toLowerCase();
+		return values?.has(name) || values?.has(base(name));
+	};
 	const ranked = [popular, discussions].flatMap((list, source) => list.map((post, index) => {
-		const affinity = post.tags?.some(tag => interests.has(tag.normalize('NFKC').toLowerCase().replace(/_ep[1-9][0-9]{0,3}$/u, '')));
-		const reduce = post.tags?.some(tag => preferences.reduced?.has(tag.normalize('NFKC').toLowerCase()));
+		const affinity = post.tags?.some(tag => matches(tag, interests));
+		const reduce = post.tags?.some(tag => matches(tag, preferences.reduced));
 		return { post, rank: index * (source ? 3 : 1) + source - (affinity ? 5 : 0) + (reduce ? 80 : 0) };
 	})).sort((a, b) => a.rank - b.rank);
-	return discussionPicks(ranked.map(row => row.post), { ...preferences, limit: 60 });
+	// Supplement sparse charts without crowding out community discussions.
+	const primary = ranked.map(row => row.post);
+	const extra = discussionPicks(subscribed.filter(post => !preferences.viewed.has(post.id) &&
+		!post.tags?.some(tag => matches(tag, preferences.reduced))), {
+		displayed: primary, hidden: preferences.hidden, limit: 3,
+	});
+	for (const [index, post] of extra.entries()) primary.splice(2 + index * 4, 0, post);
+	return discussionPicks(primary, { ...preferences, limit: 60 });
 }

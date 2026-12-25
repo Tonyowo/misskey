@@ -120,6 +120,25 @@ function animated(genre: unknown) {
 	return Array.isArray(genre) && genre.some(value => typeof value === 'string' && /^(?:animation|anime|动画|動畫|アニメ)$/iu.test(value.trim()));
 }
 
+// NeoDB can return the requested translation as both title and display_title.
+// Only take a single alternate name from the same film/game. A TV title can
+// describe the entire series instead of the season in the response.
+function localizedAlias(row: Record<string, unknown>, title: string): string {
+	if (!Array.isArray(row.localized_title)) return '';
+	const entries = row.localized_title.slice(0, 32).map(record);
+	const key = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+	const numbers = (s: string) => key(s).match(/[0-9]+/gu)?.join(',') ?? '';
+	for (const lang of ['en', 'ja']) {
+		const names = new Set(entries.filter(x => x.lang === lang).map(x => clean(x.text, 121))
+			.filter(s => s.length >= 2 && s.length <= 120 && !/[\r\n<>]|https?:/iu.test(s) && key(s) !== key(title) && numbers(s) === numbers(title)));
+		if (names.size === 1) {
+			const [alias] = names;
+			if (!/(?:第.+[季篇部章]|前篇|后篇|後篇|完结篇|剧场版|重制版|\b(?:season|part|remake|remastered|dlc)\b)/iu.test(title + ' ' + alias)) return alias;
+		}
+	}
+	return '';
+}
+
 export function readWork(provider: Provider, input: unknown) {
 	const row = record(input);
 	const bgm = provider === 'bangumi';
@@ -164,9 +183,24 @@ export function readWork(provider: Provider, input: unknown) {
 	return {
 		sourceUrl, title, tag, category, year, releaseDate: releaseDay(bgm ? row.date : row.release_date), total, cover, mediaInfo: mediaDetails(row, category, bgm),
 		bangumiRef: !bgm && category === 'anime' ? bangumiReference(row.external_resources) : null,
-		aliases: original !== title ? original : '',
+		aliases: original && original !== title ? original : (category === 'game' || category === 'film') ? localizedAlias(row, title) : '',
 		description: clean(bgm ? row.summary : row.description, 1200),
 	};
+}
+
+// Reviewed source identities only. Metadata must still pass the ordinary import checks.
+export const editorialGames: ReadonlyMap<string, string> = new Map([
+	['https://neodb.social/game/3wIiXtHRGLpuvdbKCb5UUk', 'Cast n Chill'],
+	['https://neodb.social/game/5vLM38jYG4ZiVlfTdms6EW', '卡厄思梦境'],
+	['https://neodb.social/game/1EZcXj3398L8TKZ4ELPIkW', '空洞骑士：丝之歌'],
+	['https://neodb.social/game/1maFbOUHincC2EJr3UQR1r', '皮克敏4'],
+	['https://neodb.social/game/7S9nbstA3VL3YX1Q63gcSS', '战双帕弥什'],
+]);
+
+export function reviewedGame(item: NonNullable<ReturnType<typeof readWork>>) {
+	const expected = editorialGames.get(item.sourceUrl);
+	return !expected || (item.category === 'game' && item.title === expected && !!item.releaseDate &&
+		!!item.cover && item.description.trim().length >= 40 && item.releaseDate.startsWith(item.year + '-'));
 }
 
 // Supplemental feeds never provide trusted metadata. Only the canonical detail
@@ -185,6 +219,12 @@ export function discoveryFeed(provider: Provider, cursor: number, now = Date.now
 	}
 	const [path, category] = trends[cursor % trends.length];
 	return { url: 'https://neodb.social/api/trending/' + path + '/', category, year: null };
+}
+
+export function gameSuggestions(cursor: number) {
+	const games = [...editorialGames.keys()];
+	const offset = Math.floor(cursor / trends.length) % games.length;
+	return [...games.slice(offset), ...games.slice(0, offset)];
 }
 
 export function feedCandidates(provider: Provider, cursor: number, response: unknown, feed = discoveryFeed(provider, cursor)) {

@@ -69,12 +69,10 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: {
 			if (!location) return;
 			stop();
 			ensureDay();
-			if (!hidden.value) {
-				recent.delete(note.id);
-				recent.add(note.id);
-				if (recent.size > 150) recent.delete(recent.values().next().value!);
-			}
-			if (location === 'plaza') return;
+			if (hidden.value) return;
+			recent.delete(note.id);
+			recent.add(note.id);
+			if (recent.size > 150) recent.delete(recent.values().next().value!);
 			if (location === 'explore') {
 				recordSignal(note.id, 'overlaps');
 				explored.value.add(note.id);
@@ -92,7 +90,8 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: {
 	watch(hidden, rule => {
 		ensureDay();
 		const item = impressions.value.find(entry => entry.id === note.id);
-		if (rule && surfaceFor(note.id) === 'home') {
+		const location = surfaceFor(note.id);
+		if (rule && (location === 'home' || location === 'plaza')) {
 			if (item) item.hidden = true;
 			recordSignal(note.id, 'hides');
 		}

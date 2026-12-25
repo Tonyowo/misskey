@@ -47,13 +47,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </template>
 <div v-else-if="!disabled" :data-preview-url="url">
-	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
+	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact && !newsCover, [$style.lead]: newsCover }]" :style="newsCover ? { '--news-ratio': newsRatio } : undefined" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div :class="$style.thumbnail" aria-hidden="true">
-			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="coverFailed = true" @load="checkCover"/>
+			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="rejectCover" @load="checkCover"/>
 			<template v-else-if="siteImage">
 				<img :key="siteImage" :src="siteImage" :class="$style.siteImage" :data-fit="iconFit" alt="" loading="lazy" @error="rejectIcon" @load="fitSiteImage"/>
 				<img v-if="iconFit === 'wide' || iconFit === 'small'" :src="siteImage" :class="$style.iconBackdrop" alt="" loading="lazy"/>
 			</template>
+			<img v-if="newsCover && cover" :src="cover" :class="$style.iconBackdrop" alt="" loading="lazy"/>
 			<i v-if="cover ? !coverLoaded : !siteImage || !iconFit" class="ti ti-link" :class="$style.linkIcon"></i>
 		</div>
 		<article :class="$style.body">
@@ -106,6 +107,8 @@ import { prefer } from '@/preferences.js';
 const props = withDefaults(defineProps<{
 	url: string;
 	detail?: boolean;
+	caption?: string;
+	leadImage?: boolean;
 	compact?: boolean;
 	showActions?: boolean;
 }>(), {
@@ -171,20 +174,36 @@ const articleTitle = computed(() => {
 const site = computed(() => summalyResult.value?.sitename?.trim() || originalUrl.host);
 const title = computed(() => articleTitle.value ?? site.value);
 const description = computed(() => basic.value ? null : summalyResult.value?.description?.trim());
+const canReplaceSource = computed(() => !!articleTitle.value && !sensitive.value && !player.value.url && !tweetId.value);
 const sourceLabel = computed(() => {
+	if (props.caption && canReplaceSource.value) return props.caption + ' · ' + originalUrl.host;
 	const label = articleTitle.value ? site.value : originalUrl.host;
 	return label === title.value ? null : label;
 });
 
 const coverFailed = ref(false);
 const coverLoaded = ref(false);
+const newsRatio = ref(0);
 const iconFailed = ref(false);
 const iconFit = ref<'full' | 'wide' | 'small' | null>(null);
 const faviconFailed = ref(false);
+const largeFailed = ref(false);
+const largeCover = computed(() => {
+	if (!props.leadImage || largeFailed.value || !articleTitle.value || player.value.url || tweetId.value || !thumbnail.value) return null;
+	// Only upgrade an existing proxy thumbnail. Never request the publisher's URL directly.
+	if (!URL.canParse(thumbnail.value, local)) return null;
+	const proxy = new URL(thumbnail.value, local);
+	if (!proxy.pathname.endsWith('/preview.webp') || !proxy.searchParams.has('url') || proxy.searchParams.get('preview') !== '1') return null;
+	proxy.pathname = proxy.pathname.replace(/preview\.webp$/u, 'static.webp');
+	proxy.searchParams.delete('preview');
+	proxy.searchParams.set('static', '1');
+	return proxy.href;
+});
 const cover = computed(() => {
 	if (basic.value || sensitive.value || prefer.s.dataSaver.urlPreviewThumbnail || coverFailed.value || thumbnail.value === icon.value) return null;
-	return thumbnail.value;
+	return largeCover.value ?? thumbnail.value;
 });
+const newsCover = computed(() => !!(largeCover.value && cover.value && newsRatio.value && coverLoaded.value));
 const usableIcon = computed(() => iconFailed.value || (sensitive.value && thumbnail.value === icon.value) ? null : icon.value);
 const siteImage = computed(() => {
 	if (fetching.value || disabled.value || prefer.s.dataSaver.urlPreviewThumbnail) return null;
@@ -194,10 +213,23 @@ const siteImage = computed(() => {
 	return fallback === icon.value || fallback === thumbnail.value ? null : fallback;
 });
 
+function rejectCover() {
+	coverLoaded.value = false;
+	newsRatio.value = 0;
+	if (largeCover.value) largeFailed.value = true;
+	else coverFailed.value = true;
+}
+
 function checkCover(event: Event) {
 	const image = event.target as HTMLImageElement;
-	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) coverFailed.value = true;
-	else coverLoaded.value = true;
+	const ratio = image.naturalWidth / image.naturalHeight;
+	if (image.naturalWidth <= 1 || image.naturalHeight <= 1 ||
+		(largeCover.value && (Math.min(image.naturalWidth, image.naturalHeight) < 64 || ratio > 4 || ratio < 0.25))) {
+		rejectCover();
+	} else {
+		newsRatio.value = Math.max(image.naturalWidth, image.naturalHeight) >= 320 ? ratio : 0;
+		coverLoaded.value = true;
+	}
 }
 
 function fitSiteImage(event: Event) {
@@ -251,7 +283,7 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 		fetching.value = false;
 
 		summalyResult.value = info;
-		if (articleTitle.value && !info.sensitive && !player.value.url && !tweetId.value) emit('available', true);
+		if (canReplaceSource.value) emit('available', true);
 
 		if (!info.sensitive) {
 			autoExpandTweet();
@@ -375,7 +407,7 @@ onBeforeUnmount(() => {
 		}
 	}
 
-	&.compact {
+	&.compact, &.lead {
 		height: var(--preview-size);
 
 		> .body {
@@ -408,11 +440,21 @@ onBeforeUnmount(() => {
 	}
 }
 
+.link.lead .cover {
+	object-fit: contain;
+}
+
+@container (min-width: 280px) {
+	.link.lead {
+		--preview-width: clamp(var(--preview-size), calc(var(--preview-size) * var(--news-ratio)), min(39cqi, 200px));
+	}
+}
+
 .thumbnail {
 	position: absolute;
 	overflow: hidden;
 	isolation: isolate;
-	width: var(--preview-size);
+	width: var(--preview-width, var(--preview-size));
 	height: 100%;
 	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-bg));
 	display: flex;
@@ -420,8 +462,8 @@ onBeforeUnmount(() => {
 	align-items: center;
 
 	& + .body {
-		left: var(--preview-size);
-		width: calc(100% - var(--preview-size));
+		left: var(--preview-width, var(--preview-size));
+		width: calc(100% - var(--preview-width, var(--preview-size)));
 	}
 }
 
@@ -518,7 +560,7 @@ onBeforeUnmount(() => {
 }
 
 @container (max-width: 400px) {
-	.link.compact > .body:has(> .text) .title {
+	.link:is(.compact, .lead) > .body:has(> .text) .title {
 		display: block;
 		white-space: nowrap;
 	}
@@ -537,7 +579,7 @@ onBeforeUnmount(() => {
 	.link {
 		--preview-size: 76px;
 
-		&.compact > .body {
+		&.compact > .body, &.lead > .body {
 			gap: 4px;
 		}
 	}

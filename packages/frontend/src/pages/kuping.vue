@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader tab="kuping" :tabs="mobile && !featured ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<MkPageHeader v-if="$i && mobile && !featured" tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: i18n.ts._communityGuide.findWork, handler: toggleSearch }]" @update:tab="navigate"/>
+		<MkPageHeader v-if="$i && mobile && !featured" reserveActions tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: i18n.ts._communityGuide.findWork, handler: toggleSearch }]" @update:tab="navigate"/>
 		<div v-else-if="featured || !$i" :class="[feed.bar, $style.header]">
 			<button v-if="featured || query || category" type="button" class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<i v-else class="ti ti-star" aria-hidden="true"></i>
