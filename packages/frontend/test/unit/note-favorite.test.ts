@@ -108,3 +108,27 @@ test('the same bookmark outline survives pending, saved and unsaved status updat
 		expect(view.container.querySelector('svg')?.getAttribute('fill')).toBe(saved ? 'currentColor' : 'none');
 	}
 });
+
+test('reuses recent checks across scroll remounts but refreshes on focus and expiry', async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', undefined);
+	mocks.api.mockResolvedValue([]);
+	const mount = () => render({
+		directives: { observeFavorite: vObserveFavorite },
+		template: `<button v-observe-favorite="'scroll'"/>`,
+	});
+	const first = mount();
+	await vi.advanceTimersByTimeAsync(100);
+	first.unmount();
+	const next = mount();
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).toHaveBeenCalledTimes(1);
+	window.dispatchEvent(new Event('focus'));
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).toHaveBeenCalledTimes(2);
+	next.unmount();
+	await vi.advanceTimersByTimeAsync(16000);
+	mount();
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).toHaveBeenCalledTimes(3);
+});

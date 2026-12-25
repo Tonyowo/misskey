@@ -30,6 +30,7 @@ export type StoredDrafts = {
 			reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
 			scheduledAt: number | null;
 			publishUnknown?: boolean;
+			publicationId?: string;
 			editRevision?: number;
 			cloudRevision?: number;
 		};

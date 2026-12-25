@@ -25,37 +25,52 @@ import { WorkerMultiDispatch } from '@@/js/worker-multi-dispatch.js';
 // @ts-expect-error
 const isTest = (import.meta.env.MODE === 'test' || window.isPlaywright);
 
-const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resolve => {
-	if (isTest) {
-		const canvas = window.document.createElement('canvas');
-		canvas.width = 64;
-		canvas.height = 64;
-		resolve(canvas);
-		return;
-	}
+const pending = new Map<string, (bitmap: ImageBitmap) => void>();
 
-	const testWorker = new TestWebGL2();
-	testWorker.addEventListener('message', event => {
-		if (event.data.result) {
-			const workers = new WorkerMultiDispatch(
-				() => new DrawBlurhash(),
-				Math.min(navigator.hardwareConcurrency - 1, 4),
-			);
-			resolve(workers);
-		} else {
-			const canvas = window.document.createElement('canvas');
-			canvas.width = 64;
-			canvas.height = 64;
-			resolve(canvas);
+async function createRenderer() {
+	if (!isTest) {
+		try {
+			const supported = await new Promise<boolean>(resolve => {
+				const probe = new TestWebGL2();
+				const finish = (result: boolean) => {
+					window.clearTimeout(timer);
+					probe.terminate();
+					resolve(result);
+				};
+				const timer = window.setTimeout(() => finish(false), 3000);
+				probe.onmessage = event => finish(event.data.result);
+				probe.onerror = () => finish(false);
+			});
+			if (supported) {
+				const workers = new WorkerMultiDispatch(
+					() => new DrawBlurhash(),
+					Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 4)),
+				);
+				workers.addListener(({ data }: MessageEvent) => {
+					try {
+						pending.get(data.id)?.(data.bitmap);
+					} finally {
+						pending.delete(data.id);
+						data.bitmap.close();
+					}
+				});
+				return workers;
+			}
+		} catch {
+			// Workers are unavailable in some embedded browsers.
 		}
-		testWorker.terminate();
-	});
-});
+	}
+	const fallback = window.document.createElement('canvas');
+	fallback.width = fallback.height = 64;
+	return fallback;
+}
+
+let renderer: ReturnType<typeof createRenderer> | undefined;
 
 </script>
 
 <script lang="ts" setup>
-import { watch, ref, shallowRef, useTemplateRef, onMounted, onUnmounted } from 'vue';
+import { watch, ref, useTemplateRef } from 'vue';
 import { genId } from '@/utility/id.js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 
@@ -76,8 +91,6 @@ const props = withDefaults(defineProps<{
 const canvas = useTemplateRef('canvas');
 const canvasWidth = ref(64);
 const canvasHeight = ref(64);
-const viewId = genId();
-const bitmapTmp = shallowRef<CanvasImageSource | undefined>();
 
 watch([() => props.width, () => props.height, canvas], () => {
 	const ratio = props.width / props.height;
@@ -95,19 +108,8 @@ watch([() => props.width, () => props.height, canvas], () => {
 	immediate: true,
 });
 
-watch(() => props.blurhash, () => {
-	draw();
-});
-
 function drawImage(bitmap: CanvasImageSource) {
-	// canvasがない（mountedされていない）場合はTmpに保存しておく
-	if (!canvas.value) {
-		bitmapTmp.value = bitmap;
-		return;
-	}
-
-	// canvasがあれば描画する
-	bitmapTmp.value = undefined;
+	if (!canvas.value) return;
 	const ctx = canvas.value.getContext('2d');
 	if (!ctx) return;
 	ctx.drawImage(bitmap, 0, 0, canvasWidth.value, canvasHeight.value);
@@ -127,60 +129,36 @@ function drawAvg() {
 	ctx.fillRect(0, 0, canvasWidth.value, canvasHeight.value);
 }
 
-async function draw() {
-	if (isTest && props.blurhash == null) return;
-
+// Only decode a visible placeholder. Ignore late worker replies after image
+// load, source replacement or unmount, and release the transferred bitmap.
+watch([canvas, canvasWidth, canvasHeight, () => props.blurhash, () => props.show, () => props.onlyAvgColor], async (_, __, cleanup) => {
+	if (!canvas.value || !props.show) return;
+	const hash = props.blurhash;
+	if (isTest && hash == null) return;
 	drawAvg();
+	if (hash == null || props.onlyAvgColor) return;
 
-	if (props.blurhash == null) return;
+	const id = genId();
+	let cancelled = false;
+	cleanup(() => {
+		cancelled = true;
+		pending.delete(id);
+	});
 
-	if (props.onlyAvgColor) return;
-
-	const work = await canvasPromise;
+	const work = await (renderer ??= createRenderer());
+	if (cancelled) return;
 	if (work instanceof WorkerMultiDispatch) {
-		work.postMessage(
-			{
-				id: viewId,
-				hash: props.blurhash,
-			},
-			undefined,
-		);
+		pending.set(id, drawImage);
+		work.postMessage({ id, hash });
 	} else {
 		try {
 			const { render } = await import('buraha');
-			render(props.blurhash, work);
+			if (cancelled) return;
+			render(hash, work);
 			drawImage(work);
 		} catch (error) {
 			console.error('Error occurred during drawing blurhash', error);
 		}
 	}
-}
-
-function workerOnMessage(event: MessageEvent) {
-	if (event.data.id !== viewId) return;
-	drawImage(event.data.bitmap as ImageBitmap);
-}
-
-canvasPromise.then(work => {
-	if (work instanceof WorkerMultiDispatch) {
-		work.addListener(workerOnMessage);
-	}
-
-	draw();
-});
-
-onMounted(() => {
-	// drawImageがmountedより先に呼ばれている場合はここで描画する
-	if (bitmapTmp.value) {
-		drawImage(bitmapTmp.value);
-	}
-});
-
-onUnmounted(() => {
-	canvasPromise.then(work => {
-		if (work instanceof WorkerMultiDispatch) {
-			work.removeListener(workerOnMessage);
-		}
-	});
-});
+}, { flush: 'post' });
 </script>

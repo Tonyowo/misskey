@@ -257,8 +257,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	}
 	//#endregion
 
-	// Load the UI chunks alongside the emoji catalogue. Both must be ready before mounting.
-	const emojisReady = fetchCustomEmojis().catch(() => undefined);
+	// Emoji consumers react to the catalogue arriving after the first render.
+	void fetchCustomEmojis().catch(() => undefined);
 
 	// analytics
 	fetchInstanceMetaPromise.then(async () => {
@@ -273,7 +273,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		});
 	});
 
-	const [app] = await Promise.all([createVue(), emojisReady]);
+	const app = await createVue();
 
 	if (_DEV_) {
 		app.config.performance = true;

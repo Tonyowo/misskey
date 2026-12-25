@@ -16,15 +16,24 @@ const pending = reactive(new Set<string>());
 const visible = new Map<Element, string>();
 const observed = new Map<Element, string>();
 const queued = new Set<string>();
+const checkedAt = new Map<string, number>();
 const reads = new Map<string, symbol>();
 let observer: IntersectionObserver | undefined;
 let timer: number | undefined;
 let poll: number | undefined;
 
+function forgetFavorite(id: string) {
+	known.delete(id);
+	checkedAt.delete(id);
+}
+
 function rememberFavorite(id: string, saved: boolean) {
 	known.delete(id);
 	known.set(id, saved);
-	if (known.size > 500) known.delete(known.keys().next().value!);
+	checkedAt.set(id, performance.now());
+	if (known.size > 500) {
+		forgetFavorite(known.keys().next().value!);
+	}
 }
 
 async function fetchBatch(noteIds: string[]) {
@@ -40,7 +49,7 @@ async function fetchBatch(noteIds: string[]) {
 		}
 	} catch {
 		for (const id of noteIds) {
-			if (reads.get(id) === ticket) known.delete(id);
+			if (reads.get(id) === ticket) forgetFavorite(id);
 		}
 	} finally {
 		for (const id of noteIds) {
@@ -49,7 +58,10 @@ async function fetchBatch(noteIds: string[]) {
 	}
 }
 
-function queue(id: string) {
+function queue(id: string, refresh = false) {
+	// Ignore quick re-entries, but always revalidate on focus and periodic refresh.
+	const last = checkedAt.get(id);
+	if (!refresh && (reads.has(id) || (last != null && known.has(id) && performance.now() - last < 15000))) return;
 	if (pending.has(id) || window.document.hidden) return;
 	queued.add(id);
 	if (timer != null) return;
@@ -62,7 +74,7 @@ function queue(id: string) {
 }
 
 function refreshVisible() {
-	for (const id of visible.values()) queue(id);
+	for (const id of visible.values()) queue(id, true);
 }
 
 // Only the signed-in favorite buttons bind this directive. One observer covers
@@ -137,7 +149,7 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 				: { label: i18n.ts._communitySafety.undo, run: () => changeFavorite(noteId, true, addToClip) },
 			'favorite:' + noteId);
 	} catch (err) {
-		known.delete(noteId);
+		forgetFavorite(noteId);
 		os.alert({ type: 'error', text: err instanceof Error ? err.message : i18n.ts.somethingHappened });
 	} finally {
 		pending.delete(noteId);
@@ -145,7 +157,10 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 }
 
 export function useNoteFavorite(noteId: string, initiallySaved = false, addToClip?: () => void) {
-	if (initiallySaved && !pending.has(noteId) && !known.has(noteId)) rememberFavorite(noteId, true);
+	if (initiallySaved && !pending.has(noteId) && !known.has(noteId)) {
+		rememberFavorite(noteId, true);
+		checkedAt.delete(noteId);
+	}
 	return {
 		saved: computed(() => known.get(noteId)),
 		saving: computed(() => pending.has(noteId)),

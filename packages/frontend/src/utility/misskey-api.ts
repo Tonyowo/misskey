@@ -25,7 +25,11 @@ export function misskeyApi<
 		const credential = token === undefined ? $i?.token : token;
 		const payload = credential === undefined ? data : { ...data, i: credential };
 
-		// Send request
+		// Bound stalled requests without retrying writes or overriding callers' deadlines.
+		const deadline = signal == null && (
+			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state'
+		) ? new AbortController() : undefined;
+		const timer = deadline && window.setTimeout(() => deadline.abort(), 30000);
 		window.fetch(`${apiUrl}/${endpoint}`, {
 			method: 'POST',
 			body: JSON.stringify(payload),
@@ -36,9 +40,17 @@ export function misskeyApi<
 				'Content-Type': 'application/json',
 				...(['signup-pending', 'i/update-email', 'verify-email', 'i/change-password', 'reset-password'].includes(endpoint) ? { 'Accept-Language': lang } : {}),
 			},
-			signal,
+			signal: signal ?? deadline?.signal,
 		}).then(async (res) => {
 			const body = res.status === 204 ? null : await res.json();
+
+			if (res.ok && (endpoint === 'notes/drafts/create' || endpoint === 'notes/drafts/update')) {
+				const draft = endpoint === 'notes/drafts/create' ? body?.createdDraft : body?.updatedDraft;
+				if (!draft?.id || !Number.isSafeInteger(draft.revision) ||
+					('isActuallyScheduled' in data && data.isActuallyScheduled === true && draft.isActuallyScheduled !== true)) {
+					throw new Error('Invalid draft response');
+				}
+			}
 
 			if (res.status === 200) {
 				resolve(body);
@@ -47,7 +59,7 @@ export function misskeyApi<
 			} else {
 				reject(body?.error ?? new Error(`HTTP ${res.status}`));
 			}
-		}).catch(reject);
+		}).catch(reject).finally(() => window.clearTimeout(timer));
 	});
 }
 

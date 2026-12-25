@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowRef, computed, markRaw, watch } from 'vue';
+import { shallowReactive, shallowRef, computed, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { get, set } from '@/utility/idb-proxy.js';
@@ -20,8 +20,10 @@ export const customEmojiCategories = computed<[ ...string[], null ]>(() => {
 	return markRaw([...Array.from(categories), null]);
 });
 
-export const customEmojisMap = new Map<string, Misskey.entities.EmojiSimple>();
+export const customEmojisMap = shallowReactive(new Map<string, Misskey.entities.EmojiSimple>());
+let cachedTags: string[] | null = null;
 watch(customEmojis, emojis => {
+	cachedTags = null;
 	customEmojisMap.clear();
 	for (const emoji of emojis) {
 		customEmojisMap.set(emoji.name, emoji);
@@ -45,6 +47,7 @@ export function removeCustomEmojis(emojis: Misskey.entities.EmojiSimple[]) {
 
 export async function fetchCustomEmojis(force = false) {
 	const now = Date.now();
+	const initial = customEmojis.value;
 
 	let res;
 	if (force) {
@@ -55,12 +58,24 @@ export async function fetchCustomEmojis(force = false) {
 		res = await misskeyApiGet('emojis', {}, AbortSignal.timeout?.(10000));
 	}
 
+	// Keep live additions, edits and deletions received during a slow boot.
+	if (initial !== customEmojis.value) {
+		const before = new Map(initial.map(item => [item.name, item]));
+		const current = new Map(customEmojis.value.map(item => [item.name, item]));
+		const merged = new Map(res.emojis.map(item => [item.name, item]));
+		for (const name of before.keys()) {
+			if (!current.has(name)) merged.delete(name);
+		}
+		for (const [name, item] of current) {
+			if (before.get(name) !== item) merged.set(name, item);
+		}
+		res.emojis = [...merged.values()];
+	}
 	customEmojis.value = res.emojis;
 	set('emojis', res.emojis);
 	set('lastEmojisFetchedAt', now);
 }
 
-let cachedTags: string[] | null = null;
 export function getCustomEmojiTags() {
 	if (cachedTags) return cachedTags;
 

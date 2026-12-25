@@ -68,12 +68,12 @@ test.each(['newest', 'oldest'] as const)('MkPagination ignores a queued appearan
 		expect(paginator.fetchOlderFailed.value).toBe(false);
 		expect(appear.mock.lastCall?.[1].value).toBeTypeOf('function');
 	});
-	expect(api).toHaveBeenNthCalledWith(3, 'notes/search-by-tag', expect.objectContaining({ untilId: '04' }));
+	expect(api).toHaveBeenNthCalledWith(3, 'notes/search-by-tag', expect.objectContaining({ untilId: '04' }), undefined, expect.any(AbortSignal));
 	appear.mock.lastCall?.[1].value?.();
 	await waitFor(() => expect(paginator.items.value.map(item => item.id)).toEqual(
 		order === 'oldest' ? ['02', '03', '04'] : ['04', '03', '02'],
 	));
-	expect(api).toHaveBeenNthCalledWith(4, 'notes/search-by-tag', expect.objectContaining({ untilId: '03' }));
+	expect(api).toHaveBeenNthCalledWith(4, 'notes/search-by-tag', expect.objectContaining({ untilId: '03' }), undefined, expect.any(AbortSignal));
 });
 
 test.each([
@@ -96,7 +96,7 @@ test.each([
 	await paginator.reload();
 	expect(paginator[loading].value).toBe(false);
 	const currentFetch = paginator[method]();
-	expect(api).toHaveBeenNthCalledWith(4, 'notes/search-by-tag', expect.objectContaining({ tag: 'new' }));
+	expect(api).toHaveBeenNthCalledWith(4, 'notes/search-by-tag', expect.objectContaining({ tag: 'new' }), undefined, expect.any(AbortSignal));
 
 	previousPage.reject(rateLimitError);
 	await previousFetch;
@@ -169,7 +169,7 @@ test('retries newer posts from the same cursor after a failure and blocks duplic
 	expect(paginator.canFetchNewer.value).toBe(true);
 	expect(paginator.items.value.map(item => item.id)).toEqual(['01']);
 	await paginator.fetchNewer();
-	expect(api).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({ sinceId: '01' }));
+	expect(api).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({ sinceId: '01' }), undefined, expect.any(AbortSignal));
 	expect(paginator.fetchNewerFailed.value).toBe(false);
 	expect(paginator.items.value.map(item => item.id)).toEqual(['02', '01']);
 });
@@ -327,4 +327,43 @@ test('manual refresh keeps posts on failure and reconciles deletions and incomin
 	feed.releaseQueue(true);
 	expect(feed.items.value.map(row => row.id)).toEqual(['04', '03']);
 	expect(feed.fetchNewerFailed.value).toBe(false);
+});
+
+test('a stalled page releases its lock and keeps the cursor for manual retry', async () => {
+	vi.useFakeTimers();
+	try {
+		const feed = new Paginator('notes/local-timeline', {});
+		api.mockResolvedValueOnce(page('02')).mockImplementationOnce((_endpoint, _params, _token, signal) =>
+			new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new Error('timeout')))),
+		).mockResolvedValueOnce(page('01'));
+		await feed.init();
+		const pending = feed.fetchOlder();
+		await feed.fetchOlder();
+		expect(api).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(20000);
+		await pending;
+		expect(feed.fetchingOlder.value).toBe(false);
+		expect(feed.fetchOlderFailed.value).toBe(true);
+		await feed.fetchOlder();
+		expect(api.mock.calls[2][1]).toMatchObject({ untilId: '02' });
+		expect(feed.items.value.map(row => row.id)).toEqual(['02', '01']);
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('reload cancels obsolete reads and invalid responses do not replace existing rows', async () => {
+	const feed = new Paginator('notes/local-timeline', {});
+	const late = Promise.withResolvers<MisskeyEntity[]>();
+	api.mockReturnValueOnce(late.promise).mockResolvedValueOnce(page('02')).mockResolvedValueOnce([null]);
+	const first = feed.init();
+	await feed.reload();
+	expect(api.mock.calls[0][3]?.aborted).toBe(true);
+	late.resolve(page('01'));
+	await first;
+	await feed.init({ keepUntilSuccess: true });
+	expect(feed.items.value.map(row => row.id)).toEqual(['02']);
+	expect(feed.fetchNewerFailed.value).toBe(true);
+	expect(feed.fetching.value).toBe(false);
 });

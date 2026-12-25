@@ -119,6 +119,8 @@ export class Paginator<
 
 	private useShallowRef: SRef;
 	private generation = 0;
+	private readonly requests = new Set<AbortController>();
+
 	// Only an HTTP response can confirm that there is no gap before this ID.
 	private timelineCursor?: string;
 	private removedDuringFetch = new Set<string>();
@@ -194,6 +196,22 @@ export class Paginator<
 		this.updateItem = this.updateItem.bind(this);
 	}
 
+	private async requestPage(data: E['req']): Promise<T[] | null> {
+		const controller = new AbortController();
+		this.requests.add(controller);
+		const timeout = window.setTimeout(() => controller.abort(), 20000);
+		try {
+			const rows = await misskeyApi<T[]>(this.endpoint, data, undefined, controller.signal);
+			if (controller.signal.aborted || !Array.isArray(rows) || !rows.every(row => typeof row?.id === 'string')) return null;
+			return rows;
+		} catch {
+			return null;
+		} finally {
+			window.clearTimeout(timeout);
+			this.requests.delete(controller);
+		}
+	}
+
 	private getNewestId(): string | null | undefined {
 		if (this.ranked) return this.items.value.at(this.order.value === 'oldest' ? -1 : 0)?.id;
 		// 様々な要因により並び順は保証されないのでソートが必要
@@ -211,6 +229,7 @@ export class Paginator<
 
 	public async init(options?: { allowPartial?: boolean; keepUntilSuccess?: boolean }): Promise<void> {
 		const generation = ++this.generation;
+		for (const request of this.requests) request.abort();
 		const keep = options?.keepUntilSuccess && this.items.value.length > 0;
 		const previousQueue = keep ? new Set(this.aheadQueue) : null;
 		this.removedDuringFetch.clear();
@@ -243,7 +262,7 @@ export class Paginator<
 			} : {}),
 		};
 
-		const apiRes = (await misskeyApi(this.endpoint, data).catch(() => null)) as T[] | null;
+		const apiRes = await this.requestPage(data);
 		if (generation !== this.generation) return;
 
 		if (apiRes == null) {
@@ -320,9 +339,7 @@ export class Paginator<
 			}),
 		};
 
-		const apiRes = (await misskeyApi<T[]>(this.endpoint, data).catch(_ => {
-			return null;
-		})) as T[] | null;
+		const apiRes = await this.requestPage(data);
 		if (generation !== this.generation) return;
 
 		this.fetchingOlder.value = false;
@@ -383,20 +400,13 @@ export class Paginator<
 			}),
 		};
 
-		const request = (params: E['req']) => {
-			if (!options.timeline) return misskeyApi<T[]>(this.endpoint, params).catch(() => null);
-			const controller = new AbortController();
-			const timeout = window.setTimeout(() => controller.abort(), 20000);
-			return misskeyApi<T[]>(this.endpoint, params, undefined, controller.signal)
-				.catch(() => null).finally(() => window.clearTimeout(timeout));
-		};
-		let apiRes = await request(data);
+		let apiRes = await this.requestPage(data);
 		if (generation !== this.generation) return;
 
 		if (options.timeline && apiRes && apiRes.length >= MAX_QUEUE_ITEMS && this.timelineCursor) {
 			// sinceId returns the oldest missing posts first. After a long absence,
 			// rebase on the latest window; older posts stay accessible by scrolling.
-			apiRes = await request({ ...data, sinceId: undefined });
+			apiRes = await this.requestPage({ ...data, sinceId: undefined });
 			if (generation !== this.generation) return;
 		}
 

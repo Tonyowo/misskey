@@ -170,7 +170,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="publishUnknown" warn :class="$style.unknown">
 			{{ i18n.ts._community.publishUnknown }}
 			<div :class="$style.checkPost">
-				<a class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+				<button v-if="scheduledAt != null" type="button" class="_textButton" @click="showDraftsDialog(true)">{{ i18n.ts._drafts.listScheduledNotes }}</button>
+				<a v-else class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<button class="_textButton" @click="confirmPublishChecked">{{ i18n.ts.retry }}</button>
 			</div>
 		</MkInfo>
@@ -267,6 +268,7 @@ import { audienceIcon, audienceLabel } from '@/utility/audience-label.js';
 import { localReactionAcceptance, restrictAudience, splitAudience } from '@/utility/post-audience.js';
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
+import { genId } from '@/utility/id.js';
 import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { matchesSession } from '@/utility/account-session.js';
@@ -1321,8 +1323,49 @@ function onDrop(ev: DragEvent): void {
 	//#endregion
 }
 
+// Persist uncertainty before sending. A reload must not silently enable a second send.
+let publication: { key: string; id: string } | undefined;
+
+function beginPublication() {
+	if (props.instant || props.mock) return true;
+	publication = { key: draftKey.value, id: genId() };
+	try {
+		writeDraft(publication.id);
+		draftStatus.value = 'saved';
+		return true;
+	} catch {
+		publication = undefined;
+		draftStatus.value = 'failed';
+		void os.alert({ type: 'warning', text: labels.failed });
+		return false;
+	}
+}
+
+function finishPublication(success: boolean) {
+	const sent = publication;
+	publication = undefined;
+	if (!sent) return;
+	try {
+		const drafts = readDrafts();
+		const current = drafts[sent.key];
+		// Another tab may have continued writing while this request was pending.
+		if (current?.data.publicationId !== sent.id) return;
+		if (success) {
+			delete drafts[sent.key];
+			draftStatus.value = null;
+		} else {
+			delete current.data.publicationId;
+			current.data.publishUnknown = publishUnknown.value;
+		}
+		miLocalStorage.setItemAsJson('drafts', drafts);
+	} catch {
+		draftStatus.value = 'failed';
+		if (success) void os.alert({ type: 'warning', text: i18n.ts._communitySearch.storageError });
+	}
+}
+
 function saveDraft() {
-	if (props.instant || props.mock || restoringDraft.value || restoreFailed.value) return;
+	if (publication || props.instant || props.mock || restoringDraft.value || restoreFailed.value) return;
 
 	try {
 		writeDraft();
@@ -1332,10 +1375,10 @@ function saveDraft() {
 	}
 }
 
-function writeDraft() {
+function writeDraft(publicationId?: string) {
 	const draftsData = readDrafts();
 
-	if (!isEditing.value && !serverDraftId.value && !draftText.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
+	if (!publicationId && !isEditing.value && !serverDraftId.value && !draftText.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
 		if (draftsData[draftKey.value]) {
 			delete draftsData[draftKey.value];
 			miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
@@ -1365,24 +1408,13 @@ function writeDraft() {
 			quoteId: quoteId.value,
 			reactionAcceptance: reactionAcceptance.value,
 			scheduledAt: scheduledAt.value,
-			publishUnknown: publishUnknown.value,
+			publicationId,
+			publishUnknown: publicationId != null || publishUnknown.value,
 			editRevision: isEditing.value ? editRevision : undefined,
 		},
 	};
 
 	miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
-}
-
-function deleteDraft() {
-	draftStatus.value = null;
-	try {
-		const draftsData = readDrafts();
-		delete draftsData[draftKey.value];
-		miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
-	} catch {
-		// A local storage error must not interrupt delivery of a successful post.
-		void os.alert({ type: 'warning', text: i18n.ts._communitySearch.storageError });
-	}
 }
 
 async function saveServerDraft(options: {
@@ -1478,16 +1510,18 @@ async function post(ev?: PointerEvent) {
 			}
 
 			if (!readyToPublish()) return;
+			if (!beginPublication()) return;
 			try {
-				await postAsScheduled();
-			} catch {
-				// apiWithDialog reports the failure. Keep the draft for manual verification.
-				saveDraft();
+				await saveServerDraft({ isActuallyScheduled: true });
+			} catch (err) {
+				const code = (err as { code?: string } | null)?.code;
+				publishUnknown.value = typeof code !== 'string' || code === 'INTERNAL_ERROR';
+				finishPublication(false);
 				return;
 			}
 			clear();
 			await nextTick();
-			deleteDraft();
+			finishPublication(true);
 			serverDraftId.value = null;
 			emit('posted');
 			return;
@@ -1583,6 +1617,7 @@ async function post(ev?: PointerEvent) {
 		}
 
 		if (!readyToPublish()) return;
+		if (!beginPublication()) return;
 		posting.value = true;
 		const handleSuccess = (updatedNote?: Misskey.entities.Note, createdNote?: Misskey.entities.Note) => {
 			if (props.freezeAfterPosted) {
@@ -1592,7 +1627,7 @@ async function post(ev?: PointerEvent) {
 			}
 
 			nextTick(() => {
-				deleteDraft();
+				finishPublication(true);
 				posting.value = false;
 				postAccount.value = null;
 
@@ -1666,7 +1701,7 @@ async function post(ev?: PointerEvent) {
 		const handleError = (err: { message?: string; id?: string; code?: string }) => {
 			posting.value = false;
 			publishUnknown.value = typeof err?.code !== 'string' || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
-			saveDraft();
+			finishPublication(false);
 			os.alert({
 				type: publishUnknown.value ? 'warning' : 'error',
 				text: err?.code === 'TEMPORARILY_RESTRICTED' ? i18n.ts._discipline.restricted : err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : publishUnknown.value ? i18n.ts._community.publishUnknown : err.message ?? i18n.ts.somethingHappened,
@@ -1682,10 +1717,12 @@ async function post(ev?: PointerEvent) {
 				...postData,
 				expectedRevision: editRevision,
 			}, token, sendController.signal).then((res) => {
+				if (!res?.updatedNote?.id || res.updatedNote.id !== props.editNote?.id) throw new Error('Invalid update response');
 				handleSuccess(res.updatedNote, undefined);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		} else {
 			await misskeyApi('notes/create', postData, token, sendController.signal).then((res) => {
+				if (!res?.createdNote?.id) throw new Error('Invalid create response');
 				handleSuccess(undefined, res.createdNote);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		}
@@ -1698,14 +1735,6 @@ async function confirmPublishChecked() {
 		publishUnknown.value = false;
 		saveDraft();
 	}
-}
-
-async function postAsScheduled() {
-	if (props.mock) return;
-
-	await saveServerDraft({
-		isActuallyScheduled: true,
-	});
 }
 
 const creatorRouter = useRouter();
@@ -1928,37 +1957,37 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	targetChannel.value = draft.channel ?? null;
 }
 
+function showDraftsDialog(scheduled: boolean) {
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkNoteDraftsDialog.vue')), {
+		scheduled,
+	}, {
+		restore: async draft => {
+			if (submitting.value || restoringDraft.value) return;
+			if (draftText.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
+				if ((await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
+			}
+			restoringDraft.value = true;
+			try {
+				await restoreCloudDraft(draft);
+				restoreFailed.value = false;
+			} catch {
+				await os.alert({ type: 'warning', text: i18n.ts._community.draftUnavailable });
+			} finally {
+				await nextTick();
+				restoringDraft.value = false;
+			}
+		},
+		cancel: () => {
+
+		},
+		closed: () => {
+			dispose();
+		},
+	});
+}
+
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
-
-	function showDraftsDialog(scheduled: boolean) {
-		const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkNoteDraftsDialog.vue')), {
-			scheduled,
-		}, {
-			restore: async draft => {
-				if (submitting.value || restoringDraft.value) return;
-				if (draftText.value || cw.value || files.value.length || poll.value || quoteId.value || hashtags.value || uploader.items.value.length) {
-					if ((await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
-				}
-				restoringDraft.value = true;
-				try {
-					await restoreCloudDraft(draft);
-					restoreFailed.value = false;
-				} catch {
-					await os.alert({ type: 'warning', text: i18n.ts._community.draftUnavailable });
-				} finally {
-					await nextTick();
-					restoringDraft.value = false;
-				}
-			},
-			cancel: () => {
-
-			},
-			closed: () => {
-				dispose();
-			},
-		});
-	}
 
 	const items = await getAccountMenu({
 		withExtraOperation: false,
