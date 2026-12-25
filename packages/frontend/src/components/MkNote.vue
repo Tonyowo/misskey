@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template v-else-if="replyPreview">
 	<button
 		v-if="!hidden && !isDeleted && !hardMuted && !hideByPlugin && muted === false && appearNote.text && canPreviewReply"
-		type="button" class="_button" :class="$style.miniReply" aria-expanded="false" :aria-description="i18n.tsx._community.expandReplies({ count: 1 })"
+		type="button" class="_button" :class="$style.miniReply" aria-expanded="false" :aria-description="previewReplyLabel"
 		@click.stop="emit('expandReply', $event.detail === 0)"
 	>
 		<span>
@@ -338,6 +338,7 @@ const props = withDefaults(defineProps<{
 	withHardMute?: boolean;
 	compact?: boolean;
 	replyPreview?: boolean;
+	previewReplyLabel?: string;
 	postAuthorId?: string;
 	showReplyTarget?: boolean;
 	returnToChild?: boolean;

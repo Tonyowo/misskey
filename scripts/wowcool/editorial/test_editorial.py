@@ -7,6 +7,16 @@ import policy as q
 
 
 class Rules(unittest.TestCase):
+    def test_only_stock_outros_are_removed(self):
+        body = "《重映版》将于下周在日本上映。" + "本次修复版本保留了原始画幅和配乐。" * 3
+        footer = "\n\n来源：https://example.org/news\n#电影资讯"
+        text = body + "\n\n大家怎么看？" + footer
+        self.assertEqual(q.trim_prompt(text), body + footer)
+        self.assertEqual(q.enrich("movie", text, None), q.enrich("movie", body + footer, None))
+        for ending in ["你更喜欢哪个版本的配乐？", "《你期待吗？》", "“大家怎么看？”", "大家怎么看？\n补充内容。"]:
+            text = body + "\n" + ending + footer
+            self.assertEqual(q.trim_prompt(text), text)
+
     def test_ambiguous_parts_never_fall_back(self):
         for suffix in ["最終季", "後編", "終章", "第二季 下半", "2 正式上线", "第三季度", "第二季（上）", "无限城編"]:
             for title in ("进击的巨人", "进击的巨人 第二季", "进击的巨人 第三季"):

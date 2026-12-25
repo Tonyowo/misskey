@@ -230,7 +230,24 @@ def match(desk, text, catalog):
     return None
 
 
+def trim_prompt(text):
+    """Drop only a standalone stock outro immediately before the source/footer."""
+    lines = text.splitlines(keepends=True)
+    for i in range(len(lines) - 1, 0, -1):
+        line = lines[i].strip()
+        if not line or re.fullmatch(r"(?:#\w+\s*)+|(?:来源[：:]\s*)?https?://\S+", line):
+            continue
+        if re.fullmatch(r"(?:大家怎么看[？?]|你怎么看[？?]|你期待吗[？?]|欢迎在评论区留言(?:讨论)?[！!。]?)", line):
+            body = "".join(lines[:i]).rstrip()
+            if len(fingerprint(body)) >= 45 and body.endswith(("。", "！", "!", "？", "?")):
+                tail = "".join(lines[i + 1:]).lstrip("\r\n")
+                return body + ("\n\n" + tail if tail else "")
+        break
+    return text
+
+
 def enrich(desk, text, work):
+    text = trim_prompt(text)
     tags = set(re.findall(r"(?<!\S)#(\w+)", text.casefold()))
     add = []
     work_url = None

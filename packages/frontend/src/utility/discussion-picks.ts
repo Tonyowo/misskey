@@ -4,7 +4,11 @@
  */
 
 type Post = { id: string; userId: string; tags?: string[]; text?: string | null };
-type TimedPost = Post & { createdAt: string; repliesCount: number };
+type TimedPost = Post & {
+	createdAt: string; repliesCount: number;
+	user?: { isBot?: boolean; verification?: { kind: string } | null };
+	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
+};
 const day = 86400000;
 
 // Keep explicit subscriptions useful even when a formerly active topic goes quiet.
@@ -16,7 +20,11 @@ export function rankInterests<T extends TimedPost>(posts: T[], subscriptions: re
 		const tags = post.tags ?? [];
 		const affinity = tags.some(tag => preferred.has(tag)) ? 3 : tags.some(tag => recent.has(tag)) ? 1 : 0;
 		const age = Math.max(0, (now - Date.parse(post.createdAt)) / day);
-		return (2 + affinity + Math.min(2, Math.log2(1 + post.repliesCount))) / (1 + age / 3);
+		// Only boost original contributions to an existing interest, never gated replies.
+		const peer = affinity > 0 && post.user && !post.user.isBot && post.user.verification?.kind !== 'official' &&
+			!post.replyId && !post.renoteId && !post.hasReplyVisibleContent && age < 7;
+		const conversation = post.hasReplyVisibleContent ? 0 : Math.min(2, Math.log2(1 + post.repliesCount));
+		return (2 + affinity + conversation + (peer && post.repliesCount === 0 ? 1 : 0)) / (1 + age / 3);
 	}
 
 	return posts.map(post => ({ post, score: score(post) })).sort((a, b) => b.score - a.score).map(row => row.post);

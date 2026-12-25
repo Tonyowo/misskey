@@ -430,3 +430,15 @@ test('only a loaded work card replaces the URL on an editorial hashtag line', ()
 	assert.include(mfm.toString(editorialFooter(mfm.parse('正文 #番剧资讯 ' + url), ready).body), url);
 	assert.equal(editorialSources(mfm.parse('展映详情（文旅中国）：' + url)).get(url), '展映详情（文旅中国）');
 });
+
+test('editorial paragraphs split at a sentence boundary, preserving titles, links and topics', () => {
+	const title = '《' + '电影'.repeat(32) + '！》';
+	const end = '影院'.repeat(35);
+	const first = title + '正式上映。';
+	const url = 'https://example.org/news';
+	const input = mfm.parse(first + end + '\n' + url + '\n\n#电影资讯');
+	const view = editorialFooter(input);
+	assert.equal(mfm.toString(view.body), first + '\n\n' + end + '\n' + url);
+	assert.equal(mfm.toString(view.topics), '#电影资讯');
+	assert.equal(mfm.toString(input).includes(first + end), true);
+});

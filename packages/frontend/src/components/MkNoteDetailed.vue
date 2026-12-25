@@ -244,7 +244,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #empty>
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
-							<button v-else class="_button" :class="$style.startDiscussion" @click="reply()">{{ i18n.ts._communityContent.firstComment }}</button>
+							<div v-else :class="$style.startDiscussion">
+								<button type="button" class="_button" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
+								<MkA v-if="relatedTopic" class="_link" :to="'/tags/' + encodeURIComponent(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+							</div>
 						</template>
 						<template #default="{ items }">
 							<MkCommentThread v-for="(comment, index) in orderComments(otherComments(items, commentId), commentOrder === 'hot')" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
@@ -333,7 +336,7 @@ import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
-import { orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
+import { discussionTopic, orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
@@ -419,6 +422,9 @@ const { hidden, reveal } = useTemporaryHide(() => note);
 
 const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin && !isDeleted.value && !appearNote.deletedAt && !appearNote.isHidden && !(isRenote && !note.renote));
 
+const relatedTopic = computed(() => $i && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
+	appearNote.visibility === 'public' && !appearNote.replyId && !appearNote.renoteId && !appearNote.channelId &&
+	!appearNote.isHidden && !appearNote.hasReplyVisibleContent && !hasCw.value ? discussionTopic(appearNote.tags ?? []) : null);
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
 const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
 const reactionLabel = computed(() => selectedEmoji.value
@@ -885,9 +891,13 @@ const keymap = {
 }
 
 .startDiscussion {
-	display: block;
-	padding: 20px 16px;
-	margin-inline: auto;
+	display: grid;
+	justify-items: center;
+	padding: 8px 16px;
+	overflow-wrap: anywhere;
+
+	> * { padding-block: 12px; }
+	i { color: var(--MI_THEME-accent); margin-inline-end: 4px; }
 }
 
 .commentFilters {

@@ -5,7 +5,7 @@
 
 import { expect, test } from 'vitest';
 import type { entities } from 'misskey-js';
-import { canGuide, dailyTopics, finishGuide, interactionKind, weekDay } from '@/utility/first-week.js';
+import { canGuide, dailyTopics, finishGuide, receiptTopic, interactionKind, weekDay } from '@/utility/first-week.js';
 
 test('seven days from signup, with no guest, future or malformed dates', () => {
 	const account = { id: 'a', createdAt: new Date(1000).toISOString() };
@@ -47,4 +47,13 @@ test('rotate actual subscriptions without hidden topics or their episode tags', 
 	expect(dailyTopics(tags, ['skip'], 1)).toEqual(['d', 'a', 'b']);
 	expect(dailyTopics([], [], 2)).toEqual([]);
 	expect(dailyTopics(tags, [], -1)).toEqual([]);
+});
+
+test('a public receipt links one clear topic, never private or sensitive context', () => {
+	const note = { tags: ['摄影'], visibility: 'public', cw: null } as entities.Note;
+	expect(receiptTopic(note, [])).toBe('摄影');
+	expect(receiptTopic(note, ['摄影'])).toBeNull();
+	for (const changes of [{ tags: [] }, { tags: ['摄影', '风景'] }, { tags: ['作品_ep1'] }, { cw: '' }, { hasReplyVisibleContent: true }, { visibility: 'followers' }, { visibility: 'specified' }]) {
+		expect(receiptTopic({ ...note, ...changes } as entities.Note, [])).toBeNull();
+	}
 });

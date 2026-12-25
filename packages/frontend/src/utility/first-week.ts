@@ -42,3 +42,11 @@ export function dailyTopics(tags: readonly string[], hidden: readonly string[], 
 	const start = eligible.length > 3 ? day * 3 % eligible.length : 0;
 	return eligible.slice(start).concat(eligible.slice(0, start)).slice(0, 3);
 }
+
+// The receipt must never reveal protected topics or suggest a different episode.
+export function receiptTopic(note: Pick<entities.Note, 'tags' | 'visibility' | 'cw' | 'isHidden' | 'hasReplyVisibleContent'>, hidden: readonly string[]) {
+	if (note.visibility !== 'public' || note.cw != null || note.isHidden || note.hasReplyVisibleContent ||
+		note.tags?.some(tag => /_ep\d+$/iu.test(tag))) return null;
+	const tags = [...new Set(note.tags ?? [])];
+	return tags.length === 1 && !hidden.includes(tags[0]) ? tags[0] : null;
+}

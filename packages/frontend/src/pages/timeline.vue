@@ -12,7 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div>
 				<strong>{{ weekLabels.published }}</strong>
 				<MkA class="_link" :to="published">{{ weekLabels.openPost }}</MkA>
-				<MkA v-if="!privatePost" :class="$style.activity" to="/my/messages?tab=interactions">{{ weekLabels.findActivity }}</MkA>
+				<MkA v-if="publishedTopic" class="_link _nowrap" :class="$style.activity" :to="topicPath(publishedTopic)">#{{ publishedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+				<MkA v-else-if="!privatePost" :class="$style.activity" to="/my/messages?tab=interactions">{{ weekLabels.findActivity }}</MkA>
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="published = ''"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
@@ -134,7 +135,7 @@ import { instance } from '@/instance.js';
 import { categoryHash, categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
-import { canGuide, dailyTopics, finishGuide, weekDay } from '@/utility/first-week.js';
+import { canGuide, dailyTopics, finishGuide, receiptTopic, weekDay } from '@/utility/first-week.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { $i, notesCount } from '@/i.js';
@@ -204,6 +205,7 @@ useGlobalEvent('myReactionChanged', (_, reaction) => {
 const weekLabels = i18n.ts._communityLayout;
 const published = ref('');
 const privatePost = ref(false);
+const publishedTopic = ref<string | null>(null);
 let activeTimeline = true;
 onDeactivated(() => {
 	activeTimeline = false;
@@ -225,6 +227,9 @@ useGlobalEvent('notePosted', note => {
 	dismissTip();
 	if (!activeTimeline || !communityHome.value || featured.value || notesCount !== 0 || note.replyId || note.renoteId || note.channelId || !canGuide($i, 'published')) return;
 	privatePost.value = note.visibility === 'specified';
+	const prefs = discussionPreferences();
+	publishedTopic.value = prefs.personalize ? receiptTopic(note, prefs.hidden) : null;
+	showTopics.value = false;
 	published.value = notePage(note);
 	void nextTick(() => {
 		if ($i && activeTimeline && published.value && !featured.value) finishGuide($i, 'published');
@@ -604,6 +609,7 @@ definePage(() => ({
 
 .tip.receipt {
 	padding-block: 10px;
+	> div { min-width: 0; }
 }
 
 .activity {

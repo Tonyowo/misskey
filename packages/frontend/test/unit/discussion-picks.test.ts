@@ -80,3 +80,12 @@ test('adds unseen subscriptions without displacing the first discussion or repea
 	]);
 	expect(result.map(post => post.id)).toEqual(['0', '1', 'new', 'another', 'third']);
 });
+
+test('gives unanswered originals a chance within a shared interest only', () => {
+	const base = { ...returning[0], repliesCount: 0 };
+	const news = { ...base, user: { verification: { kind: 'official' } } };
+	const peer = { ...base, id: 'peer', user: { isBot: false } };
+	const posts = [news, { ...peer, id: 'quote', renoteId: 'other' }, { ...peer, id: 'locked', hasReplyVisibleContent: true, repliesCount: 99 }, peer];
+	expect(rankInterests(posts, ['tag0'], [], now)[0]).toBe(peer);
+	expect(rankInterests(posts, [], [], now)[0]).toBe(news);
+});

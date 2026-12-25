@@ -149,6 +149,17 @@ describe('comment actions', () => {
 		expect(view.getByRole('button', { name: i18n.ts._community.like })).toBeTruthy();
 	});
 
+	test('previews one direct reply in a larger thread and reuses the page on expand', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'first answer' };
+		api.mockResolvedValueOnce(response([child, { ...child, id: 'other', text: 'second answer' }]));
+		const view = render(MkCommentThread, { ...options, props: { note: { ...comment(), repliesCount: 2 }, preview: true } });
+		const preview = await view.findByRole('button', { name: /first answer/ });
+		expect(view.queryByText('second answer')).toBeNull();
+		await fireEvent.click(preview);
+		expect(await view.findByText('second answer')).toBeTruthy();
+		expect(api).toHaveBeenCalledTimes(1);
+	});
+
 	test('expands the first short reply without refetching and keeps the preview current', async () => {
 		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'short reply' };
 		api.mockResolvedValueOnce(response([child]));

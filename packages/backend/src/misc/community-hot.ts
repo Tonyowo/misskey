@@ -50,9 +50,14 @@ export function discussionOrder(rows: DiscoveryCandidate[], ageHours: (id: strin
 		const length = [...body].length;
 		const discussion = row.poll || /[?？]/u.test(body);
 		const age = ageHours(row.id);
-		const enough = length >= 32 || (length >= 8 && (row.media || discussion || row.first));
+		// Short observations can start conversations too. Ignore handles, links and padding.
+		const letters = body.toLowerCase().match(/\p{L}/gu) ?? [];
+		const observation = letters.length >= 8 && new Set(letters).size >= 7 &&
+			!/(?:https?:\/\/|www\.|[@＠]|:[\w-]+:|(.{2,8})\1\1)/iu.test(row.text ?? '');
+		const enough = observation || length >= 32 || (length >= 8 && (row.media || discussion || row.first));
 		if (!enough || new Set(body).size < 5 || row.interactions > 3 || age < 0 || age >= 168) return null;
-		const quality = Math.min(length / 40, 2) + Number(row.media) + 2 * Number(discussion) + 3 * Number(row.first);
+		const waiting = row.interactions === 0 && age >= 2 ? 0.75 : 0;
+		const quality = waiting + Math.min(length / 40, 2) + Number(row.media) + 2 * Number(discussion) + 3 * Number(row.first);
 		return { ...row, score: (quality + 1 / (1 + row.interactions)) * (1 + (row.affinity ?? 0)) / (1 + age / 72) };
 	}).filter(row => row != null).sort((a, b) => b.score - a.score || b.id.localeCompare(a.id));
 	const authors = new Set<string>();

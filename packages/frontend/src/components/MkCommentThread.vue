@@ -11,13 +11,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkNote v-if="!authorOnly" :data-comment-id="note.id" :returnToChild="note.id === trail.at(-1)?.parent" :note="note" :postAuthorId="postAuthorId" compact @returnToReply="returnToReply">
 		<template #replyPreview>
 			<MkNote
-				v-if="showPreview"
-				:note="replies[0]" :postAuthorId="postAuthorId" compact replyPreview
+				v-if="previewReply"
+				:note="previewReply" :previewReplyLabel="replyLabel" :postAuthorId="postAuthorId" compact replyPreview
 				@expandReply="toggleReplies"
 			/>
 		</template>
 	</MkNote>
-	<div v-if="loaded && !showPreview" v-show="expanded && (authorOnly || canExpand)" ref="replyList" :class="{ [$style.replies]: !authorOnly && expanded }">
+	<div v-if="loaded && !previewReply" v-show="expanded && (authorOnly || canExpand)" ref="replyList" :class="{ [$style.replies]: !authorOnly && expanded }">
 		<div
 			v-for="head in displayed" :key="head.id"
 			:class="$style.branch"
@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-expanded="expanded" @click="toggleReplies($event.detail === 0)" @keydown.enter.stop.prevent="!$event.repeat && toggleReplies(true)"
 		>
 			<i aria-hidden="true" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'"></i>
-			<span>{{ expanded ? i18n.ts._community.collapseReplies : i18n.tsx._community.expandReplies({ count: replyCount }) }}</span>
+			<span>{{ expanded ? i18n.ts._community.collapseReplies : replyLabel }}</span>
 		</button>
 	</div>
 </div>
@@ -240,9 +240,16 @@ const displayed = computed(() => folded.value ? branches.value.slice(0, branchLi
 // The server count is for direct replies only. Once loaded, use the visible thread.
 const complete = computed(() => loaded.value && !loading.value && !error.value && !hasMore.value && !truncated.value);
 const replyCount = computed(() => complete.value ? visibleReplies.value.length : Math.max(props.note.repliesCount, visibleReplies.value.length));
+const replyLabel = computed(() => i18n.tsx._community.expandReplies({
+	count: loaded.value && !complete.value && visibleReplies.value.length ? replyCount.value + '+' : replyCount.value,
+}));
 const missingTarget = computed(() => !props.authorOnly && props.resumeReplyId && loaded.value && !loading.value && !error.value && !visibleReplies.value.some(item => item.id === props.resumeReplyId));
 const canExpand = computed(() => !!missingTarget.value || replyCount.value > 0 || (loaded.value && !complete.value));
-const showPreview = computed(() => !expanded.value && complete.value && props.preview && replies.value.length === 1 && replies.value[0].replyId === props.note.id);
+const canPreview = computed(() => props.preview && !props.authorOnly && !props.resumeReplyId &&
+	props.note.cw == null && !props.note.isHidden && !props.note.hasReplyVisibleContent);
+const previewReply = computed(() => !expanded.value && canPreview.value && !error.value
+	? visibleReplies.value.find(reply => reply.replyId === props.note.id)
+	: undefined);
 const loaded = ref(false);
 const loading = ref(false);
 const hasMore = ref(true);
@@ -255,7 +262,7 @@ let reloadPending = false;
 
 onMounted(() => {
 	if (props.authorOnly || props.resumeReplyId) void loadReplies();
-	else if (props.preview && props.note.repliesCount === 1) void loadReplies(false);
+	else if (canPreview.value && props.note.repliesCount > 0) void loadReplies(false);
 });
 
 async function toggleReplies(keyboard = false) {
@@ -271,7 +278,7 @@ async function toggleReplies(keyboard = false) {
 		return;
 	}
 
-	const fromPreview = showPreview.value;
+	const fromPreview = previewReply.value;
 	if (error.value || !loaded.value) await loadReplies();
 	else expanded.value = true;
 	await nextTick();

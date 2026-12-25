@@ -10,7 +10,7 @@ import type { ChatHistoryItem } from '@/pages/chat/history-items.js';
 import { conversationKey, pinnedFirst } from '@/pages/chat/history-items.js';
 import { availableChatHomeTab } from '@/pages/chat/home.route.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
-import { appendTopics, isTallImage, orderComments, otherComments, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+import { appendTopics, discussionTopic, isTallImage, orderComments, otherComments, recentTopics, removeActivityNote } from '@/utility/community-content.js';
 
 test('pins follow peers and rooms across new messages without disturbing chronological order', () => {
 	const dm = { id: 'old', other: { id: 'same' }, message: {} } as ChatHistoryItem;
@@ -92,4 +92,17 @@ test('reserves the linked reply even when its fresh lookup has no result', () =>
 	expect(otherComments(items, 'linked')).toEqual([items[1]]);
 	expect(otherComments(items, 'other')).toEqual([items[0]]);
 	expect(otherComments(items)).toBe(items);
+});
+
+test('only links a single explicit discussion topic and preserves seasons', () => {
+	expect(discussionTopic(['番剧资讯', '作品第二季'])).toBe('作品第二季');
+	expect(discussionTopic(['游戏资讯'])).toBeNull();
+	expect(discussionTopic(['电影', '甲', '乙'])).toBeNull();
+	expect(discussionTopic(['甲', '甲_ep2'])).toBeNull();
+});
+
+test('a long conversation cannot crowd out comments with broader reactions', () => {
+	const thread = { reactionCount: 0, repliesCount: 50 };
+	const voted = { reactionCount: 4, repliesCount: 0 };
+	expect(orderComments([thread, voted], true)).toEqual([voted, thread]);
 });

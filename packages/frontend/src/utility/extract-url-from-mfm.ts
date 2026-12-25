@@ -4,6 +4,7 @@
  */
 
 import * as mfm from 'mfm-js';
+import { editorialParagraphs } from './editorial-paragraphs.js';
 
 // unique without hash
 // [ http://a/#1, http://a/#2, http://b/#3 ] => [ http://a/#1, http://b/#3 ]
@@ -97,7 +98,12 @@ export function editorialSources(nodes: mfm.MfmNode[]) {
 	return captions;
 }
 
-export function editorialFooter(nodes: mfm.MfmNode[], readyWorks?: ReadonlySet<string>) {
+export function editorialFooter(input: mfm.MfmNode[], readyWorks?: ReadonlySet<string>) {
+	const nodes = input.map(node => {
+		if (node.type !== 'text') return node;
+		const text = editorialParagraphs(node.props.text);
+		return text === node.props.text ? node : mfm.TEXT(text);
+	});
 	// A loaded catalog card can replace a bare URL following a standalone topic row.
 	const end = nodes.at(-1);
 	const gap = nodes.at(-2);

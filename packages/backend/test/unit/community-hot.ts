@@ -43,3 +43,11 @@ test('first public posts, photo essays and questions get a chance without paddin
 	];
 	expect(discussionOrder(rows, id => id === 'old' ? 168 : 1)).toEqual(['debut', 'question', 'photo']);
 });
+
+test('makes room for unanswered short observations without promoting padding, links or mass mentions', () => {
+	const rows = ['傍晚河边的樱花开了', '今晚去看什么电影？', '123456789', '哈哈哈哈哈哈哈哈', '傍晚河边的樱花开了 https://example.com', '@a @b 傍晚河边的樱花开了'].map((text, i) => ({
+		id: String(i), userId: String(i), first: false, media: false, poll: false, interactions: Number(i === 1), text,
+	}));
+	expect(discussionOrder(rows, id => id === '1' ? 160 : 32)).toEqual(['0', '1']);
+	expect(discussionOrder([{ ...rows[0], id: 'a', affinity: 0.5 }, { ...rows[0], id: 'b' }], () => 5)).toEqual(['a']);
+});

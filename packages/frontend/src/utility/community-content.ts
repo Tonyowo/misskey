@@ -3,9 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { discussionScore } from '@/utility/community-growth.js';
+import type { discussionScore } from '@/utility/community-growth.js';
 import type { IPaginator } from '@/utility/paginator.js';
 import { miLocalStorage } from '@/local-storage.js';
+
+// Only link an explicit, unambiguous topic. Never guess a work or merge seasons.
+export function discussionTopic(tags: readonly string[]) {
+	if (tags.some(tag => /_ep\d+$/iu.test(tag))) return null;
+	const specific = [...new Set(tags.filter(tag => tag && !/(?:资讯|新闻)$|^(?:电影|番剧|游戏|动漫|动画|漫画)$/u.test(tag)))];
+	return specific.length === 1 ? specific[0] : null;
+}
 
 export function recentTopics(userId: string, append: string[] = []): string[] {
 	try {
@@ -30,7 +37,9 @@ export function otherComments<T extends { id: string }>(items: readonly T[], sel
 
 export function orderComments<T extends Comment>(items: readonly T[], hot: boolean) {
 	if (!hot) return items;
-	return items.toSorted((a, b) => discussionScore(b) - discussionScore(a));
+	// A long back-and-forth should not bury independently appreciated comments.
+	const score = (item: T) => item.reactionCount + (item.hasReplyVisibleContent ? 0 : Math.min(3, item.repliesCount));
+	return items.toSorted((a, b) => score(b) - score(a));
 }
 
 export function appendTopics(text: string, input: string) {
