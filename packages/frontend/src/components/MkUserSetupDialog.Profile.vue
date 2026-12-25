@@ -25,9 +25,11 @@ import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
 import { updateCurrentAccount } from '@/accounts.js';
+import { settingsSession } from '@/pages/settings/session.js';
 import { ensureSignin } from '@/i.js';
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 const name = ref($i.name ?? '');
 const description = ref($i.description ?? '');
@@ -38,7 +40,8 @@ const initialDescription = description.value;
 const dirty = computed(() => name.value !== initialName || description.value !== initialDescription);
 
 async function save() {
-	if (!dirty.value) return;
+	if (!dirty.value) return true;
+	if (!checkSession()) return false;
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', {
@@ -51,6 +54,7 @@ async function save() {
 			},
 		});
 		updateCurrentAccount({ name: updated.name, description: updated.description });
+		return true;
 	} finally {
 		saving.value = false;
 	}
@@ -80,9 +84,10 @@ async function setAvatar() {
 		originalOrCropped = cropped;
 	}
 
+	if (!checkSession()) return;
 	const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
 
-	if (!driveFile) return;
+	if (!driveFile || !checkSession()) return;
 	saving.value = true;
 	try {
 		const i = await os.apiWithDialog('i/update', { avatarId: driveFile.id });

@@ -14,15 +14,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<img v-if="token.iconUrl" :class="$style.appIcon" :src="token.iconUrl" alt=""/>
 						<i v-else class="ti ti-plug"></i>
 					</template>
-					<template #label>{{ token.name }}</template>
+					<template #label>{{ token.name || token.id }}</template>
 					<template #caption>{{ token.description }}</template>
 					<template v-if="token.lastUsedAt != null" #suffix><MkTime :time="token.lastUsedAt"/></template>
 					<template #footer>
-						<MkButton danger @click="revoke(token)"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+						<MkButton danger :disabled="revoking" @click="revoke(token)"><i class="ti ti-link-off" aria-hidden="true"></i> {{ i18n.ts._communityAccount.revoke }}</MkButton>
 					</template>
 
 					<div class="_gaps_s">
-						<div v-if="token.description">{{ token.description }}</div>
 						<div>
 							<MkKeyValue oneline>
 								<template #key>{{ i18n.ts.installedDate }}</template>
@@ -49,10 +48,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, markRaw } from 'vue';
+import { ref, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkPagination from '@/components/MkPagination.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import * as os from '@/os.js';
+import { settingsSession } from './session.js';
+import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkKeyValue from '@/components/MkKeyValue.vue';
@@ -68,18 +69,34 @@ const paginator = markRaw(new Paginator('i/apps', {
 	},
 }));
 
-function revoke(token: Misskey.entities.IAppsResponse[number]) {
-	misskeyApi('i/revoke-token', { tokenId: token.id }).then(() => {
+const $i = ensureSignin();
+const checkSession = settingsSession($i);
+const revoking = ref(false);
+
+async function revoke(token: Misskey.entities.IAppsResponse[number]) {
+	if (revoking.value) return;
+	revoking.value = true;
+	try {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			danger: true,
+			title: i18n.ts._communityAccount.revoke,
+			text: token.name || token.id,
+			plainText: true,
+			okText: i18n.ts._communityAccount.revoke,
+		});
+		if (canceled || !checkSession()) return;
+		await os.apiWithDialog('i/revoke-token', { tokenId: token.id });
 		paginator.reload();
-	});
+	} catch {
+		// The API dialog reports errors and leaves the grant available for retry.
+	} finally {
+		revoking.value = false;
+	}
 }
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
-	title: i18n.ts._toolbox.apps,
+	title: i18n.ts._communityAccount.apps,
 	icon: 'ti ti-plug',
 }));
 </script>

@@ -9,27 +9,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 		{{ instance.disableRegistration ? i18n.ts._firstSteps.prepare : i18n.ts._communityLayout.rules }}
 	</div>
 
-	<MkFolder v-if="availableServerRules" :defaultOpen="true">
-		<template #label>{{ i18n.ts.serverRules }}</template>
-		<template #suffix><i v-if="agreeServerRules" class="ti ti-check" style="color: var(--MI_THEME-success)"></i></template>
-
-		<ol class="_gaps_s" :class="$style.rules">
+	<section v-if="availableServerRules">
+		<strong>{{ i18n.ts.serverRules }}</strong>
+		<ol :class="$style.rules">
 			<li v-for="(item, index) in localizedRules(instance.serverRules)" :key="index" :class="$style.rule"><div :class="$style.ruleText" v-html="item"></div></li>
 		</ol>
+		<MkSwitch v-model="agreeServerRules" :ariaLabel="rulesLabel" data-testid="signup-rules-server-agree">{{ rulesLabel }}</MkSwitch>
+	</section>
 
-		<MkSwitch v-model="agreeServerRules" style="margin-top: 16px;" data-testid="signup-rules-server-agree">{{ i18n.tsx.iHaveReadXCarefullyAndAgree({ x: i18n.ts.serverRules }) }}</MkSwitch>
-	</MkFolder>
-
-	<MkFolder v-if="availableTos || availablePrivacyPolicy" :defaultOpen="true">
-		<template #label>{{ tosPrivacyPolicyLabel }}</template>
-		<template #suffix><i v-if="agreeTosAndPrivacyPolicy" class="ti ti-check" style="color: var(--MI_THEME-success)"></i></template>
+	<section v-if="availableTos || availablePrivacyPolicy">
 		<div :class="$style.terms">
-			<div v-if="availableTos"><a :href="instance.tosUrl ? policyUrl(instance.tosUrl, 'terms') : undefined" class="_link" target="_blank" rel="noopener noreferrer">{{ i18n.ts.termsOfService }} <i class="ti ti-external-link"></i></a></div>
-			<div v-if="availablePrivacyPolicy"><a :href="instance.privacyPolicyUrl ? policyUrl(instance.privacyPolicyUrl, 'privacy') : undefined" class="_link" target="_blank" rel="noopener noreferrer">{{ i18n.ts.privacyPolicy }} <i class="ti ti-external-link"></i></a></div>
+			<a v-if="instance.tosUrl" :href="policyUrl(instance.tosUrl, 'terms')" class="_link" target="_blank" rel="noopener noreferrer">{{ i18n.ts.termsOfService }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+			<a v-if="instance.privacyPolicyUrl" :href="policyUrl(instance.privacyPolicyUrl, 'privacy')" class="_link" target="_blank" rel="noopener noreferrer">{{ i18n.ts.privacyPolicy }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 		</div>
-
-		<MkSwitch v-model="agreeTosAndPrivacyPolicy" data-testid="signup-rules-tos-privacy-agree" style="margin-top: 16px;">{{ availableTos && availablePrivacyPolicy ? copy.agreement : i18n.tsx.iHaveReadXCarefullyAndAgree({ x: tosPrivacyPolicyLabel }) }}</MkSwitch>
-	</MkFolder>
+		<MkSwitch v-model="agreeTosAndPrivacyPolicy" :ariaLabel="agreementLabel" data-testid="signup-rules-tos-privacy-agree">{{ agreementLabel }}</MkSwitch>
+	</section>
 
 	<div class="_buttonsCenter">
 		<MkButton inline rounded @click="emit('cancel')">{{ i18n.ts.cancel }}</MkButton>
@@ -44,7 +38,6 @@ import { localizedRules, policyUrl, copy } from '@/utility/community-copy.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 
 const availableServerRules = instance.serverRules.length > 0;
@@ -74,6 +67,8 @@ const tosPrivacyPolicyLabel = computed(() => {
 		return '';
 	}
 });
+const rulesLabel = computed(() => i18n.tsx.iHaveReadXCarefullyAndAgree({ x: i18n.ts.serverRules }));
+const agreementLabel = computed(() => availableTos && availablePrivacyPolicy ? copy.agreement : i18n.tsx.iHaveReadXCarefullyAndAgree({ x: tosPrivacyPolicyLabel.value }));
 </script>
 
 <style lang="scss" module>
@@ -84,14 +79,19 @@ const tosPrivacyPolicyLabel = computed(() => {
 .terms {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px 18px;
+	gap: 0 18px;
+	border-top: 1px solid var(--MI_THEME-divider);
+	margin-bottom: 4px;
+	a { display: inline-flex; align-items: center; min-height: 44px; gap: 4px; }
 }
 
 .rules {
 	counter-reset: item;
 	list-style: none;
 	padding: 0;
-	margin: 0;
+	margin: 10px 0 14px;
+	display: grid;
+	gap: 8px;
 }
 
 .rule {

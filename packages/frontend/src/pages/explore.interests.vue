@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<div v-if="choices.length" :class="[$style.tags, { [$style.categories]: step && !input.trim() }]">
 				<button v-for="{ id, tag, label } in choices" :key="id" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)">
-					<i v-if="!step" :class="topics.includes(tag) ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i> {{ label }}
+					<i v-if="!step || topics.includes(tag)" :class="topics.includes(tag) ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i> {{ label }}
 				</button>
 			</div>
 			<template v-if="step && visibleWorks.length">
@@ -27,9 +27,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<strong>{{ setup.chooseWorks }}</strong>
 					<button v-if="shelf.length > 4" type="button" class="_textButton" @click="batch = (batch + 1) % Math.ceil(shelf.length / 4)">{{ labels.next }}</button>
 				</div>
-				<div :class="$style.works">
-					<button v-for="work in visibleWorks" :key="work.tag" type="button" class="_button" :class="{ [$style.noCover]: !work.cover }" :title="work.title" :aria-pressed="topics.includes(work.tag)" :disabled="loading || saving" @click="toggle(work.tag)">
-						<XCover v-if="work.cover" :work="{ cover: work.cover }"/>
+				<div :class="[$style.works, { [$style.textOnly]: visibleWorks.every(work => !work.cover || failedCovers.has(work.cover)) }]">
+					<button v-for="work in visibleWorks" :key="work.tag" type="button" class="_button" :class="{ [$style.noCover]: !work.cover || failedCovers.has(work.cover) }" :title="work.title" :aria-pressed="topics.includes(work.tag)" :disabled="loading || saving" @click="toggle(work.tag)">
+						<img v-if="work.cover && !failedCovers.has(work.cover)" :src="getProxiedImageUrl(work.cover, 'preview')" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failedCovers.add(work.cover)"/>
 						<i v-if="topics.includes(work.tag)" class="ti ti-check" aria-hidden="true"></i>
 						<span>{{ work.title }}</span>
 					</button>
@@ -38,12 +38,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="step && !input.trim() && suggestions.length">
 				<strong>{{ setup.otherTopics }}</strong>
 				<div :class="$style.tags">
-					<button v-for="tag in suggestions" :key="tag" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)">#{{ tag }}</button>
+					<button v-for="tag in suggestions" :key="tag" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)"><i v-if="topics.includes(tag)" class="ti ti-check" aria-hidden="true"></i> #{{ tag }}</button>
 				</div>
 			</template>
 		</template>
-		<div v-if="step && topics.length" :class="$style.selected" role="group" :aria-label="i18n.ts._community.myTopics">
-			<button v-for="tag in topics" :key="tag" type="button" class="_button _nowrap" :disabled="loading || saving || failed" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" @click="toggle(tag)">#{{ tag }} <i class="ti ti-x" aria-hidden="true"></i></button>
+		<div v-if="step && hiddenSelections.length" :class="$style.selected" role="group" :aria-label="i18n.ts._community.myTopics">
+			<button v-for="tag in hiddenSelections" :key="tag" type="button" class="_button _nowrap" :disabled="loading || saving || failed" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" @click="toggle(tag)">#{{ tag }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 	</div>
 	<div v-if="step !== 'topics'" :class="step ? $style.people : '_gaps_s'">
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { $i } from '@/i.js';
-import XCover from './kuping-cover.vue';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import MkInput from '@/components/MkInput.vue';
@@ -97,12 +97,13 @@ const emit = defineEmits<{ compose: [tag?: string]; selection: [topic: string | 
 const labels = i18n.ts._communityGrowth;
 const setup = i18n.ts._communityLayout;
 const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
-watch([topics, saving], () => emit('selection', topics.value[0], saving.value));
+watch([topics, saving], () => emit('selection', topics.value[0], saving.value), { immediate: true, flush: 'sync' });
 const trends = ref<string[]>([]);
 const input = ref('');
 const searchLabel = props.step ? setup.findInterest : i18n.ts._community.topicsSearch;
 const found = ref<StarterWork[]>([]);
 const batch = ref(0);
+const failedCovers = ref(new Set<string>());
 watch(() => props.searchable, () => { input.value = ''; });
 const term = computed(() => topicName(input.value));
 const matches = ref<string[]>([]);
@@ -167,8 +168,14 @@ const suggestions = computed(() => topicNames([...trends.value, ...events.value,
 const postTopics = computed(() => [...topics.value].sort((a, b) => Number(categories.includes(a)) - Number(categories.includes(b))).slice(0, 3));
 const choices = computed(() => {
 	if (!input.value.trim() && props.step) return categoryChoices;
-	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !props.step || !visibleWorks.value.some(work => work.tag === tag))
+	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !props.step || !shelf.value.some(work => work.tag === tag))
 		.map(tag => ({ id: tag, tag, label: tag }));
+});
+const hiddenSelections = computed(() => {
+	if (searching.value || searchError.value) return topics.value;
+	const visible = new Set([...choices.value.map(item => item.tag), ...visibleWorks.value.map(work => work.tag)]);
+	if (!input.value.trim()) for (const tag of suggestions.value) visible.add(tag);
+	return topics.value.filter(tag => !visible.has(tag));
 });
 const size = props.step ? 3 : 4;
 const { people, busy, error, recommend } = useCreatorSuggestions(() => props.step === 'topics' || loading.value ? null : topics.value);
@@ -328,6 +335,7 @@ if (props.step === 'topics') {
 	gap: 10px;
 	button {
 		position: relative;
+		min-width: 0;
 		align-self: start;
 		font-size: .9em;
 		line-height: 1.4;
@@ -343,7 +351,7 @@ if (props.step === 'topics') {
 		&[aria-pressed=true] {
 			color: var(--MI_THEME-accent);
 			font-weight: bold;
-			> div { outline: 2px solid var(--MI_THEME-accent); }
+			> img { outline: 2px solid var(--MI_THEME-accent); }
 		}
 		i {
 			position: absolute;
@@ -354,6 +362,26 @@ if (props.step === 'topics') {
 			background: var(--MI_THEME-accent);
 			color: var(--MI_THEME-fgOnAccent);
 		}
+	}
+}
+
+.works img {
+	display: block;
+	width: 100%;
+	aspect-ratio: .704;
+	object-fit: cover;
+	border-radius: 9px;
+}
+
+.works.textOnly {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	button.noCover {
+		aspect-ratio: auto;
+		min-height: 46px;
+		font-size: 1em;
+		padding-inline: 20px;
+		span { margin: 0; }
+		i { top: 50%; transform: translateY(-50%); }
 	}
 }
 

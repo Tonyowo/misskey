@@ -18441,6 +18441,46 @@ export interface Locale extends ILocale {
     };
     "_communityAccount": {
         /**
+         * プライバシーとチャット
+         */
+        "privacyTitle": string;
+        /**
+         * ログインと認証
+         */
+        "loginMethods": string;
+        /**
+         * ログインと連携の管理
+         */
+        "access": string;
+        /**
+         * すべての端末からログアウト
+         */
+        "allDevices": string;
+        /**
+         * この端末も含めて再ログインが必要になります。連携アプリの権限は別途管理してください。
+         */
+        "allDevicesHint": string;
+        /**
+         * 連携を解除
+         */
+        "revoke": string;
+        /**
+         * おすすめユーザーに表示する
+         */
+        "discoverable": string;
+        /**
+         * アカウントとヘルプ
+         */
+        "deviceGroup": string;
+        /**
+         * フォロワー
+         */
+        "followersOnly": string;
+        /**
+         * アカウントが変わりました。ページを再読み込みしてください。
+         */
+        "stale": string;
+        /**
          * 承認をオフにすると、保留中のフォローリクエストも承認条件に従って処理されます。続けますか？
          */
         "unlock": string;
@@ -18969,7 +19009,7 @@ export interface Locale extends ILocale {
     };
     "_communityLayout": {
         /**
-         * 選ぶと関連トピックを購読します。後で変更できます。
+         * 選ぶとトピックを購読します。後で変更できます。
          */
         "pickTopics": string;
         /**
@@ -19073,7 +19113,7 @@ export interface Locale extends ILocale {
          */
         "meet": string;
         /**
-         * 気に入ったらフォローしてみましょう。
+         * フォローは後からでもできます。
          */
         "meetHint": string;
         /**
@@ -19089,11 +19129,11 @@ export interface Locale extends ILocale {
          */
         "signupNickname": string;
         /**
-         * 空欄の場合はユーザー名が表示されます。登録後もプロフィールで変更できます。
+         * 空欄ならユーザー名を表示。登録後も変更できます。
          */
         "signupNicknameHint": string;
         /**
-         * 半角英数字とアンダースコアで1〜20文字です。ログインに使い、登録後は変更できません。
+         * 半角英数字と _ で1〜20文字。登録後は変更できません。
          */
         "setupUsername": string;
         /**

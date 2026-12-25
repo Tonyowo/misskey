@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/privacy" :label="i18n.ts.privacy" :keywords="['privacy']" icon="ti ti-lock-open">
-	<AccountPanel :title="i18n.ts.privacy">
+<SearchMarker :class="ui.organized" path="/settings/privacy" :label="i18n.ts._communityAccount.privacyTitle" :keywords="['privacy']" icon="ti ti-lock">
+	<AccountPanel :title="i18n.ts._communityAccount.privacyTitle">
 		<form @submit.prevent="saveMain">
 			<h2 :class="ui.sectionTitle"><i class="ti ti-user-check" aria-hidden="true"></i>{{ labels.followAccess }}</h2>
 			<SearchMarker :keywords="['follow', 'lock', i18n.ts.makeFollowManuallyApprove]">
@@ -60,10 +60,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="publicReactions" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<SearchMarker :keywords="['crawle', 'index', 'search', i18n.ts.noCrawle]">
-				<label :class="ui.toggle" :title="i18n.ts.noCrawleDescription">
-					<SearchLabel>{{ i18n.ts._communityPreferences.searchEngine }}</SearchLabel>
-					<input v-model="allowSearch" type="checkbox" role="switch" :disabled="busy"/>
+			<SearchMarker :keywords="['explore', i18n.ts.makeExplorable]">
+				<label :class="ui.toggle">
+					<SearchLabel>{{ i18n.ts._communityAccount.discoverable }}</SearchLabel>
+					<input v-model="isExplorable" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
 			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy || !Object.keys(mainChanges).length">{{ i18n.ts._communityAccount.save }}</button>
@@ -108,6 +108,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</FormSlot>
 					</SearchMarker>
+					<SearchMarker :keywords="['crawle', 'index', 'search', i18n.ts.noCrawle]">
+						<MkSwitch v-model="allowSearch" @update:modelValue="save()">
+							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.searchEngine }}</SearchLabel></template>
+						</MkSwitch>
+					</SearchMarker>
 					<SearchMarker :keywords="['crawle', 'ai']">
 						<MkSwitch v-model="preventAiLearning" @update:modelValue="save()">
 							<template #label><SearchLabel>{{ i18n.ts.preventAiLearning }}</SearchLabel></template>
@@ -115,12 +120,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkSwitch>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['explore']">
-						<MkSwitch v-model="isExplorable" @update:modelValue="save()">
-							<template #label><SearchLabel>{{ i18n.ts.makeExplorable }}</SearchLabel></template>
-							<template #caption><SearchText>{{ i18n.ts.makeExplorableDescription }}</SearchText></template>
-						</MkSwitch>
-					</SearchMarker>
 					<SearchMarker :keywords="['lockdown']">
 						<FormSection>
 							<template #label><SearchLabel>{{ i18n.ts.lockdown }}</SearchLabel></template>
@@ -261,6 +260,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { invalidateRelationships } from '../user/relationship-cache.js';
 import { instance } from '@/instance.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { definePage } from '@/page.js';
 import FormSlot from '@/components/form/slot.vue';
@@ -273,6 +273,7 @@ import * as os from '@/os.js';
 import MkInfo from '@/components/MkInfo.vue';
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 const labels = i18n.ts._communityPreferences;
 
 const isLocked = ref($i.isLocked);
@@ -346,6 +347,7 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	const version = (approvalVersions.get(key) ?? 0) + 1;
 	approvalVersions.set(key, version);
 	approvalQueue = approvalQueue.then(async () => {
+		if (!checkSession()) return;
 		await os.apiWithDialog('i/update', { [key]: value });
 		$i[key] = value;
 	}).catch(() => {
@@ -356,7 +358,11 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	});
 }
 
-const allowSearch = ref(!$i.noCrawle);
+const noCrawle = ref($i.noCrawle);
+const allowSearch = computed({
+	get: () => !noCrawle.value,
+	set: value => { noCrawle.value = !value; },
+});
 const preventAiLearning = ref($i.preventAiLearning);
 const isExplorable = ref($i.isExplorable);
 const requireSigninToViewContents = ref($i.requireSigninToViewContents ?? false);
@@ -377,8 +383,8 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts._chat._chatAllowedUsers.everyone, value: 'everyone' },
-		{ label: i18n.ts._chat._chatAllowedUsers.followers, value: 'followers' },
-		{ label: i18n.ts._chat._chatAllowedUsers.following, value: 'following' },
+		{ label: i18n.ts._communityAccount.followersOnly, value: 'followers' },
+		{ label: labels.following, value: 'following' },
 		{ label: i18n.ts._chat._chatAllowedUsers.mutual, value: 'mutual' },
 		{ label: i18n.ts._chat._chatAllowedUsers.none, value: 'none' },
 	],
@@ -514,7 +520,7 @@ function mainValues() {
 		publicReactions: publicReactions.value,
 		isLocked: isLocked.value,
 		autoAcceptFollowed: autoAcceptFollowed.value,
-		noCrawle: !allowSearch.value,
+		isExplorable: isExplorable.value,
 		followingVisibility: followingVisibility.value,
 		followersVisibility: followersVisibility.value,
 		...($i.policies.chatAvailability !== 'unavailable' ? { chatScope: chatScope.value } : {}),
@@ -535,6 +541,7 @@ async function saveMain() {
 			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityAccount.unlock });
 			if (canceled) return;
 		}
+		if (!checkSession()) return;
 		await os.apiWithDialog('i/update', changes);
 		savedMain.value = next;
 		Object.assign($i, changes);
@@ -547,7 +554,7 @@ async function saveMain() {
 }
 
 const advanced = reactive({
-	preventAiLearning, isExplorable, requireSigninToViewContents,
+	noCrawle, preventAiLearning, requireSigninToViewContents,
 	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
 });
 let savedAdvanced = { ...advanced };
@@ -562,8 +569,13 @@ async function save() {
 			const next = { ...advanced };
 			const changes = changedSettings(savedAdvanced, next);
 			if (!Object.keys(changes).length) break;
+			if (!checkSession()) {
+				Object.assign(advanced, savedAdvanced);
+				return;
+			}
 			await misskeyApi('i/update', changes);
 			savedAdvanced = next;
+			Object.assign($i, changes);
 		}
 	} catch {
 		Object.assign(advanced, savedAdvanced);
@@ -574,7 +586,7 @@ async function save() {
 }
 
 definePage(() => ({
-	title: i18n.ts.privacy,
-	icon: 'ti ti-lock-open',
+	title: i18n.ts._communityAccount.privacyTitle,
+	icon: 'ti ti-lock',
 }));
 </script>

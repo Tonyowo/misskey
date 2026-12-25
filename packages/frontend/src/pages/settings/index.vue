@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div v-if="!(narrow && currentPage?.route.name == null)" class="main">
 					<div style="container-type: inline-size;">
-						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences>
+						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences :securityChild="currentPage?.route.path === '/apps'">
 							<NestedRouterView/>
 						</AccountPanel>
 						<NestedRouterView v-else/>
@@ -73,7 +73,7 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 		: item);
 });
 
-const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value));
+const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail));
 
 const indexInfo = {
 	title: i18n.ts.settings,
@@ -118,27 +118,18 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/profile',
 		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
 	}, {
-		icon: 'ti ti-users',
-		text: i18n.ts._communityAccount.accounts,
-		to: '/settings/accounts',
-		active: currentPage.value?.route.name === 'accounts',
-	}, {
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._communityAccount.security,
 		to: '/settings/security',
 		active: ['security', 'email'].includes(menuSection.value),
 	}, {
-		icon: 'ti ti-checklist',
-		text: i18n.ts._discipline.title,
-		to: '/my/discipline',
-	}, {
 		icon: 'ti ti-lock',
-		text: i18n.ts.privacy,
+		text: i18n.ts._communityAccount.privacyTitle,
 		to: '/settings/privacy',
 		active: currentPage.value?.route.name === 'privacy',
 	}, {
 		icon: 'ti ti-ban',
-		text: labels.mute,
+		text: i18n.ts._communityProtection.title,
 		to: '/settings/mute-block',
 		active: currentPage.value?.route.name === 'mute-block',
 	}],
@@ -155,7 +146,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/sounds',
 		active: currentPage.value?.route.name === 'sounds',
 	}, {
-		icon: 'ti ti-cloud',
+		icon: $i?.isAdmin ? 'ti ti-cloud' : 'ti ti-photo',
 		text: $i?.isAdmin ? i18n.ts.drive : i18n.ts._mediaManager.media,
 		to: '/settings/drive',
 		active: currentPage.value?.route.name === 'drive',
@@ -184,9 +175,14 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'emoji-palette',
 	}],
 }, {
-	title: labels.advanced,
+	title: i18n.ts._communityAccount.deviceGroup,
 	items: [{
-		icon: 'ti ti-dots',
+		icon: 'ti ti-users',
+		text: i18n.ts._communityAccount.accounts,
+		to: '/settings/accounts',
+		active: currentPage.value?.route.name === 'accounts',
+	}, {
+		icon: 'ti ti-settings',
 		text: prefs.advanced,
 		to: '/settings/other',
 		active: ['other', 'plugin', 'connect', 'account-data', 'profiles'].includes(menuSection.value),

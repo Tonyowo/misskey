@@ -143,6 +143,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { genId } from '@/utility/id.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -156,6 +157,7 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 const updating = ref(new Set<string>());
 
@@ -279,7 +281,7 @@ const draft = ref(Object.fromEntries(alertTypes.map(type => [type, $i.notificati
 const choices: { label: string; value: NotificationConfig }[] = [
 	{ label: labels.all, value: { type: 'all' } },
 	{ label: labels.following, value: { type: 'following' } },
-	{ label: i18n.ts.followers, value: { type: 'follower' } },
+	{ label: i18n.ts._communityAccount.followersOnly, value: { type: 'follower' } },
 	{ label: i18n.ts.mutualFollow, value: { type: 'mutualFollow' } },
 	{ label: i18n.ts.followingOrFollower, value: { type: 'followingOrFollower' } },
 	...userLists.map(list => ({ label: i18n.ts.userList + ' · ' + list.name, value: { type: 'list' as const, userListId: list.id } })),
@@ -309,6 +311,7 @@ const edited = computed(() => alertTypes.filter(type => {
 }));
 
 async function savePreferences() {
+	if (!checkSession()) return;
 	if (saving.value || !edited.value.length) return;
 	const next: Partial<Record<AlertType, NotificationConfig>> = { ...$i.notificationRecieveConfig };
 	for (const type of edited.value) next[type] = draft.value[type];

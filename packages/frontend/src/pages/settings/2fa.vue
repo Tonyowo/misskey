@@ -82,11 +82,13 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkLink from '@/components/MkLink.vue';
 import * as os from '@/os.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { updateCurrentAccount } from '@/accounts.js';
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 // メモ: 各エンドポイントはmeUpdatedを発行するため、refreshAccountは不要
 
@@ -96,7 +98,7 @@ const usePasswordLessLogin = computed(() => $i.usePasswordLessLogin ?? false);
 
 async function registerTOTP(): Promise<void> {
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	const twoFactorData = await os.apiWithDialog('i/2fa/register', {
 		password: auth.result.password,
@@ -112,7 +114,7 @@ async function registerTOTP(): Promise<void> {
 
 async function unregisterTOTP(): Promise<void> {
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	os.apiWithDialog('i/2fa/unregister', {
 		password: auth.result.password,
@@ -153,7 +155,7 @@ async function unregisterKey(key: NonNullable<Misskey.entities.MeDetailedOnly['s
 	if (confirm.canceled) return;
 
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	await os.apiWithDialog('i/2fa/remove-key', {
 		password: auth.result.password,
@@ -171,7 +173,7 @@ async function renameKey(key: NonNullable<Misskey.entities.MeDetailedOnly['secur
 		minLength: 1,
 		maxLength: 30,
 	});
-	if (name.canceled) return;
+	if (name.canceled || !checkSession()) return;
 
 	await os.apiWithDialog('i/2fa/update-key', {
 		name: name.result,
@@ -181,7 +183,7 @@ async function renameKey(key: NonNullable<Misskey.entities.MeDetailedOnly['secur
 
 async function addSecurityKey() {
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	const registrationOptions = await os.apiWithDialog('i/2fa/register-key', {
 		password: auth.result.password,
@@ -195,7 +197,7 @@ async function addSecurityKey() {
 		minLength: 1,
 		maxLength: 30,
 	});
-	if (name.canceled) return;
+	if (name.canceled || !checkSession()) return;
 
 	const credential = await os.promiseDialog(
 		startRegistration({ optionsJSON: registrationOptions }),
@@ -206,7 +208,7 @@ async function addSecurityKey() {
 	if (!credential) return;
 
 	const auth2 = await os.authenticateDialog();
-	if (auth2.canceled) return;
+	if (auth2.canceled || !checkSession()) return;
 
 	await os.apiWithDialog('i/2fa/key-done', {
 		password: auth2.result.password,
@@ -217,6 +219,7 @@ async function addSecurityKey() {
 }
 
 async function updatePasswordLessLogin(value: boolean) {
+	if (!checkSession()) return;
 	await os.apiWithDialog('i/2fa/password-less', {
 		value,
 	});

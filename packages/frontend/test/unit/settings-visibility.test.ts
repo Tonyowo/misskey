@@ -24,3 +24,14 @@ test('the sidebar button option is searchable only in the classic layout', () =>
 	expect(visibleSettings(items, true, true)).toEqual([]);
 	expect(visibleSettings(items, false, false)).toEqual(items);
 });
+
+test('disabling email hides the whole email search branch without hiding security', () => {
+	const common = { label: '', texts: [], keywords: [] };
+	const items = [
+		{ ...common, id: 'security', path: '/settings/security' },
+		{ ...common, id: 'email', path: '/settings/email' },
+		{ ...common, id: 'address', parentId: 'email' },
+	];
+	expect(visibleSettings(items, true, false, false)).toEqual([items[0]]);
+	expect(visibleSettings(items, false, true, true)).toEqual(items);
+});

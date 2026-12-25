@@ -174,6 +174,7 @@ function remove() {
 }
 
 async function requestRender() {
+	if (props.provider === 'testcaptcha') return;
 	if (captcha.value.render && captchaEl.value instanceof Element && props.sitekey) {
 		// reCAPTCHAのレンダリング重複判定を回避するため、captchaEl配下に仮のdivを用意する.
 		// （同じdivに対して複数回renderを呼び出すとreCAPTCHAはエラーを返すので）
@@ -251,7 +252,10 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
-	reset,
+	reset() {
+		callback(undefined);
+		reset();
+	},
 });
 
 </script>

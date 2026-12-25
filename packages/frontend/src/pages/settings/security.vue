@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<AccountPanel :title="title" :securityChild="child">
+<AccountPanel :class="ui.organized" :title="title" :securityChild="child">
 	<form v-if="section === 'password'" @submit.prevent="change">
 		<label :class="ui.field">{{ i18n.ts.newPassword }}
 			<input v-model="password" type="password" autocomplete="new-password" required :disabled="busy"/>
@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</form>
 	<X2fa v-else-if="section === 'twofa' || section === 'keys'" :mode="section"/>
 	<SearchMarker v-else path="/settings/security" :label="i18n.ts._communityAccount.security" :keywords="['security']" icon="ti ti-shield-check">
+		<h2 :class="ui.sectionTitle"><i class="ti ti-shield-check" aria-hidden="true"></i>{{ labels.loginMethods }}</h2>
 		<SearchMarker markerId="password" :keywords="['password']">
 			<MkA to="/settings/security#password" :class="ui.row">
 				<i class="ti ti-password" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.changePassword }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -40,6 +41,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small :class="$style.state">{{ $i.emailVerified ? i18n.ts.emailVerified : $i.email ? safety.verify : safety.off }}</small>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
+		<h2 :class="ui.sectionTitle"><i class="ti ti-devices" aria-hidden="true"></i>{{ labels.access }}</h2>
+		<SearchMarker :keywords="['apps', i18n.ts.installedApps]">
+			<MkA to="/settings/apps" :class="ui.row">
+				<i class="ti ti-plug" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.apps }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+		</SearchMarker>
+		<SearchMarker path="/my/discipline" :label="i18n.ts._discipline.title" icon="ti ti-checklist">
+			<MkA to="/my/discipline" :class="ui.row">
+				<i class="ti ti-checklist" aria-hidden="true"></i><span>{{ i18n.ts._discipline.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+		</SearchMarker>
 		<SearchMarker :keywords="['signin', 'login', 'history', 'log', i18n.ts.signinHistory]">
 			<div :class="$style.log">
 				<header :class="$style.history">
@@ -63,16 +75,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkPagination>
 			</div>
 		</SearchMarker>
-		<SearchMarker :keywords="['apps', i18n.ts.installedApps]">
-			<MkA to="/settings/apps" :class="ui.row">
-				<i class="ti ti-layout-grid" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.apps }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
-		</SearchMarker>
-		<SearchMarker :keywords="['regenerate', 'refresh', 'reset', 'token']">
+		<SearchMarker :keywords="['regenerate', 'refresh', 'reset', 'token', i18n.ts.regenerateLoginToken, i18n.ts.logout]">
 			<details :class="ui.details">
-				<summary><SearchLabel>{{ i18n.ts.regenerateLoginToken }}</SearchLabel></summary>
-				<p>{{ i18n.ts.regenerateLoginTokenDescription }}</p>
-				<MkButton danger :disabled="busy" @click="regenerateToken"><i class="ti ti-refresh"></i> {{ i18n.ts.regenerateLoginToken }}</MkButton>
+				<summary><SearchLabel>{{ i18n.ts._communityAccount.allDevices }}</SearchLabel></summary>
+				<p>{{ labels.allDevicesHint }}</p>
+				<MkButton danger :disabled="busy" @click="regenerateToken"><i class="ti ti-power" aria-hidden="true"></i> {{ i18n.ts._communityAccount.allDevices }}</MkButton>
 			</details>
 		</SearchMarker>
 	</SearchMarker>
@@ -86,6 +93,7 @@ import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
 import { instance } from '@/instance.js';
 import { deviceLabel } from '@/utility/signin-label.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
@@ -106,6 +114,7 @@ const paginator = markRaw(new Paginator('i/signin-history', {
 }));
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 const props = defineProps<{ section?: string }>();
 const labels = i18n.ts._communityAccount;
 const child = computed(() => ['password', 'keys', 'twofa'].includes(props.section ?? ''));
@@ -115,6 +124,7 @@ const confirmation = ref('');
 const busy = ref(false);
 
 function clearPasswords() {
+	filters.value = false;
 	showIp.value = false;
 	password.value = '';
 	confirmation.value = '';
@@ -128,7 +138,7 @@ async function change() {
 	busy.value = true;
 	try {
 		const auth = await os.authenticateDialog();
-		if (auth.canceled || !password.value) return;
+		if (auth.canceled || !password.value || !checkSession()) return;
 		await os.apiWithDialog('i/change-password', {
 			currentPassword: auth.result.password,
 			token: auth.result.token,
@@ -152,7 +162,7 @@ async function regenerateToken() {
 
 async function resetSessions() {
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	const hideWaiting = os.waiting();
 
@@ -166,12 +176,13 @@ async function resetSessions() {
 	}
 
 	try {
+		if (!checkSession()) return;
 		await misskeyApi('i/regenerate-token', {
 			password: auth.result.password,
 			token: auth.result.token,
 		});
 
-		await signout(false);
+		if (checkSession()) await signout(false);
 	} catch {
 		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
 	} finally {

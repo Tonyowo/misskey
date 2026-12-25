@@ -219,6 +219,7 @@ test.describe('After user signed in', () => {
 		// 表示に時間がかかるのでデフォルト秒数だとタイムアウトする
 		await page.getByTestId('user-setup-continue').click({ timeout: 30000 });
 
+		await page.getByTestId('user-setup-profile').click();
 		await locateMkInput(page, 'user-setup-user-name').fill('ありす');
 		await locateMkTextarea(page, 'user-setup-user-description').fill('ほげ');
 		// TODO: アイコン設定のテスト
@@ -228,6 +229,7 @@ test.describe('After user signed in', () => {
 		await page.getByTestId('user-setup-back').click();
 		await test.expect(page.getByTestId('user-setup-browse')).toBeVisible();
 		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-profile').click();
 		await test.expect(locateMkInput(page, 'user-setup-user-name')).toHaveValue('ありす');
 		await test.expect(locateMkTextarea(page, 'user-setup-user-description')).toHaveValue('ほげ');
 		await page.getByTestId('user-setup-skip').click();

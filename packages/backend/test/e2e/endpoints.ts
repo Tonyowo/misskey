@@ -238,14 +238,14 @@ describe('Endpoints', () => {
 		test('ユーザーが存在しなかったら怒る', async () => {
 			const res = await api('users/show', {
 				userId: '000000000000000000000000',
-			});
+			}, alice);
 			assert.strictEqual(res.status, 404);
 		});
 
 		test('間違ったIDで怒られる', async () => {
 			const res = await api('users/show', {
 				userId: 'kyoppie',
-			});
+			}, alice);
 			assert.strictEqual(res.status, 404);
 		});
 	});
@@ -269,14 +269,14 @@ describe('Endpoints', () => {
 		test('投稿が存在しなかったら怒る', async () => {
 			const res = await api('notes/show', {
 				noteId: '000000000000000000000000',
-			});
+			}, alice);
 			assert.strictEqual(res.status, 400);
 		});
 
 		test('間違ったIDで怒られる', async () => {
 			const res = await api('notes/show', {
 				noteId: 'kyoppie',
-			});
+			}, alice);
 			assert.strictEqual(res.status, 400);
 		});
 	});
@@ -379,9 +379,10 @@ describe('Endpoints', () => {
 
 			assert.strictEqual(res.status, 204);
 
+			assert.strictEqual((await api('notes/reactions', { noteId: bobNote.id })).status, 401);
 			const reaction = await api('notes/reactions', {
 				noteId: bobNote.id,
-			});
+			}, alice);
 
 			assert.strictEqual(reaction.body.length, 1);
 			assert.strictEqual(reaction.body[0].type, '\u2764');
@@ -399,7 +400,7 @@ describe('Endpoints', () => {
 
 			const reaction = await api('notes/reactions', {
 				noteId: bobNote.id,
-			});
+			}, alice);
 
 			assert.strictEqual(reaction.body.length, 1);
 			assert.strictEqual(reaction.body[0].type, '\u2764');

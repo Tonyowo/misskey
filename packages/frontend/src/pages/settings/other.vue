@@ -160,6 +160,7 @@ import FormInfo from '@/components/MkInfo.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
@@ -174,6 +175,7 @@ import { clearCache } from '@/utility/clear-cache.js';
 const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 const skipNoteRender = prefer.model('skipNoteRender');
 const devMode = prefer.model('devMode');
@@ -203,7 +205,7 @@ async function deleteAccount() {
 	}
 
 	const auth = await os.authenticateDialog();
-	if (auth.canceled) return;
+	if (auth.canceled || !checkSession()) return;
 
 	await os.apiWithDialog('i/delete-account', {
 		password: auth.result.password,

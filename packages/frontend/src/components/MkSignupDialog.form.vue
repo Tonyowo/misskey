@@ -7,23 +7,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.form">
 	<div :class="$style.fields">
 		<form autocomplete="new-password" @submit.prevent="onSubmit">
-			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" large :ariaLabel="i18n.ts.invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
+			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" :disabled="submitting" large :ariaLabel="i18n.ts.invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
 				<template #label>{{ i18n.ts.invitationCode }}</template>
 				<template #prefix><i class="ti ti-key"></i></template>
 			</MkInput>
-			<MkInput v-model="username" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
+			<MkInput v-model="username" :disabled="submitting" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocapitalize="none" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
 				<template #label>{{ i18n.ts.username }}</template>
-				<template v-if="instance.federation !== 'none'" #prefix>@</template>
-				<template v-if="instance.federation !== 'none'" #suffix>@{{ host }}</template>
 				<template #caption>
 					<div>{{ i18n.ts._communityLayout.setupUsername }}</div>
-					<span v-if="usernameState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
-					<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
-					<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.unavailable }}</span>
-					<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }}</span>
-					<span v-else-if="usernameState === 'invalid-format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.usernameInvalidFormat }}</span>
-					<span v-else-if="usernameState === 'min-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooShort }}</span>
-					<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
+					<div role="status">
+						<span v-if="usernameState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
+						<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
+						<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.unavailable }}</span>
+						<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeUsername">{{ i18n.ts.retry }}</button></span>
+						<span v-else-if="usernameState === 'invalid-format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.usernameInvalidFormat }}</span>
+						<span v-else-if="usernameState === 'min-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooShort }}</span>
+						<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
+					</div>
+				</template>
+			</MkInput>
+			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" :disabled="submitting" large :ariaLabel="i18n.ts.email" :debounce="450" autocomplete="email" autocapitalize="none" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
+				<template #label>{{ i18n.ts.email }}</template>
+				<template #caption>
+					<div role="status">
+						<span v-if="emailState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
+						<span v-else-if="emailState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
+						<span v-else-if="emailState === 'unavailable:used'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.used }}</span>
+						<span v-else-if="emailState === 'unavailable:format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.format }}</span>
+						<span v-else-if="emailState === 'unavailable:disposable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.disposable }}</span>
+						<span v-else-if="emailState === 'unavailable:banned'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.banned }}</span>
+						<span v-else-if="emailState === 'unavailable:mx'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.mx }}</span>
+						<span v-else-if="emailState === 'unavailable:smtp'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.smtp }}</span>
+						<span v-else-if="emailState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
+						<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeEmail">{{ i18n.ts.retry }}</button></span>
+					</div>
 				</template>
 			</MkInput>
 			<MkInput v-model="nickname" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.signupNickname" type="text" autocomplete="nickname" data-testid="signup-nickname" @update:modelValue="invalidName = false">
@@ -33,22 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-else>{{ i18n.ts._communityLayout.signupNicknameHint }}</span>
 				</template>
 			</MkInput>
-			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" large :ariaLabel="i18n.ts.email" :debounce="true" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
-				<template #label>{{ i18n.ts.email }}</template>
-				<template #caption>
-					<span v-if="emailState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
-					<span v-else-if="emailState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
-					<span v-else-if="emailState === 'unavailable:used'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.used }}</span>
-					<span v-else-if="emailState === 'unavailable:format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.format }}</span>
-					<span v-else-if="emailState === 'unavailable:disposable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.disposable }}</span>
-					<span v-else-if="emailState === 'unavailable:banned'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.banned }}</span>
-					<span v-else-if="emailState === 'unavailable:mx'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.mx }}</span>
-					<span v-else-if="emailState === 'unavailable:smtp'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.smtp }}</span>
-					<span v-else-if="emailState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
-					<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }}</span>
-				</template>
-			</MkInput>
-			<MkInput v-model="password" large :ariaLabel="i18n.ts._communityLayout.createPassword" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
+			<MkInput v-model="password" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.createPassword" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
 				<template #label>{{ i18n.ts._communityLayout.createPassword }}</template>
 				<template #caption>
 					<span v-if="passwordStrength == 'low'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.weakPassword }}</span>
@@ -56,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="passwordStrength == 'high'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.strongPassword }}</span>
 				</template>
 			</MkInput>
-			<MkInput v-model="retypedPassword" large :ariaLabel="i18n.ts._communityLayout.repeatPassword" type="password" autocomplete="new-password" required data-testid="signup-password-retype">
+			<MkInput v-model="retypedPassword" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.repeatPassword" type="password" autocomplete="new-password" required data-testid="signup-password-retype">
 				<template #label>{{ i18n.ts._communityLayout.repeatPassword }}</template>
 				<template #caption>
 					<span v-if="passwordRetypeState == 'match'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.passwordMatched }}</span>
@@ -80,8 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
-import { toUnicode } from 'punycode.js';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
@@ -105,8 +106,6 @@ const emit = defineEmits<{
 	(ev: 'signup', user: Misskey.entities.SignupResponse): void;
 	(ev: 'signupEmailPending'): void;
 }>();
-
-const host = toUnicode(config.host);
 
 const hcaptcha = ref<Captcha | undefined>();
 const mcaptcha = ref<Captcha | undefined>();
@@ -176,7 +175,15 @@ function getPasswordStrength(source: string): number {
 	return Math.max(0, Math.min(1, strength));
 }
 
+let usernameTimer: number | undefined;
+onBeforeUnmount(() => {
+	window.clearTimeout(usernameTimer);
+	usernameAbortController?.abort();
+	emailAbortController?.abort();
+});
+
 function onChangeUsername(): void {
+	window.clearTimeout(usernameTimer);
 	// 前の値の問い合わせの結果で状態を上書きしないよう中断する
 	usernameAbortController?.abort();
 	usernameAbortController = null;
@@ -203,17 +210,20 @@ function onChangeUsername(): void {
 	const abortController = new AbortController();
 	usernameAbortController = abortController;
 
-	misskeyApi('username/available', {
-		username: username.value,
-	}, undefined, abortController.signal).then(result => {
-		if (abortController.signal.aborted) return;
-		usernameState.value = result.available ? 'ok' : 'unavailable';
-	}).catch((err) => {
-		if (abortController.signal.aborted) return;
-		if (err.name !== 'AbortError') {
-			usernameState.value = 'error';
-		}
-	});
+	const candidate = username.value;
+	usernameTimer = window.setTimeout(() => {
+		misskeyApi('username/available', {
+			username: candidate,
+		}, undefined, abortController.signal).then(result => {
+			if (abortController.signal.aborted) return;
+			usernameState.value = result.available ? 'ok' : 'unavailable';
+		}).catch((err) => {
+			if (abortController.signal.aborted) return;
+			if (err.name !== 'AbortError') {
+				usernameState.value = 'error';
+			}
+		});
+	}, 300);
 }
 
 // 入力欄は debounce されていて email が更新されるのは遅延後なので、

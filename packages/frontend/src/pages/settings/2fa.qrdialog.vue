@@ -120,9 +120,11 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkLink from '@/components/MkLink.vue';
 import { confetti } from '@/utility/confetti.js';
 import { qrOptions } from '@/utility/qr-code.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 const props = defineProps<{
 	twoFactorData: Misskey.entities.I2faRegisterResponse;
@@ -147,7 +149,7 @@ function cancel() {
 }
 
 async function tokenDone() {
-	if (token.value == null) return;
+	if (token.value == null || !checkSession()) return;
 	const res = await os.apiWithDialog('i/2fa/done', {
 		token: token.value.toString(), // 実装ミスなどでnumberが入る可能性を払拭できないため念のためtoString
 	});

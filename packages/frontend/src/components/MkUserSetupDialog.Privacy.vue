@@ -7,13 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.options">
 	<p>{{ i18n.ts._initialAccountSetting.theseSettingsCanEditLater }}</p>
 
-	<MkSwitch :modelValue="account.isLocked" :disabled="saving" @update:modelValue="update('isLocked', $event)">{{ i18n.ts.makeFollowManuallyApprove }}<template #caption>{{ i18n.ts.lockedAccountInfo }}</template></MkSwitch>
+	<MkSwitch :ariaLabel="i18n.ts.makeFollowManuallyApprove" :modelValue="account.isLocked" :disabled="saving" @update:modelValue="update('isLocked', $event)">{{ i18n.ts.makeFollowManuallyApprove }}<template #caption>{{ i18n.ts.lockedAccountInfo }}</template></MkSwitch>
 
-	<MkSwitch :modelValue="account.hideOnlineStatus" :disabled="saving" @update:modelValue="update('hideOnlineStatus', $event)">{{ i18n.ts.hideOnlineStatus }}<template #caption>{{ i18n.ts.hideOnlineStatusDescription }}</template></MkSwitch>
+	<MkSwitch :ariaLabel="i18n.ts.hideOnlineStatus" :modelValue="account.hideOnlineStatus" :disabled="saving" @update:modelValue="update('hideOnlineStatus', $event)">{{ i18n.ts.hideOnlineStatus }}<template #caption>{{ i18n.ts.hideOnlineStatusDescription }}</template></MkSwitch>
 
-	<MkSwitch :modelValue="account.noCrawle" :disabled="saving" @update:modelValue="update('noCrawle', $event)">{{ i18n.ts.noCrawle }}<template #caption>{{ i18n.ts.noCrawleDescription }}</template></MkSwitch>
+	<MkSwitch :ariaLabel="i18n.ts.noCrawle" :modelValue="account.noCrawle" :disabled="saving" @update:modelValue="update('noCrawle', $event)">{{ i18n.ts.noCrawle }}<template #caption>{{ i18n.ts.noCrawleDescription }}</template></MkSwitch>
 
-	<MkSwitch :modelValue="account.preventAiLearning" :disabled="saving" @update:modelValue="update('preventAiLearning', $event)">{{ i18n.ts.preventAiLearning }}<template #caption>{{ i18n.ts.preventAiLearningDescription }}</template></MkSwitch>
+	<MkSwitch :ariaLabel="i18n.ts.preventAiLearning" :modelValue="account.preventAiLearning" :disabled="saving" @update:modelValue="update('preventAiLearning', $event)">{{ i18n.ts.preventAiLearning }}<template #caption>{{ i18n.ts.preventAiLearningDescription }}</template></MkSwitch>
 
 </div>
 </template>
@@ -24,9 +24,11 @@ import { i18n } from '@/i18n.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { ensureSignin } from '@/i.js';
 import { updateCurrentAccount } from '@/accounts.js';
-import { apiWithDialog } from '@/os.js';
+import { settingsSession } from '@/pages/settings/session.js';
+import { apiWithDialog, confirm } from '@/os.js';
 
 const account = ensureSignin();
+const checkSession = settingsSession(account);
 const saving = ref(false);
 
 defineExpose({ saving });
@@ -35,6 +37,11 @@ async function update(key: 'isLocked' | 'hideOnlineStatus' | 'noCrawle' | 'preve
 	if (saving.value) return;
 	saving.value = true;
 	try {
+		if (key === 'isLocked' && !value) {
+			const { canceled } = await confirm({ type: 'warning', text: i18n.ts._communityAccount.unlock });
+			if (canceled) return;
+		}
+		if (!checkSession()) return;
 		const updated = await apiWithDialog('i/update', { [key]: value });
 		updateCurrentAccount({ [key]: updated[key] });
 	} catch {

@@ -25,20 +25,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<div v-show="!privacyVisible" v-if="page !== 2" :key="page">
 			<div :class="$style.steps" aria-hidden="true">
-				<span v-for="step in 3" :key="step" :class="{ [$style.current]: step <= (page === 3 ? 3 : page + 1) }"></span>
+				<span v-for="step in 2" :key="step" :class="{ [$style.current]: step === 1 || page !== 0 }"></span>
 			</div>
 			<XProfile v-if="page === 1" ref="profile"/>
-			<XFollow v-else :people="page === 3" :expanded="expanded" @selection="selectTopic" @compose="compose"/>
+			<XFollow v-else :people="page === 3" @selection="selectTopic" @compose="compose"/>
 		</div>
 	</div>
 	<template v-if="!privacyVisible" #footer>
 		<div :class="$style.actions">
 			<MkButton full large primary rounded :class="$style.primary" :disabled="busy" data-testid="user-setup-continue" @click="advance">
-				{{ page === 3 ? labels.enterHome : i18n.ts.continue }}
+				{{ page === 3 ? labels.enterHome : page === 1 ? i18n.ts.save : labels.meet }}
 			</MkButton>
-			<button v-if="page === 0" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-browse" @click="browse">{{ labels.browse }}</button>
-			<button v-else-if="page === 1" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-skip" @click="skipProfile">{{ labels.skipStep }}</button>
-			<button v-else type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-back" @click="back">{{ labels.reselect }}</button>
+			<button v-if="page === 0" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-browse" @click="browse">{{ labels.enterHome }}</button>
+			<button v-else-if="page === 1" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-skip" @click="skipProfile">{{ i18n.ts.cancel }}</button>
+			<div v-else :class="$style.links">
+				<button type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-back" @click="back">{{ labels.reselect }}</button>
+				<button type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-profile" @click="page = 1">{{ i18n.ts.editProfile }}</button>
+			</div>
 		</div>
 	</template>
 </MkModalWindow>
@@ -72,7 +75,6 @@ const page = ref([1, 2, 3].includes(store.s.accountSetupWizard) ? store.s.accoun
 const privacy = useTemplateRef('privacy');
 const editingPrivacy = ref(false);
 const privacyVisible = computed(() => editingPrivacy.value || page.value === 2);
-const expanded = ref(false);
 const labels = i18n.ts._communityLayout;
 const title = computed(() => privacyVisible.value ? i18n.ts._initialAccountSetting.privacySetting
 	: page.value === 1 ? labels.introProfile : page.value === 3 ? labels.meet : labels.chooseInterests);
@@ -84,9 +86,6 @@ function more(ev: PointerEvent) {
 	os.popupMenu([
 		page.value === 1 ? {
 			icon: 'ti ti-arrow-left', text: labels.reselect, action: back,
-		} : page.value === 3 ? {
-			icon: 'ti ti-users', text: i18n.ts.popularUsers,
-			action: () => { expanded.value = !expanded.value; },
 		} : null,
 		{
 			icon: 'ti ti-lock', text: i18n.ts._initialAccountSetting.privacySetting,
@@ -124,8 +123,7 @@ async function compose(tag?: string) {
 }
 
 async function browse() {
-	if (!await setupComplete()) return;
-	if (mainRouter.currentRoute.value.name === 'index') mainRouter.push('/explore');
+	if (await setupComplete()) mainRouter.push('/');
 }
 
 async function visitTopic() {
@@ -135,14 +133,13 @@ async function visitTopic() {
 }
 
 watch(page, () => {
-	expanded.value = false;
 	void store.set('accountSetupWizard', page.value).catch(() => { /* The next step retries persistence. */ });
 });
 
 async function advance() {
 	if (busy.value) return;
 	if (page.value === 0) {
-		page.value = 1;
+		page.value = 3;
 		return;
 	}
 	if (page.value === 3) {
@@ -152,7 +149,7 @@ async function advance() {
 	if (!profile.value) return;
 	submitting.value = true;
 	try {
-		await profile.value.save();
+		if (!await profile.value.save()) return;
 		page.value = 3;
 	} catch {
 		// apiWithDialog reports the error. Keep the form and all unsaved inputs.
@@ -245,6 +242,12 @@ async function launchTutorial() {
 .primary {
 	margin-block: 12px 4px;
 	min-height: 45px;
+}
+
+.links {
+	display: flex;
+	justify-content: space-evenly;
+	gap: 12px;
 }
 
 .link {

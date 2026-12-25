@@ -25,9 +25,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p v-if="instance.enableEmail">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>
 				<p>{{ labels.socialMailHint }}</p>
 			</section>
-			<MkA to="/settings/security" :class="ui.row">
-				<i class="ti ti-lock" aria-hidden="true"></i><span>{{ labels.security }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
 			<MkA to="/settings/notifications" :class="ui.row">
 				<i class="ti ti-bell" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.notify }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
@@ -42,12 +39,14 @@ import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
+import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { instance } from '@/instance.js';
 
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 const labels = i18n.ts._communityAccount;
 const address = ref($i.email ?? '');
 const busy = ref(false);
@@ -62,7 +61,7 @@ async function save() {
 	busy.value = true;
 	try {
 		const auth = await os.authenticateDialog();
-		if (auth.canceled) return;
+		if (auth.canceled || !checkSession()) return;
 		const updated = await os.apiWithDialog('i/update-email', {
 			password: auth.result.password,
 			token: auth.result.token,
