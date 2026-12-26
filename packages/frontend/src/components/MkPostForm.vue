@@ -124,7 +124,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
-			<div v-if="!dialogMode && maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
@@ -177,6 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkInfo>
 	</div>
 	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
+		<small v-if="dialogMode || textLength" data-testid="post-form-count" :title="i18n.ts.textCount" :class="[$style.textCount, { [$style.nearLimit]: textLength >= maxTextLength * 0.9, [$style.textOver]: textLength > maxTextLength }]">{{ number(textLength) }} / {{ number(maxTextLength) }}</small>
 		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="submitting">
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.media }}</span></button>
 			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
@@ -212,7 +212,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
 				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
-			<small v-if="dialogMode && (textLength >= 100 || maxTextLength - textLength < 100)" :class="[$style.length, { [$style.textOver]: textLength > maxTextLength }]">{{ textLength }} / {{ maxTextLength }}</small>
 			<button v-if="canOpenCreator" class="_button" @click="openDraftBox"><i class="ti ti-file-pencil" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
@@ -236,7 +235,7 @@ import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
-import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
+import number from '@/filters/number.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
@@ -247,7 +246,7 @@ import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
 import { essayText, restoreEssay, withEssayFooter } from '@/utility/work-essay.js';
-import { appendTopics, recentTopics } from '@/utility/community-content.js';
+import { appendTopics, postTextLength, recentTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
 import { topicNames, topicBoards } from '@/utility/community-topics.js';
@@ -537,7 +536,7 @@ const uploadProgress = computed(() => {
 });
 
 const textLength = computed((): number => {
-	return (composedText.value + imeText.value).length;
+	return postTextLength(composedText.value + imeText.value);
 });
 
 const maxTextLength = computed((): number => {
@@ -545,7 +544,7 @@ const maxTextLength = computed((): number => {
 });
 
 const cwTextLength = computed((): number => {
-	return cw.value?.length ?? 0;
+	return postTextLength(cw.value ?? '');
 });
 
 const maxCwTextLength = 100;
@@ -993,24 +992,25 @@ function showOtherSettings() {
 			break;
 	}
 
-	const advanced: MenuItem[] = [{
-		type: 'component',
-		component: XTextCounter,
-		props: {
-			textLength: textLength,
-		},
-	}, { type: 'divider' }, {
-		icon: reactionAcceptanceIcon,
-		text: i18n.ts.reactionAcceptance,
-		caption: reactionAcceptanceCaption,
-		action: () => {
-			toggleReactionAcceptance();
-		},
-	}];
-
-	const menuItems: MenuItem[] = props.dialogMode ? [] : advanced;
+	const menuItems: MenuItem[] = [];
+	if (props.dialogMode) {
+		if (isConversation.value) {
+			if (!withHashtags.value) menuItems.push({ icon: 'ti ti-hash', text: i18n.ts._community.topic, action: toggleTopics });
+			menuItems.push({ icon: 'ti ti-star', text: i18n.ts._kuping.insertWork, action: insertWork });
+		}
+		if (!props.workEssay) menuItems.push({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
+		if (!isEditing.value) menuItems.push({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
+		if (canAddReplyVisible.value) menuItems.push({ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
+		menuItems.push({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
+		if (showAddMfmFunction.value) menuItems.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
+		if (postFormActions.length) menuItems.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
+		menuItems.push({ type: 'divider' });
+	}
+	const toolsEnd = menuItems.length;
 	if (!props.mock && !isEditing.value) {
-		if (!props.dialogMode) menuItems.push({ type: 'divider' });
+		if (props.dialogMode && !retiredDestination.value && $i.policies.scheduledNoteLimit > 0) {
+			menuItems.push({ icon: 'ti ti-calendar-time', text: i18n.ts.schedulePost, action: schedule });
+		}
 		if (!props.dialogMode || canSaveAsServerDraft.value) menuItems.push({
 			type: 'button',
 			text: i18n.ts._communityViewing.saveCloud,
@@ -1075,30 +1075,25 @@ function showOtherSettings() {
 				}
 			},
 		});
-
-		if (!retiredDestination.value && $i.policies.scheduledNoteLimit > 0) {
-			menuItems.push({
-				icon: 'ti ti-calendar-time',
-				text: i18n.ts.schedulePost + '...',
-				action: () => {
-					schedule();
-				},
-			});
-		}
 	}
-
+	if (props.dialogMode && !canOpenCreator.value && !props.instant && !props.mock && !restoreFailed.value) {
+		menuItems.push({ icon: 'ti ti-file-pencil', text: i18n.ts._communityViewing.draftBox, action: openDraftBox });
+	}
+	if (menuItems.length > toolsEnd) menuItems.push({ type: 'divider' });
+	menuItems.push({
+		icon: reactionAcceptanceIcon,
+		text: i18n.ts.reactionAcceptance,
+		caption: reactionAcceptanceCaption,
+		action: toggleReactionAcceptance,
+	});
 	if (!isEditing.value && !targetChannel.value && audienceLimit.value !== 'specified' && !props.specified) {
-		advanced.push({
+		menuItems.push({
 			icon: 'ti ti-mail',
 			text: i18n.ts._visibility.specified,
-			action: () => {
-				privateAudience.value = undefined;
-				visibility.value = 'specified';
-				addVisibleUser();
-			},
+			action: addVisibleUser,
 		});
 		if (instance.federation !== 'none' && visibility.value !== 'specified' && !inheritedLocalOnly.value && !isLocalOnlyForcedByReplyVisible.value) {
-			advanced.push({
+			menuItems.push({
 				icon: 'ti ti-rocket-off',
 				text: i18n.ts._community.localOnly,
 				caption: effectiveLocalOnly.value ? i18n.ts.enabled : i18n.ts.disabled,
@@ -1106,7 +1101,7 @@ function showOtherSettings() {
 			});
 		}
 	}
-	advanced.push({ type: 'divider' }, {
+	if (!props.dialogMode) menuItems.push({ type: 'divider' }, {
 		icon: 'ti ti-trash',
 		text: i18n.ts.reset,
 		danger: true,
@@ -1123,23 +1118,7 @@ function showOtherSettings() {
 		},
 	});
 
-	if (props.dialogMode) {
-		if (canAddReplyVisible.value) advanced.unshift({ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
-		advanced.unshift({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
-		if (showAddMfmFunction.value) advanced.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
-		if (postFormActions.length) advanced.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
-		if (!targetChannel.value) advanced.push({ icon: 'ti ti-help-circle', text: i18n.ts._postForm.showHowToUse, action: showTour });
-		if (!isEditing.value && (!isConversation.value || poll.value)) menuItems.unshift({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
-		if (!props.workEssay) menuItems.unshift({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
-		if (isConversation.value) {
-			if (!isEditing.value && !poll.value) advanced.unshift({ icon: 'ti ti-chart-bar', text: i18n.ts.poll, action: togglePoll });
-			menuItems.unshift({ icon: 'ti ti-star', text: i18n.ts._kuping.insertWork, action: insertWork });
-			if (!withHashtags.value) menuItems.unshift({ icon: 'ti ti-hash', text: i18n.ts._community.topic, action: toggleTopics });
-		}
-		if (!canOpenCreator.value && !props.instant && !props.mock && !restoreFailed.value) menuItems.push({ icon: 'ti ti-file-pencil', text: i18n.ts._communityViewing.draftBox, action: openDraftBox });
-		menuItems.push({ type: 'parent', icon: 'ti ti-adjustments', text: i18n.ts._community.advanced, children: advanced });
-	}
-	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools } : undefined);
+	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools, preferMoreSpace: true } : undefined);
 }
 //#endregion
 
@@ -1151,6 +1130,8 @@ function pushVisibleUser(user: Misskey.entities.UserLite) {
 
 function addVisibleUser() {
 	os.selectUser().then(user => {
+		privateAudience.value = undefined;
+		visibility.value = 'specified';
 		pushVisibleUser(user);
 
 		if (!authoredText.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
@@ -1244,7 +1225,7 @@ async function onPaste(ev: ClipboardEvent) {
 		return;
 	}
 
-	if ($i.isAdmin && paste.length > 1000) {
+	if ($i.isAdmin && postTextLength(paste) > maxTextLength.value) {
 		ev.preventDefault();
 
 		const { canceled } = await os.confirm({
@@ -2564,19 +2545,15 @@ defineExpose({
 }
 
 .textCount {
-	position: absolute;
-	top: 0;
-	right: 2px;
-	padding: 4px 6px;
-	font-size: .9em;
-	color: var(--MI_THEME-warn);
-	border-radius: 6px;
-	min-width: 1.6em;
-	text-align: center;
+	display: block;
+	padding: 0 var(--compose-pad, 0) 6px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	text-align: end;
 
-	&.textOver {
-		color: var(--MI_THEME-error);
-	}
+	&.nearLimit { color: var(--MI_THEME-warn); }
+	&.textOver { color: var(--MI_THEME-error); font-weight: bold; }
 }
 
 .footer {
@@ -2740,7 +2717,7 @@ defineExpose({
 		min-height: 0;
 		overflow: auto;
 		overscroll-behavior: contain;
-		padding-block: 22px;
+		padding-block: 22px 4px;
 	}
 	.identity {
 		float: inline-start;
@@ -2856,8 +2833,6 @@ defineExpose({
 		grid-auto-columns: minmax(0, 1fr);
 	}
 	.creatorLinks { display: flex; gap: 14px; flex-wrap: wrap; }
-	.length.textOver { color: var(--MI_THEME-error); }
-	.length { margin-inline-start: auto; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
 	.feedback {
 		flex-wrap: wrap;
 		button { min-height: 44px; }
@@ -2884,7 +2859,7 @@ defineExpose({
 			min-height: 55px;
 		}
 		.submitInner { min-width: 68px; line-height: 35px; }
-		.editorBody { padding-block: 18px; }
+		.editorBody { padding-block: 18px 4px; }
 		.audience { padding-bottom: 12px; }
 		.text { min-height: clamp(72px, var(--compose-viewport, 100dvh) - 346px, 142px); }
 		.topicChips { margin-block: 13px 16px; }

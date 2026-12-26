@@ -10,7 +10,13 @@ import type { ChatHistoryItem } from '@/pages/chat/history-items.js';
 import { conversationKey, pinnedFirst } from '@/pages/chat/history-items.js';
 import { availableChatHomeTab } from '@/pages/chat/home.route.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
-import { appendTopics, discussionTopic, isTallImage, orderComments, otherComments, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+import { appendTopics, discussionTopic, isTallImage, orderComments, otherComments, postTextLength, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+
+test('counts the complete post in Unicode code points, including topics', () => {
+	expect(postTextLength('字'.repeat(2999) + '😀')).toBe(3000);
+	expect(postTextLength('字'.repeat(3000) + '😀')).toBe(3001);
+	expect(postTextLength(appendTopics('😀', '游戏'))).toBe(appendTopics('字', '游戏').length);
+});
 
 test('pins follow peers and rooms across new messages without disturbing chronological order', () => {
 	const dm = { id: 'old', other: { id: 'same' }, message: {} } as ChatHistoryItem;

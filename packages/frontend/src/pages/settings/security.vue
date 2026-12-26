@@ -55,12 +55,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker :keywords="['signin', 'login', 'history', 'log', i18n.ts.signinHistory]">
 			<div :class="$style.log">
 				<header :class="$style.history">
-					<SearchLabel>{{ i18n.ts._communityAccount.history }}</SearchLabel>
-					<button class="_button" :aria-label="showIp ? safety.hideIp : safety.showIp" :title="showIp ? safety.hideIp : safety.showIp" :aria-pressed="showIp" @click="showIp = !showIp"><i class="ti" :class="showIp ? 'ti-eye-off' : 'ti-eye'" aria-hidden="true"></i></button>
-					<button class="_button" :aria-label="i18n.ts.filter" :aria-expanded="filters" @click="filters = !filters"><i class="ti ti-filter" aria-hidden="true"></i></button>
+					<h2 :class="ui.sectionTitle"><i class="ti ti-history" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._communityAccount.history }}</SearchLabel></h2>
+					<button v-if="hasHistory || showIp" class="_button" :aria-label="showIp ? safety.hideIp : safety.showIp" :title="showIp ? safety.hideIp : safety.showIp" :aria-pressed="showIp" @click="showIp = !showIp"><i class="ti" :class="showIp ? 'ti-eye-off' : 'ti-eye'" aria-hidden="true"></i></button>
+					<button v-if="hasHistory || filters" class="_button" :aria-label="i18n.ts.filter" :title="i18n.ts.filter" :aria-expanded="filters" @click="filters = !filters"><i class="ti ti-filter" aria-hidden="true"></i></button>
 				</header>
 				<MkPagination :paginator="paginator" :withControl="filters" :forceDisableInfiniteScroll="true">
-					<template #empty>{{ i18n.ts.noHistory }}</template>
+					<template #empty><span :class="$style.state">{{ i18n.ts.noHistory }}</span></template>
 					<template #default="{items}">
 						<div v-for="item in items" :key="item.id" :class="$style.record">
 							<i class="ti" :class="/iPhone|iPad|Android/.test(item.headers?.['user-agent']) ? 'ti-device-mobile' : 'ti-device-desktop'" aria-hidden="true"></i>
@@ -113,6 +113,7 @@ const paginator = markRaw(new Paginator('i/signin-history', {
 	limit: 5,
 }));
 const filters = useLibraryFilters(paginator);
+const hasHistory = computed(() => paginator.items.value.length > 0);
 
 const $i = ensureSignin();
 const checkSession = settingsSession($i);
@@ -200,10 +201,10 @@ definePage(() => ({ title: title.value, icon: 'ti ti-shield-check' }));
 .history {
 	display: flex;
 	align-items: center;
-	font-weight: 600;
-	> button { width: 44px; height: 44px; }
-	> button:first-of-type { margin-inline-start: auto; }
-	> button[aria-pressed=true] { color: var(--MI_THEME-accent); }
+	min-height: 44px;
+	> h2:first-child { flex: 1; margin: 0; }
+	> button { flex: none; width: 44px; height: 44px; }
+	> button[aria-pressed=true], > button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 }
 
 .record {

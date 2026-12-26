@@ -5,17 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="el" class="hiyeyicy" :class="{ wide: !narrow }">
-	<nav v-if="!narrow || currentPage?.route.name == null" class="nav" :aria-label="i18n.ts.controlPanel">
+	<nav v-show="!narrow || currentPage?.route.name == null" class="nav" :aria-label="i18n.ts.controlPanel">
 		<div class="heading">
 			<i class="ti ti-dashboard" aria-hidden="true"></i>
 			<strong>{{ i18n.ts.controlPanel }}</strong>
 			<span class="role">{{ iAmAdmin ? i18n.ts.administrator : i18n.ts._communityPanel.staff }}</span>
 		</div>
-		<MkA v-if="thereIsUnresolvedAbuseReport" to="/admin/abuses" class="pending">
-			<i class="ti ti-message-circle" aria-hidden="true"></i>
-			{{ i18n.ts._communityPanel.reportsPending }}
-			<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</MkA>
 		<details v-if="warnings.length" class="warnings">
 			<summary>
 				<i class="ti ti-alert-triangle" aria-hidden="true"></i>
@@ -70,11 +65,8 @@ const indexInfo = {
 provide('shouldOmitHeaderTitle', false);
 
 const INFO = ref<PageMetadata>(indexInfo);
-const childInfo = ref<null | PageMetadata>(null);
 const narrow = ref(false);
-const view = ref(null);
 const el = ref<HTMLDivElement | null>(null);
-const pageProps = ref({});
 const noMaintainerInformation = computed(() => isEmpty(instance.maintainerName) || isEmpty(instance.maintainerEmail));
 const noBotProtection = computed(() => !instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha);
 const noEmailServer = computed(() => !instance.enableEmail);
@@ -101,9 +93,10 @@ misskeyApi('admin/abuse-user-reports', {
 });
 
 const NARROW_THRESHOLD = 720;
-const ro = new ResizeObserver((entries, observer) => {
+const ro = new ResizeObserver((entries) => {
 	if (entries.length === 0) return;
-	narrow.value = entries[0].borderBoxSize[0].inlineSize < NARROW_THRESHOLD;
+	const width = entries[0].borderBoxSize[0].inlineSize;
+	if (width > 0) narrow.value = width < NARROW_THRESHOLD;
 });
 
 const allSections = computed<SuperMenuDef[]>(() => [{
@@ -135,7 +128,8 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-exclamation-circle',
 		text: i18n.ts.abuseReports,
 		to: '/admin/abuses',
-		active: currentPage.value?.route.name === 'abuses',
+		badge: thereIsUnresolvedAbuseReport.value ? i18n.ts._communityModeration.pending : undefined,
+		active: ['abuses', 'abuse-report-notification-recipient'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		icon: 'ti ti-checklist',
 		text: i18n.ts._discipline.pending,
@@ -151,11 +145,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.files,
 		to: '/admin/files',
 		active: currentPage.value?.route.name === 'files',
-	}, {
-		icon: 'ti ti-bell',
-		text: i18n.ts._communityPanel.recipients,
-		to: '/admin/abuse-report-notification-recipient',
-		active: currentPage.value?.route.name === 'abuse-report-notification-recipient',
 	}, {
 		icon: 'ti ti-list-search',
 		text: i18n.ts.moderationLogs,
@@ -205,6 +194,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 	}],
 }, {
 	title: i18n.ts.appearance,
+	collapsible: true,
 	items: [{
 		icon: 'ti ti-paint',
 		text: i18n.ts.branding,
@@ -223,6 +213,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 	}],
 }, {
 	title: i18n.ts.settings,
+	collapsible: true,
 	items: [{
 		icon: 'ti ti-settings',
 		text: i18n.ts.general,
@@ -256,6 +247,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 	}],
 }, {
 	title: i18n.ts._communityPanel.infrastructure,
+	collapsible: true,
 	items: [{
 		icon: 'ti ti-bolt',
 		text: i18n.ts.performance,
@@ -265,12 +257,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-server',
 		text: i18n.ts._mediaManager.storage,
 		to: '/admin/storage',
-		active: currentPage.value?.route.name === 'storage',
-	}, {
-		icon: 'ti ti-cloud',
-		text: i18n.ts.objectStorage,
-		to: '/admin/object-storage',
-		active: currentPage.value?.route.name === 'object-storage',
+		active: ['storage', 'object-storage'].includes(currentPage.value?.route.name ?? ''),
 	}, {
 		icon: 'ti ti-database',
 		text: i18n.ts.database,
@@ -330,12 +317,7 @@ watch([router.currentRef, narrow], ([to, isNarrow]) => {
 
 provideMetadataReceiver((metadataGetter) => {
 	const info = metadataGetter();
-	if (info == null) {
-		childInfo.value = null;
-	} else {
-		childInfo.value = info;
-		INFO.value.needWideArea = info.needWideArea ?? undefined;
-	}
+	INFO.value.needWideArea = info?.needWideArea;
 });
 provideReactiveMetadata(INFO);
 
@@ -367,10 +349,6 @@ function adminLookup(ev: PointerEvent) {
 	}], ev.currentTarget ?? ev.target);
 }
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => INFO.value);
 </script>
 
@@ -392,6 +370,7 @@ definePage(() => INFO.value);
 	}
 
 	> .nav {
+		container: adminMenu / inline-size;
 		max-height: 100%;
 		box-sizing: border-box;
 		padding: 16px 14px calc(84px + env(safe-area-inset-bottom));
@@ -421,20 +400,6 @@ definePage(() => INFO.value);
 		color: var(--MI_THEME-accent);
 		font-size: .85rem;
 		padding: 5px 10px;
-	}
-
-	.pending {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		margin-bottom: 10px;
-		padding: 0 12px;
-		min-height: 44px;
-		font-size: .94rem;
-		color: var(--MI_THEME-infoWarnFg);
-		background: var(--MI_THEME-infoWarnBg);
-		border-radius: var(--MI-radius);
-		i:last-child { margin-inline-start: auto; }
 	}
 
 	.warnings {
@@ -480,6 +445,28 @@ definePage(() => INFO.value);
 			margin: 0 0 7px 8px;
 		}
 
+		> .title.disclosure {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 0 10px;
+			border-radius: 10px;
+			font-size: 1rem;
+			width: 100%;
+			margin: 0;
+			min-height: 44px;
+			background: var(--MI_THEME-panel);
+			box-sizing: border-box;
+
+			&[aria-expanded="true"] {
+				margin-bottom: 6px;
+				i { transform: rotate(180deg); }
+			}
+			&:hover, &:focus-visible { color: var(--MI_THEME-accent); }
+		}
+
+		&:has(> .disclosure) + .group { margin-top: 6px; }
+
 		> .items {
 			display: grid;
 			gap: 3px;
@@ -496,6 +483,7 @@ definePage(() => INFO.value);
 				&::after { display: none; }
 				> .icon { flex: none; width: 24px; opacity: 1; }
 				> .text { padding: 0; min-width: 0; }
+				> .badge { flex-shrink: 0; max-width: 48%; }
 				&.active { font-weight: 600; }
 			}
 		}
@@ -504,6 +492,10 @@ definePage(() => INFO.value);
 	.nav :deep(.rrevdjwu.mobile > .group > .items) {
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
 		gap: 8px;
+
+		@container adminMenu (width < 418px) {
+			> .item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+		}
 
 		> .item {
 			background: var(--MI_THEME-panel);
@@ -526,6 +518,11 @@ definePage(() => INFO.value);
 		margin: 0 auto;
 		max-width: 1160px;
 		gap: 20px;
+
+		.nav :deep(.rrevdjwu.settings > .group > .title.disclosure) {
+			min-height: 40px;
+			background: var(--MI_THEME-bg);
+		}
 
 		> .nav {
 			position: sticky;

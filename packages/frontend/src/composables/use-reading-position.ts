@@ -6,7 +6,7 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
-import { visibleScrollAnchor } from '@/composables/use-scroll-position-keeper.js';
+import { isNavigationActivation, visibleScrollAnchor } from '@/composables/use-scroll-position-keeper.js';
 import { $i } from '@/i.js';
 import { mainRouter, useRouter } from '@/router.js';
 
@@ -156,7 +156,11 @@ export function useReadingPosition(
 			}
 		};
 		router.on('same', reset);
-		for (const event of ['wheel', 'keydown']) container.addEventListener(event, stop, options);
+		container.addEventListener('wheel', stop, options);
+		window.document.addEventListener('keydown', event => {
+			if (event.target instanceof Node && container.contains(event.target)) stop();
+			if (isNavigationActivation(event)) capture();
+		}, { ...options, capture: true });
 		// Bottom navigation and tab controls are outside the scroll pane.
 		window.document.addEventListener('pointerdown', event => {
 			if (event.target instanceof Node && container.contains(event.target)) stop();

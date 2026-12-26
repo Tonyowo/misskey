@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
 import { preferState } from '../setup.unit.js';
+import MkLightbox from '@/components/MkLightbox.vue';
+import { hotkeyDirective } from '@/directives/hotkey.js';
 import MkLightboxItem from '@/components/MkLightbox.item.vue';
 import type { Content } from '@/components/MkLightbox.item.vue';
 
@@ -18,7 +21,7 @@ vi.mock('@/utility/sensitive-file.js', () => ({
 	shouldHideFileByDefault: () => state.hidden,
 	canRevealFile: async () => true,
 }));
-vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
+vi.mock('@/os.js', () => ({ popupMenu: vi.fn(), claimZIndex: () => 100 }));
 vi.mock('@/utility/get-file-menu.js', () => ({ getFileMenu: () => [] }));
 vi.mock('@/components/MkLightbox.item.controls.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/MkLightbox.item.fileinfo.vue', () => ({ default: { template: '<div />' } }));
@@ -85,6 +88,91 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+test('keeps one set of controls outside the sliding track and updates the original image', async () => {
+	vi.spyOn(window.history, 'back').mockImplementation(() => {});
+	const initialUrl = window.location.href;
+	const contents: Content[] = ['first', 'second'].map(id => ({
+		id, type: 'image', url: 'https://example.com/' + id + '.png', width: 500, height: 300,
+	}));
+	const view = render(MkLightbox, {
+		props: { contents },
+		global: { directives: { hotkey: hotkeyDirective }, stubs: { MkLoading: true } },
+	});
+	await nextTick();
+	const dialog = view.getByRole('dialog');
+	const track = dialog.querySelector('img')!.closest('[aria-hidden="false"]')!.parentElement!;
+	const checkControls = (index: number) => {
+		const next = view.getByRole('button', { name: i18n.ts._communityViewing.next });
+		const previous = view.getByRole('button', { name: i18n.ts._communityViewing.previous });
+		const original = view.getByRole('link', { name: i18n.ts._communityViewing.originalImage });
+		const close = view.getByRole('button', { name: i18n.ts.close });
+		for (const el of [next, previous, original, close, view.getByText((index + 1) + ' / 2')]) {
+			expect(dialog.contains(el)).toBe(true);
+			expect(track.contains(el)).toBe(false);
+		}
+		expect(original.getAttribute('href')).toBe(contents[index].url);
+		expect(next.hasAttribute('disabled')).toBe(index === 1);
+		expect(previous.hasAttribute('disabled')).toBe(index === 0);
+		return next;
+	};
+	const offset = track.style.translate;
+	await fireEvent.click(checkControls(0));
+	expect(track.style.translate).not.toBe(offset);
+	checkControls(1);
+	await fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+	checkControls(1);
+	await fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
+	checkControls(0);
+	expect(track.style.translate).toBe(offset);
+	await fireEvent.keyDown(view.getByRole('button', { name: i18n.ts.share }), { key: 'End' });
+	checkControls(1);
+	await fireEvent.keyDown(view.getByRole('button', { name: i18n.ts.more }), { key: 'Home' });
+	checkControls(0);
+	await fireEvent.keyDown(dialog, { key: 'Escape' });
+	expect(window.history.back).toHaveBeenCalledTimes(1);
+	window.history.replaceState(null, '', initialUrl);
+});
+
+test('keeps video controls mounted but inactive when browsing another slide', async () => {
+	const view = setup({ id: 'clip', type: 'video', url: '/clip.mp4' });
+	await nextTick();
+	const close = view.getByRole('button', { name: i18n.ts.close });
+	await view.rerender({ current: false });
+	expect(view.queryByRole('button', { name: i18n.ts.close })).toBeNull();
+	expect(close.isConnected).toBe(true);
+	await view.rerender({ current: true });
+	expect(view.getByRole('button', { name: i18n.ts.close })).toBe(close);
+});
+
+test('returns the track to center when a second finger turns a swipe into a pinch', async () => {
+	const view = setup();
+	await pointer(view.main, 'pointerdown', 340, 200);
+	await pointer(view.main, 'pointermove', 310, 200);
+	await pointer(view.main, 'pointermove', 230, 200);
+	expect(view.emitted('horizontalSwipe')).toEqual([[-80]]);
+	await pointer(view.main, 'pointerdown', 120, 200, 2);
+	expect(view.emitted('cancelHorizontalSwipe')).toHaveLength(1);
+	await pointer(view.main, 'pointercancel', 120, 200, 2);
+	expect(view.emitted('next')).toBeUndefined();
+});
+
+test('keeps the menu trigger visible while zoomed and restores navigation at normal scale', async () => {
+	const view = setup();
+	await nextTick();
+	const more = view.getByRole('button', { name: i18n.ts.more });
+	const header = view.getByText('10 / 18').parentElement!.parentElement!;
+	const initial = header.className;
+	await fireEvent.wheel(view.main, { deltaY: -1, clientX: 200, clientY: 200 });
+	expect(header.className).not.toBe(initial);
+	await fireEvent.click(more);
+	expect(header.className).toBe(initial);
+	vi.mocked(os.popupMenu).mock.lastCall?.[2]?.onClosed?.();
+	await nextTick();
+	expect(header.className).not.toBe(initial);
+	await fireEvent.wheel(view.main, { deltaY: 1, clientX: 200, clientY: 200 });
+	expect(view.getByRole('button', { name: i18n.ts._communityViewing.next })).toBeTruthy();
 });
 
 test('shows the current position instead of the raw upload name', () => {
@@ -403,7 +491,6 @@ describe('Lightbox background taps', () => {
 		await fireEvent.click(view.main, { clientX: 50, clientY: 200 });
 		expect(view.emitted('close')).toHaveLength(1);
 	});
-
 });
 
 test('video and image viewers put close first and keep image actions off videos', async () => {

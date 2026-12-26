@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" :class="ui.organized" path="/settings/theme" :label="i18n.ts._communityPreferences.appearance" :keywords="['theme']" icon="ti ti-palette">
+<SearchMarker :class="ui.organized" path="/settings/theme" :label="i18n.ts._communityPreferences.appearance" :keywords="['theme']" icon="ti ti-palette">
 	<div @dragover.prevent.stop="onDragover" @drop.prevent.stop="onDrop">
 		<h2 :class="ui.sectionTitle"><i class="ti ti-sun" aria-hidden="true"></i>{{ labels.colorMode }}</h2>
 		<div :class="$style.modes">
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</div>
 	<p :class="ui.hint">{{ labels.instant }}</p>
-	<details :class="ui.details" :open="isParentOfTarget">
+	<details v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<div class="_gaps_m">
 			<MkA to="/settings/theme/manage" :class="ui.row"><i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ labels.manage }}</span><small v-if="themesCount">{{ themesCount }}</small><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -54,6 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import { computed, ref, watch } from 'vue';
 import JSON5 from 'json5';
 import defaultLightTheme from '@@/themes/l-wowcool.json5';
@@ -77,6 +78,7 @@ import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { getPlainDragData } from '@/drag-and-drop.js';
 
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
 const installedThemes = prefer.r.themes;

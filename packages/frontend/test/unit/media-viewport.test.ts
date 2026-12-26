@@ -4,7 +4,7 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { file } from '../../.storybook/fakes.js';
 import MkMediaVideo from '@/components/MkMediaVideo.vue';
@@ -43,6 +43,20 @@ test('defers metadata for offscreen videos without a thumbnail', async () => {
 	await view.show(true);
 	expect(container.querySelector('source')?.getAttribute('src')).toBe(video.url);
 	expect(view.disconnect).toHaveBeenCalledOnce();
+});
+
+test('revealing a hidden video from the keyboard keeps focus on the play button', async () => {
+	const video = { ...file(), type: 'video/mp4', isSensitive: true, comment: '' };
+	const { getByRole, emitted } = render(MkMediaVideo, { props: { video } });
+	const reveal = getByRole('button');
+	reveal.focus();
+	await fireEvent.click(reveal);
+	await nextTick();
+	const play = getByRole('button', { name: video.name });
+	expect(window.document.activeElement).toBe(play);
+	expect(emitted('mediaClick')).toBeUndefined();
+	await fireEvent.keyDown(play, { key: 'Enter' });
+	expect(emitted('mediaClick')).toHaveLength(1);
 });
 
 test('lazy content stops observing after first exposure', async () => {

@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.body">
 						<strong v-if="user.verification"><MkVerification :kind="user.verification.kind" aria-hidden="true"/> {{ verification[user.verification.kind] }}</strong>
 						<strong v-else>{{ verification.title }} · {{ verification.unverified }}</strong>
-						<div v-if="user.verification" :class="$style.muted">{{ user.verification.description }}</div>
+						<div v-if="user.verification" :class="$style.muted">{{ displayVerification(user.verification.kind, user.verification.description) }}</div>
 						<div v-if="user.canPublishSubtitles" :class="$style.muted">{{ i18n.ts._subtitles.permission }}</div>
 					</div>
 					<MkA v-if="canVerify" :class="$style.manage" :to="`/admin/verification?userId=${encodeURIComponent(user.id)}`">
@@ -138,6 +138,7 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { acct } from '@@/js/user.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
+import { displayVerification } from '@/utility/verification-description.js';
 import MkVerification from '@/components/MkVerification.vue';
 import { ensureSignin, iAmAdmin } from '@/i.js';
 
@@ -413,7 +414,7 @@ definePage(() => ({
 	padding-top: 12px;
 
 	strong { font-size: .95em; }
-	.muted { margin-top: 3px; }
+	.muted { margin-top: 3px; white-space: pre-line; }
 }
 
 .manage {

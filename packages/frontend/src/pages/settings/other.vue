@@ -15,13 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</details>
-	<SearchMarker v-slot="account" :label="i18n.ts._simpleSettings.account">
-		<details :class="ui.details" :open="account.isParentOfTarget">
+	<SearchMarker :label="i18n.ts._simpleSettings.account">
+		<details v-reveal-search :class="ui.details">
 			<summary>{{ i18n.ts._simpleSettings.account }}</summary>
 			<div class="_gaps_m">
 				<div class="_gaps_s">
 					<SearchMarker v-slot="accountSlot" :keywords="['account', 'info']">
-						<MkFolder :defaultOpen="accountSlot.isParentOfTarget">
+						<MkFolder :canPage="!accountSlot.isParentOfTarget" :defaultOpen="accountSlot.isParentOfTarget">
 							<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
 							<template #label><SearchLabel>{{ i18n.ts.accountInfo }}</SearchLabel></template>
 
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkKeyValue>
 
 								<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['role', 'policy', 'technical-only']">
-									<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+									<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 										<template #icon><i class="ti ti-badges"></i></template>
 										<template #label><SearchLabel>{{ i18n.ts._role.policies }}</SearchLabel></template>
 
@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['roles', 'technical-only']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 							<template #icon><SearchIcon><i class="ti ti-badges"></i></SearchIcon></template>
 							<template #label><SearchLabel>{{ i18n.ts.rolesAssignedToMe }}</SearchLabel></template>
 
@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker v-if="instance.federation !== 'none'" v-slot="slotProps" :keywords="['account', 'move', 'migration', 'federation']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 							<template #icon><SearchIcon><i class="ti ti-plane"></i></SearchIcon></template>
 							<template #label><SearchLabel>{{ i18n.ts.accountMigration }}</SearchLabel></template>
 
@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker v-slot="slotProps" :keywords="['account', 'close', 'delete']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 							<template #icon><SearchIcon><i class="ti ti-alert-triangle"></i></SearchIcon></template>
 							<template #label><SearchLabel>{{ i18n.ts.closeAccount }}</SearchLabel></template>
 
@@ -91,16 +91,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</details>
 	</SearchMarker>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-tool" aria-hidden="true"></i>{{ labels.deviceTools }}</h2>
-	<button class="_button" :class="ui.row" @click="confirmClearCache">
-		<i class="ti ti-trash" aria-hidden="true"></i><span>{{ i18n.ts.clearCache }}</span>
-	</button>
+	<SearchMarker :keywords="['cache', 'clear']" icon="ti ti-trash">
+		<button class="_button" :class="ui.row" @click="confirmClearCache">
+			<i class="ti ti-trash" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.clearCache }}</SearchLabel></span>
+		</button>
+	</SearchMarker>
 	<SearchMarker v-slot="maintenance" :label="i18n.ts.advancedSettings">
 		<details :class="ui.details" :open="maintenance.isParentOfTarget">
 			<summary>{{ i18n.ts.advancedSettings }}</summary>
 			<div class="_gaps_m">
 				<div class="_gaps_s">
 					<SearchMarker v-if="devMode" v-slot="slotProps" :keywords="['experimental', 'feature', 'flags', 'technical-only']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 							<template #icon><SearchIcon><i class="ti ti-flask"></i></SearchIcon></template>
 							<template #label><SearchLabel>{{ i18n.ts.experimentalFeatures }}</SearchLabel></template>
 
@@ -124,17 +126,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkFolder>
 					</SearchMarker>
 
-					<SearchMarker v-slot="slotProps" :keywords="['developer', 'mode', 'debug']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-							<template #icon><SearchIcon><i class="ti ti-code"></i></SearchIcon></template>
-							<template #label><SearchLabel>{{ i18n.ts.developer }}</SearchLabel></template>
-
-							<div class="_gaps_m">
-								<MkSwitch v-model="devMode">
-									<template #label>{{ i18n.ts.devMode }}</template>
-								</MkSwitch>
-							</div>
-						</MkFolder>
+					<SearchMarker :keywords="['developer', 'mode', 'debug', i18n.ts.developer]" icon="ti ti-code">
+						<label :class="ui.toggle">
+							<SearchLabel>{{ i18n.ts.devMode }}</SearchLabel>
+							<input v-model="devMode" type="checkbox" role="switch"/>
+						</label>
 					</SearchMarker>
 				</div>
 
@@ -151,6 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import { computed, watch } from 'vue';
 import XMigration from './migration.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -172,6 +169,7 @@ import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/ti
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { clearCache } from '@/utility/clear-cache.js';
 
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();

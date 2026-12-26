@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-for="room in rooms" :key="room.id" :to="'/chat/room/' + room.id" :class="$style.room">
 			<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
 			<i v-else class="ti ti-users-group" aria-hidden="true"></i>
-			<span class="_nowrap"><strong>{{ room.name }}</strong><small>{{ i18n.tsx.nUsers({ n: room.memberCount }) }} · {{ roomStatus(room) }}</small></span>
+			<span><strong class="_nowrap" :title="room.name">{{ room.name }}</strong><small>{{ i18n.tsx.nUsers({ n: room.memberCount }) }} · {{ roomStatus(room) }}</small></span>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
@@ -82,6 +82,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { version } from '@@/js/config.js';
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
+import { useGlobalEvent } from '@/events.js';
 import { useRouter } from '@/router.js';
 import { instance } from '@/instance.js';
 import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
@@ -96,16 +97,23 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 
 const emit = defineEmits<{ expand: [] }>();
 const props = defineProps<{ embedded?: boolean; roomsEnabled?: boolean }>();
-const rooms = shallowRef<entities.ChatRoomsDiscoverResponse>([]);
+const candidates = shallowRef<entities.ChatRoom[]>([]);
+const rooms = computed(() => candidates.value.filter(isVisibleRoom).sort((a, b) => b.memberCount - a.memberCount).slice(0, 3));
 
-function roomStatus(room: entities.ChatRoomsDiscoverResponse[number]) {
+function isVisibleRoom(room: entities.ChatRoom) {
+	if (room.discoverability !== 'public' || room.isPaused || !room.name.trim()) return false;
+	if (/^(?:test|测试|測試)(?:群|群聊|组|組|room)?[\s_0-9-]*$/iu.test(room.name.trim())) return false;
+	// A capacity limit prevents joining, not opening an existing conversation.
+	if (room.isJoined || room.ownerId === $i?.id) return true;
+	return !roomJoinBlock(room) && (room.invitationExists || (room.allowJoinRequest && room.joinPolicy !== 'invite_only'));
+}
+
+function roomStatus(room: entities.ChatRoom) {
 	const labels = i18n.ts._communityLayout;
-	if (room.isJoined) return labels.joinedRoom;
-	const blocked = roomJoinBlock(room);
-	if (blocked) return blocked;
+	if (room.isJoined || room.ownerId === $i?.id) return labels.joinedRoom;
 	if (room.invitationExists) return labels.inviteRoom;
 	if (room.joinRequestExists) return labels.pendingRoom;
-	return room.allowJoinRequest && room.joinPolicy !== 'invite_only' ? labels.requestRoom : i18n.ts._groupChat.closed;
+	return labels.requestRoom;
 }
 
 const source = computed(() => instance.repositoryUrl || (instance.providesTarball ? '/tarball/misskey-' + version + '.tar.gz' : null));
@@ -129,16 +137,46 @@ watch(() => props.embedded, async (embedded, _, onCleanup) => {
 }, { immediate: true });
 
 watch(() => props.roomsEnabled, async (enabled, _, onCleanup) => {
-	rooms.value = [];
-	if (!enabled) return;
+	candidates.value = [];
+	if (!enabled || !$i) return;
+	const viewer = $i.id;
 	const controller = new AbortController();
 	onCleanup(() => controller.abort());
-	try {
-		const result = await misskeyApi('chat/rooms/discover', { limit: 10, suggested: true }, undefined, controller.signal);
-		if (controller.signal.aborted) return;
-		rooms.value = result.filter(room => room.name.trim() && !/^(?:test|测试|測試)(?:群|群聊|组|組|room)?[\s_0-9-]*$/iu.test(room.name.trim()) && !roomJoinBlock(room)).slice(0, 3);
-	} catch { /* Room suggestions are optional. */ }
+	// Suggestions exclude members and applicants. The public directory still excludes owners.
+	const [directory, owned] = await Promise.all([
+		misskeyApi('chat/rooms/discover', { limit: 30 }, undefined, controller.signal).catch(() => []),
+		misskeyApi('chat/rooms/owned', { limit: 12 }, undefined, controller.signal).catch(() => []),
+	]);
+	if (controller.signal.aborted || $i?.id !== viewer) return;
+	const merged = new Map(directory.map(room => [room.id, room]));
+	for (const room of owned) {
+		if (room.ownerId === viewer) merged.set(room.id, room);
+	}
+	candidates.value = [...merged.values()].filter(room => room.discoverability === 'public');
 }, { immediate: true });
+
+function updateRoom(roomId: string, patch: Partial<entities.ChatRoom>) {
+	if (!candidates.value.some(room => room.id === roomId)) return;
+	candidates.value = candidates.value.map(room => {
+		if (room.id !== roomId) return room;
+		const updated = { ...room, ...patch };
+		// Join/leave signals may arrive twice, with or without the server's count.
+		if (patch.memberCount == null && patch.isJoined != null && patch.isJoined !== !!room.isJoined) {
+			updated.memberCount = Math.max(1, room.memberCount + (patch.isJoined ? 1 : -1));
+		}
+		return updated;
+	});
+}
+
+useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => updateRoom(roomId, patch));
+useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => updateRoom(roomId, { isJoined: accepted, joinRequestExists: false }));
+useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
+	if (roomId && reason === 'room-left') updateRoom(roomId, { isJoined: false });
+	if (roomId && reason === 'room-deleted') candidates.value = candidates.value.filter(room => room.id !== roomId);
+});
+useGlobalEvent('authorExcluded', id => {
+	candidates.value = candidates.value.filter(room => room.ownerId !== id);
+});
 
 const router = useRouter();
 const searching = computed(() => router.currentRef.value.route.path === '/search');
@@ -270,7 +308,7 @@ watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 		color: var(--MI_THEME-accent);
 	}
 
-	small { display: block; }
+	strong, small { display: block; }
 }
 
 .embedded {

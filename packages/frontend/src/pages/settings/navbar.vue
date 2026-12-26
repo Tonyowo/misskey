@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
+<SearchMarker :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
 	<h2 :class="ui.sectionTitle"><i class="ti ti-devices" aria-hidden="true"></i>{{ labels.gestures }}</h2>
 	<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-if="prefer.r.devMode.value" :class="ui.row" to="/settings/deck"><i class="ti ti-layout-grid" aria-hidden="true"></i><span>{{ labels.columns }}</span></MkA>
 		<MkA v-if="prefer.r.devMode.value" :class="ui.row" to="/settings/statusbar"><i class="ti ti-layout-bottombar" aria-hidden="true"></i><span>{{ i18n.ts.statusbar }}</span></MkA>
 	</details>
-	<details v-if="!communityDesktopNavigation" :class="ui.details" :open="isParentOfTarget">
+	<details v-if="!communityDesktopNavigation" v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts._simpleSettings.custom }}</summary>
 		<div class="_gaps_m">
 			<FormSlot>
@@ -98,6 +98,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import { computed, inject, ref, unref, watch } from 'vue';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import MkButton from '@/components/MkButton.vue';
@@ -117,6 +118,7 @@ import { genId } from '@/utility/id.js';
 
 const desktop = window.matchMedia('(min-width: 900px)').matches;
 const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
 const enableHorizontalSwipe = prefer.model('enableHorizontalSwipe');

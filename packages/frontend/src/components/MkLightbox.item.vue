@@ -4,13 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div
-	ref="rootEl"
-	:class="[$style.root, {
-		[$style.reduceAnimation]: !animationEnabled,
-		[$style.videoViewer]: content.type === 'video',
-	}]"
->
+<div ref="rootEl" :class="$style.root">
 	<div
 		ref="mainEl"
 		:class="[$style.main, { [$style.reader]: reading, [$style.actual]: reading && mode === 'actual' }]"
@@ -152,43 +146,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<div :class="[$style.header, { [$style.infoShowing]: infoShowing && !isZooming }]">
-		<div v-if="!hasReader" :class="$style.photoBar">
-			<button class="_button" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x" aria-hidden="true"></i></button>
-			<b><template v-if="total > 1">{{ position }} / {{ total }}</template></b>
-			<div>
-				<button class="_button" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-				<button v-if="photo && !hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
-			</div>
-		</div>
-		<div v-else :class="$style.title" class="_acrylic">
-			<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots"></i></button>
-			<template v-if="hasReader">
-				<div :class="$style.modes" role="group" :aria-label="i18n.ts._communityContent.readMode">
-					<button v-for="item in modes" :key="item.key" class="_button" :aria-pressed="mode === item.key" @click="setMode(item.key)">{{ item.label }}</button>
+	<!-- Preserve playback settings and pending playback listeners while a video is off screen. -->
+	<Teleport v-if="controlsTarget !== null && (current || (activated && isMediaControlledByMisskey))" :to="controlsTarget ?? 'body'" :disabled="!controlsTarget">
+		<div
+			v-show="current"
+			:inert="!current"
+			:class="[$style.controls, { [$style.reduceAnimation]: !animationEnabled, [$style.videoViewer]: content.type === 'video' }]"
+		>
+			<div :class="[$style.header, { [$style.infoShowing]: infoShowing && (!isZooming || fileMenuOpen) }]">
+				<div v-if="!hasReader" :class="$style.photoBar">
+					<button class="_button" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x" aria-hidden="true"></i></button>
+					<b><template v-if="total > 1">{{ position }} / {{ total }}</template></b>
+					<div>
+						<button class="_button" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+						<button v-if="photo && !hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
+					</div>
 				</div>
-			</template>
-			<div :class="$style.titleText">
-				<b>{{ position }} / {{ total }}</b>
+				<div v-else :class="$style.title" class="_acrylic">
+					<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots"></i></button>
+					<template v-if="hasReader">
+						<div :class="$style.modes" role="group" :aria-label="i18n.ts._communityContent.readMode">
+							<button v-for="item in modes" :key="item.key" class="_button" :aria-pressed="mode === item.key" @click="setMode(item.key)">{{ item.label }}</button>
+						</div>
+					</template>
+					<div :class="$style.titleText">
+						<b>{{ position }} / {{ total }}</b>
+					</div>
+					<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x"></i></button>
+				</div>
 			</div>
-			<button class="_button" :class="$style.titleButton" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x"></i></button>
-		</div>
-	</div>
 
-	<div v-if="photo && !isZooming && infoShowing" :class="$style.photoNavigation">
-		<button v-if="total > 1" type="button" class="_button" :disabled="position <= 1" :aria-label="i18n.ts._communityViewing.previous" @click="emit('prev')">
-			<i class="ti ti-chevron-left" aria-hidden="true"></i>
-		</button>
-		<a v-if="!hide && remoteImage" :href="content.url" target="_blank" rel="noopener noreferrer">{{ i18n.ts._communityViewing.originalImage }}</a>
-		<button v-if="total > 1" type="button" class="_button" :disabled="position >= total" :aria-label="i18n.ts._communityViewing.next" @click="emit('next')">
-			<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</button>
-	</div>
-	<div v-if="!photo" :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
-		<div v-if="isMediaControlledByMisskey && !hide" :class="$style.mediaControl">
-			<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :current="current" :externalVolumeControl="isVolumeHandledByVisualizer"/>
+			<div v-if="photo && !isZooming && infoShowing" :class="$style.photoNavigation">
+				<button v-if="total > 1" type="button" class="_button" :disabled="position <= 1" :aria-label="i18n.ts._communityViewing.previous" @click="emit('prev')">
+					<i class="ti ti-chevron-left" aria-hidden="true"></i>
+				</button>
+				<a v-if="!hide && remoteImage" :href="content.url" target="_blank" rel="noopener noreferrer">{{ i18n.ts._communityViewing.originalImage }}</a>
+				<button v-if="total > 1" type="button" class="_button" :disabled="position >= total" :aria-label="i18n.ts._communityViewing.next" @click="emit('next')">
+					<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</button>
+			</div>
+			<div v-if="!photo" :class="[$style.footer, { [$style.infoShowing]: infoShowing && !isZooming }]">
+				<div v-if="isMediaControlledByMisskey && !hide" :class="$style.mediaControl">
+					<XControl v-if="mediaEl != null" ref="mediaControl" v-model:volume="volume" :current="current" :externalVolumeControl="isVolumeHandledByVisualizer"/>
+				</div>
+			</div>
 		</div>
-	</div>
+	</Teleport>
 </div>
 </template>
 
@@ -269,6 +272,7 @@ const props = withDefaults(defineProps<{
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	activated: boolean;
 	current?: boolean;
+	controlsTarget?: HTMLElement | null;
 	viewportWidth?: number;
 	viewportHeight?: number;
 	initiallyRevealed?: boolean;
@@ -579,6 +583,7 @@ function resetToNeutral(withAnimation = true) {
 }
 
 function closeThis() {
+	mediaEl.value?.pause();
 	emit('close');
 
 	infoShowing.value = false;
@@ -613,7 +618,7 @@ function onWheel(event: WheelEvent) {
 
 	const newScale = transform.value.scale * scale;
 
-	if (newScale < 1) {
+	if (newScale <= 1) {
 		transform.value.scale = 1;
 		transform.value.x = 0;
 		transform.value.y = 0;
@@ -629,7 +634,7 @@ function onZoomGesture(ev: { delta: number; centerX: number; centerY: number }) 
 }
 
 function onZoomGestureEnd() {
-	if (transform.value.scale < 1) {
+	if (transform.value.scale <= 1 && isZooming.value) {
 		isZooming.value = false;
 		resetToNeutral();
 		return;
@@ -754,6 +759,8 @@ function onPointerdown(ev: PointerEvent) {
 	mainEl.value.setPointerCapture(ev.pointerId);
 
 	if (pointerEventCache.size === 2) {
+		if (isHorizontalSwiping) emit('cancelHorizontalSwipe');
+		if (isVerticalSwiping) resetToNeutral(false);
 		const [a, b] = pointerEventCache.values();
 		prevTwoTouchPointsDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 		pinchStartScale = transform.value.scale;
@@ -1103,18 +1110,21 @@ function safePlay(el: HTMLMediaElement) {
 	});
 }
 
+let stopPendingPlay: (() => void) | undefined;
+
 function playWhenAvailable() {
-	if (!props.current) return;
+	stopPendingPlay?.();
+	if (!props.current || photo || hide.value) return;
 	if (mediaEl.value != null) {
 		safePlay(mediaEl.value);
 		return;
 	}
 
 	// オーディオビジュアライザはlazy-loadのため、この時点ではまだ要素が無い可能性がある
-	const watchStop = watch(mediaEl, (newMediaEl) => {
+	stopPendingPlay = watch(mediaEl, (newMediaEl) => {
 		if (newMediaEl == null) return;
-		if (props.current) safePlay(newMediaEl);
-		watchStop();
+		if (props.current && !hide.value) safePlay(newMediaEl);
+		stopPendingPlay?.();
 	});
 }
 
@@ -1140,6 +1150,8 @@ function onMediaClick() {
 		}
 	}
 }
+
+const fileMenuOpen = ref(false);
 
 function openMenu(ev: PointerEvent) {
 	const menu: MenuItem[] = [];
@@ -1180,7 +1192,13 @@ function openMenu(ev: PointerEvent) {
 		}
 	}
 
-	os.popupMenu(menu, (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+	// Keep the trigger focusable while the menu owns focus, even when zoomed in.
+	fileMenuOpen.value = true;
+	os.popupMenu(menu, ev.currentTarget ?? ev.target, {
+		onClosed: () => {
+			fileMenuOpen.value = false;
+		},
+	});
 }
 
 function onActive() {
@@ -1188,6 +1206,7 @@ function onActive() {
 }
 
 function onDeactive() {
+	stopPendingPlay?.();
 	if (isZooming.value) {
 		isZooming.value = false;
 		resetToNeutral(animationEnabled);
@@ -1198,6 +1217,7 @@ function onDeactive() {
 }
 
 onBeforeUnmount(() => {
+	stopPendingPlay?.();
 	if (mediaEl.value && !mediaEl.value.paused) mediaEl.value.pause();
 	stopInertia();
 });
@@ -1471,6 +1491,13 @@ defineExpose({
 	}
 }
 
+.controls {
+	position: absolute;
+	inset: 0;
+	container-type: size;
+	pointer-events: none;
+}
+
 .footer {
 	position: absolute;
 	bottom: v-bind("-footerSize + 'px'");
@@ -1482,6 +1509,7 @@ defineExpose({
 }
 .footer:focus-within,
 .footer.infoShowing {
+	pointer-events: auto;
 	bottom: env(safe-area-inset-bottom, 0px);
 	opacity: 1;
 }
@@ -1496,6 +1524,7 @@ defineExpose({
 }
 .header:focus-within,
 .header.infoShowing {
+	pointer-events: auto;
 	top: env(safe-area-inset-top, 0px);
 	opacity: 1;
 }
@@ -1624,6 +1653,7 @@ defineExpose({
 }
 
 .photoBar {
+	font-variant-numeric: tabular-nums;
 	display: grid;
 	grid-template-columns: 1fr auto 1fr;
 	align-items: center;

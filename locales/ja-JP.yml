@@ -4550,6 +4550,7 @@ _accountVerification:
   revoke: "認証を解除"
   description: "公開する認証内容"
   hint: "個人情報を入力しないでください。"
+  identityHint: "肩書きは1行に1つずつ入力してください。"
   conflict: "アカウントの状態が変わりました。再確認してください。"
   question: "@{user} の認証を変更しますか？"
 _discipline:
@@ -4598,6 +4599,8 @@ _discipline:
   reviewHint: "別の担当者が審査します。異議を認めると該当する制限が直ちに解除されます。"
 
 _communityPanel:
+  localTotals: "このサーバーのみ"
+  postsIncluded: "返信とリノートを含む"
   limitedMode: "限定連合"
   limitedHint: "既存のフォロー・フォロワーとの連合のみ有効です。リモート検索と新規フォローは無効です。連合設定を切り替えると限定連合が解除されます。"
   mailCheck: "送信元メールアドレス、SMTP ホスト名とポート（1–65535）を確認してください。"

@@ -40,6 +40,10 @@ const options = {
 	},
 };
 
+function room(name: string, memberCount = 2) {
+	return { id: name, name, memberCount, maxMembers: 200, ownerId: 'someone', discoverability: 'public', joinPolicy: 'request_required', allowJoinRequest: true };
+}
+
 afterEach(() => {
 	cleanup();
 	vi.resetAllMocks();
@@ -119,12 +123,12 @@ describe('community home sidebar', () => {
 	test('keeps ranked topics alongside eligible groups and respects chat permissions', async () => {
 		getUsers.mockImplementation(async endpoint => {
 			if (endpoint === 'hashtags/discover') return [{ tag: 'art', authors: 4, posts: 6 }];
-			if (endpoint === 'chat/rooms/discover') return ['test', '测试群', 'Drawing', 'Films', 'Game', 'Books'].map((name, id) => ({ id: String(id), name, memberCount: 2 }));
+			if (endpoint === 'chat/rooms/discover') return ['test', '测试群', 'Drawing', 'Films', 'Game', 'Books'].map((name, id) => ({ ...room(name), id: String(id) }));
 			return [];
 		});
 		const view = render(HomeSidebar, options);
 		expect((await view.findByText('art')).closest('a')?.querySelector('b')?.textContent).toBe('1');
-		expect(getUsers.mock.calls.some(([endpoint]) => endpoint === 'chat/rooms/discover')).toBe(false);
+		expect(getUsers.mock.calls.some(([endpoint]) => endpoint.startsWith('chat/rooms/'))).toBe(false);
 		await view.rerender({ roomsEnabled: true });
 		expect((await view.findByText('Drawing')).closest('a')?.getAttribute('href')).toBe('/chat/room/2');
 		expect(view.container.querySelectorAll('a[href^="/chat/room/"]')).toHaveLength(3);
@@ -140,6 +144,77 @@ describe('community home sidebar', () => {
 		await nextTick();
 		expect(view.getByText('art')).toBeTruthy();
 		expect(getUsers.mock.calls.filter(([endpoint]) => endpoint === 'hashtags/discover')).toHaveLength(1);
+	});
+
+	test('ranks accessible public rooms by size, including owned and joined rooms, with one request per source', async () => {
+		getUsers.mockImplementation(async endpoint => {
+			if (endpoint === 'chat/rooms/discover') return [
+				room('Small'), { ...room('Member', 114), isJoined: true, maxMembers: 114 },
+				{ ...room('Waiting', 16), joinRequestExists: true }, room('Apply', 13),
+				{ ...room('Closed', 140), allowJoinRequest: false }, { ...room('Full', 200) },
+				{ ...room('Paused', 160), isJoined: true, isPaused: true },
+				{ ...room('Locked', 170), joinPolicy: 'invite_only' },
+			];
+			if (endpoint === 'chat/rooms/owned') return [
+				{ ...room('Owner', 151), ownerId: 'viewer', isJoined: true },
+				{ ...room('Private', 199), ownerId: 'viewer', discoverability: 'private' },
+				{ ...room('Unlisted', 199), ownerId: 'viewer', discoverability: 'unlisted' },
+				{ ...room('Archived', 199), ownerId: 'viewer', isPaused: true },
+				{ ...room('Foreign', 199), ownerId: 'stranger' },
+			];
+			return [];
+		});
+		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
+		const displayed = () => Array.from(view.container.querySelectorAll('a[href^="/chat/room/"] strong'), item => item.textContent);
+		await view.findByText('Owner');
+		expect(displayed()).toEqual(['Owner', 'Member', 'Waiting']);
+		expect(view.getAllByText(i18n.ts._communityLayout.joinedRoom, { exact: false })).toHaveLength(2);
+		expect(view.getByText(i18n.ts._communityLayout.pendingRoom, { exact: false }).closest('a')?.getAttribute('href')).toBe('/chat/room/Waiting');
+		globalEvents.emit('chatJoinRequestResolved', { roomId: 'Waiting', accepted: true });
+		await nextTick();
+		expect(view.getAllByText(i18n.ts._communityLayout.joinedRoom, { exact: false })).toHaveLength(3);
+		globalEvents.emit('chatRoomUpdated', { roomId: 'Owner', patch: { discoverability: 'private' } });
+		await nextTick();
+		expect(displayed()).toEqual(['Member', 'Waiting', 'Apply']);
+		expect(view.getByText(i18n.ts._communityLayout.requestRoom, { exact: false }).closest('a')?.getAttribute('href')).toBe('/chat/room/Apply');
+		globalEvents.emit('chatHomeInvalidated', { reason: 'room-deleted', roomId: 'Waiting' });
+		await nextTick();
+		expect(displayed()).toEqual(['Member', 'Apply', 'Small']);
+		globalEvents.emit('authorExcluded', 'someone');
+		await nextTick();
+		expect(displayed()).toEqual([]);
+		expect(getUsers.mock.calls.filter(([endpoint]) => endpoint.startsWith('chat/rooms/')).map(([endpoint, params]) => [endpoint, params])).toEqual([
+			['chat/rooms/discover', { limit: 30 }], ['chat/rooms/owned', { limit: 12 }],
+		]);
+	});
+
+	test('join and leave change the count once per transition, preferring explicit room totals', async () => {
+		getUsers.mockImplementation(async endpoint => endpoint === 'chat/rooms/discover'
+			? [{ ...room('Drawing', 16), isJoined: false, maxMembers: 17, joinRequestExists: true }]
+			: []);
+		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
+		await view.findByText('Drawing');
+		const count = (n: number) => view.getByText(i18n.tsx.nUsers({ n }), { exact: false });
+		for (let i = 0; i < 2; i++) globalEvents.emit('chatJoinRequestResolved', { roomId: 'Drawing', accepted: true });
+		await nextTick();
+		expect(count(17)).toBeTruthy();
+		for (let i = 0; i < 2; i++) globalEvents.emit('chatHomeInvalidated', { roomId: 'Drawing', reason: 'room-left' });
+		await nextTick();
+		expect(count(16)).toBeTruthy();
+		globalEvents.emit('chatRoomUpdated', { roomId: 'Drawing', patch: { isJoined: true, memberCount: 14 } });
+		await nextTick();
+		expect(count(14)).toBeTruthy();
+	});
+
+	test('a failed owned-room request does not hide the public directory or expose link-only rooms', async () => {
+		getUsers.mockImplementation(async endpoint => {
+			if (endpoint === 'chat/rooms/owned') throw new Error('offline');
+			if (endpoint === 'chat/rooms/discover') return [room('Public'), { ...room('Hidden'), discoverability: 'unlisted' }];
+			return [];
+		});
+		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
+		await view.findByText('Public');
+		expect(view.queryByText('Hidden')).toBeNull();
 	});
 
 	test('keeps the same suggestions and search box across reading and profile changes', async () => {

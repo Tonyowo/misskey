@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="el" :class="$style.root">
 	<MkMenu
 		:items="items"
+		:focusFirst="focusFirst"
 		:align="align"
 		:width="width"
 		:asDrawer="false"
@@ -25,6 +26,7 @@ import type { MenuItem } from '@/types/menu.js';
 
 const props = defineProps<{
 	items: MenuItem[];
+	focusFirst?: boolean;
 	anchorElement: HTMLElement;
 	rootElement: HTMLElement;
 	width?: number;

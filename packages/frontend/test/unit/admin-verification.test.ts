@@ -23,6 +23,10 @@ vi.mock('@/components/MkInput.vue', () => ({ default: {
 	props: ['modelValue'],
 	template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)">`,
 } }));
+vi.mock('@/components/MkTextarea.vue', () => ({ default: {
+	props: ['modelValue'],
+	template: '<textarea :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"></textarea>',
+} }));
 vi.mock('@/components/MkSwitch.vue', () => ({ default: {
 	props: ['modelValue'],
 	template: '<input type="checkbox" :checked="modelValue"/>',
@@ -77,6 +81,24 @@ test('opens one exact account and preserves its subtitle grant and revision on d
 	expect(write.mock.calls[0].slice(0, 2)).toEqual(['admin/update-verification', {
 		userId: 'exact', revision: 'previous', kind: 'organization', description: 'New', canPublishSubtitles: true,
 	}]);
+});
+
+test('edits personal identities on separate lines, validating the stored length without changing permissions', async () => {
+	api.mockResolvedValue([{ ...user, verification: { kind: 'personal', description: '特效字幕大神 · 酷漫字幕组成员' } }]);
+	confirm.mockResolvedValue({ canceled: false });
+	const page = openPage();
+	const input = await page.findByRole('textbox') as HTMLTextAreaElement;
+	expect(input.value).toBe('特效字幕大神\n酷漫字幕组成员');
+	const submit = page.getByText(i18n.ts.save);
+	expect(submit.hasAttribute('disabled')).toBe(true);
+	await fireEvent.update(input, '字'.repeat(57) + '\n字');
+	expect(submit.hasAttribute('disabled')).toBe(true);
+	await fireEvent.update(input, ' 特效字幕大神 \n\n 翻译 ');
+	await fireEvent.click(submit);
+	await waitFor(() => expect(write).toHaveBeenCalledOnce());
+	expect(write.mock.calls[0][1]).toEqual({
+		userId: 'exact', revision: 'previous', kind: 'personal', description: '特效字幕大神 · 翻译', canPublishSubtitles: true,
+	});
 });
 
 test.each([null, { ...user, id: 'other' }, { ...user, host: 'remote.example' }])('no fallback to a similar or remote account (%j)', async candidate => {

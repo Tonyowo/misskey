@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@afterLeave="onAfterLeave"
 >
 	<!-- v-ifを使うとfalseになったとき(transitionが行われている間)子コンポーネントの更新が停止するのか子コンポーネントがアニメーションされなくなる -->
-	<div v-show="showing" ref="rootEl" v-hotkey.global="keymap" tabindex="-1" role="dialog" aria-modal="true" :aria-label="i18n.ts.preview + ' ' + (currentIndex + 1) + ' / ' + contents.length" :class="$style.root" :style="{ zIndex }" @keydown.self="jumpToBoundary">
+	<div v-show="showing" ref="rootEl" v-hotkey="keymap" tabindex="-1" role="dialog" aria-modal="true" :aria-label="i18n.ts.preview + ' ' + (currentIndex + 1) + ' / ' + contents.length" :class="$style.root" :style="{ zIndex }" @keydown="jumpToBoundary" @keydown.esc.stop.prevent="close">
 		<div :class="[$style.bg, { [$style.visual]: contents[currentIndex]?.type !== 'audio' }]" class="_modalBg"></div>
 		<div ref="mainEl" :class="$style.main">
 			<div
@@ -25,11 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@transitionend.self="onSlideTransitionFinished"
 				@transitioncancel.self="onSlideTransitionFinished"
 			>
-				<div v-for="(content, i) in contents" :key="content.url" ref="itemEl" :inert="i !== currentIndex" :aria-hidden="i !== currentIndex" :class="$style.item">
+				<div v-for="(content, i) in contents" :key="content.id" ref="itemEl" :inert="i !== currentIndex" :aria-hidden="i !== currentIndex" :class="$style.item">
 					<XItem
 						:ref="(comp) => { items.set(i, comp as InstanceType<typeof XItem>); }"
 						v-model:pixelatedZoom="pixelatedZoom"
 						:content="content"
+						:controlsTarget="controlsEl"
 						:position="i + 1"
 						:total="contents.length"
 						:user="user"
@@ -46,6 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 				</div>
 			</div>
+			<!-- Keep the active controls inside the dialog, outside the sliding track. -->
+			<div ref="controlsEl"></div>
 
 			<button v-if="contents[currentIndex]?.type !== 'image' && !isTouchUsing && currentIndex > 0" class="_button" :aria-label="i18n.ts._communityViewing.previous" :class="[$style.prevButton]" @click="onPrev"><div :class="$style.buttonIcon"><i class="ti ti-arrow-left"></i></div></button>
 			<button v-if="contents[currentIndex]?.type !== 'image' && !isTouchUsing && currentIndex < contents.length - 1" class="_button" :aria-label="i18n.ts._communityViewing.next" :class="[$style.nextButton]" @click="onNext"><div :class="$style.buttonIcon"><i class="ti ti-arrow-right"></i></div></button>
@@ -81,6 +84,7 @@ const emit = defineEmits<{
 
 const returnFocusTo = props.returnFocusTo ?? (window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null);
 const rootEl = useTemplateRef('rootEl');
+const controlsEl = useTemplateRef('controlsEl');
 const activatedIndexes = ref(new Set<number>());
 const items = new Map<number, InstanceType<typeof XItem> | null>();
 const currentIndex = ref(props.defaultIndex ?? 0);
@@ -143,7 +147,7 @@ function scrollToCurrentIndex(withAnimation = true) {
 	const targetOffset = currentIndex.value * -screenWidth.value;
 	currentScrollLeft = targetOffset;
 
-	if (!withAnimation || contentsOffset.value === targetOffset) {
+	if (!prefer.s.animation || !withAnimation || contentsOffset.value === targetOffset) {
 		enableSlideTransition.value = false;
 		contentsOffset.value = targetOffset;
 		return;
@@ -155,6 +159,7 @@ function scrollToCurrentIndex(withAnimation = true) {
 
 /** ギャラリーそのものを閉じるための内部処理（閉じる処理を書く場合は `close` か、item内では `closeThis` を使う） */
 function closeGallery() {
+	if (!showing.value) return;
 	showing.value = false;
 	if (window.location.hash === '#pswp') {
 		window.history.back();
@@ -162,6 +167,7 @@ function closeGallery() {
 }
 
 function close() {
+	if (!showing.value) return;
 	const item = items.get(currentIndex.value);
 	if (item != null) {
 		item.closeThis();
@@ -172,6 +178,9 @@ function close() {
 
 function onSlideTransitionFinished(ev: TransitionEvent) {
 	if (ev.propertyName !== 'translate') return;
+	// A second navigation cancels the old transition and starts another on the same track.
+	if (ev.type === 'transitioncancel' && ev.target instanceof HTMLElement &&
+		ev.target.getAnimations().some(animation => 'transitionProperty' in animation && animation.transitionProperty === 'translate')) return;
 	enableSlideTransition.value = false;
 }
 
@@ -180,6 +189,7 @@ function onCancelHorizontalSwipe() {
 }
 
 function onNext() {
+	if (enableSlideTransition.value && currentIndex.value === props.contents.length - 1) return;
 	if (currentIndex.value < props.contents.length - 1) {
 		currentIndex.value++;
 	}
@@ -187,6 +197,7 @@ function onNext() {
 }
 
 function onPrev() {
+	if (enableSlideTransition.value && currentIndex.value === 0) return;
 	if (currentIndex.value > 0) {
 		currentIndex.value--;
 	}
@@ -236,6 +247,8 @@ onMounted(() => {
 
 function jumpToBoundary(event: KeyboardEvent) {
 	if (event.key !== 'Home' && event.key !== 'End') return;
+	// Let the long-image reader and player sliders keep their native key handling.
+	if (event.target !== rootEl.value && !(event.target instanceof HTMLElement && controlsEl.value?.contains(event.target))) return;
 	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
 	if (props.contents.length < 2 || props.contents[currentIndex.value]?.type !== 'image') return;
 	event.preventDefault();
@@ -244,7 +257,6 @@ function jumpToBoundary(event: KeyboardEvent) {
 }
 
 const keymap = {
-	'esc': () => close(),
 	'arrowleft': {
 		allowRepeat: true,
 		callback: () => onPrev(),
@@ -297,6 +309,7 @@ defineExpose({
 
 .main {
 	position: absolute;
+	overflow: clip;
 	width: 100%;
 	height: 100%;
 }

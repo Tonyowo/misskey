@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.controlsSeekbar">
 	<progress v-if="buffer !== undefined" :class="$style.buffer" :value="isNaN(buffer) ? 0 : buffer" min="0" max="1">{{ Math.round(buffer * 100) }}% buffered</progress>
-	<input v-model.number="model" :aria-label="label" :class="$style.seek" :style="`--value: ${modelValue * 100}%;`" type="range" min="0" max="1" step="any" @change="emit('dragEnded', modelValue)"/>
+	<input v-model.number="model" :aria-label="label" :disabled="disabled" :class="$style.seek" :style="`--value: ${modelValue * 100}%;`" type="range" min="0" max="1" step="any" @change="emit('dragEnded', modelValue)"/>
 </div>
 </template>
 
@@ -17,6 +17,7 @@ import { computed } from 'vue';
 withDefaults(defineProps<{
 	buffer?: number;
 	label: string;
+	disabled?: boolean;
 }>(), {
 	buffer: undefined,
 });
@@ -53,7 +54,13 @@ const modelValue = computed({
 	min-width: 0;
 	padding: 0;
 	transition: box-shadow .3s ease;
+	touch-action: pan-y;
 	width: 100%;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-accent);
+		outline-offset: -2px;
+	}
 
 	&::-webkit-slider-runnable-track {
 		background-color: var(--sliderBg);

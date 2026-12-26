@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@contextmenu.stop="onContextmenu"
 	@keydown.shift.f10.stop.prevent="showMenu"
 >
-	<button v-if="hide" :class="$style.hidden" @click="reveal">
+	<button v-if="hide" type="button" :class="$style.hidden" @click="reveal">
 		<div :class="$style.hiddenTextWrapper">
 			<b v-if="video.isSensitive" style="display: block;"><i class="ti ti-eye-exclamation"></i> {{ i18n.ts.sensitive }}{{ prefer.s.dataSaver.media ? ` (${i18n.ts.video}${video.size ? ' ' + bytes(video.size) : ''})` : '' }}</b>
 			<b v-else style="display: block;"><i class="ti ti-movie"></i> {{ prefer.s.dataSaver.media && video.size ? bytes(video.size) : i18n.ts.video }}</b>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</button>
 
-	<div v-else role="button" tabindex="0" :aria-label="video.comment ?? video.name" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
+	<div v-else ref="playButton" role="button" tabindex="0" :aria-label="video.comment || video.name" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
 		<img
 			v-if="video.thumbnailUrl"
 			:class="$style.video"
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import bytes from '@/filters/bytes.js';
@@ -77,6 +77,7 @@ const hide = ref(shouldHideFileByDefault(props.video));
 
 // A metadata request can download much of a video when the source lacks range support.
 const playerEl = useTemplateRef('playerEl');
+const playButton = useTemplateRef('playButton');
 const nearViewport = ref(typeof IntersectionObserver === 'undefined');
 let observer: IntersectionObserver | undefined;
 
@@ -103,12 +104,18 @@ function measurePoster(event: Event) {
 	if (!props.cover && width && height) emit('ratio', width / height);
 }
 
-async function reveal() {
+async function reveal(event: MouseEvent) {
+	const trigger = event.currentTarget;
 	if (!(await canRevealFile(props.video))) {
 		return;
 	}
 
+	const restoreFocus = trigger === window.document.activeElement;
 	hide.value = false;
+	if (restoreFocus) {
+		await nextTick();
+		playButton.value?.focus({ preventScroll: true });
+	}
 }
 
 function showMenu(ev: KeyboardEvent) {
@@ -130,6 +137,7 @@ defineExpose<MediaComponentExposes>({
 	position: relative;
 	overflow: clip;
 
+	.hidden:focus-visible,
 	.videoRoot:focus-visible {
 		outline: 2px solid var(--MI_THEME-accent);
 		outline-offset: -3px;

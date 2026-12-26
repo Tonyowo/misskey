@@ -4,15 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
-		<div :class="$style.root" class="_gaps_m">
+		<SearchMarker path="/admin/abuse-report-notification-recipient" :label="i18n.ts._communityPanel.recipients" :keywords="[i18n.ts.notificationSetting]" icon="ti ti-bell" :class="$style.root" class="_gaps_m">
 			<div :class="$style.addButton">
-				<MkButton primary @click="onAddButtonClicked">
+				<MkButton primary rounded @click="onAddButtonClicked">
 					<span class="ti ti-plus"></span> {{ i18n.ts._abuseReport._notificationRecipient.createRecipient }}
 				</MkButton>
 			</div>
-			<div :class="$style.subMenus" class="_gaps_s">
+			<div v-if="recipients.length" :class="$style.subMenus" class="_gaps_s">
 				<MkSelect v-model="filterMethod" :items="filterMethodDef" style="flex: 1">
 					<template #label>{{ i18n.ts._abuseReport._notificationRecipient.recipientType }}</template>
 				</MkSelect>
@@ -21,9 +21,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</div>
 
-			<MkDivider/>
-
-			<div :class="$style.recipients" class="_gaps_s">
+			<MkLoading v-if="loading"/>
+			<MkResult v-else-if="failed" type="error">
+				<button type="button" class="_textButton" @click="fetchRecipients">{{ i18n.ts.retry }}</button>
+			</MkResult>
+			<MkResult v-else-if="!filteredRecipients.length" type="empty" emptyIcon="ti-bell"/>
+			<div v-else :class="$style.recipients" class="_gaps_s">
 				<XRecipient
 					v-for="r in filteredRecipients"
 					:key="r.id"
@@ -32,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					@delete="onDeleteButtonClicked"
 				/>
 			</div>
-		</div>
+		</SearchMarker>
 	</div>
 </PageWithHeader>
 </template>
@@ -46,7 +49,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
-import MkDivider from '@/components/MkDivider.vue';
+import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
@@ -65,31 +68,19 @@ const {
 });
 const filterText = ref<string>('');
 
+const loading = ref(true);
+const failed = ref(false);
 const filteredRecipients = computed(() => {
 	const method = filterMethod.value;
-	const text = filterText.value.trim().length === 0 ? null : filterText.value;
-
+	const text = filterText.value.trim().toLowerCase();
 	return recipients.value.filter(it => {
-		if (method ?? text) {
-			if (text) {
-				const keywords = [it.name, it.systemWebhook?.name, it.user?.name, it.user?.username];
-				if (keywords.filter(k => k?.includes(text)).length !== 0) {
-					return true;
-				}
-			}
-
-			if (method) {
-				return it.method.includes(method);
-			}
-
-			return false;
-		}
-
-		return true;
+		if (method && it.method !== method) return false;
+		return !text || [it.name, it.systemWebhook?.name, it.user?.name, it.user?.username]
+			.some(keyword => keyword?.toLowerCase().includes(text));
 	});
 });
-const headerActions = computed(() => []);
-const headerTabs = computed(() => []);
+
+definePage(() => ({ title: i18n.ts._communityPanel.recipients, icon: 'ti ti-bell' }));
 
 async function onAddButtonClicked() {
 	await showEditor('create');
@@ -139,17 +130,26 @@ async function showEditor(mode: 'create' | 'edit', id?: string) {
 	}
 }
 
-async function fetchRecipients() {
-	const result = await misskeyApi('admin/abuse-report/notification-recipient/list', {
-		method: ['email', 'webhook'],
-	});
+let requestId = 0;
 
-	recipients.value = result.sort((a, b) => (a.method + a.id).localeCompare(b.method + b.id));
+async function fetchRecipients() {
+	const id = ++requestId;
+	loading.value = true;
+	failed.value = false;
+	try {
+		const result = await misskeyApi('admin/abuse-report/notification-recipient/list', {
+			method: ['email', 'webhook'],
+		});
+		if (id !== requestId) return;
+		recipients.value = result.sort((a, b) => (a.method + a.id).localeCompare(b.method + b.id));
+	} catch {
+		if (id === requestId) failed.value = true;
+	} finally {
+		if (id === requestId) loading.value = false;
+	}
 }
 
-onMounted(async () => {
-	await fetchRecipients();
-});
+onMounted(fetchRecipients);
 </script>
 
 <style module lang="scss">
@@ -171,6 +171,9 @@ onMounted(async () => {
 	flex-direction: row;
 	justify-content: space-between;
 	align-items: flex-end;
+	flex-wrap: wrap;
+
+	> * { min-width: min(100%, 200px); }
 }
 
 .recipients {

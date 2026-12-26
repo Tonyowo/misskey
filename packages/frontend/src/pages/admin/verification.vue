@@ -43,13 +43,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<button v-else-if="editing !== user.id" class="_button" :class="$style.action" :disabled="locked" @click="edit(user)">{{ user.verification ? labels.edit : labels.grant }}</button>
 				</div>
-				<div v-if="user.verification && editing !== user.id" :class="$style.badge"><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} · {{ user.verification.description }}<span v-if="user.canPublishSubtitles"> · {{ i18n.ts._subtitles.permission }}</span></div>
+				<div v-if="user.verification && editing !== user.id" :class="$style.badge">
+					<span><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} ·</span>
+					<span :class="$style.identities">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
+					<span v-if="user.canPublishSubtitles">· {{ i18n.ts._subtitles.permission }}</span>
+				</div>
 				<form v-if="editing === user.id" class="_gaps_s" :class="$style.form" @submit.prevent="save(user)">
 					<small v-if="userId != null">{{ labels.help }}</small>
 					<div :class="$style.kinds" role="group" :aria-label="labels.title">
 						<button v-for="type in kinds" :key="type" type="button" class="_button" :disabled="busy" :aria-pressed="type === kind" @click="selectKind(user, type)"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</button>
 					</div>
-					<MkInput v-model="description" :ariaLabel="labels.description" :maxLength="60" :disabled="busy">
+					<MkTextarea v-if="kind === 'personal'" v-model="description" :class="$style.description" :ariaLabel="labels.description" :disabled="busy">
+						<template #label>{{ labels.description }}</template>
+						<template #caption>{{ labels.identityHint }} {{ labels.hint }} <span :class="{ [$style.exceeded]: tooLong }">{{ descriptionLength }} / 60</span></template>
+					</MkTextarea>
+					<MkInput v-else v-model="description" :ariaLabel="labels.description" :maxLength="60" :disabled="busy">
 						<template #label>{{ labels.description }}</template>
 						<template #caption>{{ labels.hint }}</template>
 					</MkInput>
@@ -58,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #caption>{{ i18n.ts._subtitles.help }}</template>
 					</MkSwitch>
 					<div class="_buttons" :class="$style.buttons">
-						<MkButton rounded primary type="submit" :disabled="busy || !description.trim() || unchanged(user)">{{ i18n.ts.save }}</MkButton>
+						<MkButton rounded primary type="submit" :disabled="busy || !encoded || tooLong || unchanged(user)">{{ i18n.ts.save }}</MkButton>
 						<MkButton rounded :disabled="busy" @click="editing = ''">{{ i18n.ts.cancel }}</MkButton>
 						<MkButton v-if="user.verification" rounded danger :disabled="busy" @click="save(user, true)">{{ labels.revoke }}</MkButton>
 					</div>
@@ -79,11 +87,13 @@ import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef } fr
 import type { entities } from 'misskey-js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { displayVerification, encodeVerification } from '@/utility/verification-description.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import MkTextarea from '@/components/MkTextarea.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkVerification from '@/components/MkVerification.vue';
 
@@ -99,6 +109,9 @@ const limit = 12;
 const more = ref(false);
 const editing = ref('');
 const description = ref('');
+const encoded = computed(() => encodeVerification(description.value));
+const descriptionLength = computed(() => Array.from(encoded.value).length);
+const tooLong = computed(() => descriptionLength.value > 60);
 const grant = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -159,34 +172,35 @@ function edit(user: entities.UserDetailed) {
 	editing.value = user.id;
 	kind.value = user.verification?.kind ?? 'personal';
 	grant.value = !!user.canPublishSubtitles;
-	description.value = user.verification?.description ?? '';
+	description.value = displayVerification(kind.value, user.verification?.description ?? '');
 }
 
 function selectKind(user: entities.UserDetailed, type: typeof kind.value) {
 	if (kind.value === type) return;
+	description.value = displayVerification(type, encoded.value);
 	kind.value = type;
 	grant.value = type === user.verification?.kind && !!user.canPublishSubtitles;
 }
 
 function unchanged(user: entities.UserDetailed) {
-	return user.verification?.kind === kind.value && description.value.trim() === user.verification.description &&
+	return user.verification?.kind === kind.value && encoded.value === user.verification.description &&
 		grant.value === !!user.canPublishSubtitles;
 }
 
 async function save(user: entities.UserDetailed, revoke = false) {
 	if (busy.value || !available(user)) return;
-	if (revoke ? !user.verification : user.isSuspended || editing.value !== user.id || !description.value.trim() || unchanged(user)) return;
+	if (revoke ? !user.verification : user.isSuspended || editing.value !== user.id || !encoded.value || tooLong.value || unchanged(user)) return;
 	const current = session;
 	saving.value = true;
 	try {
 		const question = i18n.tsx._accountVerification.question({ user: user.username });
 		const subtitleAccess = !revoke && kind.value !== 'official' && grant.value;
 		const text = user.canPublishSubtitles && !subtitleAccess ? question + '\n' + labels.subtitleWarning : question;
-		const title = revoke ? labels.revoke : labels[kind.value] + ' · ' + description.value.trim();
+		const title = revoke ? labels.revoke : labels[kind.value] + ' · ' + encoded.value;
 		if ((await os.confirm({ type: 'warning', title, text })).canceled || current !== session || !available(user)) return;
 		try {
 			await os.apiWithDialog('admin/update-verification', {
-				userId: user.id, kind: revoke ? 'revoke' : kind.value, description: revoke ? '' : description.value.trim(),
+				userId: user.id, kind: revoke ? 'revoke' : kind.value, description: revoke ? '' : encoded.value,
 				canPublishSubtitles: subtitleAccess,
 				revision: user.verificationRevision ?? null,
 			}, undefined, { VERIFICATION_CHANGED: { text: labels.conflict } });
@@ -240,7 +254,10 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-circle-check' }));
 .heading { flex-wrap: wrap; }
 .heading > a { display: inline-flex; align-items: center; min-height: 40px; gap: 4px; }
 .buttons { flex-wrap: wrap; }
-.badge { overflow-wrap: anywhere; line-height: 1.6; }
+.badge { display: flex; flex-wrap: wrap; gap: 0 .35em; overflow-wrap: anywhere; line-height: 1.6; }
+.identities { white-space: pre-line; }
+.description { --MI-textareaMinHeight: 82px; }
+.exceeded { color: var(--MI_THEME-error); font-weight: bold; }
 .avatar { width: 48px; height: 48px; flex: none; }
 .identity { flex: 1; min-width: 0; > * { display: block; } small { margin-top: 3px; } }
 .action { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); padding: 0 14px; min-height: 44px; border-radius: 24px; }

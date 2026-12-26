@@ -7,23 +7,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="rootEl" class="rrevdjwu" :class="{ grid, settings: settingsList, mobile: settingsList === 'mobile' }">
 	<MkInput
 		v-if="searchIndex && (searchIndex.length > 0 || def.some(group => group.items.some(item => 'to' in item)))"
+		ref="searchField"
 		v-model="searchQuery"
+		class="searchField"
 		:placeholder="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
 		:ariaLabel="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
 		type="search"
-		style="margin-bottom: 16px;"
-		@input.passive="searchOnInput"
 		@keydown="searchOnKeyDown"
 	>
-		<template #prefix><i class="ti ti-search"></i></template>
+		<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+		<template #suffix>
+			<button v-if="searchQuery" type="button" class="_button clear" :aria-label="i18n.ts.clear" @click="clearSearch">
+				<i class="ti ti-x" aria-hidden="true"></i>
+			</button>
+		</template>
 	</MkInput>
 
-	<template v-if="rawSearchQuery == ''">
-		<div v-for="group in def" class="group">
-			<div v-if="group.title" class="title">{{ group.title }}</div>
+	<template v-if="!query">
+		<div v-for="(group, index) in def" :key="group.title ?? index" class="group">
+			<button v-if="group.collapsible && group.title" type="button" class="_button title disclosure" :aria-expanded="isOpen(group)" @click="toggleGroup(group)">
+				{{ group.title }}
+				<i class="ti ti-chevron-down" aria-hidden="true"></i>
+			</button>
+			<div v-else-if="group.title" class="title">{{ group.title }}</div>
 
-			<div class="items">
-				<template v-for="(item, i) in group.items">
+			<div v-show="isOpen(group)" class="items">
+				<template v-for="item in group.items" :key="'to' in item ? item.to : item.text">
 					<a v-if="item.type === 'a'" :href="item.href" :target="item.target" class="_button item" :class="{ danger: item.danger, active: item.active }">
 						<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 						<span class="text">{{ item.text }}</span>
@@ -32,9 +41,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 						<span class="text">{{ item.text }}</span>
 					</button>
-					<MkA v-else :to="item.to" class="_button item" :class="{ danger: item.danger, active: item.active }">
+					<MkA v-else :to="item.to" :aria-current="item.active ? 'page' : undefined" class="_button item" :class="{ danger: item.danger, active: item.active }">
 						<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 						<span class="text">{{ item.text }}</span>
+						<span v-if="item.badge" class="badge">{{ item.badge }}</span>
 					</MkA>
 				</template>
 			</div>
@@ -70,6 +80,7 @@ import type { Awaitable } from '@/types/misc.js';
 
 export type SuperMenuDef = {
 	title?: string;
+	collapsible?: boolean;
 	items: ({
 		type: 'a';
 		href: string;
@@ -88,6 +99,7 @@ export type SuperMenuDef = {
 	} | {
 		type?: 'link';
 		to: string;
+		badge?: string;
 		icon?: string;
 		text: string;
 		danger?: boolean;
@@ -97,8 +109,7 @@ export type SuperMenuDef = {
 </script>
 
 <script lang="ts" setup>
-import { useTemplateRef, ref, watch, nextTick, computed, onUnmounted } from 'vue';
-import { throttle } from 'throttle-debounce';
+import { useTemplateRef, ref, watch, nextTick, computed } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
 import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import MkInput from '@/components/MkInput.vue';
@@ -130,14 +141,36 @@ const router = useRouter();
 const rootEl = useTemplateRef('rootEl');
 
 const searchQuery = ref('');
-const rawSearchQuery = ref('');
+const query = computed(() => searchQuery.value.trim());
+const searchField = useTemplateRef('searchField');
+const expanded = ref(new Set<string>());
+const activeGroup = computed(() => props.def.find(group => group.collapsible && group.items.some(item => item.active)));
+watch(() => activeGroup.value?.items.find(item => item.active)?.text, () => {
+	const title = activeGroup.value?.title;
+	if (title) expanded.value.add(title);
+}, { immediate: true });
+
+function isOpen(group: SuperMenuDef) {
+	return !group.collapsible || !group.title || expanded.value.has(group.title);
+}
+
+function toggleGroup(group: SuperMenuDef) {
+	if (!group.title) return;
+	if (expanded.value.has(group.title)) expanded.value.delete(group.title);
+	else expanded.value.add(group.title);
+}
+
+function clearSearch() {
+	searchQuery.value = '';
+	searchField.value?.focus();
+}
 
 const searchSelectedIndex = ref<null | number>(null);
-const searchResult = ref<SearchResultItem[]>([]);
+const searchResult = computed(() => query.value ? execSearch(query.value) : []);
 const searchIndexItemByIdComputed = computed(() => props.searchIndex && new Map<string, SearchIndexItem>(props.searchIndex.map(i => [i.id, i])));
 
-watch(searchQuery, (value) => {
-	rawSearchQuery.value = value;
+watch(searchResult, () => {
+	searchSelectedIndex.value = null;
 });
 
 function resultPath(item: SearchResultItem): string {
@@ -173,12 +206,10 @@ function execSearch(value: string) {
 				parentLabels.push(current.label);
 			}
 
-			if (_DEV_ && path == null) throw new Error('path is null for ' + item.id);
-
-			if (path && item.parentId == null && menuPaths.has(path)) return;
+			if (!path || (item.parentId == null && menuPaths.has(path))) return;
 			newResult.push({
 				id: item.id,
-				path: path ?? '/', // never gets `/`
+				path,
 				label: item.label,
 				parentLabels: parentLabels.toReversed(),
 				icon,
@@ -219,40 +250,22 @@ function execSearch(value: string) {
 		}
 	}
 
-	searchSelectedIndex.value = null;
-	searchResult.value = newResult;
-}
-
-const execSearchThrottled = throttle(150, execSearch);
-
-onUnmounted(() => {
-	execSearchThrottled.cancel();
-});
-
-watch(rawSearchQuery, (value) => {
-	searchSelectedIndex.value = null;
-
-	if (value === '') {
-		// クリア時は即座にメニュー表示へ戻すため、保留中の検索も破棄する
-		execSearchThrottled.cancel({ upcomingOnly: true });
-		searchResult.value = [];
-		return;
-	}
-
-	execSearchThrottled(value);
-});
-
-function searchOnInput(ev: InputEvent) {
-	searchSelectedIndex.value = null;
-	rawSearchQuery.value = (ev.target as HTMLInputElement).value;
+	return newResult;
 }
 
 function searchOnKeyDown(ev: KeyboardEvent) {
-	if (ev.isComposing || ev.keyCode === 229 || searchResult.value.length === 0) return;
-
-	if (ev.key === 'Enter' && searchSelectedIndex.value != null) {
+	if (ev.isComposing || ev.keyCode === 229) return;
+	if (ev.key === 'Escape' && searchQuery.value) {
 		ev.preventDefault();
-		router.pushByPath(resultPath(searchResult.value[searchSelectedIndex.value]));
+		ev.stopPropagation();
+		clearSearch();
+		return;
+	}
+	if (!searchResult.value.length) return;
+
+	if (ev.key === 'Enter') {
+		ev.preventDefault();
+		router.pushByPath(resultPath(searchResult.value[searchSelectedIndex.value ?? 0]));
 	} else if (ev.key === 'ArrowDown') {
 		ev.preventDefault();
 		const current = searchSelectedIndex.value ?? -1;
@@ -270,10 +283,11 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 			if (selectedEl != null) {
 				const scrollContainer = getScrollContainer(selectedEl);
 				if (!scrollContainer) return;
-				scrollContainer.scrollTo({
-					top: selectedEl.offsetTop - scrollContainer.clientHeight / 2 + selectedEl.clientHeight / 2,
-					behavior: 'instant',
-				});
+				const bounds = scrollContainer.getBoundingClientRect();
+				const rect = selectedEl.getBoundingClientRect();
+				const top = Math.max(bounds.top, rootEl.value.querySelector('.searchField')?.getBoundingClientRect().bottom ?? 0);
+				if (rect.top < top) scrollContainer.scrollTop += rect.top - top;
+				else if (rect.bottom > bounds.bottom) scrollContainer.scrollTop += rect.bottom - bounds.bottom;
 			}
 		});
 	}
@@ -282,6 +296,32 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 
 <style lang="scss" scoped>
 .rrevdjwu {
+	.searchField {
+		margin-bottom: 16px;
+		:deep(input::-webkit-search-cancel-button) { appearance: none; }
+	}
+
+	.clear {
+		pointer-events: auto;
+		width: 36px;
+		height: 36px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		&:hover { color: var(--MI_THEME-accent); }
+	}
+
+	.badge {
+		margin-inline-start: auto;
+		padding: 3px 7px;
+		border-radius: 1em;
+		font-size: .8em;
+		color: var(--MI_THEME-infoWarnFg);
+		background: var(--MI_THEME-infoWarnBg);
+		overflow-wrap: anywhere;
+	}
+
 	> .group {
 		& + .group {
 			margin-top: 16px;
@@ -419,6 +459,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		}
 
 		&.selected {
+			background: var(--MI_THEME-accentedBg);
 			outline: 2px solid var(--MI_THEME-focus);
 		}
 
@@ -485,6 +526,14 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 				}
 			}
 		}
+	}
+
+	&:not(.mobile) .searchField {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--MI_THEME-panel);
+		box-shadow: 0 -16px var(--MI_THEME-panel), 0 6px var(--MI_THEME-panel);
 	}
 
 	&:not(.mobile) > .group {

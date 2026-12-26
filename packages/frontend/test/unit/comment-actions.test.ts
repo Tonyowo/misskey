@@ -40,6 +40,7 @@ vi.mock('@/composables/use-note.js', async () => {
 			displayText: ref(props.note.text),
 			previews: ref([]),
 			editorialTopics: ref([]),
+			editorialLinks: ref([]),
 			previewReady: vi.fn(),
 			canRenote: true,
 			...actions,
@@ -226,7 +227,8 @@ describe('comment actions', () => {
 		const note = { ...comment(), id: 'nested', replyId: parent.id, reply: parent };
 		const view = render(MkNote, { ...options, props: { note, compact: true, showReplyTarget: true, postAuthorId: parent.user.id } });
 		const label = '（' + i18n.ts._community.author + '）';
-		expect(view.container.querySelector('button mk-user-name-stub')).toBeTruthy();		expect(view.container.textContent).not.toContain(label);
+		expect(view.container.querySelector('button mk-user-name-stub')).toBeTruthy();
+		expect(view.container.textContent).not.toContain(label);
 		await view.rerender({ postAuthorId: 'other' });
 		expect(view.container.textContent).not.toContain(label);
 	});

@@ -24,7 +24,7 @@ import { reactionPicker } from '@/utility/reaction-picker.js';
 import { essayBody } from '@/utility/work-essay.js';
 import { notePreviewCards, workPath } from '@/utility/work-path.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
-import { editorialFooter, editorialSources, extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { editorialFooter, extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
@@ -184,13 +184,12 @@ export function useNote(
 	const originalNodes = computed(() => displayText.value ? mfm.parse(displayText.value) : null);
 	const editorial = computed(() => !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
 		!appearNote.replyId && !appearNote.renoteId && appearNote.visibility === 'public');
-	const captions = computed(() => editorial.value && originalNodes.value ? editorialSources(originalNodes.value) : undefined);
 	const previews = computed(() => {
 		if (!originalNodes.value || prefer.r.dataSaver.value.disableUrlPreview) return [];
 		const cards = extractUrlFromMfm(originalNodes.value)
 			.filter(link => appearNote.renote?.url !== link && appearNote.renote?.uri !== link)
 			.map((link, index) => ({
-				link, path: workPath(link), caption: captions.value?.get(link),
+				link, path: workPath(link),
 				leadImage: editorial.value && index === 0 && !appearNote.files?.length && !appearNote.fileIds?.length && !appearNote.cw,
 			}))
 			.filter(card => card.path || isEnabledUrlPreview.value);
@@ -205,12 +204,14 @@ export function useNote(
 
 	const content = computed(() => {
 		const nodes = originalNodes.value;
-		if (!nodes) return { body: null, topics: [] };
-		const body = withoutPreviewLines(nodes, ready, captions.value);
-		if (!editorial.value) return { body, topics: [] };
-		return editorialFooter(body, new Set(previews.value.filter(card => card.path && ready.has(card.link)).map(card => card.link)));
+		if (!nodes) return { body: null, topics: [], sources: [] };
+		const readyWorks = new Set(previews.value.filter(card => card.path && ready.has(card.link)).map(card => card.link));
+		const body = withoutPreviewLines(nodes, readyWorks);
+		if (!editorial.value) return { body, topics: [], sources: [] };
+		return editorialFooter(body, readyWorks);
 	});
 	const parsed = computed(() => content.value.body);
+	const editorialLinks = computed(() => content.value.sources);
 	const editorialTopics = computed(() => content.value.topics);
 	// A dense paragraph can fill a phone screen well before the default 500 characters.
 	// MkNote measures these candidates and folds only overflowing text.
@@ -556,7 +557,7 @@ export function useNote(
 		isMyRenote,
 		displayText,
 		parsed,
-		previews, previewReady, editorialTopics,
+		previews, previewReady, editorialTopics, editorialLinks,
 		isLong,
 		showTicker,
 		canRenote,

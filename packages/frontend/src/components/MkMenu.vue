@@ -143,12 +143,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-else-if="item.type === 'radio'"
 				role="menuitem"
+				aria-haspopup="menu"
+				:aria-expanded="childShowingItem === item"
 				tabindex="0"
 				:class="['_button', $style.item, $style.parent, { [$style.active]: childShowingItem === item }]"
 				:disabled="unref(item.disabled)"
 				@mouseenter.prevent="preferClick ? null : showRadioOptions(item, $event)"
 				@mousemove="parentMouseMove"
-				@keydown.enter.prevent="preferClick ? null : showRadioOptions(item, $event)"
+				@keydown.enter.space.right.prevent="showRadioOptions(item, $event)"
 				@click.prevent="!preferClick ? null : showRadioOptions(item, $event)"
 			>
 				<i v-if="item.icon" class="ti-fw" :class="[$style.icon, item.icon]" style="pointer-events: none;"></i>
@@ -185,11 +187,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-else-if="item.type === 'parent'"
 				role="menuitem"
+				aria-haspopup="menu"
+				:aria-expanded="childShowingItem === item"
 				tabindex="0"
 				:class="['_button', $style.item, $style.parent, { [$style.active]: childShowingItem === item }]"
 				@mouseenter.prevent="preferClick ? null : showChildren(item, $event)"
 				@mousemove="parentMouseMove"
-				@keydown.enter.prevent="showChildren(item, $event)"
+				@keydown.enter.space.right.prevent="showChildren(item, $event)"
 				@click.prevent="!preferClick ? null : showChildren(item, $event)"
 			>
 				<i v-if="item.icon" class="ti-fw" :class="[$style.icon, item.icon]" style="pointer-events: none;"></i>
@@ -238,12 +242,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-if="childMenu" :key="childMenuKey"
 		ref="child"
 		:items="childMenu"
+		:focusFirst="focusChild"
 		:anchorElement="childTarget!"
 		:rootElement="itemsEl!"
 		:debugDisablePredictionCone="props.debugDisablePredictionCone"
 		:debugShowPredictionCone="props.debugShowPredictionCone"
 		@actioned="childActioned"
-		@closed="closeChild"
+		@closed="closeChild(true)"
 	/>
 </div>
 </template>
@@ -267,6 +272,7 @@ const XChild = defineAsyncComponent(() => import('./MkMenu.child.vue'));
 
 const props = defineProps<{
 	items: MenuItem[];
+	focusFirst?: boolean;
 	menuTitle?: string;
 	asDrawer?: boolean;
 	align?: 'center' | string;
@@ -302,8 +308,13 @@ const keymap = {
 	},
 	'esc': {
 		allowRepeat: true,
-		callback: () => close(false),
+		callback: ev => {
+			if (ev.repeat) return;
+			if (childMenu.value) closeChild(true);
+			else close(false);
+		},
 	},
+	'left': () => { if (isNestingMenu) close(false); },
 } as const satisfies Keymap;
 
 const childShowingItem = ref<MenuItem | null>();
@@ -332,16 +343,37 @@ watch(() => props.items, () => {
 const childMenu = ref<MenuItem[] | null>();
 const childMenuKey = ref(0);
 const childTarget = shallowRef<HTMLElement>();
+const focusChild = ref(false);
+let childRequest = 0;
 
-async function openStackedChildMenu(items: MenuItem[]) {
-	emit('hide');
-	await nextTick();
-	await os.popupMenu(items, null);
+async function openChild(item: MenuParent | MenuRadio, items: MenuItem[], target: HTMLElement, keyboard: boolean) {
+	if (disposed || !target.isConnected) return;
+	onItemMouseLeave();
+	if (props.asDrawer) {
+		// The hidden drawer stays mounted until the child has finished closing.
+		disposeHandlers();
+		emit('hide');
+		await nextTick();
+		try {
+			await os.popupMenu(items, null, { menuTitle: unref(item.text) });
+		} finally {
+			emit('close');
+		}
+		return;
+	}
+	childTarget.value = target;
+	focusChild.value = keyboard;
+	childMenu.value = items;
+	childMenuKey.value++;
+	childShowingItem.value = item;
 }
 
-function closeChild() {
+function closeChild(restoreFocus = false) {
+	childRequest++;
 	childMenu.value = null;
 	childShowingItem.value = null;
+	if (restoreFocus) childTarget.value?.focus({ preventScroll: true });
+	childTarget.value = undefined;
 }
 
 function childActioned() {
@@ -358,10 +390,12 @@ function onItemMouseEnter() {
 }
 
 function onItemMouseLeave() {
-	if (childCloseTimer) window.clearTimeout(childCloseTimer);
+	if (childCloseTimer !== null) window.clearTimeout(childCloseTimer);
+	childCloseTimer = null;
 }
 
 async function showRadioOptions(item: MenuRadio, ev: MouseEvent | PointerEvent | KeyboardEvent) {
+	childRequest++;
 	const children: MenuItem[] = item.options.map<MenuRadioOption>(def => {
 		return {
 			type: 'radioOption',
@@ -384,18 +418,13 @@ async function showRadioOptions(item: MenuRadio, ev: MouseEvent | PointerEvent |
 		};
 	});
 
-	if (props.asDrawer) {
-		await openStackedChildMenu(children);
-	} else {
-		childTarget.value = (ev.currentTarget ?? ev.target) as HTMLElement;
-		childMenu.value = children;
-		childMenuKey.value++;
-		childShowingItem.value = item;
-	}
+	await openChild(item, children, ev.currentTarget as HTMLElement, ev instanceof KeyboardEvent);
 }
 
 async function showChildren(item: MenuParent, ev: MouseEvent | PointerEvent | KeyboardEvent) {
 	ev.stopPropagation();
+	const target = ev.currentTarget as HTMLElement;
+	const request = ++childRequest;
 
 	const children: MenuItem[] = await (async () => {
 		if (childrenCache.has(item)) {
@@ -411,15 +440,7 @@ async function showChildren(item: MenuParent, ev: MouseEvent | PointerEvent | Ke
 
 	childrenCache.set(item, children);
 
-	if (props.asDrawer) {
-		await openStackedChildMenu(children);
-	} else {
-		childTarget.value = (ev.currentTarget ?? ev.target) as HTMLElement;
-		// これでもリアクティビティは保たれる
-		childMenu.value = children;
-		childMenuKey.value++;
-		childShowingItem.value = item;
-	}
+	if (request === childRequest) await openChild(item, children, target, ev instanceof KeyboardEvent);
 }
 
 function clicked(fn: MenuAction, ev: PointerEvent, doClose = true) {
@@ -462,6 +483,7 @@ function endDrag() {
 }
 
 function close(actioned = false) {
+	if (disposed) return;
 	disposeHandlers();
 	nextTick(() => {
 		closeChild();
@@ -507,7 +529,7 @@ const onGlobalFocusin = (ev: FocusEvent) => {
 	if (disposed) return;
 	if (itemsEl.value?.parentElement?.contains(getNodeOrNull(ev.target))) return;
 	nextTick(() => {
-		if (itemsEl.value != null && isFocusable(itemsEl.value)) {
+		if (!disposed && itemsEl.value != null && isFocusable(itemsEl.value)) {
 			itemsEl.value.focus({ preventScroll: true });
 			nextTick(() => focusDown());
 		}
@@ -515,7 +537,7 @@ const onGlobalFocusin = (ev: FocusEvent) => {
 };
 
 const onGlobalMousedown = (ev: MouseEvent) => {
-	if (disposed) return;
+	if (disposed || !childMenu.value) return;
 	if (childTarget.value?.contains(getNodeOrNull(ev.target))) return;
 	if (child.value?.checkHit(ev)) return;
 	closeChild();
@@ -532,6 +554,7 @@ let disposed = false;
 
 const disposeHandlers = () => {
 	disposed = true;
+	onItemMouseLeave();
 	if (!isNestingMenu) {
 		window.document.removeEventListener('focusin', onGlobalFocusin);
 	}
@@ -541,8 +564,12 @@ const disposeHandlers = () => {
 onMounted(() => {
 	setupHandlers();
 
-	if (!isNestingMenu) {
-		nextTick(() => itemsEl.value?.focus({ preventScroll: true }));
+	if (!isNestingMenu || props.focusFirst) {
+		nextTick(() => {
+			if (disposed) return;
+			itemsEl.value?.focus({ preventScroll: true });
+			if (props.focusFirst) focusDown();
+		});
 	}
 });
 
@@ -610,6 +637,8 @@ function onMouseMove() {
 function guardMouseMove(ev: MouseEvent) {
 	ev.stopPropagation();
 }
+
+defineExpose({ close });
 </script>
 
 <style lang="scss" module>

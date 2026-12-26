@@ -27,7 +27,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</select>
 			</label>
 		</details>
-		<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving || !edited.length">{{ i18n.ts._communityAccount.save }}</button>
+		<div v-if="edited.length" :class="ui.pendingSave">
+			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving">{{ i18n.ts._communityAccount.save }}</button>
+		</div>
 	</form>
 	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.alertDisplay">
 		<details :class="ui.details" :open="section.isParentOfTarget">

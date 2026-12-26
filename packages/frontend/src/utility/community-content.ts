@@ -7,6 +7,11 @@ import type { discussionScore } from '@/utility/community-growth.js';
 import type { IPaginator } from '@/utility/paginator.js';
 import { miLocalStorage } from '@/local-storage.js';
 
+// Match the API's maxLength (Unicode code points). Selection offsets still use UTF-16.
+export function postTextLength(text: string): number {
+	return Array.from(text).length;
+}
+
 // Only link an explicit, unambiguous topic. Never guess a work or merge seasons.
 export function discussionTopic(tags: readonly string[]) {
 	if (tags.some(tag => /_ep\d+$/iu.test(tag))) return null;

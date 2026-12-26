@@ -43,8 +43,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoMark }}</SearchLabel><input :checked="flags.autoSensitive" :disabled="saving" type="checkbox" role="switch" @change="saveProfile('autoSensitive', $event)"/></label>
 		<div class="_caption">{{ i18n.ts.enableAutoSensitiveDescription }}</div>
 	</SearchMarker>
-	<SearchMarker v-slot="tools" :label="i18n.ts.advancedSettings">
-		<details :class="ui.details" :open="tools.isParentOfTarget">
+	<SearchMarker :label="i18n.ts.advancedSettings">
+		<details v-reveal-search :class="ui.details">
 			<summary>{{ i18n.ts.advancedSettings }}</summary>
 			<div class="_gaps_m">
 				<SearchMarker v-if="$i.isAdmin" :keywords="['default', 'upload', 'folder', 'drive-upload-folder']">
@@ -54,8 +54,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #icon><i class="ti ti-folder"></i></template>
 					</FormLink>
 				</SearchMarker>
-				<SearchMarker :keywords="['watermark', 'credit']">
-					<MkFolder v-if="$i.policies.watermarkAvailable">
+				<SearchMarker v-slot="watermark" :keywords="['watermark', 'credit']">
+					<MkFolder v-if="$i.policies.watermarkAvailable" :canPage="!watermark.isParentOfTarget" :defaultOpen="watermark.isParentOfTarget">
 						<template #icon><i class="ti ti-copyright"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts.watermark }}</SearchLabel></template>
 						<template #caption>{{ i18n.ts._watermarkEditor.tip }}</template>
@@ -92,8 +92,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['label', 'frame', 'credit', 'metadata']">
-					<MkFolder>
+				<SearchMarker v-slot="frame" :keywords="['label', 'frame', 'credit', 'metadata']">
+					<MkFolder :canPage="!frame.isParentOfTarget" :defaultOpen="frame.isParentOfTarget">
 						<template #icon><i class="ti ti-device-ipad-horizontal"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts.frame }}</SearchLabel></template>
 						<template #caption>{{ i18n.ts._imageFrameEditor.tip }}</template>
@@ -135,6 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onActivated, reactive, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import XWatermarkItem from './drive.WatermarkItem.vue';
 import XImageFrameItem from './drive.ImageFrameItem.vue';
 import type { WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
@@ -161,6 +162,7 @@ const fetching = ref(false);
 const usage = ref<number | null>(null);
 const capacity = ref<number | null>(null);
 const uploadFolder = ref<Misskey.entities.DriveFolder | null>(null);
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 const levels = [i18n.ts.none, i18n.ts.low, i18n.ts.medium, i18n.ts.high];
 const flags = reactive({ alwaysMarkNsfw: $i.alwaysMarkNsfw, autoSensitive: $i.autoSensitive });

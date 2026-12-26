@@ -260,6 +260,7 @@ export { toast } from '@/utility/feedback.js';
 export function alert(props: {
 	type?: 'error' | 'info' | 'success' | 'warning' | 'waiting' | 'question';
 	title?: string;
+	plainText?: boolean;
 	text?: string;
 }): Promise<void> {
 	return new Promise(resolve => {
@@ -607,6 +608,7 @@ export async function cropImageFile<F extends File | Blob>(imageFile: F, options
 
 export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElement | EventTarget | null, options?: {
 	menuTitle?: string;
+	preferMoreSpace?: boolean;
 	align?: string;
 	width?: number;
 	onClosing?: () => void;
@@ -625,6 +627,7 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 			anchorElement,
 			width: options?.width,
 			menuTitle: options?.menuTitle,
+			preferMoreSpace: options?.preferMoreSpace,
 			align: options?.align,
 			returnFocusTo,
 			debugDisablePredictionCone: options?.debugDisablePredictionCone,

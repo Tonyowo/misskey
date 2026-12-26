@@ -110,6 +110,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 						</div>
 					</div>
+					<div v-if="editorialLinks.length && (!hasCw || showContent)" :class="$style.editorialSources" class="_selectable">
+						<div v-for="source in editorialLinks" :key="source.url">{{ source.label }}：<MkLink :url="source.url" :class="$style.sourceLink">{{ source.host }}</MkLink></div>
+					</div>
 					<div v-if="(editorialTopics.length || workSearch) && (!hasCw || showContent)" :class="$style.editorialTopics">
 						<Mfm v-if="editorialTopics.length" :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
 						<MkA v-if="workSearch" class="_link" :class="$style.workSearch" :to="workSearch">
@@ -131,9 +134,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.poll"
 					/>
 					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
-						<template v-for="{ link, path, caption, leadImage } in previews" :key="link">
+						<template v-for="{ link, path, leadImage } in previews" :key="link">
 							<MkWorkCard v-if="path" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
-							<MkUrlPreview v-else :url="link" :caption="caption" :leadImage="leadImage" compact detail style="margin-top: 8px;" @available="previewReady(link, $event)"/>
+							<MkUrlPreview v-else :url="link" :leadImage="leadImage" compact detail style="margin-top: 8px;"/>
 						</template>
 					</div>
 					<MkWorkCard v-if="relatedWork && publicNews" :key="relatedWork.id" :path="'/works/' + relatedWork.id" :match="relatedWork"/>
@@ -350,6 +353,7 @@ import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import MkWorkCard from '@/components/MkWorkCard.vue';
+import MkLink from '@/components/MkLink.vue';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -397,7 +401,7 @@ const {
 	canRenote,
 	isMyRenote,
 	parsed,
-	previews, previewReady, editorialTopics,
+	previews, previewReady, editorialTopics, editorialLinks,
 	showTicker,
 
 	// 関数群
@@ -654,6 +658,16 @@ const keymap = {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 4px 14px;
+}
+
+.sourceLink {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: bottom;
+}
+
+.editorialSources,
+.editorialTopics {
 	margin-top: 8px;
 	font-size: .94em;
 	line-height: 1.6;

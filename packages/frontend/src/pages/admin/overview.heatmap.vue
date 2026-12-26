@@ -4,12 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_panel" :class="$style.root">
-	<MkSelect v-model="src" :items="srcDef" style="margin: 0 0 12px 0;" small>
-		<template #label>{{ i18n.ts._communityPanel.metric }}</template>
-	</MkSelect>
-	<MkHeatmap :src="src"/>
-</div>
+<MkSelect v-model="src" :items="srcDef" style="margin: 0 0 12px 0;" small>
+	<template #label>{{ i18n.ts._communityPanel.metric }}</template>
+</MkSelect>
+<MkHeatmap :src="src"/>
 </template>
 
 <script lang="ts" setup>
@@ -35,9 +33,3 @@ const {
 	initialValue: 'active-users',
 });
 </script>
-
-<style lang="scss" module>
-.root {
-	padding: 20px;
-}
-</style>

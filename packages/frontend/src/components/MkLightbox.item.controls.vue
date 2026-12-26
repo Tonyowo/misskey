@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-model="rangePercent"
 			:label="i18n.ts._communityViewing.seekMedia"
 			:buffer="bufferedDataRatio"
+			:disabled="durationMs <= 0"
 		/>
 	</div>
 
@@ -117,7 +118,6 @@ function showMenu(ev: PointerEvent) {
 }
 
 // MediaControl: Common State
-const oncePlayed = ref(false);
 const isReady = ref(false);
 const isPlaying = ref(false); // ユーザーが再生中であることを期待する状態か
 const isActuallyPlaying = ref(false); // 実際に再生中か (バッファリング等で一時停止している場合は false)
@@ -125,10 +125,10 @@ const elapsedTimeMs = ref(0);
 const durationMs = ref(0);
 const rangePercent = computed({
 	get: () => {
-		return (elapsedTimeMs.value / durationMs.value) || 0;
+		return durationMs.value > 0 ? Math.min(1, elapsedTimeMs.value / durationMs.value) : 0;
 	},
 	set: (to) => {
-		if (mediaEl.value == null) return;
+		if (mediaEl.value == null || durationMs.value <= 0) return;
 		mediaEl.value.currentTime = to * durationMs.value / 1000;
 	},
 });
@@ -142,13 +142,15 @@ const bufferedDataRatio = computed(() => {
 
 // state の更新はすべてメディア要素のイベント側に任せる
 function togglePlayPause() {
-	if (!isReady.value) return;
+	const el = mediaEl.value;
+	if (!props.current || el == null) return;
 
-	if (isPlaying.value) {
-		mediaEl.value?.pause();
+	// play() can begin loading on demand, and pause() can cancel pending playback.
+	if (!el.paused) {
+		el.pause();
 	} else {
 		// 自動再生のブロック等で reject しうるが、再生ボタンが出たままになるだけなので握りつぶす
-		mediaEl.value?.play().catch(err => {
+		el.play().catch(err => {
 			if (_DEV_) console.warn('Failed to play media:', err);
 		});
 	}
@@ -173,7 +175,6 @@ function toggleMute() {
 	if (volume.value === 0) {
 		volume.value = previousVolume;
 	} else {
-		previousVolume = volume.value;
 		volume.value = 0;
 	}
 }
@@ -245,12 +246,16 @@ function init() {
 	};
 
 	on('play', () => {
+		if (!props.current) {
+			el.pause();
+			return;
+		}
 		isPlaying.value = true;
-		oncePlayed.value = true;
-		startElapsedTick();
 	});
 
 	on('playing', () => {
+		if (!props.current || el.paused) return;
+		syncReady();
 		isActuallyPlaying.value = true;
 		startElapsedTick();
 	});
@@ -267,7 +272,6 @@ function init() {
 	});
 
 	on('ended', () => {
-		oncePlayed.value = false;
 		isPlaying.value = false;
 		isActuallyPlaying.value = false;
 		stopElapsedTick();
@@ -295,7 +299,6 @@ function init() {
 		isReady.value = false;
 		isPlaying.value = false;
 		isActuallyPlaying.value = false;
-		oncePlayed.value = false;
 		stopElapsedTick();
 		syncDuration();
 		syncBuffered();
@@ -316,7 +319,9 @@ function init() {
 	});
 
 	// loop には変更イベントが無いが、属性の変化を監視すればネイティブUI経由の変更も拾える
+	let detectLoop = isVideo.value && !el.loop;
 	loopObserver = new MutationObserver(() => {
+		detectLoop = false;
 		if (loop.value !== el.loop) loop.value = el.loop;
 	});
 	loopObserver.observe(el, { attributes: true, attributeFilter: ['loop'] });
@@ -330,28 +335,29 @@ function init() {
 	loop.value = el.loop;
 	speed.value = el.playbackRate;
 	isPlaying.value = !el.paused;
-	if (!el.paused) {
-		oncePlayed.value = true;
-		startElapsedTick();
-	}
+	isActuallyPlaying.value = isPlaying.value && isReady.value;
+	if (isActuallyPlaying.value) startElapsedTick();
 
 	if (!props.externalVolumeControl) {
 		el.volume = volume.value;
+		el.muted = volume.value === 0;
 	}
 
 	// 音声トラックを持たない動画はGIFのように扱う
-	if (isVideo.value) {
-		hasAudio(el).then(had => {
-			// 判定を待っている間に teardown / 再 init されている可能性があるので、世代が変わっていたら何もしない
-			if (signal.aborted) return;
-			if (!had) {
-				el.loop = el.muted = true;
-				if (!props.current) return;
-				el.play().catch(err => {
-					if (_DEV_) console.warn('Failed to play media:', err);
-				});
-			}
-		});
+	if (detectLoop) {
+		const checkTracks = () => {
+			const audio = detectLoop ? hasAudio(el) : true;
+			if (audio === undefined) return;
+			el.removeEventListener('timeupdate', checkTracks);
+			detectLoop = false;
+			if (!audio) el.loop = true;
+		};
+		const startCheck = () => {
+			checkTracks();
+			if (detectLoop) on('timeupdate', checkTracks);
+		};
+		if (isActuallyPlaying.value) startCheck();
+		else el.addEventListener('playing', startCheck, { once: true, signal });
 	}
 }
 
@@ -365,10 +371,11 @@ function teardown() {
 	// メディア要素を差し替えた場合、古い要素のイベントはもう届かないのでここで戻しておく
 	// (isPlaying / loop / speed 等は init() が新しい要素から取り込み直す)
 	isActuallyPlaying.value = false;
-	oncePlayed.value = false;
+	isPlaying.value = false;
 }
 
-watch(volume, (to) => {
+watch(volume, (to, from) => {
+	if (to === 0 && from > 0) previousVolume = from;
 	if (props.externalVolumeControl) return; // 適用は音量を受け取った側 (Web Audio経路) が行う
 	if (mediaEl.value == null) return;
 	mediaEl.value.volume = to;

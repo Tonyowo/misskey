@@ -4,18 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="onClosed" @esc="emit('esc')">
+<MkModal ref="modal" v-slot="{ type }" :returnFocusTo="opener" :preferType="!branded && (deviceKind === 'smartphone' || compact) ? 'drawer' : 'dialog'" @click="onBgClick" @closed="onClosed" @esc="emit('esc')">
 	<div
 		ref="rootEl"
 		:data-auth-window="auth || undefined"
-		:role="auth ? 'dialog' : undefined" :aria-modal="auth || undefined" :aria-label="authTitle" :tabindex="auth ? -1 : undefined"
+		role="dialog" aria-modal="true" :aria-label="authTitle" :aria-labelledby="authTitle ? undefined : titleId" tabindex="-1"
 		:class="[$style.root, !branded ? $style.sheet : null, branded ? $style.branded : null, type === 'drawer' ? $style.asDrawer : null, height == null ? $style.autoHeight : null]"
 		:style="{ width: type === 'drawer' ? '' : `${width}px`, height: type === 'drawer' ? '' : height == null ? 'auto' : `min(${height}px, 100%)` }"
 		@keydown.esc="onEscape"
 	>
 		<div :class="$style.header">
 			<button v-if="withCloseButton && closeButtonPosition === 'left'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
-			<span :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
+			<span :id="titleId" :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
 				<img v-if="branded" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName"/>
 				<slot name="header"></slot>
 			</span>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, useId, useTemplateRef } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { instance } from '@/instance.js';
 import MkModal from '@/components/MkModal.vue';
@@ -76,11 +76,13 @@ const compact = window.matchMedia('(max-width: 600px)').matches;
 const modal = useTemplateRef('modal');
 
 const rootEl = useTemplateRef('rootEl');
-const opener = props.auth ? props.returnFocusTo ?? window.document.activeElement : null;
+const titleId = useId();
+const active = window.document.activeElement;
+const opener = props.returnFocusTo ?? (active instanceof HTMLElement ? active : null);
 
-function cycleAuthFocus(event: KeyboardEvent) {
+function cycleFocus(event: KeyboardEvent) {
 	const root = rootEl.value;
-	if (!root || event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+	if (!root || event.key !== 'Tab' || event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
 		root.closest('[inert]') || !root.getClientRects().length) return;
 	// Registration steps and recovery replace controls while the same window stays open.
 	const controls = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], iframe, summary, [tabindex], [contenteditable="true"]')]
@@ -96,29 +98,29 @@ function cycleAuthFocus(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-	if (!props.auth) return;
-	window.document.addEventListener('keydown', cycleAuthFocus);
+	window.document.addEventListener('keydown', cycleFocus);
 	void nextTick(() => {
 		const root = rootEl.value;
 		if (root && !root.contains(window.document.activeElement) && !root.closest('[inert]')) {
-			(root.querySelector<HTMLInputElement>('input:enabled:not([type="hidden"])') ?? root).focus({ preventScroll: true });
+			if (props.auth) root.querySelector<HTMLInputElement>('input:enabled:not([type="hidden"])')?.focus({ preventScroll: true });
 			if (!root.contains(window.document.activeElement)) root.focus({ preventScroll: true });
 		}
 	});
 });
 
 onBeforeUnmount(() => {
-	if (props.auth) window.document.removeEventListener('keydown', cycleAuthFocus);
+	window.document.removeEventListener('keydown', cycleFocus);
 });
 
 function onClosed() {
 	emit('closed');
-	if (opener instanceof HTMLElement) void nextTick(() => {
+	if (props.auth && opener) void nextTick(() => {
 		if (opener.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
 	});
 }
 
 function close() {
+	window.document.removeEventListener('keydown', cycleFocus);
 	modal.value?.close();
 }
 

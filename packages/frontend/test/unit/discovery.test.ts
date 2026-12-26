@@ -11,11 +11,15 @@ import { i18n } from '@/i18n.js';
 
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async () => ({})), misskeyApiGet: vi.fn(async () => []) }));
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
-const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false }));
+const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false, embedded: false }));
 vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice', policies: { chatAvailability: 'available' } }; } }));
-vi.mock('@/router.js', () => ({ useRouter: () => ({ replace: env.replace, currentRoute: { value: { path: '/explore' } } }) }));
+vi.mock('@/router.js', () => {
+	const mainRouter = { replace: env.replace, currentRoute: { value: { path: '/explore' } } };
+	return { mainRouter, useRouter: () => env.embedded ? { ...mainRouter } : mainRouter };
+});
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
-vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: '<div data-testid="sidebar"/>' } }));
+vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: `<button type="button" data-testid="sidebar" @click="$emit('expand')"/>` } }));
+vi.mock('@/pages/explore.events.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/pages/explore.featured.vue', () => ({ default: { template: '<div data-testid="featured"/>' } }));
 vi.mock('@/pages/explore.users.vue', () => ({ default: { template: '<div data-testid="users"/>' } }));
 vi.mock('@/pages/explore.roles.vue', () => ({ default: { template: '<div data-testid="roles"/>' } }));
@@ -36,14 +40,48 @@ const PageHeader = defineComponent({
 function open(initialTab: string, community = false, mobile = false) {
 	return render(Explore, { props: { initialTab }, global: {
 		provide: { communityHome: ref(community), communityMobileLayout: ref(mobile), communitySidebarSearch: ref(community && !mobile) },
-		stubs: { PageWithHeader: PageHeader, MkPageHeader: { template: '<div data-testid="discovery-tabs"/>' } },
+		stubs: { PageWithHeader: PageHeader, MkPageHeader: { template: '<div data-testid="discovery-tabs"/>' }, MkA: true },
 	} });
 }
 
 afterEach(() => {
 	cleanup();
 	env.guest = false;
+	env.embedded = false;
+	window.history.replaceState(null, '');
+	vi.restoreAllMocks();
 	vi.clearAllMocks();
+});
+
+test.each(['users', 'groups', 'events'])('back from %s returns to the originating page', async tab => {
+	const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+	window.history.replaceState({ fromApp: true }, '');
+	const view = open(tab, true, true);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.goBack }));
+	expect(back).toHaveBeenCalledOnce();
+	expect(env.replace).not.toHaveBeenCalled();
+});
+
+test('back collapses the expanded people list before leaving discovery', async () => {
+	const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+	window.history.replaceState({ fromApp: true }, '');
+	const view = open('users', true);
+	await fireEvent.click(view.getByTestId('sidebar'));
+	expect(view.getByTestId('users')).toBeTruthy();
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.goBack }));
+	expect(view.getByTestId('sidebar')).toBeTruthy();
+	expect(back).not.toHaveBeenCalled();
+	expect(env.replace).not.toHaveBeenCalled();
+});
+
+test.each([false, true])('direct or embedded links fall back to discovery (embedded=%s)', async embedded => {
+	const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+	env.embedded = embedded;
+	window.history.replaceState(embedded ? { fromApp: true } : null, '');
+	const view = open('users', true);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.goBack }));
+	expect(back).not.toHaveBeenCalled();
+	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: undefined });
 });
 
 test('tab changes update the hash without overwriting the cached page', async () => {

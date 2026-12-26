@@ -7,14 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader ref="page" v-model:tab="tab" :actions="headerActions" :tabs="peers || events ? [] : headerTabs" :swipable="headerTabs.some(item => item.key === tab)" :communityHome="communityHome" :displayMyAvatar="communityHome && mobileLayout" :canOmitTitle="communityHome">
 	<template v-if="events" #header>
 		<div :class="[feed.bar, frame.bar]">
-			<button class="_button" :aria-label="i18n.ts.goBack" @click="tab = 'hot'"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ layout.eventLabel }}</strong>
 			<button class="_button" :aria-label="i18n.ts.more" @click="eventMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
 	</template>
 	<template v-else-if="peers" #header>
 		<div :class="feed.bar">
-			<button class="_button" :aria-label="i18n.ts.goBack" @click="backFromPeers"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ layout.peers }}</strong>
 			<button class="_button" :aria-label="i18n.ts.more" @click="peerMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
@@ -119,7 +119,7 @@ import XRoles from './explore.roles.vue';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import { useRouter } from '@/router.js';
+import { mainRouter, useRouter } from '@/router.js';
 import { $i } from '@/i.js';
 
 const XEvents = defineAsyncComponent(() => import('./explore.events.vue'));
@@ -300,8 +300,9 @@ function eventMenu(ev: MouseEvent) {
 const peers = computed(() => communityHome.value && tab.value === 'users');
 const expanded = ref(false);
 
-function backFromPeers() {
+function back() {
 	if (expanded.value && section.value === 'users') expanded.value = false;
+	else if (router === mainRouter && window.history.state?.fromApp) window.history.back();
 	else tab.value = 'hot';
 }
 

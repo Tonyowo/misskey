@@ -5,9 +5,10 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { mainRouter } from '@/router.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
+import { useScrollPositionKeeper } from '@/composables/use-scroll-position-keeper.js';
 
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
 vi.mock('@/router.js', () => {
@@ -18,6 +19,7 @@ vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el 
 
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	window.history.replaceState(null, '');
 });
@@ -49,6 +51,80 @@ function setup(account = 'reader', index = 0, pages = 1, deleted = false) {
 	}));
 	return { root, resize, more };
 }
+
+test.each(['keydown', 'wheel', 'pointerdown', 'none', 'top'])('cached page restoration respects %s during layout settling', async input => {
+	vi.useFakeTimers();
+	const shown = ref(true);
+	const root = ref<HTMLElement | null>(null);
+	const Page = defineComponent({
+		setup() {
+			useScrollPositionKeeper(root);
+			return () => h('div', { ref: root }, [h('button')]);
+		},
+	});
+	render(defineComponent({
+		setup: () => () => h(KeepAlive, null, { default: () => shown.value ? h(Page) : null }),
+	}));
+	await nextTick();
+	const el = root.value!;
+	el.scrollTop = 375;
+	el.dispatchEvent(new Event('scroll'));
+	el.scrollTop = input === 'top' ? 0 : 111;
+	el.dispatchEvent(new Event('scroll'));
+	shown.value = false;
+	// The browser drops scrollTop when KeepAlive detaches the scroller.
+	el.scrollTop = 0;
+	await nextTick();
+	shown.value = true;
+	await nextTick();
+	await nextTick();
+	expect(el.scrollTop).toBe(input === 'top' ? 0 : 111);
+	if (input !== 'none' && input !== 'top') {
+		const event = input === 'keydown' ? new KeyboardEvent(input, { key: 'Home', bubbles: true }) : new Event(input, { bubbles: true });
+		el.firstElementChild!.dispatchEvent(event);
+		el.scrollTop = 0;
+	}
+	vi.advanceTimersByTime(150);
+	expect(el.scrollTop).toBe(input === 'none' ? 111 : 0);
+});
+
+test.each(['Enter', ' '])('captures the latest scroll before a card handles %s and stops propagation', async key => {
+	vi.useFakeTimers();
+	const shown = ref(true);
+	const root = ref<HTMLElement | null>(null);
+	const Page = defineComponent({
+		setup() {
+			useScrollPositionKeeper(root);
+			useReadingPosition(root, () => 'popular');
+			return () => h('div', { ref: root }, [h('button', { 'data-scroll-anchor': 'card' })]);
+		},
+	});
+	render(defineComponent({
+		setup: () => () => h(KeepAlive, null, { default: () => shown.value ? h(Page) : null }),
+	}));
+	await nextTick();
+	const el = root.value!;
+	const card = el.firstElementChild as HTMLElement;
+	Object.defineProperty(card, 'offsetHeight', { value: 480 });
+	el.getBoundingClientRect = () => new DOMRect(0, 0, 320, 600);
+	card.getBoundingClientRect = () => new DOMRect(0, 978 - el.scrollTop, 320, 480);
+	card.addEventListener('keydown', event => event.stopPropagation());
+	for (const top of [766, 846]) {
+		el.scrollTop = top;
+		el.dispatchEvent(new Event('scroll'));
+		vi.advanceTimersByTime(80);
+	}
+	card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+	expect(window.history.state?.communityPosition?.top).toBe(132);
+	shown.value = false;
+	el.scrollTop = 0;
+	await nextTick();
+	shown.value = true;
+	await nextTick();
+	await nextTick();
+	vi.advanceTimersByTime(150);
+	expect(el.scrollTop).toBe(846);
+});
 
 test('loads a displaced anchor and stops compensating as soon as the reader scrolls', async () => {
 	const { root, resize, more } = setup();

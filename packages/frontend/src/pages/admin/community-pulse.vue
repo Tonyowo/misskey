@@ -6,31 +6,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div v-if="iAmModerator" class="_spacer _gaps" :class="$style.page" style="--MI_SPACER-w: 900px;">
-		<header :class="$style.heading">
-			<div>
-				<h2>{{ rows.length ? columns[columns.length - 1].start + ' – ' + columns[0].end : labels.title }}</h2>
-				<small>{{ labels.subtitle }}</small>
-			</div>
-			<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading || saving" @click="refresh"><i class="ti ti-refresh"></i></button>
+		<header :class="$style.tabs">
+			<button v-for="tab in tabs" :key="tab" type="button" class="_button" :disabled="saving || loading || !rows.length" :aria-pressed="view === tab" @click="view = tab">{{ labels[tab] }}</button>
+			<button type="button" class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading || saving" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 		</header>
 		<MkError v-if="failed" @retry="reload(true)"/>
 		<MkLoading v-else-if="loading"/>
-		<template v-else-if="rows.length">
-			<div :class="$style.tabs">
-				<button v-for="tab in tabs" :key="tab" class="_button" :disabled="saving" :aria-pressed="view === tab" @click="view = tab">{{ labels[tab] }}</button>
+		<MkResult v-else-if="!rows.length" type="empty" :text="i18n.ts.nothing"/>
+		<template v-else>
+			<div :class="$style.period">
+				<h2 v-if="view === 'compare'">{{ columns[1].start }} – {{ columns[0].end }}</h2>
+				<select v-else :value="week" :class="$style.select" :disabled="saving" :aria-label="labels.weekly" @change="changeWeek">
+					<option v-for="(item, index) in rows.slice(2)" :key="item.start" :value="index + 2">{{ index === 0 ? labels.live + ' · ' : '' }}{{ item.start }} – {{ item.end }}</option>
+				</select>
+				<small>{{ labels.subtitle }}</small>
 			</div>
 			<div v-if="view === 'compare'" :class="[$style.message, { [$style.warn]: verdict === 'warning' }]">
-				<i :class="verdict === 'warning' ? 'ti ti-alert-triangle' : 'ti ti-info-circle'"></i>
+				<i :class="verdict === 'warning' ? 'ti ti-alert-triangle' : 'ti ti-info-circle'" aria-hidden="true"></i>
 				<span>{{ labels[verdict] }}</span>
-				<MkA to="/admin/abuses" class="_link">{{ i18n.ts.abuseReports }}</MkA>
+				<MkA v-if="verdict === 'warning'" to="/admin/abuses" class="_link">{{ i18n.ts.abuseReports }}</MkA>
 			</div>
-			<select v-else :value="week" :class="$style.select" :disabled="saving" :aria-label="labels.weekly" @change="changeWeek">
-				<option v-for="(item, index) in rows.slice(2)" :key="item.start" :value="index + 2">{{ index === 0 ? labels.live + ' · ' : '' }}{{ item.start }} – {{ item.end }}</option>
-			</select>
 			<section v-for="group in groups" :key="group.title" class="_panel" :class="$style.panel">
 				<div :class="$style.heading">
 					<h3><i :class="group.icon"></i> {{ group.title }}</h3>
-					<MkA v-if="group.to" :to="group.to" class="_link">{{ group.link }} <i class="ti ti-chevron-right"></i></MkA>
+					<MkA v-if="group.to" :to="group.to" class="_link">{{ group.link }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
 				<div :class="[$style.grid, { [$style.single]: view === 'weekly' }]">
 					<template v-if="view === 'compare'">
@@ -138,7 +137,9 @@ const groups = computed(() => [{
 		row(labels.disputes, r => metric(r.disputes)),
 	],
 }, {
-	title: labels.safety, icon: 'ti ti-shield-check', to: '/admin/abuses', link: i18n.ts.abuseReports, items: [
+	title: labels.safety, icon: 'ti ti-shield-check',
+	to: view.value === 'compare' && verdict.value === 'warning' ? undefined : '/admin/abuses',
+	link: i18n.ts.abuseReports, items: [
 		row(labels.received, r => metric(r.filed)),
 		row(labels.handled, r => metric(r.resolved, r.filed)),
 		row(labels.reviewed, r => metric(r.reviewed)),
@@ -184,7 +185,12 @@ async function reload(fresh = false) {
 	loading.value = true;
 	failed.value = false;
 	try {
-		rows.value = await loadPulse(fresh);
+		const selected = rows.value[week.value]?.start;
+		const result = await loadPulse(fresh);
+		// The first two rows are comparison periods. Week indices shift every Monday.
+		failed.value = result.length > 0 && result.length < 3;
+		rows.value = failed.value ? [] : result;
+		week.value = Math.max(2, result.findIndex((item, index) => index >= 2 && item.start === selected));
 	} catch {
 		failed.value = true;
 	} finally {
@@ -230,12 +236,27 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-chart-line' }));
 }
 
 .heading, .message, .tabs { display: flex; gap: 12px; align-items: center; }
-.heading { justify-content: space-between; }
-.refresh { width: 44px; height: 44px; }
+.heading { justify-content: space-between; flex-wrap: wrap; }
+.refresh {
+	margin-inline-start: auto;
+	flex: 0 0 44px;
+	height: 44px;
+	border-radius: 50%;
+	color: var(--MI_THEME-accent);
+	&:hover { background: var(--MI_THEME-accentedBg); }
+}
 .tabs {
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	button { min-height: 44px; padding: 0 8px; font-weight: 600; }
 	button[aria-pressed=true] { color: var(--MI_THEME-accent); box-shadow: inset 0 -3px var(--MI_THEME-accent); }
+}
+
+.period {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	small { color: var(--home-muted, var(--MI_THEME-fg)); }
 }
 
 .message {
@@ -277,7 +298,7 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-chart-line' }));
 
 .main .bar div { background: var(--MI_THEME-accent); opacity: 1; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.select { padding: 12px; background: var(--MI_THEME-panel); color: inherit; border: 1px solid var(--MI_THEME-divider); border-radius: 12px; width: 100%; font: inherit; }
+.select { padding: 12px; background: var(--MI_THEME-bg); color: inherit; border: 1px solid var(--MI_THEME-divider); border-radius: 12px; max-width: 100%; box-sizing: border-box; font: inherit; }
 @container (max-width: 480px) {
 	.grid > * { padding: 10px 2px; font-size: 13px; }
 	.grid > small { font-size: 11px; }
@@ -285,6 +306,7 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-chart-line' }));
 	.fields { grid-template-columns: 1fr; }
 	.choices { display: grid; grid-template-columns: 1fr 1fr; }
 	.choices button { width: 100%; min-height: 40px; }
-	.heading h2 { font-size: 17px; }
+	.period h2 { font-size: 17px; }
+	.select { width: 100%; }
 }
 </style>

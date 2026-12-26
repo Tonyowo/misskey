@@ -17,6 +17,12 @@ export function visibleScrollAnchor(container: HTMLElement, rect: DOMRect): HTML
 	return anchor && container.contains(anchor) ? anchor : null;
 }
 
+export function isNavigationActivation(event: KeyboardEvent): boolean {
+	if (event.isComposing || event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return false;
+	const target = event.target;
+	return !(target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')));
+}
+
 export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | null | undefined>): void {
 	let anchorId: string | null = null;
 	// キャプチャ時のアンカー要素上端のコンテナ上端からの距離
@@ -40,9 +46,10 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 		const captureAnchor = () => {
 			if (!el) return;
 			if (!ready || !el.isConnected) return;
+			savedScrollTop = el.scrollTop;
 			anchorId = null;
 
-			if (el.scrollTop < 100) {
+			if (savedScrollTop < 100) {
 				// 上部にいるときはanchorを参照するとズレの原因になるし位置復元するメリットも乏しいため設定しない
 				return;
 			}
@@ -69,31 +76,48 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 		// https://github.com/vuejs/vue/issues/9454
 		// https://github.com/vuejs/rfcs/pull/284
 		const captureOnScroll = throttle(1000, captureAnchor);
-		el.addEventListener('scroll', captureOnScroll, { passive: true });
+		// KeepAlive detaches the element before onDeactivated. Browsers then
+		// report zero even if the user left the page partway down a list.
+		const onScroll = () => {
+			if (!ready || !el.isConnected) return;
+			savedScrollTop = el.scrollTop;
+			if (savedScrollTop < 100) anchorId = null;
+			else captureOnScroll();
+		};
+		el.addEventListener('scroll', onScroll, { passive: true });
 		// スクロール後すぐにクリックするとthrottleによりanchorIdが古いまま残るため、
 		// pointerdownで遷移直前のアンカーを同期的に取得する
 		const beforeInput = () => {
 			cancelRestore();
 			captureAnchor();
 		};
+		// Cards stop propagation when opening a post. Save before their handlers run.
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isNavigationActivation(event)) beforeInput();
+			else cancelRestore();
+		};
 		el.addEventListener('pointerdown', beforeInput, { passive: true });
 		el.addEventListener('wheel', cancelRestore, { passive: true });
+		el.addEventListener('keydown', onKeyDown, true);
 		cleanup(() => {
 			captureOnScroll.cancel();
-			el.removeEventListener('scroll', captureOnScroll);
+			el.removeEventListener('scroll', onScroll);
 			el.removeEventListener('pointerdown', beforeInput);
 			el.removeEventListener('wheel', cancelRestore);
+			el.removeEventListener('keydown', onKeyDown, true);
 		});
 	}, {
 		immediate: true,
 	});
 
 	const restore = () => {
-		if (!anchorId) return;
 		const scrollContainer = scrollContainerRef.value;
 		if (!scrollContainer) return;
-		const scrollAnchorEl = scrollContainer.querySelector<HTMLElement>(`[data-scroll-anchor="${CSS.escape(anchorId)}"]`);
-		if (!scrollAnchorEl) return;
+		const scrollAnchorEl = anchorId && scrollContainer.querySelector<HTMLElement>(`[data-scroll-anchor="${CSS.escape(anchorId)}"]`);
+		if (!scrollAnchorEl) {
+			if (scrollContainer.scrollTop === 0 && savedScrollTop > 0) scrollContainer.scrollTop = savedScrollTop;
+			return;
+		}
 		const anchorRect = scrollAnchorEl.getBoundingClientRect();
 		// anchorContentY: コンテンツ先頭からのアンカー要素上端の距離（scrollTopに依存しない）
 		const anchorContentY = scrollContainer.scrollTop + anchorRect.top - scrollContainer.getBoundingClientRect().top;
@@ -103,8 +127,6 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 
 	onDeactivated(() => {
 		cancelRestore();
-		const el = scrollContainerRef.value;
-		if (el) savedScrollTop = el.scrollTop;
 		ready = false;
 	});
 
@@ -117,14 +139,6 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 			restore();
 			timer = window.setTimeout(() => {
 				restore();
-
-				// anchor方式が失敗した場合（anchorIdがnullまたは要素が見つからない場合）の
-				// フォールバック
-				const el = scrollContainerRef.value;
-				if (el && el.scrollTop === 0 && savedScrollTop > 0) {
-					el.scrollTop = savedScrollTop;
-				}
-
 				ready = true;
 			}, 100);
 		});

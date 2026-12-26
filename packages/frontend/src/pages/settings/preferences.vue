@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="{ isParentOfTarget }" :class="ui.organized" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
+<SearchMarker :class="ui.organized" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
 	<h2 :class="ui.sectionTitle"><i class="ti ti-book" aria-hidden="true"></i>{{ labels.readingDisplay }}</h2>
 	<SearchMarker :keywords="['language', i18n.ts.language]">
 		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.deviceLanguage }}</SearchLabel>
@@ -67,12 +67,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</details>
 	</SearchMarker>
 	<p :class="ui.hint">{{ labels.deviceSave }}</p>
-	<details :class="ui.details" :open="isParentOfTarget">
+	<details v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<div class="_gaps_m">
 			<div class="_gaps_s">
 				<SearchMarker v-slot="slotProps" :keywords="['general']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts.general }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-settings"></i></SearchIcon></template>
 
@@ -185,7 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker v-slot="slotProps" :keywords="['timeline', 'note']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts._settings.timelineAndNote }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-notes"></i></SearchIcon></template>
 
@@ -345,7 +345,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker v-slot="slotProps" :keywords="['post', 'form']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts.postForm }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-edit"></i></SearchIcon></template>
 
@@ -409,7 +409,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<template v-if="$i.policies.chatAvailability !== 'unavailable'">
 					<SearchMarker v-slot="slotProps" :keywords="['chat', 'messaging']">
-						<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 							<template #label><SearchLabel>{{ i18n.ts.directMessage }}</SearchLabel></template>
 							<template #icon><SearchIcon><i class="ti ti-messages"></i></SearchIcon></template>
 
@@ -449,7 +449,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 
 				<SearchMarker v-slot="slotProps" :keywords="['accessibility']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts.accessibility }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-accessible"></i></SearchIcon></template>
 
@@ -547,7 +547,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker v-slot="slotProps" :keywords="['performance']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts.performance }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-battery-vertical-eco"></i></SearchIcon></template>
 
@@ -594,7 +594,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker v-slot="slotProps" :keywords="['other']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
 						<template #label><SearchLabel>{{ i18n.ts.other }}</SearchLabel></template>
 						<template #icon><SearchIcon><i class="ti ti-settings-cog"></i></SearchIcon></template>
 
@@ -718,6 +718,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import { computed, ref, watch } from 'vue';
 import { lang as currentLang, langs } from '@@/js/config.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -741,6 +742,7 @@ import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();

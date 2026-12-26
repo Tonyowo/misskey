@@ -17141,6 +17141,10 @@ export interface Locale extends ILocale {
          */
         "hint": string;
         /**
+         * 肩書きは1行に1つずつ入力してください。
+         */
+        "identityHint": string;
+        /**
          * アカウントの状態が変わりました。再確認してください。
          */
         "conflict": string;
@@ -17324,6 +17328,14 @@ export interface Locale extends ILocale {
         "reviewHint": string;
     };
     "_communityPanel": {
+        /**
+         * このサーバーのみ
+         */
+        "localTotals": string;
+        /**
+         * 返信とリノートを含む
+         */
+        "postsIncluded": string;
         /**
          * 限定連合
          */

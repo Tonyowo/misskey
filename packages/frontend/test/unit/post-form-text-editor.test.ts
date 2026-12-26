@@ -79,6 +79,17 @@ describe('MkPostFormTextEditor', () => {
 		assert.deepEqual(view.emitted()['update:modelValue'][1], ['中文\n\nゲーム\n末\n行']);
 	});
 
+	test('clearing the editor does not count a browser placeholder as an extra newline', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '正文' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.innerHTML = '<br>';
+		editor.dispatchEvent(new InputEvent('input'));
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'], [['']]);
+	});
+
 	test('keeps a caret on the last empty line without serializing the placeholder', async () => {
 		const { default: MkPostFormTextEditor } = await import('@/components/MkPostFormTextEditor.vue');
 		const view = render(MkPostFormTextEditor, { props: { modelValue: '中文' } });

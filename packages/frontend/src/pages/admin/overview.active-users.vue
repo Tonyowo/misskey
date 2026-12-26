@@ -7,17 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div>
 	<MkLoading v-if="fetching"/>
 	<MkError v-else-if="failed" @retry="load"/>
-	<div v-else-if="empty" :class="$style.empty">{{ i18n.ts._communityPanel.noActivity }}</div>
-	<div v-show="!fetching && !failed && !empty" :class="$style.root" class="_panel">
-		<canvas ref="chartEl"></canvas>
+	<div v-else-if="empty" :class="$style.empty" role="status">{{ i18n.ts._communityPanel.noActivity }}</div>
+	<div v-else :class="$style.root">
+		<canvas ref="chartEl" role="img" :aria-label="summary"></canvas>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, useTemplateRef, ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, useTemplateRef, ref } from 'vue';
 import { Chart } from 'chart.js';
-import gradient from 'chartjs-plugin-gradient';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { store } from '@/store.js';
@@ -35,6 +34,7 @@ const chartLimit = 7;
 const fetching = ref(true);
 const empty = ref(false);
 const failed = ref(false);
+const summary = ref('');
 
 const { handler: externalTooltipHandler } = useChartTooltip();
 
@@ -42,8 +42,6 @@ async function renderChart() {
 	if (chartInstance) {
 		chartInstance.destroy();
 	}
-
-	if (chartEl.value == null) return;
 
 	const getDate = (ago: number) => {
 		const y = now.getFullYear();
@@ -62,7 +60,7 @@ async function renderChart() {
 
 	const raw = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' });
 
-	if (disposed || chartEl.value == null) return;
+	if (disposed) return;
 
 	const vLineColor = store.s.darkMode ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)';
 
@@ -71,6 +69,14 @@ async function renderChart() {
 
 	empty.value = !raw.read.some(Boolean) && !raw.write.some(Boolean);
 	if (empty.value) return;
+
+	const labels = i18n.ts._communityPanel;
+	summary.value = raw.read.map((read, i) =>
+		`${getDate(i).toLocaleDateString()} · ${labels.read} ${read} · ${labels.write} ${raw.write[i]}`
+	).join(', ');
+	fetching.value = false;
+	await nextTick();
+	if (disposed || chartEl.value == null) return;
 
 	chartInstance = new Chart(chartEl.value, {
 		type: 'bar',
@@ -102,7 +108,7 @@ async function renderChart() {
 			}],
 		},
 		options: {
-			aspectRatio: 2.5,
+			maintainAspectRatio: false,
 			layout: {
 				padding: {
 					left: 0,
@@ -133,13 +139,12 @@ async function renderChart() {
 				},
 				y: {
 					position: 'left',
-					suggestedMax: 10,
+					beginAtZero: true,
 					grid: {
 						display: true,
 					},
 					ticks: {
-						display: true,
-						//mirror: true,
+						precision: 0,
 					},
 				},
 			},
@@ -149,7 +154,9 @@ async function renderChart() {
 			},
 			plugins: {
 				legend: {
-					display: false,
+					display: true,
+					align: 'start',
+					labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 },
 				},
 				tooltip: {
 					enabled: false,
@@ -159,9 +166,6 @@ async function renderChart() {
 					},
 					external: externalTooltipHandler,
 				},
-				...({ // TSを黙らすため
-					gradient,
-				}),
 			},
 		},
 		plugins: [chartVLine(vLineColor)],
@@ -190,12 +194,16 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .empty {
-	padding: 24px 12px;
+	padding: 12px;
+	border-radius: 12px;
 	text-align: center;
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	background: var(--MI_THEME-bg);
+	color: var(--home-muted, var(--MI_THEME-fg));
+	font-size: .94rem;
 }
 
 .root {
-	padding: 20px;
+	position: relative;
+	height: clamp(175px, 30cqi, 240px);
 }
 </style>

@@ -18,10 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 	<div :class="$style.recipientButtons" style="margin-left: auto">
-		<button :class="$style.recipientButton" @click="onEditButtonClicked()">
+		<button type="button" class="_button" :class="$style.recipientButton" :aria-label="i18n.ts.edit" @click="onEditButtonClicked()">
 			<span class="ti ti-settings"></span>
 		</button>
-		<button :class="$style.recipientButton" @click="onDeleteButtonClicked()">
+		<button type="button" class="_button" :class="$style.recipientButton" :aria-label="i18n.ts.delete" @click="onDeleteButtonClicked()">
 			<span class="ti ti-trash"></span>
 		</button>
 	</div>
@@ -95,7 +95,7 @@ function onDeleteButtonClicked() {
 	flex-direction: row;
 	justify-content: center;
 	align-items: center;
-	margin-right: -4;
+	margin-right: -4px;
 }
 
 .recipientButton {
@@ -105,10 +105,24 @@ function onDeleteButtonClicked() {
 	box-sizing: border-box;
 	margin-top: -2px;
 	margin-bottom: -2px;
-	padding: 8px;
+	min-width: 44px;
+	min-height: 44px;
 
 	&:hover {
 		background-color: var(--MI_THEME-buttonBg);
 	}
+}
+
+@container (max-width: 550px) {
+	.root {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		overflow-wrap: anywhere;
+		background: var(--MI_THEME-bg);
+		padding: 12px;
+	}
+
+	.rightDivider { grid-column: 1; border: 0; }
+	.recipientButtons { grid-column: 2; grid-row: 1 / 4; }
 }
 </style>

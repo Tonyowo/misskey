@@ -10,13 +10,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XStats :class="[$style.section, $style.full]"/>
 
 		<section :class="[$style.section, $style.full]">
-			<h3>{{ i18n.ts.recentlyRegisteredUsers }}</h3>
-			<XUsers/>
+			<h3>{{ i18n.ts._communityTools.active }}<span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
+			<XActiveUsers/>
 		</section>
 
 		<section :class="[$style.section, $style.full]">
-			<h3>{{ i18n.ts._communityTools.active }}<span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
-			<XActiveUsers/>
+			<h3>{{ i18n.ts.recentlyRegisteredUsers }}</h3>
+			<XUsers/>
 		</section>
 
 		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true">
@@ -116,7 +116,7 @@ definePage(() => ({
 	box-shadow: var(--home-shadow);
 	border-radius: var(--MI-radius);
 	background: var(--MI_THEME-panel);
-	h3 { margin: 0 0 14px; font-size: 1.04rem; display: flex; align-items: center; justify-content: space-between; }
+	h3 { margin: 0 0 12px; font-size: 1.04rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 }
 
 .online {
@@ -126,6 +126,7 @@ definePage(() => ({
 	border-radius: 18px;
 	font-size: .86rem;
 	font-weight: 500;
+	font-variant-numeric: tabular-nums;
 }
 
 @container adminForm (min-width: 660px) {

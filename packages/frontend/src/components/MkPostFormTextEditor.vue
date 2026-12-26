@@ -495,7 +495,7 @@ function startsNewLine(node: Node) {
 
 function breakText(node: HTMLBRElement) {
 	// A solitary BR holds the caret in an otherwise empty block.
-	return isLineBlock(node.parentNode) && !node.previousSibling && !node.nextSibling ? '' : '\n';
+	return (node.parentNode === editorEl.value || isLineBlock(node.parentNode)) && !node.previousSibling && !node.nextSibling ? '' : '\n';
 }
 
 function serializeNode(node: Node): string {

@@ -43,7 +43,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<strong>{{ i18n.ts._team.title }}</strong>
 						</div>
 						<div v-if="user.host == null && user.verification" :class="$style.verification">
-							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong> · {{ user.verification.description }}
+							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong>
+							<span>·</span>
+							<span :class="$style.identityText">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
 						</div>
 						<div v-if="user.followedMessage != null" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
@@ -185,6 +187,7 @@ import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { displayVerification } from '@/utility/verification-description.js';
 import { $i, iAmModerator } from '@/i.js';
 import { dateString } from '@/filters/date.js';
 import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
@@ -564,7 +567,16 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 	}
 }
 
-.verification { padding: 10px 18px 0; font-size: .94rem; line-height: 1.6; overflow-wrap: anywhere; strong { color: var(--MI_THEME-accent); } }
+.verification {
+	display: flex;
+	gap: 0 .35em;
+	padding: 10px 18px 0;
+	font-size: .94rem;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+	strong { color: var(--MI_THEME-accent); flex: none; }
+}
+.identityText { white-space: pre-line; min-width: 0; }
 .details {
 	padding: 16px;
 }

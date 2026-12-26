@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader v-if="!panelPage" class="settingsHeader" :title="inSection ? childInfo?.title ?? i18n.ts.settings : i18n.ts.settings" :parentPath="inSection ? '/settings' : undefined">
+		<MkProfileHeader v-if="!panelPage && !desktopProfile" class="settingsHeader" :title="inSection ? childInfo?.title ?? i18n.ts.settings : i18n.ts.settings" :parentPath="inSection ? '/settings' : undefined">
 			<MkA v-if="inSection && currentPage?.route.name === 'profile' && $i" class="_button" :to="userPage($i)" :aria-label="i18n.ts._community.myPage">
 				<i class="ti ti-user-circle" aria-hidden="true"></i>
 			</MkA>
@@ -15,16 +15,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</MkProfileHeader>
 	</template>
-	<div class="settingsFrame" :class="{ accountPanel: panelPage, editing: inSection && (panelPage || currentPage?.route.name === 'profile') }">
+	<div class="settingsFrame" :class="{ accountPanel: panelPage || desktopProfile, editing: inSection }">
 		<div ref="el" class="vvcocwet" :class="{ wide: !narrow }">
 			<div class="body">
-				<div v-if="!narrow || currentPage?.route.name == null" class="nav">
+				<nav v-show="!inSection" class="nav" :aria-label="i18n.ts.settings">
 					<div class="_gaps_s">
 						<MkInfo v-if="emailNotConfigured" warn class="info">{{ i18n.ts.emailNotConfiguredWarning }} <MkA to="/settings/email" class="_link configure">{{ i18n.ts.configure }}</MkA></MkInfo>
 						<MkSuperMenu :def="menuDef" :settingsList="narrow ? 'mobile' : 'desktop'" :searchIndex="searchIndex"></MkSuperMenu>
 					</div>
-				</div>
-				<div v-if="!(narrow && currentPage?.route.name == null)" class="main">
+				</nav>
+				<div v-if="!narrow || inSection" class="main">
+					<MkProfileHeader v-if="desktopProfile" class="profileHeader" :title="i18n.ts.profile">
+						<button v-if="!prefer.r.communityDesktopNavigation.value" class="_button" :aria-label="store.r.darkMode.value ? labels.lightMode : labels.darkMode" @click="toggleDarkMode">
+							<i class="ti" :class="store.r.darkMode.value ? 'ti-sun' : 'ti-moon'" aria-hidden="true"></i>
+						</button>
+						<MkA v-else-if="$i" class="_button" :to="userPage($i)" :aria-label="i18n.ts._community.myPage">
+							<i class="ti ti-user-circle" aria-hidden="true"></i>
+						</MkA>
+					</MkProfileHeader>
 					<div style="container-type: inline-size;">
 						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences :securityChild="currentPage?.route.path === '/apps'">
 							<NestedRouterView/>
@@ -40,10 +48,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import AccountPanel from './account-panel.vue';
-import { computed, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { i18n } from '@/i18n.js';
+import { getScrollContainer } from '@@/js/scroll.js';
 import { userPage } from '@@/js/user.js';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
@@ -69,11 +78,11 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 	}
 	if (!$i?.isAdmin) return filterSearchIndexes(items, item => !item.keywords.includes('drive-upload-folder'));
 	return items.map(item => item.path === '/settings/drive'
-		? { ...item, label: i18n.ts.drive, icon: $i?.isAdmin ? 'ti ti-cloud' : 'ti ti-photo', texts: [i18n.ts._settings.driveBanner] }
+		? { ...item, label: i18n.ts.drive, icon: 'ti ti-cloud', texts: [i18n.ts._settings.driveBanner] }
 		: item);
 });
 
-const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail));
+const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail, $i?.policies));
 
 const indexInfo = {
 	title: i18n.ts.settings,
@@ -90,6 +99,8 @@ const narrow = ref(false);
 const NARROW_THRESHOLD = 710;
 
 const currentPage = computed(() => router.currentRef.value.child);
+
+const desktopProfile = computed(() => !narrow.value && currentPage.value?.route.name === 'profile');
 
 const menuSection = computed(() => {
 	const route = currentPage.value?.route;
@@ -211,27 +222,18 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	}],
 }]);
 
+function syncLayout() {
+	if (!el.value?.offsetWidth) return;
+	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;
+	if (!narrow.value && currentPage.value?.route.name == null) router.replace('/settings/profile');
+}
+
 onMounted(() => {
-	if (el.value == null) return; // TSを黙らすため
-
-	ro.observe(el.value);
-
-	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;
-
-	if (!narrow.value && currentPage.value?.route.name == null) {
-		router.replace('/settings/profile');
-	}
+	if (el.value) ro.observe(el.value);
+	syncLayout();
 });
 
-onActivated(() => {
-	if (el.value == null) return; // TSを黙らすため
-
-	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;
-
-	if (!narrow.value && currentPage.value?.route.name == null) {
-		router.replace('/settings/profile');
-	}
-});
+onActivated(syncLayout);
 
 onUnmounted(() => {
 	ro.disconnect();
@@ -258,6 +260,21 @@ provideReactiveMetadata(INFO);
 
 const inSection = computed(() => narrow.value && currentPage.value?.route.name != null);
 
+// Nested routes share a scroller. Enter at the top of the new form and
+// return to the previous menu position without overriding search anchors.
+let menuScroll = 0;
+watch(() => currentPage.value?.route.path, async (path, previous) => {
+	if (!path || router.currentRef.value.route.name !== 'settings' || !el.value?.isConnected) return;
+	const scroller = getScrollContainer(el.value);
+	if (!scroller) return;
+	if (narrow.value && previous === '/') menuScroll = scroller.scrollTop;
+	scroller.scrollTop = 0;
+	if (narrow.value && path === '/') {
+		await nextTick();
+		if (currentPage.value?.route.path === '/') scroller.scrollTop = menuScroll;
+	}
+});
+
 definePage(() => INFO.value);
 // w 890
 // h 700
@@ -265,6 +282,13 @@ definePage(() => INFO.value);
 
 <style lang="scss" scoped>
 .settingsHeader { --home-width: 1012px; }
+.profileHeader {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	border-radius: 0;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+}
 .configure { white-space: nowrap; }
 
 .settingsFrame {
@@ -294,6 +318,13 @@ definePage(() => INFO.value);
 	align-items: start;
 
 	> .nav {
+		position: sticky;
+		top: var(--MI-stickyTop, 0px);
+		max-height: calc(100cqh - var(--MI-stickyTop, 0px) - 16px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		box-sizing: border-box;
 		padding: 15px 12px;
 		background: var(--MI_THEME-panel);
 		border-radius: var(--MI-radius);

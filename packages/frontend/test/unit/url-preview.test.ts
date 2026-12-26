@@ -16,24 +16,27 @@ describe('standalone note links', () => {
 	const link = 'https://example.org/a';
 	const ready = new Set([link]);
 
-	test('keeps the original MFM and hides exact repeated lines only with a ready card', () => {
-		const original = '正文\n\n#电影 #游戏\n' + link + '\n' + link;
-		const nodes = mfm.parse(original);
-		assert.strictEqual(withoutPreviewLines(nodes, new Set()), nodes);
-		assert.equal(mfm.toString(withoutPreviewLines(nodes, ready)), '正文\n\n#电影 #游戏');
-		assert.equal(mfm.toString(nodes), original);
-		assert.deepEqual(withoutPreviewLines(mfm.parse(link), ready), []);
-		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse('前文\n' + link + '\n后文'), ready)), '前文\n后文');
+	test('keeps external destinations in place before and after a card loads', () => {
+		for (const text of [link, '正文\n\n#电影 #游戏\n' + link + '\n' + link, '前文\n' + link + '\n后文']) {
+			const nodes = mfm.parse(text);
+			assert.strictEqual(withoutPreviewLines(nodes, new Set()), nodes);
+			assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
+			assert.deepEqual(extractUrlFromMfm(nodes), [link]);
+		}
 	});
 
-	test.each(['来源：', '来源: ', '來源： '])('replaces a standalone %s line only after the card loads', label => {
-		const text = '正文\n\n' + label + link;
-		const nodes = mfm.parse(text);
+	test('only replaces standalone local work links after their cards load', () => {
+		const work = window.location.origin + '/works/9f6258a9-0750-41e5-81e8-bf3963513f83';
+		const nodes = mfm.parse('前文\n' + work + '\n后文');
 		assert.strictEqual(withoutPreviewLines(nodes, new Set()), nodes);
-		assert.equal(mfm.toString(withoutPreviewLines(nodes, ready)), '正文');
-		assert.equal(mfm.toString(nodes), text);
-		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse(text + '\n\n#电影'), ready)), '正文\n\n#电影');
-		assert.equal(mfm.toString(withoutPreviewLines(mfm.parse('正文\n' + label + link + '\n#电影'), ready)), '正文\n#电影');
+		assert.equal(mfm.toString(withoutPreviewLines(nodes, new Set([work]))), '前文\n后文');
+		const named = mfm.parse('正文\n来源：' + work);
+		assert.strictEqual(withoutPreviewLines(named, new Set([work])), named);
+	});
+
+	test.each(['来源：', '来源: ', '來源： '])('keeps a standalone %s line in the original post', label => {
+		const nodes = mfm.parse('正文\n\n' + label + link + '\n\n#电影');
+		assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
 	});
 
 	test.each(['原始来源：' + link, '来源：' + link + ' 说明', '来源：' + link + '#chapter', '#电影 来源：' + link, '来源 ' + link, link + ' 说明', '#电影 ' + link, link + ' #电影', '[电影](' + link + ')', '> ' + link, link + '#chapter', link + '?review=2', '`' + link + '`'])('keeps context in %s', text => {
@@ -41,18 +44,22 @@ describe('standalone note links', () => {
 		assert.strictEqual(withoutPreviewLines(nodes, ready), nodes);
 	});
 
-	test('moves captions to their own loaded cards and keeps the topic row outside folded text', () => {
+	test('keeps named sources and topics outside folded text independent of card state', () => {
 		const other = 'https://example.org/b';
 		const text = '正文\n开发者专访：' + link + '\n上线公告：' + other + '\n\n#游戏资讯 #游戏';
 		const nodes = mfm.parse(text);
 		const captions = editorialSources(nodes);
 		assert.equal(captions.get(link), '开发者专访');
 		assert.equal(captions.get(other), '上线公告');
-		const split = (urls: string[]) => editorialFooter(withoutPreviewLines(nodes, new Set(urls), captions));
-		assert.equal(mfm.toString(split([link]).body), '正文\n上线公告：' + other);
-		assert.equal(mfm.toString(split([other]).body), '正文\n开发者专访：' + link);
-		assert.equal(mfm.toString(split([link, other]).body), '正文');
-		assert.equal(mfm.toString(split([link, other]).topics), '#游戏资讯 #游戏');
+		for (const urls of [[], [link], [link, other]]) {
+			const view = editorialFooter(withoutPreviewLines(nodes, new Set(urls)));
+			assert.equal(mfm.toString(view.body), '正文');
+			assert.equal(mfm.toString(view.topics), '#游戏资讯 #游戏');
+			assert.deepEqual(view.sources, [
+				{ label: '开发者专访', url: link, host: 'example.org' },
+				{ label: '上线公告', url: other, host: 'example.org' },
+			]);
+		}
 		assert.equal(mfm.toString(nodes), text);
 	});
 
@@ -60,6 +67,8 @@ describe('standalone note links', () => {
 		const nodes = mfm.parse('原文：' + link + '\n专访：' + link + '\n正文 #游戏');
 		assert.equal(editorialSources(nodes).size, 0);
 		assert.deepEqual(editorialFooter(nodes).topics, []);
+		assert.deepEqual(editorialFooter(nodes).sources, []);
+		assert.deepEqual(editorialFooter(mfm.parse('原文：' + link + '\n专访：' + link)).sources, []);
 		assert.equal(editorialSources(mfm.parse('公告：' + link + ' 详情')).size, 0);
 	});
 
@@ -210,20 +219,39 @@ describe('MkUrlPreview', () => {
 		assert.notExists(hidden.container.querySelector('img[src*="static.webp"]'));
 	});
 
-	test('uses the measured aspect ratio for editorial posters and retries tiny assets', async () => {
+	test('keeps editorial covers aligned with compact video previews after image load', async () => {
 		const thumbnail = '/proxy/preview.webp?url=https%3A%2F%2Fexample.org%2Fposter&preview=1';
-		for (const [width, height] of [[240, 400], [500, 250], [24, 24]]) {
+		const video = await renderPreviewBy({
+			url: 'https://example.org/video', title: 'Trailer', thumbnail,
+			player: { url: 'https://example.org/player', width: 1280, height: 720, allow: [] },
+		}, 200, true, true);
+		const videoLink = video.container.querySelector('a')!;
+		assert.equal(videoLink.querySelector('img')?.getAttribute('src'), thumbnail);
+		assert.notExists(videoLink.querySelector('button'));
+		assert.exists(video.container.querySelector('button'));
+		for (const [width, height] of [[240, 400], [1280, 720], [500, 250]]) {
 			const { container } = await renderPreviewBy({ title: 'News', thumbnail, url: 'https://example.org/' + width }, 200, true, true);
+			const link = container.querySelector('a')!;
 			const image = container.querySelector('img')!;
 			Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
 			image.dispatchEvent(new Event('load'));
 			await Promise.resolve();
-			if (width === 24) {
-				assert.equal(container.querySelector('img')?.getAttribute('src'), thumbnail);
-			} else {
-				assert.equal(container.querySelector('a')?.style.getPropertyValue('--news-ratio'), String(width / height));
-			}
+			assert.equal(link.className, videoLink.className);
+			assert.equal(link.style.cssText, videoLink.style.cssText);
+			assert.lengthOf(link.querySelectorAll('img'), 1);
+			assert.include(link.querySelector('img')!.src, '/static.webp?');
 		}
+	});
+
+	test.each([[24, 24], [1000, 100], [100, 1000]])('retries the thumbnail for an unusable %d × %d editorial cover', async (width, height) => {
+		const thumbnail = '/proxy/preview.webp?url=https%3A%2F%2Fexample.org%2Fposter&preview=1';
+		const { container } = await renderPreviewBy({ title: 'News', thumbnail, url: 'https://example.org/news' }, 200, true, true);
+		const image = container.querySelector('img')!;
+		assert.include(image.src, '/static.webp?');
+		Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+		image.dispatchEvent(new Event('load'));
+		await Promise.resolve();
+		assert.equal(container.querySelector('img')?.getAttribute('src'), thumbnail);
 	});
 
 	test('keeps a glyph until the cover has usable pixels', async () => {

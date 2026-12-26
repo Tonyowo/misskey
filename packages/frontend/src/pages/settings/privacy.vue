@@ -66,10 +66,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="isExplorable" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy || !Object.keys(mainChanges).length">{{ i18n.ts._communityAccount.save }}</button>
+			<div v-if="Object.keys(mainChanges).length" :class="ui.pendingSave">
+				<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy">{{ i18n.ts._communityAccount.save }}</button>
+			</div>
 		</form>
-		<SearchMarker v-slot="{ isParentOfTarget }" :label="i18n.ts.advancedSettings" :keywords="['advanced']">
-			<details :class="ui.details" :open="isParentOfTarget">
+		<SearchMarker :label="i18n.ts.advancedSettings" :keywords="['advanced']">
+			<details v-reveal-search :class="ui.details">
 				<summary>{{ i18n.ts.advancedSettings }}</summary>
 				<div class="_gaps_m">
 					<MkInfo>{{ i18n.ts._communityAccount.immediate }}</MkInfo>
@@ -250,6 +252,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { FollowApprovalPeriodUnit } from '@/utility/follow-approval.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -274,6 +277,7 @@ import MkInfo from '@/components/MkInfo.vue';
 
 const $i = ensureSignin();
 const checkSession = settingsSession($i);
+const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
 const isLocked = ref($i.isLocked);

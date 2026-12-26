@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import type { entities } from 'misskey-js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { displayVerification } from '@/utility/verification-description.js';
 
 const props = defineProps<{
 	kind: NonNullable<entities.UserLite['verification']>['kind'] | 'staff';
@@ -27,7 +28,11 @@ function show(event: Event) {
 	if (!props.description) return;
 	event.preventDefault();
 	event.stopPropagation();
-	void os.alert({ type: 'info', text: label.value });
+	if (props.kind === 'personal') {
+		void os.alert({ type: 'info', title: i18n.ts._accountVerification.personal, text: displayVerification(props.kind, props.description), plainText: true });
+	} else {
+		void os.alert({ type: 'info', text: label.value, plainText: true });
+	}
 }
 </script>
 

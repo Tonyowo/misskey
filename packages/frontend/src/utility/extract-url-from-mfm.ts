@@ -4,6 +4,7 @@
  */
 
 import * as mfm from 'mfm-js';
+import { workPath } from './work-path.js';
 import { editorialParagraphs } from './editorial-paragraphs.js';
 
 // unique without hash
@@ -33,28 +34,18 @@ export function extractUrlFromMfm(nodes: mfm.MfmNode[], respectSilentFlag = true
 	return urls;
 }
 
-// Remove only standalone, exact URL lines represented by a working card.
-// Nested MFM, named links, fragments and prose must keep their destinations.
-export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<string>, captions?: ReadonlyMap<string, string>): mfm.MfmNode[] {
-	if (!ready.size) return nodes;
+// Only an available local work card can replace an exact, bare URL line.
+// External links remain part of the body regardless of preview loading or settings.
+export function withoutPreviewLines(nodes: mfm.MfmNode[], readyWorks: ReadonlySet<string>): mfm.MfmNode[] {
+	if (!readyWorks.size) return nodes;
 	const result: mfm.MfmNode[] = [];
 	let trimNext = false;
-	// Only a bare source label on its own line can be replaced by the card.
-	const sourceLabel = /(?:^|\n)[ \t]*(?:来源|來源)[ \t]*[:：][ \t]*$/u;
 	for (const [i, node] of nodes.entries()) {
 		const prev = nodes[i - 1];
 		const next = nodes[i + 1];
-		const caption = node.type === 'url' && prev?.type === 'text' && captions?.has(node.props.url) &&
-			prev.props.text.split('\n').at(-1)?.trim().replace(/[：:]$/u, '').trim() === captions.get(node.props.url);
-		if (node.type === 'url' && ready.has(node.props.url) &&
-			(!prev || (prev.type === 'text' && (/(?:^|\n)[ \t]*$/u.test(prev.props.text) || sourceLabel.test(prev.props.text) || caption) && (i === 1 || prev.props.text.includes('\n')))) &&
+		if (node.type === 'url' && readyWorks.has(node.props.url) && workPath(node.props.url) &&
+			(!prev || (prev.type === 'text' && /(?:^|\n)[ \t]*$/u.test(prev.props.text) && (i === 1 || prev.props.text.includes('\n')))) &&
 			(!next || (next.type === 'text' && /^[ \t]*(?:\r?\n|$)/u.test(next.props.text) && (i === nodes.length - 2 || next.props.text.includes('\n'))))) {
-			const tail = result.at(-1);
-			if (tail?.type === 'text' && (caption || sourceLabel.test(tail.props.text))) {
-				const text = tail.props.text.replace(/[^\n]+$/u, '');
-				result.pop();
-				if (text) result.push(mfm.TEXT(text));
-			}
 			trimNext = true;
 			continue;
 		}
@@ -79,7 +70,7 @@ export function withoutPreviewLines(nodes: mfm.MfmNode[], ready: ReadonlySet<str
 }
 
 // Only the local editorial template uses a short caption followed by a bare URL.
-// Preserve the caption verbatim in the card, including when two sources have different roles.
+// Never abbreviate ambiguous or repeated sources.
 export function editorialSources(nodes: mfm.MfmNode[]) {
 	const captions = new Map<string, string>();
 	const repeated = new Set<string>();
@@ -98,7 +89,31 @@ export function editorialSources(nodes: mfm.MfmNode[]) {
 	return captions;
 }
 
+// Keep labeled sources just above the topics even when a long article is folded.
+// Do not change the original MFM, inline links or destinations used by preview cards.
 export function editorialFooter(input: mfm.MfmNode[], readyWorks?: ReadonlySet<string>) {
+	const { body, topics } = splitEditorialTopics(input, readyWorks);
+	const sources: { label: string; url: string; host: string }[] = [];
+	if (body.at(-1)?.type === 'url') {
+		const labels = editorialSources(body);
+		while (body.length >= 2) {
+			const url = body.at(-1);
+			const prev = body.at(-2);
+			if (url?.type !== 'url' || prev?.type !== 'text') break;
+			const label = labels.get(url.props.url);
+			if (!label || !URL.canParse(url.props.url)) break;
+			const target = new URL(url.props.url);
+			if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password || workPath(url.props.url)) break;
+			sources.unshift({ label, url: url.props.url, host: target.host });
+			body.splice(-2);
+			const text = prev.props.text.slice(0, prev.props.text.lastIndexOf('\n') + 1).trimEnd();
+			if (text) body.push(mfm.TEXT(text));
+		}
+	}
+	return { body, topics, sources };
+}
+
+function splitEditorialTopics(input: mfm.MfmNode[], readyWorks?: ReadonlySet<string>) {
 	const nodes = input.map(node => {
 		if (node.type !== 'text') return node;
 		const text = editorialParagraphs(node.props.text);

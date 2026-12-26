@@ -62,7 +62,7 @@ export const searchIndexes = [{
 	modulesToHmrOnUpdate: ['src/pages/settings/index.vue'],
 	verbose: process.env.FRONTEND_SEARCH_INDEX_VERBOSE === 'true',
 }, {
-	targetFilePaths: ['src/pages/admin/*.vue'],
+	targetFilePaths: ['src/pages/admin/*.vue', 'src/pages/admin/abuse-report/notification-recipient.vue'],
 	mainVirtualModule: 'search-index:admin',
 	modulesToHmrOnUpdate: ['src/pages/admin/index.vue'],
 	verbose: process.env.FRONTEND_SEARCH_INDEX_VERBOSE === 'true',

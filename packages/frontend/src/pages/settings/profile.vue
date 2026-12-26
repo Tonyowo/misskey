@@ -7,7 +7,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user">
 	<div class="_gaps_m">
 		<div class="_panel" :class="$style.editor">
-			<h2>{{ i18n.ts.profile }}</h2>
 			<button v-if="$i.bannerUrl" class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
 			<div :class="[$style.avatarContainer, { [$style.withBanner]: $i.bannerUrl }]">
 				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
@@ -124,8 +123,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkSelect>
 		</SearchMarker>
 
-		<SearchMarker>
-			<MkFolder>
+		<SearchMarker v-slot="advanced">
+			<MkFolder :canPage="!advanced.isParentOfTarget" :defaultOpen="advanced.isParentOfTarget">
 				<template #label><SearchLabel>{{ i18n.ts.advancedSettings }}</SearchLabel></template>
 
 				<div class="_gaps_m">
@@ -488,6 +487,8 @@ definePage(() => ({
 
 <style lang="scss" module>
 .editor {
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 18px;
@@ -498,7 +499,6 @@ definePage(() => ({
 	--MI-controlRadius: 11px;
 	--MI-formBorder: var(--MI_THEME-divider);
 
-	h2 { font-size: 1.14rem; margin: 0; }
 	:global(._selectable) > :first-child { font-size: 1rem; margin-bottom: 1px; }
 	textarea {
 		min-height: 118px;
@@ -572,8 +572,7 @@ definePage(() => ({
 		--MI-formFieldBg: var(--MI_THEME-bg);
 		padding: 0 17px 20px;
 		border-radius: 0;
-		@media (min-width: 961px) { border-radius: var(--MI-radius); overflow: clip; }
-		h2 { display: none; }
+		@media (min-width: 961px) { border-radius: 0 0 var(--MI-radius) var(--MI-radius); overflow: clip; }
 		gap: 13px;
 		input, textarea { font-size: 16px; }
 		textarea { min-height: 100px; background: var(--MI_THEME-bg); }

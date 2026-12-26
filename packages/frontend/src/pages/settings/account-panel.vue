@@ -38,6 +38,9 @@ function back() {
 }
 
 div.bar {
+	position: sticky;
+	top: var(--MI-stickyTop, 0px);
+	z-index: 2;
 	max-width: none;
 	min-height: 58px;
 	border-radius: 0;

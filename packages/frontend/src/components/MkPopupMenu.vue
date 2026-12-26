@@ -11,20 +11,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:zPriority="'high'"
 	:anchorElement="anchorElement"
 	:transparentBg="true"
+	:preferMoreSpace="preferMoreSpace"
 	:preferType="compact && prefer.s.menuStyle === 'auto' ? 'drawer' : 'auto'"
 	:returnFocusTo="returnFocusTo"
-	@click="click"
+	@click="menu?.close()"
+	@esc="menu?.close()"
 	@close="onModalClose"
 	@closed="onModalClosed"
 >
 	<MkMenu
+		ref="menu"
 		:items="items"
 		:menuTitle="menuTitle"
 		:align="align"
 		:width="width"
 		:max-height="maxHeight"
 		:asDrawer="type === 'drawer'"
-		:returnFocusTo="returnFocusTo"
 		:debugDisablePredictionCone="debugDisablePredictionCone"
 		:debugShowPredictionCone="debugShowPredictionCone"
 		:class="{ [$style.drawer]: type === 'drawer' }"
@@ -44,6 +46,7 @@ import type { MenuItem } from '@/types/menu.js';
 defineProps<{
 	items: MenuItem[];
 	menuTitle?: string;
+	preferMoreSpace?: boolean;
 	align?: 'center' | string;
 	width?: number;
 	anchorElement?: HTMLElement | null;
@@ -59,22 +62,20 @@ const emit = defineEmits<{
 
 const compact = window.matchMedia('(max-width: 600px)').matches;
 const modal = useTemplateRef('modal');
+const menu = useTemplateRef('menu');
 const manualShowing = ref(true);
 const hiding = ref(false);
-
-function click() {
-	close();
-}
 
 function onModalClose() {
 	emit('closing');
 }
 
 function onMenuClose() {
-	close();
 	if (hiding.value) {
 		// hidingであればclosedを発火
 		emit('closed');
+	} else {
+		close();
 	}
 }
 
@@ -86,11 +87,8 @@ function onModalClosed() {
 }
 
 function hide() {
-	manualShowing.value = false;
 	hiding.value = true;
-
-	// closeは呼ぶ必要がある
-	modal.value?.close();
+	close();
 }
 
 function close() {

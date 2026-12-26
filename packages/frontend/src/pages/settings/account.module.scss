@@ -85,6 +85,19 @@
 	@container (max-width: 520px) { width: 100%; }
 }
 
+.pendingSave {
+	position: sticky;
+	bottom: var(--MI-stickyBottom, 0px);
+	z-index: 1;
+	padding-block: 12px max(12px, env(safe-area-inset-bottom, 0px));
+	background: var(--MI_THEME-panel);
+	> .save { margin-top: 0; }
+}
+
+form:has(> .pendingSave) :is(input, select, summary) {
+	scroll-margin-block-end: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
 .details {
 	margin-top: 16px;
 	> summary { cursor: pointer; padding-block: 14px; color: var(--MI_THEME-muted); }

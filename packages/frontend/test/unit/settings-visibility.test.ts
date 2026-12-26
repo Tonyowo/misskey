@@ -35,3 +35,16 @@ test('disabling email hides the whole email search branch without hiding securit
 	expect(visibleSettings(items, true, false, false)).toEqual([items[0]]);
 	expect(visibleSettings(items, false, true, true)).toEqual(items);
 });
+
+test('unavailable chat and watermark fields disappear along with their nested choices', () => {
+	const common = { label: '', texts: [], keywords: [] };
+	const items = [
+		{ ...common, id: 'image', path: '/settings/drive' },
+		{ ...common, id: 'mark', parentId: 'image', keywords: ['watermark', 'credit'] },
+		{ ...common, id: 'sync', parentId: 'mark' },
+		{ ...common, id: 'frame', parentId: 'image', keywords: ['frame', 'credit'] },
+		{ ...common, id: 'chat', path: '/settings/preferences', keywords: ['chat', 'messaging'] },
+	];
+	expect(visibleSettings(items, false, true, true, { watermarkAvailable: false, chatAvailability: 'unavailable' })).toEqual([items[0], items[3]]);
+	expect(visibleSettings(items, false, true, true, { watermarkAvailable: true, chatAvailability: 'readonly' })).toEqual(items);
+});
