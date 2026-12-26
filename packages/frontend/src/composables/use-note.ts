@@ -22,7 +22,7 @@ import * as os from '@/os.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { essayBody } from '@/utility/work-essay.js';
-import { workPath } from '@/utility/work-path.js';
+import { notePreviewCards, workPath } from '@/utility/work-path.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { editorialFooter, editorialSources, extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
@@ -187,14 +187,14 @@ export function useNote(
 	const captions = computed(() => editorial.value && originalNodes.value ? editorialSources(originalNodes.value) : undefined);
 	const previews = computed(() => {
 		if (!originalNodes.value || prefer.r.dataSaver.value.disableUrlPreview) return [];
-		return extractUrlFromMfm(originalNodes.value)
+		const cards = extractUrlFromMfm(originalNodes.value)
 			.filter(link => appearNote.renote?.url !== link && appearNote.renote?.uri !== link)
 			.map((link, index) => ({
 				link, path: workPath(link), caption: captions.value?.get(link),
 				leadImage: editorial.value && index === 0 && !appearNote.files?.length && !appearNote.fileIds?.length && !appearNote.cw,
 			}))
-			.filter(card => card.path || isEnabledUrlPreview.value)
-			.slice(0, 3);
+			.filter(card => card.path || isEnabledUrlPreview.value);
+		return notePreviewCards(cards, editorial.value);
 	});
 	const ready = reactive(new Set<string>());
 

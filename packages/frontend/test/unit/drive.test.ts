@@ -11,23 +11,26 @@ import MkDrive from '@/components/MkDrive.vue';
 import MkStickyContainer from '@/components/global/MkStickyContainer.vue';
 import { apiWithDialog, confirm, contextMenu, popupMenu } from '@/os.js';
 import { i18n } from '@/i18n.js';
+import { formatUploadLimit, maxUploadBytes } from '@/utility/drive-limits.js';
 import type { MenuSwitch } from '@/types/menu.js';
 
 vi.mock('@/os.js', () => ({ contextMenu: vi.fn(), popupMenu: vi.fn(), confirm: vi.fn(), apiWithDialog: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {}, r: { enableInfiniteScroll: { value: false } } } }));
 vi.mock('@/utility/drive.js', () => ({ selectDriveFolder: vi.fn().mockResolvedValue({ canceled: false, folders: [null] }) }));
+vi.mock('@/instance.js', () => ({ instance: { maxFileSize: 100 * 1024 * 1024 } }));
 
 const deleteFolderRequest = vi.fn();
 const subfolder = folder('subfolder', 'Subfolder');
 const rootFile = { ...file(), id: 'root-file', name: 'Root file', type: 'text/plain' };
 const nestedFile = { ...rootFile, id: 'nested-file', name: 'Nested file', folderId: subfolder.id };
 
-function renderDrive(select: 'file' | 'folder' | null = null, initialFolder: string | null = null): RenderResult {
+function renderDrive(select: 'file' | 'folder' | null = null, initialFolder: string | null = null, storage?: { usage: number; capacity: number }): RenderResult {
 	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
 		const request = new Request(input, init);
 		const { folderId } = await request.json() as { folderId: string | null };
 		const { pathname } = new URL(request.url);
 		switch (pathname) {
+			case '/api/drive': return Response.json(storage);
 			case '/api/drive/folders/delete':
 				deleteFolderRequest(folderId);
 				return new Response(null, { status: 204 });
@@ -38,11 +41,11 @@ function renderDrive(select: 'file' | 'folder' | null = null, initialFolder: str
 		}
 	});
 	return render(MkDrive, {
-		props: { select, initialFolder, multiple: select === 'file' },
+		props: { select, initialFolder, multiple: select === 'file', standalone: storage != null },
 		global: {
 			components: { MkStickyContainer },
 			directives: { anim: {}, appear: {} },
-			stubs: { MkLoading: true, MkTip: true, MkDriveFileThumbnail: true },
+			stubs: { MkLoading: true, MkTip: true, MkDriveFileThumbnail: true, MkA: true },
 		},
 	});
 }
@@ -51,6 +54,22 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
+});
+
+test.each([
+	{ usage: 0, capacity: 0, label: '0B' },
+	{ usage: 256 * 1024 * 1024, capacity: 0, label: '256MB' },
+	{ usage: 256 * 1024 * 1024, capacity: 1024 ** 3, label: '256MB / 1GB' },
+])('Standalone drive shows actual usage and only renders a meter for positive capacity ($label)', async ({ usage, capacity, label }) => {
+	const drive = renderDrive(null, null, { usage, capacity });
+	await drive.findByText(`${i18n.ts._creator.used} ${label}`);
+	expect(drive.queryByRole('progressbar') != null).toBe(capacity > 0);
+});
+
+test.each([10, 100, 150])('The upload hint and check respect both the server and the %s MB per-file limit', policyMb => {
+	const limitMb = Math.min(100, policyMb);
+	expect(maxUploadBytes(policyMb)).toBe(limitMb * 1024 * 1024);
+	expect(formatUploadLimit(policyMb)).toBe(i18n.tsx._uploader.maxFileSizeIsX({ x: `${limitMb}MB` }));
 });
 
 test.each([true, false])('Deleting a folder requires explicit confirmation (canceled: %s)', async canceled => {

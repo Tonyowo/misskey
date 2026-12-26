@@ -173,8 +173,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
-		<XFolder v-if="matchQuery([i18n.ts._role._options.driveCapacity, 'driveCapacityMb'])" v-model:policyMeta="policyMetaModel.driveCapacityMb" :isBaseRole="isBaseRole" :readonly="readonly">
-			<template #label>{{ i18n.ts._role._options.driveCapacity }}</template>
+		<XFolder v-if="matchQuery([i18n.ts.driveCapacityPerRemoteAccount, 'driveCapacityMb'])" v-model:policyMeta="policyMetaModel.driveCapacityMb" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts.driveCapacityPerRemoteAccount }}</template>
 			<template #valueText>{{ valuesModel.driveCapacityMb }}MB</template>
 			<template #default="{ disabled }">
 				<MkInput v-model="valuesModel.driveCapacityMb" type="number" :disabled="disabled">

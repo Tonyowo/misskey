@@ -6,9 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
-		<XEditor v-if="data" v-model="data"/>
+		<MkInfo v-if="role?.isAdministrator">{{ i18n.ts._team.admin }}</MkInfo>
+		<MkA v-else-if="role?.isModerator" class="_link" to="/admin/team">{{ i18n.ts._team.title }}</MkA>
+		<XEditor v-else-if="data" v-model="data"/>
 	</div>
-	<template #footer>
+	<template v-if="data" #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
 				<MkButton primary rounded full :disabled="!data || saving" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
@@ -29,6 +31,7 @@ import { refreshCurrentAccount } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import { rolesCache } from '@/cache.js';
 import { useRouter } from '@/router.js';
 
@@ -51,7 +54,7 @@ if (props.id) {
 		roleId: props.id,
 	});
 
-	data.value = role.value;
+	if (role.value && !role.value.isAdministrator && !role.value.isModerator) data.value = role.value;
 } else {
 	data.value = {
 		name: i18n.ts._communityPanel.role,
@@ -75,7 +78,7 @@ if (props.id) {
 const saving = ref(false);
 
 async function save() {
-	if (!data.value || saving.value) return;
+	if (!data.value || data.value.isAdministrator || data.value.isModerator || saving.value) return;
 	saving.value = true;
 	try {
 		const id = role.value?.id;

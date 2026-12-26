@@ -18,6 +18,12 @@ export const meta = {
 	kind: 'write:admin:roles',
 
 	errors: {
+		accessDenied: {
+			message: 'Only the site owner can administer the site. Staff appointments must be manual.',
+			code: 'ACCESS_DENIED',
+			kind: 'permission',
+			id: '43593a02-5bcb-4787-a8eb-b6f822886869',
+		},
 		noSuchRole: {
 			message: 'No such role.',
 			code: 'NO_SUCH_ROLE',
@@ -49,6 +55,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (role == null) {
 				throw new ApiError(meta.errors.noSuchRole);
 			}
+			if (role.isAdministrator) {
+				throw new ApiError(meta.errors.accessDenied);
+			}
+
 			await this.roleService.delete(role, me);
 		});
 	}

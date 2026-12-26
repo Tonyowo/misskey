@@ -7,10 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_gaps" :class="$style.root">
 	<div v-if="userId && !reportId" :class="$style.line">
 		<strong><i class="ti ti-checklist" aria-hidden="true"></i> {{ t.manage }}</strong>
-		<button class="_button" :aria-label="i18n.ts.reload" :disabled="busy" @click="load()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+		<div :class="$style.tools">
+			<button v-if="ready && !failed && !active" class="_button" :class="$style.newAction" :aria-expanded="composing" :disabled="busy" @click="composing = !composing">
+				<i class="ti" :class="composing ? 'ti-chevron-up' : 'ti-plus'" aria-hidden="true"></i>
+				{{ composing ? i18n.ts.close : i18n.ts.createNew }}
+			</button>
+			<button class="_button" :aria-label="i18n.ts.reload" :disabled="busy" @click="load()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+		</div>
 	</div>
 	<MkInfo v-if="queue">{{ t.reviewHint }}</MkInfo>
-	<div v-if="userId && !reportId && !failed && ready && !active" class="_gaps_s">
+	<div v-if="userId && !reportId && composing && !failed && ready && !active" class="_gaps_s">
 		<div class="_buttons">
 			<button v-for="k in kinds" :key="k" class="_button" :class="$style.choice" :aria-pressed="kind === k" :disabled="busy" @click="kind = k">{{ t[k] }}</button>
 		</div>
@@ -26,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkLoading v-if="!ready && !failed"/>
 	<MkButton v-if="failed" rounded :disabled="busy" @click="load()">{{ i18n.ts.retry }}</MkButton>
 	<MkResult v-else-if="queue && ready && !records.length" type="empty" :text="t.clear"/>
-	<small v-else-if="ready && !records.length && (!userId || reportId)">{{ t.empty }}</small>
+	<small v-else-if="ready && !records.length && !composing">{{ t.empty }}</small>
 	<article v-for="item in records" :key="item.id" class="_gaps_s _panel">
 		<div :class="$style.line">
 			<strong>{{ label(item.kind) }}</strong>
@@ -98,6 +104,7 @@ const more = ref(false);
 const selected = ref<string | null>(null);
 const action = ref<Action>('appeal');
 const reason = ref('');
+const composing = ref(false);
 const response = ref('');
 const now = ref(Date.now());
 const active = computed(() => records.value.some(r => r.active && r.expiresAt && Date.parse(r.expiresAt) > now.value));
@@ -175,6 +182,7 @@ function issue() {
 	return save([props.account, label(params.action), period].filter(Boolean).join(' · '), text, async () => {
 		await misskeyApi('admin/discipline', { ...params, requestId });
 		reason.value = '';
+		composing.value = false;
 		request = undefined;
 	});
 }
@@ -235,7 +243,19 @@ onUnmounted(() => window.clearTimeout(timer));
 	gap: 8px;
 	flex-wrap: wrap;
 	i, span { color: var(--MI_THEME-accent); }
-	button { width: 36px; height: 36px; }
+}
+
+.tools {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	button { min-width: 40px; min-height: 40px; }
+	.newAction {
+		padding-inline: 12px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		border-radius: 99px;
+	}
 }
 
 .choice {

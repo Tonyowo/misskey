@@ -7,8 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkModalWindow
 	ref="dialog"
 	:width="400"
-	@close="dialog?.close()"
-	@esc="dialog?.close()"
+	@close="!saving && dialog?.close()"
+	@esc="!saving && dialog?.close()"
 	@closed="emit('closed')"
 >
 	<template v-if="announcement" #header>{{ announcement.title }}</template>
@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div>
 		<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-			<div class="_gaps_m">
+			<div class="_gaps_m" :inert="saving">
 				<MkUserCardMini :user="user" :withChart="false"/>
 				<MkInput v-model="title">
 					<template #label>{{ i18n.ts.title }}</template>
@@ -53,12 +53,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ i18n.ts._announcement.needConfirmationToRead }}
 					<template #caption>{{ i18n.ts._announcement.needConfirmationToReadDescription }}</template>
 				</MkSwitch>
-				<MkButton v-if="announcement" danger @click="del()"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+				<div v-if="announcement" class="_buttons">
+					<MkButton v-if="announcement.isActive || !announcement.reads" rounded @click="toggleArchive">
+						<i :class="announcement.isActive ? 'ti ti-archive' : 'ti ti-restore'"></i> {{ announcement.isActive ? i18n.ts.archive : i18n.ts.unarchive }}
+					</MkButton>
+					<MkButton rounded danger @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+				</div>
 			</div>
 		</div>
 	</div>
 	<template #footer>
-		<MkButton primary rounded full @click="done">{{ props.announcement ? i18n.ts.update : i18n.ts.create }}</MkButton>
+		<MkButton primary rounded full :disabled="saving || !title.trim() || !text.trim()" @click="done">{{ props.announcement ? i18n.ts.update : i18n.ts.create }}</MkButton>
 	</template>
 </MkModalWindow>
 </template>
@@ -72,7 +77,7 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { iAmAdmin, iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -80,7 +85,6 @@ import MkRadios from '@/components/MkRadios.vue';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
 
 type AdminAnnouncementType = Misskey.entities.AdminAnnouncementsListResponse[number];
-type AdminAnnouncementUpdate = Misskey.entities.AdminAnnouncementsCreateRequest & { id: string; };
 
 const props = defineProps<{
 	user: Misskey.entities.User,
@@ -88,11 +92,12 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-	(ev: 'done', v: { deleted?: boolean; updated?: AdminAnnouncementUpdate; created?: Misskey.entities.AdminAnnouncementsCreateResponse; }): void,
+	(ev: 'done'): void,
 	(ev: 'closed'): void
 }>();
 
 const dialog = useTemplateRef('dialog');
+const saving = ref(false);
 const title = ref(props.announcement ? props.announcement.title : '');
 const text = ref(props.announcement ? props.announcement.text : '');
 const icon = ref(props.announcement ? props.announcement.icon : 'info');
@@ -108,11 +113,28 @@ const createAnnouncementErrors: ApiWithDialogCustomErrors = {
 	},
 };
 
+async function submit(action: () => Promise<unknown>) {
+	if (saving.value || !iAmModerator || !props.user.id || props.user.host != null || props.user.username.includes('.') ||
+		(!iAmAdmin && props.user.isStaff) || (props.announcement && props.announcement.userId !== props.user.id)) return;
+	saving.value = true;
+	try {
+		await action();
+		emit('done');
+		dialog.value?.close();
+	} catch {
+		// apiWithDialog displays the error. Keep the current edits for a retry.
+	} finally {
+		saving.value = false;
+	}
+}
+
 async function done() {
-	const autoArchiveAtMs = props.announcement?.autoArchiveAt != null && autoArchiveAt.value === initialAutoArchiveAt
-		? new Date(props.announcement.autoArchiveAt).getTime()
+	if (!title.value.trim() || !text.value.trim()) return;
+	const existing = props.announcement;
+	const autoArchiveAtMs = existing?.autoArchiveAt != null && autoArchiveAt.value === initialAutoArchiveAt
+		? new Date(existing.autoArchiveAt).getTime()
 		: autoArchiveAt.value === '' ? null : new Date(autoArchiveAt.value).getTime();
-	if (!props.announcement && autoArchiveAtMs != null && (Number.isNaN(autoArchiveAtMs) || autoArchiveAtMs <= Date.now())) {
+	if (autoArchiveAtMs != null && (Number.isNaN(autoArchiveAtMs) || ((!existing || autoArchiveAt.value !== initialAutoArchiveAt) && autoArchiveAtMs <= Date.now()))) {
 		await os.alert({
 			type: 'error',
 			title: i18n.ts._announcement.autoArchiveAt,
@@ -125,56 +147,51 @@ async function done() {
 		title: title.value,
 		text: text.value,
 		icon: icon.value,
-		imageUrl: null,
 		display: display.value,
 		needConfirmationToRead: needConfirmationToRead.value,
-		userId: props.user.id,
 		autoArchiveAt: autoArchiveAtMs,
-	} satisfies Misskey.entities.AdminAnnouncementsCreateRequest;
+	};
 
-	if (props.announcement) {
-		await os.apiWithDialog('admin/announcements/update', {
-			...params,
-			id: props.announcement.id,
-		});
-
-		emit('done', {
-			updated: {
-				...params,
-				id: props.announcement.id,
-			},
-		});
-
-		dialog.value?.close();
+	if (existing) {
+		// Preserve read state and never reactivate archived items by editing their expiry.
+		await submit(() => os.apiWithDialog('admin/announcements/update', {
+			...params, id: existing.id, ...(existing.isActive ? {} : { isActive: false }),
+		}));
 	} else {
-		const created = await os.apiWithDialog('admin/announcements/create', params, undefined, createAnnouncementErrors);
-
-		emit('done', {
-			created,
-		});
-
-		dialog.value?.close();
+		await submit(() => os.apiWithDialog('admin/announcements/create', {
+			...params, imageUrl: null, userId: props.user.id,
+		}, undefined, createAnnouncementErrors));
 	}
 }
 
+async function toggleArchive() {
+	const item = props.announcement;
+	if (!item || (!item.isActive && item.reads > 0)) return;
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: item.isActive ? i18n.ts.archive : i18n.ts.unarchive,
+		text: '@' + props.user.username + ' · ' + item.title,
+		plainText: true,
+	});
+	if (canceled) return;
+	await submit(() => os.apiWithDialog('admin/announcements/update', {
+		id: item.id,
+		isActive: !item.isActive,
+		autoArchiveAt: !item.isActive && item.autoArchiveAt && Date.parse(item.autoArchiveAt) <= Date.now() ? null : undefined,
+	}));
+}
+
 async function del() {
+	const item = props.announcement;
+	if (!item) return;
 	const { canceled } = await os.confirm({
 		type: 'warning',
 		danger: true,
 		okText: i18n.ts.delete,
-		text: i18n.tsx.removeAreYouSure({ x: title.value }),
+		text: i18n.tsx.removeAreYouSure({ x: '@' + props.user.username + ' · ' + item.title }),
+		plainText: true,
 	});
 	if (canceled) return;
-
-	if (props.announcement) {
-		await misskeyApi('admin/announcements/delete', {
-			id: props.announcement.id,
-		});
-	}
-
-	emit('done', {
-		deleted: true,
-	});
-	dialog.value?.close();
+	await submit(() => os.apiWithDialog('admin/announcements/delete', { id: item.id }));
 }
 </script>

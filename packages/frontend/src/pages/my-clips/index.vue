@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader :class="layout.bar" :title="i18n.ts._community.collections" fallback="/my/favorites">
+		<MkProfileHeader :class="layout.bar" :title="i18n.ts._communityProfile.saved" fallback="/my">
 			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>

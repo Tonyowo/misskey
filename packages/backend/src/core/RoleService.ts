@@ -126,6 +126,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private notificationService: NotificationService;
 
+	private static isStaffRole(role: MiRole): boolean {
+		return role.target === 'manual' && role.isModerator && !role.isAdministrator;
+	}
+
 	public static AlreadyAssignedError = class extends Error {};
 	public static NotAssignedError = class extends Error {};
 
@@ -455,13 +459,13 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async isModerator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isModerator || r.isAdministrator);
+		return await this.isAdministrator(user) || (await this.getUserRoles(user.id)).some(RoleService.isStaffRole);
 	}
 
 	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
-		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isAdministrator);
+		// Only the site owner has administrative access. Legacy roles may still carry unrelated policies.
+		return this.meta.rootUserId != null && this.meta.rootUserId === user?.id;
 	}
 
 	@bindThis
@@ -476,7 +480,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	 * モデレーター権限のロールが割り当てられているユーザID一覧を取得する.
 	 *
 	 * @param opts.includeAdmins 管理者権限も含めるか(デフォルト: true)
-	 * @param opts.includeRoot rootユーザも含めるか(デフォルト: false)
+	 * @param opts.includeRoot rootユーザも含めるか(省略時は includeAdmins に従う)
 	 * @param opts.excludeExpire 期限切れのロールを除外するか(デフォルト: false)
 	 */
 	@bindThis
@@ -485,14 +489,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		includeRoot?: boolean,
 		excludeExpire?: boolean,
 	}): Promise<MiUser['id'][]> {
-		const includeAdmins = opts?.includeAdmins ?? true;
-		const includeRoot = opts?.includeRoot ?? false;
+		const includeRoot = opts?.includeRoot ?? opts?.includeAdmins ?? true;
 		const excludeExpire = opts?.excludeExpire ?? false;
 
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const moderatorRoles = includeAdmins
-			? roles.filter(r => r.isModerator || r.isAdministrator)
-			: roles.filter(r => r.isModerator);
+		const moderatorRoles = roles.filter(RoleService.isStaffRole);
 
 		const assigns = moderatorRoles.length > 0
 			? await this.roleAssignmentsRepository.findBy({ roleId: In(moderatorRoles.map(r => r.id)) })
@@ -510,8 +511,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 				.map(a => a.userId),
 		);
 
-		if (includeRoot && this.meta.rootUserId) {
-			resultSet.add(this.meta.rootUserId);
+		if (this.meta.rootUserId) {
+			if (includeRoot) resultSet.add(this.meta.rootUserId);
+			else resultSet.delete(this.meta.rootUserId);
 		}
 
 		return [...resultSet].sort((x, y) => x.localeCompare(y));
@@ -533,14 +535,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	public async getAdministratorIds(): Promise<MiUser['id'][]> {
-		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const administratorRoles = roles.filter(r => r.isAdministrator);
-		const assigns = administratorRoles.length > 0 ? await this.roleAssignmentsRepository.findBy({
-			roleId: In(administratorRoles.map(r => r.id)),
-		}) : [];
-		// TODO: isRootなアカウントも含める
-		// Setを経由して重複を除去（ユーザIDは重複する可能性があるので）
-		return [...new Set(assigns.map(a => a.userId))].sort((x, y) => x.localeCompare(y));
+		return this.meta.rootUserId == null ? [] : [this.meta.rootUserId];
 	}
 
 	@bindThis
@@ -557,6 +552,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const now = Date.now();
 
 		const role = await this.rolesRepository.findOneByOrFail({ id: roleId });
+
+		if (role.isAdministrator || (role.isModerator && !RoleService.isStaffRole(role))) {
+			throw new Error('Cannot assign administrator or automatic staff roles.');
+		}
 
 		const existing = await this.roleAssignmentsRepository.findOneBy({
 			roleId: roleId,

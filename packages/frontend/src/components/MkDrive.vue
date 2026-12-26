@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkStickyContainer :class="{ [$style.standalone]: standalone, [$style.picker]: select != null }" :style="{ background: standalone ? undefined : 'var(--MI_THEME-bg)' }">
 	<template #header>
 		<nav :class="$style.nav">
-			<span v-if="standalone && !initialFolder && usage" :class="$style.usage">{{ i18n.ts._creator.used }} {{ bytes(usage.usage, 1) }} / {{ bytes(usage.capacity, 1) }}</span>
+			<span v-if="standalone && !initialFolder && usage" :class="$style.usage">{{ formatDriveUsage(usage.usage, usage.capacity) }}</span>
 			<div v-else :class="$style.navPath" @contextmenu.prevent.stop="() => {}">
 				<XNavFolder
 					:class="[$style.navPathItem, { [$style.navCurrent]: folder == null }]"
@@ -188,7 +188,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { nextTick, onActivated, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, computed, TransitionGroup, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
-import bytes from '@/filters/bytes.js';
+import { formatDriveUsage } from '@/utility/drive-limits.js';
 import { useRouter } from '@/router.js';
 import MkButton from './MkButton.vue';
 import type { MenuItem } from '@/types/menu.js';

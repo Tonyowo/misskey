@@ -494,24 +494,21 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		if ((ep.meta.requireModerator || ep.meta.requireAdmin) && (this.meta.rootUserId !== user!.id)) {
-			const myRoles = await this.roleService.getUserRoles(user!.id);
-			if (ep.meta.requireModerator && !myRoles.some(r => r.isModerator || r.isAdministrator)) {
-				throw new ApiError({
-					message: 'You are not assigned to a moderator role.',
-					code: 'ROLE_PERMISSION_DENIED',
-					kind: 'permission',
-					id: 'd33d5333-db36-423d-a8f9-1a2b9549da41',
-				});
-			}
-			if (ep.meta.requireAdmin && !myRoles.some(r => r.isAdministrator)) {
-				throw new ApiError({
-					message: 'You are not assigned to an administrator role.',
-					code: 'ROLE_PERMISSION_DENIED',
-					kind: 'permission',
-					id: 'c3d38592-54c0-429d-be96-5636b0431a61',
-				});
-			}
+		if (ep.meta.requireModerator && !await this.roleService.isModerator(user ?? null)) {
+			throw new ApiError({
+				message: 'You are not assigned to a moderator role.',
+				code: 'ROLE_PERMISSION_DENIED',
+				kind: 'permission',
+				id: 'd33d5333-db36-423d-a8f9-1a2b9549da41',
+			});
+		}
+		if (ep.meta.requireAdmin && !await this.roleService.isAdministrator(user ?? null)) {
+			throw new ApiError({
+				message: 'You are not assigned to an administrator role.',
+				code: 'ROLE_PERMISSION_DENIED',
+				kind: 'permission',
+				id: 'c3d38592-54c0-429d-be96-5636b0431a61',
+			});
 		}
 
 		// 未ログイン時は既定ポリシーで判定

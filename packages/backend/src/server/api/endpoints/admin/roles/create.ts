@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { ApiError } from '@/server/api/error.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -14,6 +15,15 @@ export const meta = {
 	requireCredential: true,
 	requireAdmin: true,
 	kind: 'write:admin:roles',
+
+	errors: {
+		accessDenied: {
+			message: 'Only the site owner can administer the site. Staff appointments must be manual.',
+			code: 'ACCESS_DENIED',
+			kind: 'permission',
+			id: 'ca11ae22-cf87-4140-95a0-9adc45a085e4',
+		},
+	},
 
 	res: {
 		type: 'object',
@@ -67,6 +77,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (ps.isAdministrator || (ps.isModerator && ps.target !== 'manual')) {
+				throw new ApiError(meta.errors.accessDenied);
+			}
+
 			const created = await this.roleService.create(ps, me);
 
 			return await this.roleEntityService.pack(created, me);

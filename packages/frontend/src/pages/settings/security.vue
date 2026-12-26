@@ -88,6 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, markRaw, onDeactivated, ref, watch } from 'vue';
+import { useLibraryFilters } from '../library/filters.js';
 import X2fa from './2fa.vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
@@ -108,10 +109,10 @@ import { Paginator } from '@/utility/paginator.js';
 
 const safety = i18n.ts._communityProtection;
 const showIp = ref(false);
-const filters = ref(false);
 const paginator = markRaw(new Paginator('i/signin-history', {
 	limit: 5,
 }));
+const filters = useLibraryFilters(paginator);
 
 const $i = ensureSignin();
 const checkSession = settingsSession($i);

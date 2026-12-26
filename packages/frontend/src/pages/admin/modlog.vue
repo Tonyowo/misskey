@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
-			<MkPaginationControl :paginator="paginator" canFilter>
+			<MkPaginationControl :paginator="paginator" canFilter @clearFilter="clearFilter">
 				<MkSelect v-model="type" :items="typeDef" style="margin: 0; flex: 1;">
 					<template #label>{{ i18n.ts.type }}</template>
 				</MkSelect>
@@ -71,6 +71,11 @@ const {
 	initialValue: null,
 });
 const moderatorId = ref('');
+
+function clearFilter() {
+	type.value = null;
+	moderatorId.value = '';
+}
 
 const paginator = markRaw(new Paginator('admin/show-moderation-logs', {
 	limit: 20,

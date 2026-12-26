@@ -16,7 +16,6 @@ import {
 	api,
 	captureWebhook,
 	randomString,
-	role,
 	signup,
 	startJobQueue,
 	UserToken,
@@ -93,7 +92,7 @@ describe('[シナリオ] ユーザ通報', () => {
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
 
-		await role(admin, { isAdministrator: true });
+		expect((await api('i', {}, admin)).body.isAdmin).toBe(true);
 	}, 1000 * 60 * 2);
 
 	afterAll(async () => {

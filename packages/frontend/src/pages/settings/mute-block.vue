@@ -101,8 +101,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<template v-else-if="list">
 				<p>{{ section === 'blocked' ? labels.blockEffect : section === 'renotes' ? labels.renoteHint : labels.muteHint }}</p>
-				<MkPaginationControl v-show="filters" :paginator="list"/>
-				<MkPagination :key="section" :paginator="list">
+				<MkPagination :key="section" :paginator="list" :withControl="filters">
 					<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
 					<template #default="{ items }">
 						<div>
@@ -132,6 +131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onActivated, onDeactivated, ref } from 'vue';
 import { acct } from '@@/js/user.js';
 import { invalidateRelationships } from '../user/relationship-cache.js';
+import { useLibraryFilters } from '../library/filters.js';
 import type { entities } from 'misskey-js';
 import feed from '../community-feed.module.scss';
 import XRelationRow from '../user/relation-row.vue';
@@ -139,7 +139,6 @@ import XEmojiMute from './mute-block.emoji-mute.vue';
 import XInstanceMute from './mute-block.instance-mute.vue';
 import XWordMute from './mute-block.word-mute.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { Paginator } from '@/utility/paginator.js';
 import { i18n } from '@/i18n.js';
@@ -173,7 +172,6 @@ const entries = [
 ];
 const selected = computed(() => entries.find(item => item.id === props.section));
 const title = computed(() => selected.value?.title ?? labels.title);
-const filters = ref(false);
 const pending = ref(new Set<string>());
 const list = computed(() => {
 	switch (props.section) {
@@ -183,6 +181,7 @@ const list = computed(() => {
 		default: return null;
 	}
 });
+const filters = useLibraryFilters(list);
 const action = computed(() => props.section === 'blocked' ? labels.unblock : props.section === 'renotes' ? labels.unrenote : labels.unmute);
 
 function back() {
@@ -193,10 +192,10 @@ function back() {
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([
-		list.value ? { type: 'switch', text: i18n.ts.filter, ref: filters } : null,
-		list.value ? { text: i18n.ts.reload, action: () => list.value?.reload() } : null,
-		{ type: 'link', text: i18n.ts.privacy, to: '/settings/privacy' },
-		{ type: 'link', text: i18n.ts._communityGrowth.reports, to: '/my/reports' },
+		list.value ? { type: 'switch', icon: 'ti ti-filter', text: i18n.ts.filter, ref: filters } : null,
+		list.value && !filters.value ? { icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => list.value?.reload() } : null,
+		{ type: 'link', icon: 'ti ti-lock', text: i18n.ts.privacy, to: '/settings/privacy' },
+		selected.value ? { type: 'link', icon: 'ti ti-shield-check', text: i18n.ts._communityGrowth.reports, to: '/my/reports' } : null,
 	], ev.currentTarget as HTMLElement);
 }
 

@@ -1613,7 +1613,7 @@ export interface Locale extends ILocale {
      */
     "driveCapacityPerLocalAccount": string;
     /**
-     * リモートユーザーひとりあたりのドライブ容量
+     * リモートアカウントごとのメディアキャッシュ上限
      */
     "driveCapacityPerRemoteAccount": string;
     /**
@@ -13607,7 +13607,7 @@ export interface Locale extends ILocale {
          */
         "doneConfirm": string;
         /**
-         * アップロード可能な最大ファイルサイズは{x}です。
+         * 1ファイルあたり最大{x}
          */
         "maxFileSizeIsX": ParameterizedString<"x">;
         /**
@@ -17085,6 +17085,14 @@ export interface Locale extends ILocale {
     };
     "_accountVerification": {
         /**
+         * 未認証
+         */
+        "unverified": string;
+        /**
+         * 字幕の公開権限が取り消され、公開済みの字幕も非表示になります。
+         */
+        "subtitleWarning": string;
+        /**
          * アカウント認証
          */
         "title": string;
@@ -17349,7 +17357,7 @@ export interface Locale extends ILocale {
          */
         "noteAccess": string;
         /**
-         * 管理者はアカウントの復旧や権限の管理も行えます。
+         * 管理者はアカウントの復旧、認証、管理チームの任命も行えます。
          */
         "adminAccess": string;
         /**
@@ -17368,6 +17376,10 @@ export interface Locale extends ILocale {
          * 一般ユーザー
          */
         "member": string;
+        /**
+         * 管理権限なし
+         */
+        "noManagement": string;
         /**
          * モデレーター
          */
@@ -17807,7 +17819,7 @@ export interface Locale extends ILocale {
          */
         "limitPreset": string;
         /**
-         * 1ファイル100 MiB（サーバーの上限まで）、下書き30件（うち予約投稿5件）、クリップ30個、各1000件。ドライブ容量は変更しません。保存後に適用されます。
+         * 1ファイル100 MB（サーバーの上限まで）、下書き30件（うち予約投稿5件）、クリップ30個、各1000件。保存後に適用されます。
          */
         "limitPresetHint": string;
         /**
@@ -21721,11 +21733,19 @@ export interface Locale extends ILocale {
     };
     "_team": {
         /**
+         * 任命できるのはモデレーターのみです。アカウント認証で管理権限が付与されることはありません。
+         */
+        "help": string;
+        /**
+         * 条件による権限付与
+         */
+        "conditional": string;
+        /**
          * 管理チーム
          */
         "title": string;
         /**
-         * メンバーを追加
+         * モデレーターを任命
          */
         "add": string;
         /**
@@ -21737,7 +21757,7 @@ export interface Locale extends ILocale {
          */
         "staff": string;
         /**
-         * サーバー設定とチームの管理を含むすべての権限
+         * サーバー所有者のみが管理者です。管理者は追加できません。
          */
         "admin": string;
         /**
@@ -21749,7 +21769,7 @@ export interface Locale extends ILocale {
          */
         "select": string;
         /**
-         * このロールのみ解除します。他のロールは残ります。
+         * この任命のみ解除します。他の権限は変わりません。
          */
         "revoked": string;
         /**

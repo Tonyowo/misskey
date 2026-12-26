@@ -15,12 +15,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-search" aria-hidden="true"></i>
 				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
 			</label>
-			<slot v-if="!searchMode" name="tools" :empty="emptyInbox"/>
+			<slot v-if="!searchMode" name="tools"/>
 			<button v-else class="_textButton" @click="clearSearch">{{ i18n.ts.cancel }}</button>
 		</div>
 	</section>
 
-	<div v-if="!searchMode && !emptyInbox" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
+	<div v-if="!searchMode && (currentFilter !== 'all' || (conversationCount ?? 0) > 0)" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 		<button
 			v-for="item in filterItems"
 			:key="item.value"
@@ -40,11 +40,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		inbox
 		:query="searchQuery"
 		:filter="searchMode ? 'all' : currentFilter"
-		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : $i.policies.chatAvailability === 'available' ? i18n.ts._community.startChat : undefined"
+		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : $i.policies.chatAvailability === 'available' ? i18n.ts._community.explorePeople : undefined"
 		@matches="hasConversations = $event"
 		@emptyAction="onEmptyAction"
 		@stats="onHistoryStats"
-		@loadFailed="conversationCount = undefined"
 	/>
 
 	<MkFoldableSection v-if="searchMode && (!hasConversations || searching || searchFailed || searchResults.length > 0 || groupSearchResults.length > 0)" persistKey="chat-home-search-results">
@@ -99,6 +98,7 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
+import { useRouter } from '@/router.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkChatHistories from '@/components/MkChatHistories.vue';
@@ -107,6 +107,7 @@ import MkResult from '@/components/global/MkResult.vue';
 import { useGlobalEvent } from '@/events.js';
 
 const $i = ensureSignin();
+const router = useRouter();
 
 const props = withDefaults(defineProps<{
 	filter?: ChatConversationFilter;
@@ -118,8 +119,6 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'unread', count: number): void;
-	(ev: 'start'): void;
-	(ev: 'empty', value: boolean): void;
 	(ev: 'update:filter', value: ChatConversationFilter): void;
 	(ev: 'update:query', value: string): void;
 }>();
@@ -255,12 +254,10 @@ function triggerImmediateSearch() {
 }
 
 const conversationCount = ref<number>();
-const emptyInbox = computed(() => conversationCount.value === 0 && currentFilter.value === 'all' && !searchMode.value);
-watch(emptyInbox, value => emit('empty', value));
 
 function onEmptyAction() {
 	if (currentFilter.value !== 'all') currentFilter.value = 'all';
-	else emit('start');
+	else if ($i.policies.chatAvailability === 'available') router.push('/explore', { hash: 'users' });
 }
 
 function onHistoryStats(stats: ChatHistoryStats) {

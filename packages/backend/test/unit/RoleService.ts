@@ -521,7 +521,7 @@ describe('RoleService', () => {
 				includeRoot: false,
 				excludeExpire: false,
 			});
-			expect(result).toEqual([adminUser1.id, adminUser2.id, modeUser1.id, modeUser2.id]);
+			expect(result).toEqual([modeUser1.id, modeUser2.id]);
 		});
 
 		test('includeAdmins = true, includeRoot = false, excludeExpire = true', async () => {
@@ -547,7 +547,7 @@ describe('RoleService', () => {
 				includeRoot: false,
 				excludeExpire: true,
 			});
-			expect(result).toEqual([adminUser1.id, modeUser1.id]);
+			expect(result).toEqual([modeUser1.id]);
 		});
 
 		test('includeAdmins = false, includeRoot = true, excludeExpire = false', async () => {
@@ -597,9 +597,9 @@ describe('RoleService', () => {
 			const result = await roleService.getModeratorIds({
 				includeAdmins: false,
 				includeRoot: true,
-				excludeExpire: false,
+				excludeExpire: true,
 			});
-			expect(result).toEqual([modeUser1.id, modeUser2.id, rootUser.id]);
+			expect(result).toEqual([modeUser1.id, rootUser.id]);
 		});
 
 		test('includeAdmins = true, includeRoot = true, excludeExpire = false', async () => {
@@ -625,7 +625,7 @@ describe('RoleService', () => {
 				includeRoot: true,
 				excludeExpire: false,
 			});
-			expect(result).toEqual([adminUser1.id, adminUser2.id, modeUser1.id, modeUser2.id, rootUser.id]);
+			expect(result).toEqual([modeUser1.id, modeUser2.id, rootUser.id]);
 		});
 
 		test('includeAdmins = true, includeRoot = true, excludeExpire = true', async () => {
@@ -651,72 +651,60 @@ describe('RoleService', () => {
 				includeRoot: true,
 				excludeExpire: true,
 			});
-			expect(result).toEqual([adminUser1.id, modeUser1.id, rootUser.id]);
+			expect(result).toEqual([modeUser1.id, rootUser.id]);
 		});
 	});
 
-	describe('getAdministratorIds', () => {
-		test('should return only user IDs with administrator roles', async () => {
-			const adminUser1 = await createUser();
-			const adminUser2 = await createUser();
-			const normalUser = await createUser();
-			const moderatorUser = await createUser();
+	describe('site ownership', () => {
+		test('only the owner is an administrator, even with duplicate legacy assignments', async () => {
+			const root = await createRoot();
+			const other = await createUser();
+			const admin = await createRole({ isAdministrator: true });
+			const both = await createRole({ isAdministrator: true, isModerator: true });
+			await assignRole({ userId: root.id, roleId: admin.id });
+			await assignRole({ userId: other.id, roleId: admin.id });
+			await assignRole({ userId: other.id, roleId: both.id });
 
-			const adminRole = await createRole({ name: 'admin', isAdministrator: true, isModerator: false });
-			const moderatorRole = await createRole({ name: 'moderator', isModerator: true, isAdministrator: false });
-			const normalRole = await createRole({ name: 'normal', isAdministrator: false, isModerator: false });
-
-			await roleService.assign(adminUser1.id, adminRole.id);
-			await roleService.assign(adminUser2.id, adminRole.id);
-			await roleService.assign(moderatorUser.id, moderatorRole.id);
-			await roleService.assign(normalUser.id, normalRole.id);
-
-			const adminIds = await roleService.getAdministratorIds();
-
-			// sort for deterministic order
-			adminIds.sort();
-			const expectedIds = [adminUser1.id, adminUser2.id].sort();
-
-			expect(adminIds).toEqual(expectedIds);
+			expect(await roleService.getAdministratorIds()).toEqual([root.id]);
+			expect(await roleService.isAdministrator(other)).toBe(false);
+			expect(await roleService.isModerator(other)).toBe(false);
+			expect(await roleService.getModeratorIds({ includeAdmins: true, excludeExpire: true })).toEqual([root.id]);
+			expect(await roleService.getModeratorIds({ includeAdmins: false })).toEqual([]);
+			await expect(roleService.assign(root.id, both.id)).rejects.toThrow('Cannot assign');
 		});
 
-		test('should return an empty array if no users have administrator roles', async () => {
-			const normalUser = await createUser();
-			const normalRole = await createRole({ name: 'normal', isAdministrator: false });
-			await roleService.assign(normalUser.id, normalRole.id);
-
-			const adminIds = await roleService.getAdministratorIds();
-
-			expect(adminIds).toHaveLength(0);
+		test('without a configured owner there is no fallback to a role or username', async () => {
+			meta.rootUserId = null;
+			const user = await createUser({ username: 'admin' });
+			const role = await createRole({ isAdministrator: true });
+			await assignRole({ userId: user.id, roleId: role.id });
+			expect(await roleService.getAdministratorIds()).toEqual([]);
+			expect(await roleService.isAdministrator(user)).toBe(false);
+			expect(await roleService.isAdministrator(null)).toBe(false);
+			expect(await roleService.isModerator(null)).toBe(false);
 		});
 
-		test('should return an empty array if there are no administrator roles defined', async () => {
-			await createUser(); // create user to ensure not empty db
-			const adminIds = await roleService.getAdministratorIds();
-			expect(adminIds).toHaveLength(0);
+		test('owner without a role still receives staff alerts alongside active manual staff', async () => {
+			const owner = await createRoot();
+			const staff = await createUser();
+			const moderator = await createRole({ isModerator: true });
+			await assignRole({ userId: staff.id, roleId: moderator.id });
+
+			expect(await roleService.getAdministratorIds()).toEqual([owner.id]);
+			expect(await roleService.isAdministrator(owner)).toBe(true);
+			expect(await roleService.isModerator(owner)).toBe(true);
+			expect(await roleService.isAdministrator(staff)).toBe(false);
+			expect(await roleService.isModerator(staff)).toBe(true);
+			expect(await roleService.getModeratorIds({ includeAdmins: true, excludeExpire: true })).toEqual([owner.id, staff.id].sort());
+			expect(await roleService.getModeratorIds({ includeAdmins: false })).toEqual([staff.id]);
 		});
 
-		test('should not include duplicate user IDs if a user has multiple administrator roles', async () => {
-			const adminUser = await createUser();
-			const adminRole1 = await createRole({ name: 'admin1', isAdministrator: true });
-			const adminRole2 = await createRole({ name: 'admin2', isAdministrator: true });
-
-			await roleService.assign(adminUser.id, adminRole1.id);
-			await roleService.assign(adminUser.id, adminRole2.id);
-
-			const adminIds = await roleService.getAdministratorIds();
-
-			expect(adminIds).toEqual([adminUser.id]);
-		});
-
-		// TODO: rootユーザーは現在実装に含まれていないため、テストもそれに倣う
-		test('should not include the root user', async () => {
-			const rootUser = await createUser();
-			meta.rootUserId = rootUser.id;
-
-			const adminIds = await roleService.getAdministratorIds();
-
-			expect(adminIds).not.toContain(rootUser.id);
+		test('matching an automatic role cannot grant staff privileges', async () => {
+			const user = await createUser({ isBot: true });
+			const automatic = await createConditionalRole({ id: aidx(), type: 'isBot' }, { isModerator: true });
+			expect((await roleService.getUserRoles(user.id)).map(r => r.id)).toContain(automatic.id);
+			expect(await roleService.isModerator(user)).toBe(false);
+			await expect(roleService.assign(user.id, automatic.id)).rejects.toThrow('Cannot assign');
 		});
 	});
 

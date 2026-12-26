@@ -266,7 +266,7 @@ describe('community moderation', () => {
 
 	test('delegation permits ordinary assignments but not changing staff or granting privileges', async () => {
 		const delegated = await role(root, { canEditMembersByModerator: true });
-		const privileged = await role(root, { isAdministrator: true, canEditMembersByModerator: true });
+		const privileged = await role(root, { isModerator: true, canEditMembersByModerator: true });
 		for (const userId of [reviewer.id, root.id]) {
 			const params = { roleId: delegated.id, userId };
 			expect((await api('admin/roles/assign', params, reviewer)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
@@ -350,5 +350,4 @@ describe('community moderation', () => {
 			.map(n => 'decision' in n ? n.decision : null).sort()).toEqual(['accept', 'reject']);
 		expect(await actions(reportId)).toHaveLength(4);
 	});
-
 });

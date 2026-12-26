@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<ChatHome v-if="split" side :class="$style.list"/>
 	<div :class="$style.pane">
 		<header :class="$style.bar">
-			<button v-if="!split || tab !== 'chat'" type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+			<button type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<template v-if="tab === 'chat'">
 				<MkA v-if="user" :class="$style.identity" :to="userProfilePath" :title="userChatScopeLabel ?? i18n.ts._messageCenter.viewProfile">
 					<MkAvatar :class="$style.portrait" :user="user" :preview="false"/>
@@ -1373,8 +1373,8 @@ definePage(computed(() => {
 
 .bar, .bulletin {
 	flex: none;
-	padding-inline: 24px 14px;
-	min-height: 68px;
+	padding-inline: 14px;
+	min-height: var(--community-header-height, 54px);
 	background: var(--MI_THEME-panel);
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	box-sizing: border-box;
@@ -1430,7 +1430,7 @@ definePage(computed(() => {
 .messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 
 @container (max-width: 580px) {
-	.bar { min-height: 56px; padding-inline: 4px; }
+	.bar { padding-inline: 4px; }
 	.bulletin { padding-inline: 16px; }
 	.stream { padding: 16px 14px; }
 	.messages { gap: 6px; }

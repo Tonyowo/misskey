@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div :class="[frame.body, ui.body]">
 		<div :class="ui.hero">
-			<img v-if="announcement.imageUrl && !prefer.s.dataSaver.media" :class="ui.cover" :src="announcement.imageUrl" alt="" referrerpolicy="no-referrer"/>
+			<XDiscoveryCover :class="ui.cover" :src="announcement.imageUrl"/>
 			<div :class="ui.info">
 				<small>
 					<i v-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warnText, var(--MI_THEME-warn));"></i>
@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<h1 class="_selectable"><Mfm :text="announcement.title" plain/></h1>
 			</header>
-			<img v-if="announcement.imageUrl && !prefer.s.dataSaver.media" :src="announcement.imageUrl" alt="" referrerpolicy="no-referrer"/>
+			<XDiscoveryCover :src="announcement.imageUrl"/>
 			<div class="_selectable" :class="$style.copy"><Mfm :text="announcement.text"/></div>
 			<small v-if="announcement.updatedAt">{{ i18n.ts.updatedAt }} · <MkTime :time="announcement.updatedAt" mode="absolute"/></small>
 			<footer>
@@ -90,6 +90,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { ref, computed, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XAlbum from './event-album.vue';
@@ -114,7 +115,6 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
 import { useGlobalEvent } from '@/events.js';
-import { prefer } from '@/preferences.js';
 import { acknowledgeAnnouncement, isAnnouncementRead, pendingAnnouncementReads } from '@/utility/announcement-read.js';
 
 const props = defineProps<{

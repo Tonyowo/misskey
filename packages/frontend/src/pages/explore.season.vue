@@ -6,8 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div v-if="showEvent && !topicsOnly && (deck.eventTitle || rows.length)" :class="$style.discovery">
 	<MkA v-if="deck.eventTitle" to="/explore#events" class="_panel" :class="$style.event">
-		<img v-if="deck.eventImage" :src="deck.eventImage" alt="" referrerpolicy="no-referrer"/>
-		<i v-else class="ti ti-calendar" aria-hidden="true"></i>
+		<XDiscoveryCover :src="deck.eventImage" icon="ti ti-calendar"/>
 		<div>
 			<span><i class="ti ti-calendar" aria-hidden="true"></i> {{ layout.eventLabel }}</span>
 			<strong class="_nowrap">{{ deck.eventTitle }}</strong>
@@ -24,8 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-for="row in rows" :key="row.to" :to="row.to" class="_nowrap">#{{ row.tag }}</MkA>
 		</div>
 		<MkA v-for="row in rows" v-else :key="row.to" :to="row.to" :class="$style.row">
-			<img v-if="row.imageUrl" :src="row.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
-			<i v-else :class="row.icon" aria-hidden="true"></i>
+			<XDiscoveryCover :src="row.imageUrl" :icon="row.icon" lazy/>
 			<div>
 				<strong class="_nowrap">{{ row.tag || row.title }}</strong>
 				<small v-if="row.tag && (row.title !== row.tag || row.subtitle)" class="_nowrap">{{ row.title !== row.tag ? row.title : row.subtitle }}</small>
@@ -51,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { computed, ref, onActivated, onDeactivated, onMounted, shallowRef } from 'vue';
 import { i18n } from '@/i18n.js';
 import { topicPath } from '@/utility/community-topics.js';

@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-if="fetching"/>
 		<button v-else-if="usage == null || capacity == null" class="_textButton" @click="loadUsage">{{ i18n.ts.retry }}</button>
 		<div v-else class="_caption">
-			{{ i18n.ts.inUse }} {{ bytes(usage, 1) }} / {{ bytes(capacity, 1) }}
+			{{ formatDriveUsage(usage, capacity) }} · {{ formatUploadLimit($i.policies.maxFileSizeMb) }}
 			<progress v-if="capacity > 0" :class="$style.meter" :aria-label="i18n.ts.usageAmount" :max="capacity" :value="usage"></progress>
 		</div>
 		<MkA v-if="$i.isAdmin" to="/my/drive" :class="ui.row"><i class="ti ti-cloud" aria-hidden="true"></i><span>{{ i18n.ts.drive }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -132,7 +132,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { reactive, ref } from 'vue';
+import { onActivated, reactive, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import ui from './account.module.scss';
 import XWatermarkItem from './drive.WatermarkItem.vue';
@@ -144,7 +144,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import bytes from '@/filters/bytes.js';
+import { formatDriveUsage, formatUploadLimit } from '@/utility/drive-limits.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { ensureSignin } from '@/i.js';
@@ -214,6 +214,7 @@ async function loadUsage() {
 }
 
 void loadUsage();
+onActivated(loadUsage);
 
 if ($i.isAdmin && prefer.s.uploadFolder) {
 	misskeyApi('drive/folders/show', {

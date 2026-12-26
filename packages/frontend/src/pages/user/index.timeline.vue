@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
+import { useLibraryFilters } from '../library/filters.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkTab from '@/components/MkTab.vue';
 import { i18n } from '@/i18n.js';
@@ -59,6 +60,8 @@ const notesPaginator = markRaw(new Paginator('users/notes', {
 		withFiles: tab.value === 'files',
 	})),
 }));
+
+useLibraryFilters(props.view === 'featured' ? featuredPaginator : notesPaginator, computed(() => !local.value || !!props.withControl));
 
 defineExpose({
 	reload: () => (tab.value === 'featured' ? featuredPaginator : notesPaginator).reload(),

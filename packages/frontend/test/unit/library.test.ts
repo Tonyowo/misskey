@@ -4,7 +4,7 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { entities } from 'misskey-js';
 import { useLibraryFilters } from '@/pages/library/filters.js';
 import { dayLabel, differentDay } from '@/pages/library/dates.js';
@@ -53,6 +53,24 @@ test('closing active filters resets query, direction and time in a single refres
 	expect(paginator.order.value).toBe('newest');
 	expect(paginator.initialDate).toBeNull();
 	expect(paginator.reload).toHaveBeenCalledOnce();
+});
+
+test('closing externally controlled filters resets the current list only if a filter is applied', async () => {
+	const open = ref(true);
+	const active = {
+		order: ref<'newest' | 'oldest'>('newest'), initialDate: 123, initialDirection: 'older' as const,
+		searchQuery: ref(''), reload: vi.fn(async () => {}),
+	};
+	const list = computed(() => active);
+	useLibraryFilters(list, computed(() => open.value));
+	open.value = false;
+	await nextTick();
+	expect(active.initialDate).toBeNull();
+	open.value = true;
+	await nextTick();
+	open.value = false;
+	await nextTick();
+	expect(active.reload).toHaveBeenCalledOnce();
 });
 
 test('library filtering matches multiple terms without disclosing hidden text', () => {

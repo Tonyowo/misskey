@@ -5,8 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkA :to="to" :class="[layout.row, layout.link]">
-	<img v-if="image && !prefer.s.dataSaver.media" :class="$style.thumb" :src="image" alt="" referrerpolicy="no-referrer" loading="lazy"/>
-	<span v-else :class="$style.thumb"><i :class="icon" aria-hidden="true"></i></span>
+	<XDiscoveryCover :class="$style.thumb" :src="image" :icon="icon" lazy/>
 	<span :class="$style.copy">
 		<strong class="_nowrap">{{ title }}</strong>
 		<small class="_nowrap"><slot/></small>
@@ -16,8 +15,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import layout from './library/library.module.scss';
-import { prefer } from '@/preferences.js';
 
 defineProps<{ to: string; title: string; image?: string | null; icon: string }>();
 </script>

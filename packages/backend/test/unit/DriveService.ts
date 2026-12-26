@@ -5,7 +5,7 @@
 
 process.env.NODE_ENV = 'test';
 
-import { afterAll, beforeAll, beforeEach, describe, test, expect } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, test, expect, vi } from 'vitest';
 import { randomUUID, createHash } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import type { MiMeta } from '@/models/Meta.js';
@@ -50,6 +50,64 @@ test('rejects cyclic, incomplete and overflowing object inventories', async () =
 	await expect(measureObjects(async () => ({
 		$metadata: {}, IsTruncated: false, Contents: [{ Size: Number.MAX_SAFE_INTEGER }, { Size: 1 }],
 	}))).rejects.toThrow('safe integer');
+});
+
+describe('Drive upload limits', () => {
+	const mb = 1024 * 1024;
+
+	function upload(host: string | null, size = mb, mime = 'image/jpeg', usage = 2 * mb) {
+		const user = { id: 'u', host };
+		const calcDriveUsageOf = vi.fn(async () => usage);
+		const expireOldFile = vi.fn();
+		const save = vi.fn(async (file: unknown) => file);
+		const service: DriveService = Object.assign(Object.create(DriveService.prototype), {
+			meta: { sensitiveMediaDetection: 'none' },
+			registerLogger: { info: vi.fn(), debug: vi.fn(), succ: vi.fn() },
+			roleService: {
+				isModerator: async () => false,
+				isAdministrator: async () => false,
+				getUserPolicies: async () => ({ driveCapacityMb: 2, maxFileSizeMb: 1, uploadableFileTypes: ['image/*'] }),
+			},
+			fileInfoService: { getFileInfo: async () => ({ size, type: { mime, ext: 'jpg' } }) },
+			driveFileEntityService: { calcDriveUsageOf, pack: vi.fn().mockResolvedValue({}) },
+			userEntityService: { isLocalUser: () => host == null, isRemoteUser: () => host != null },
+			usersRepository: { findOneByOrFail: async () => user },
+			userProfilesRepository: { findOneBy: async () => ({ alwaysMarkNsfw: false }) },
+			utilityService: { isMediaSilencedHost: () => false },
+			idService: { gen: () => 'file' },
+			globalEventService: { publishMainStream: vi.fn(), publishDriveStream: vi.fn() },
+			driveChart: { update: vi.fn() },
+			perUserDriveChart: { update: vi.fn() },
+		});
+		Object.defineProperties(service, { save: { value: save }, expireOldFile: { value: expireOldFile } });
+		return { result: service.addFile({ user, path: 'fixture', force: true, mediaOnly: host == null }), user, calcDriveUsageOf, expireOldFile, save };
+	}
+
+	test('local uploads at the per-file limit never sum or evict existing files', async () => {
+		const { result, calcDriveUsageOf, expireOldFile, save } = upload(null);
+		await expect(result).resolves.toMatchObject({ userId: 'u', userHost: null });
+		expect(save).toHaveBeenCalledOnce();
+		expect(calcDriveUsageOf).not.toHaveBeenCalled();
+		expect(expireOldFile).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		[mb + 1, 'image/jpeg', 'f9e4e5f3-4df4-40b5-b400-f236945f7073'],
+		[mb, 'video/mp4', 'bd71c601-f9b0-4808-9137-a330647ced9b'],
+		[mb, 'text/plain', 'bd71c601-f9b0-4808-9137-a330647ced9b'],
+	] as const)('rejects a local upload of %i bytes with type %s', async (size, mime, id) => {
+		const { result, save } = upload(null, size, mime);
+		await expect(result).rejects.toMatchObject({ id });
+		expect(save).not.toHaveBeenCalled();
+	});
+
+	test.each([mb, mb + 1])('federated uploads only expire cached files when over capacity with %i bytes used', async usage => {
+		const { result, user, calcDriveUsageOf, expireOldFile } = upload('remote.example', mb, 'image/jpeg', usage);
+		await expect(result).resolves.toMatchObject({ userHost: user.host });
+		expect(calcDriveUsageOf).toHaveBeenCalledExactlyOnceWith(user);
+		if (usage > mb) expect(expireOldFile).toHaveBeenCalledExactlyOnceWith(user, mb);
+		else expect(expireOldFile).not.toHaveBeenCalled();
+	});
 });
 
 describe('DriveService', () => {

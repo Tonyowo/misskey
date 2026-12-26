@@ -6,21 +6,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_spacer _gaps" :class="$style.media">
 	<div class="_panel _gaps_s" :class="$style.summary">
-		<strong><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._mediaManager.media }}</strong>
+		<strong><i class="ti ti-cloud" aria-hidden="true"></i> {{ i18n.ts._mediaManager.storage }}</strong>
 		<small>{{ i18n.ts._mediaManager.description }}</small>
-		<template v-if="capacity">
-			<progress :value="usage" :max="capacity" :aria-label="i18n.ts._creator.used"></progress>
-			<small>{{ bytes(usage, 1) }} / {{ bytes(capacity, 1) }}</small>
+		<template v-if="!fetching && !failed">
+			<progress v-if="capacity > 0" :value="usage" :max="capacity" :aria-label="i18n.ts._creator.used"></progress>
+			<small>{{ formatDriveUsage(usage, capacity) }} · {{ formatUploadLimit($i.policies.maxFileSizeMb) }}</small>
 		</template>
 		<MkA to="/settings/drive">{{ i18n.ts.settings }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
-	<div class="_buttons">
-		<MkButton v-for="filter in filters" :key="filter.value" rounded :primary="type === filter.value" @click="type = filter.value">{{ filter.label }}</MkButton>
+	<div :class="$style.filters" role="group" :aria-label="i18n.ts.type">
+		<MkButton v-for="filter in filters" :key="filter.value" rounded full :primary="type === filter.value" :aria-pressed="type === filter.value" @click="type = filter.value">{{ filter.label }}</MkButton>
 	</div>
 	<MkSelect v-model="sortModeSelect" :items="sortModeSelectDef">
 		<template #label>{{ i18n.ts.sort }}</template>
 	</MkSelect>
-	<MkInfo v-if="failed">{{ i18n.ts.error }}</MkInfo>
+	<MkInfo v-if="failed">{{ i18n.ts.error }} <button class="_textButton" @click="fetchDriveInfo">{{ i18n.ts.retry }}</button></MkInfo>
 	<div v-if="!fetching">
 		<MkPagination v-slot="{items}" :paginator="paginator">
 			<div>
@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import * as Misskey from 'misskey-js';
-import { computed, markRaw, ref, watch } from 'vue';
+import { computed, markRaw, ref } from 'vue';
 import MkInfo from '@/components/MkInfo.vue';
 import type { StyleValue } from 'vue';
 import * as os from '@/os.js';
@@ -71,6 +71,8 @@ import MkPagination from '@/components/MkPagination.vue';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import { i18n } from '@/i18n.js';
 import bytes from '@/filters/bytes.js';
+import { formatDriveUsage, formatUploadLimit } from '@/utility/drive-limits.js';
+import { ensureSignin } from '@/i.js';
 import { definePage } from '@/page.js';
 import MkSelect from '@/components/MkSelect.vue';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -80,16 +82,11 @@ import { Paginator } from '@/utility/paginator.js';
 
 import MkButton from '@/components/MkButton.vue';
 
+const $i = ensureSignin();
 const filters = [{ value: '', label: i18n.ts.all }, { value: 'image/*', label: i18n.ts.image }, { value: 'video/*', label: i18n.ts.video }];
 const type = ref('');
 const capacity = ref(0);
 const failed = ref(false);
-const sortMode = ref<Misskey.entities.DriveFilesRequest['sort']>('+size');
-const paginator = markRaw(new Paginator('drive/files', {
-	limit: 10,
-	offsetMode: true,
-	computedParams: computed(() => ({ sort: sortMode.value, type: type.value || undefined, allFolders: true })),
-}));
 
 const usage = ref<number>(0);
 const fetching = ref(true);
@@ -99,34 +96,30 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts._drivecleaner.orderBySizeDesc, value: 'sizeDesc' },
-		{ label: i18n.ts._drivecleaner.orderByCreatedAtAsc, value: 'createdAtAsc' },
+		{ label: i18n.ts._order.oldest, value: 'createdAtAsc' },
 	],
 	initialValue: 'sizeDesc',
 });
 
+const paginator = markRaw(new Paginator('drive/files', {
+	limit: 10,
+	offsetMode: true,
+	computedParams: computed<Misskey.entities.DriveFilesRequest>(() => ({
+		sort: sortModeSelect.value === 'sizeDesc' ? '+size' : '-createdAt',
+		type: type.value || undefined,
+		allFolders: true,
+	})),
+}));
+
 fetchDriveInfo();
-
-watch(sortModeSelect, () => {
-	switch (sortModeSelect.value) {
-		case 'sizeDesc':
-			sortMode.value = '+size';
-			fetchDriveInfo();
-			break;
-
-		case 'createdAtAsc':
-			sortMode.value = '-createdAt';
-			fetchDriveInfo();
-			break;
-	}
-});
 
 function fetchDriveInfo(): void {
 	fetching.value = true;
+	failed.value = false;
 	misskeyApi('drive').then(info => {
 		usage.value = info.usage;
 		capacity.value = info.capacity;
-		failed.value = false;
-		}).catch(() => { failed.value = true; }).finally(() => {
+	}).catch(() => { failed.value = true; }).finally(() => {
 		fetching.value = false;
 	});
 }
@@ -163,6 +156,18 @@ definePage(() => ({
 .summary { padding: 16px; border: 1px solid var(--MI_THEME-divider); border-radius: 16px; }
 .summary progress { width: 100%; accent-color: var(--MI_THEME-accent); }
 .summary a, .summary i { color: var(--MI_THEME-accent); }
+.filters {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	max-width: 360px;
+	gap: 8px;
+	> button {
+		min-width: 0;
+		min-height: 44px;
+		padding-inline: 6px;
+		overflow-wrap: anywhere;
+	}
+}
 .row { display: block; width: 100%; }
 .file {
 	position: relative;

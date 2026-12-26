@@ -49,10 +49,18 @@ describe('Drive', () => {
 	test('ローカルからアップロードできる', async () => {
 		// APIレスポンスを直接使用するので utils.js uploadFile が通過することで成功とする
 
-		const res = await uploadFile(alice, { path: '192.jpg', name: 'テスト画像' });
+		const before = await api('drive', {}, alice);
+		assert.strictEqual(before.status, 200);
+		assert.strictEqual(before.body.capacity, 0);
+		const res = await uploadFile(alice, { path: '192.jpg', name: 'テスト画像', force: true });
 
 		assert.strictEqual(res.body?.name, 'テスト画像.jpg');
 		assert.strictEqual(res.body.type, 'image/jpeg');
+		assert.ok(res.body.size > 0);
+		const after = await api('drive', {}, alice);
+		assert.strictEqual(after.status, 200);
+		assert.strictEqual(after.body.capacity, 0);
+		assert.strictEqual(after.body.usage, before.body.usage + res.body.size);
 	});
 
 	test('存在しないフォルダを指定するとエラーになる', async () => {

@@ -5,14 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <nav :class="$style.tabs" :aria-label="i18n.ts._communityProfile.saved">
-	<MkA v-for="item in links" :key="item.to" :to="item.to" :aria-current="active === item.key ? 'page' : undefined">{{ item.label }}</MkA>
+	<MkA
+		v-for="item in links" :key="item.to" :to="item.to"
+		:aria-current="active === item.key ? 'page' : undefined"
+		@click.capture.exact.prevent="active !== item.key && router.replaceByPath(item.to)"
+	>{{ item.label }}</MkA>
 </nav>
 </template>
 
 <script lang="ts" setup>
 import { i18n } from '@/i18n.js';
+import { useRouter } from '@/router.js';
 
 defineProps<{ active: 'posts' | 'art' | 'folders' }>();
+const router = useRouter();
 const links = [
 	{ key: 'posts', to: '/my/favorites', label: i18n.ts._communityLibrary.posts },
 	{ key: 'art', to: '/my/favorites?tab=art', label: i18n.ts._communityLibrary.artwork },

@@ -31,8 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
 			<div v-for="tag in topicNames(tags.items)" :key="tag" :data-scroll-anchor="`topic-${tag}`" :class="$style.item">
 				<MkA :class="$style.topic" :to="topicPath(tag)">
-					<img v-if="covers?.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="feed.cover" alt="" referrerpolicy="no-referrer"/>
-					<i v-else class="ti ti-hash" :class="feed.cover" aria-hidden="true"></i>
+					<XDiscoveryCover :src="covers?.get(tag)?.image" :class="feed.cover" icon="ti ti-hash"/>
 					<span class="_nowrap">
 						<strong>{{ tag }}</strong>
 						<small v-if="covers?.get(tag)">{{ covers.get(tag)?.label }}</small>
@@ -78,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import feed from './community-feed.module.scss';
 import type { TopicCover } from '@/composables/use-topic-covers.js';
 import { computed, inject, ref, shallowReactive, useTemplateRef } from 'vue';

@@ -63,6 +63,7 @@ import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
+import { rememberWorkStatus } from '@/composables/use-work-interest.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { watchlist, refreshProgress } from '@/composables/use-watchlist.js';
 import { journalLabels, journalDate, journalDraft, shelfStates, changeJournalStatus, journalDatesValid } from '@/utility/work-journal.js';
@@ -126,6 +127,7 @@ async function save() {
 		if (edit.status === 'none' && !item.value.score && !item.value.review && !edit.memo.trim() &&
 			(await os.confirm({ type: 'warning', text: kp.journalDelete })).canceled) return;
 		await misskeyApi('works/update-library', { items: [edit] });
+		rememberWorkStatus(edit.workId, edit.status);
 		emit('saved');
 		dialog.value?.close();
 		os.success();

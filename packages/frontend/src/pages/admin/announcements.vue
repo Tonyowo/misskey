@@ -8,11 +8,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
 			<div class="_panel" :class="$style.tabs" role="group" :aria-label="i18n.ts.filter">
-				<button v-for="status in statuses" :key="status" class="_button" :disabled="loading || loadingMore || saving" :aria-pressed="announcementsStatus === status" @click="switchList(status)">{{ status === 'active' ? i18n.ts.enabled : i18n.ts.archived }}</button>
+				<button v-for="status in statuses" :key="status" class="_button" :disabled="!recipient && (loading || loadingMore || saving)" :aria-pressed="activeStatus === status" @click="switchList(status)">{{ status === 'active' ? i18n.ts.enabled : i18n.ts.archived }}</button>
+				<button v-if="iAmModerator" class="_button" :class="$style.choose" :disabled="saving" :title="i18n.ts._visibility.specifiedDescription" @click="chooseRecipient"><i class="ti ti-user-search" aria-hidden="true"></i> {{ i18n.ts._visibility.specified }}</button>
 			</div>
-			<MkInfo v-if="announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
+			<MkInfo v-if="!recipient && announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
-			<details v-if="announcementsStatus === 'active'">
+			<details v-if="!recipient && announcementsStatus === 'active'">
 				<summary style="cursor: pointer;">{{ i18n.ts._communitySeason.create }}</summary>
 				<p>{{ i18n.ts._communitySeason.hint }}</p>
 				<MkSelect v-model="category" :items="categoryItems">
@@ -26,7 +27,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</details>
 
-			<MkLoading v-if="loading"/>
+			<template v-if="recipient && recipientList">
+				<div class="_panel" :class="$style.recipient">
+					<div>
+						<strong>{{ i18n.ts.recipient }} · @{{ recipient.username }}</strong>
+						<small>{{ i18n.ts._visibility.specifiedDescription }}</small>
+					</div>
+					<MkButton rounded @click="recipient = undefined"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts.global }}</MkButton>
+				</div>
+				<MkPagination :key="recipient.id + recipientStatus" :paginator="recipientList">
+					<template #default>
+						<button v-for="item in recipientItems" :key="item.id" class="_button _panel" :class="$style.recipient" @click="editUserAnnouncement(item)">
+							<div>
+								<strong>{{ item.title }}</strong>
+								<small>
+									<MkTime :time="item.createdAt" mode="detail"/> · {{ item.reads > 0 ? i18n.ts.messageRead : item.silence ? i18n.ts._announcement.silence : i18n.ts.unread }}
+								</small>
+							</div>
+							<i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</button>
+					</template>
+				</MkPagination>
+			</template>
+			<MkLoading v-else-if="loading"/>
 
 			<template v-else>
 				<MkFolder v-for="announcement in announcements" :key="announcement.id ?? announcement._id" :defaultOpen="announcement.id == null">
@@ -116,7 +139,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, shallowRef, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { ApiWithDialogCustomErrors } from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
@@ -133,6 +156,9 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkFolder from '@/components/MkFolder.vue';
+import MkPagination from '@/components/MkPagination.vue';
+import { Paginator } from '@/utility/paginator.js';
+import { iAmAdmin, iAmModerator } from '@/i.js';
 import XEventTarget from './event-target.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
@@ -141,6 +167,13 @@ import { formatDateTimeString } from '@/utility/format-time-string.js';
 
 const statuses = ['active', 'archived'] as const;
 const announcementsStatus = ref<typeof statuses[number]>('active');
+const recipient = shallowRef<Misskey.entities.UserLite>();
+const recipientStatus = ref<typeof statuses[number]>('active');
+const activeStatus = computed(() => recipient.value ? recipientStatus.value : announcementsStatus.value);
+const recipientList = computed(() => recipient.value && new Paginator('admin/announcements/list', {
+	params: { userId: recipient.value.id, status: recipientStatus.value },
+}));
+const recipientItems = computed(() => recipientList.value?.items.value.filter(item => item.userId === recipient.value?.id) ?? []);
 const saving = ref(false);
 const failed = ref(false);
 const cursor = ref<string>();
@@ -206,11 +239,41 @@ async function discard(item: EditableAnnouncement) {
 }
 
 async function switchList(status: typeof statuses[number]) {
+	if (recipient.value) {
+		recipientStatus.value = status;
+		return;
+	}
 	if (announcementsStatus.value === status) return;
 	if (announcements.value.some(item => snapshots.get(item) !== JSON.stringify(item)) && !await confirmDiscard()) return;
 	announcements.value = [];
 	announcementsStatus.value = status;
 	await refresh();
+}
+
+async function chooseRecipient() {
+	if (!iAmModerator || saving.value) return;
+	const user = await os.selectUser({ localOnly: true });
+	if (!user.id || user.host != null || user.username.includes('.') || (!iAmAdmin && user.isStaff)) {
+		await os.alert({ type: 'warning', text: i18n.ts.operationForbidden });
+		return;
+	}
+	recipientStatus.value = 'active';
+	if (recipient.value?.id !== user.id) recipient.value = user;
+}
+
+async function editUserAnnouncement(announcement?: Misskey.entities.AdminAnnouncementsListResponse[number]) {
+	const user = recipient.value;
+	const list = recipientList.value;
+	if (!iAmModerator || !user || !list || (announcement && announcement.userId !== user.id)) return;
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkUserAnnouncementEditDialog.vue').then(x => x.default), {
+		user,
+		announcement,
+	}, {
+		done: () => {
+			if (list === recipientList.value) void list.reload();
+		},
+		closed: () => dispose(),
+	});
 }
 
 function add(prefix = '') {
@@ -367,8 +430,8 @@ const headerActions = computed(() => [{
 	asFullButton: true,
 	icon: 'ti ti-plus',
 	text: i18n.ts.add,
-	handler: () => add(),
-	disabled: loading.value || announcementsStatus.value === 'archived',
+	handler: () => recipient.value ? editUserAnnouncement() : add(),
+	disabled: (!recipient.value && loading.value) || activeStatus.value === 'archived',
 }]);
 
 const headerTabs = computed(() => []);
@@ -389,6 +452,34 @@ definePage(() => ({
 		min-height: 44px;
 		border-radius: 22px;
 		&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
+		&.choose {
+			border-radius: 0;
+			border-inline-start: 1px solid var(--MI_THEME-divider);
+			color: var(--MI_THEME-accent);
+		}
+	}
+}
+
+.recipient {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 14px 16px;
+	text-align: start;
+
+	> div {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	small {
+		display: block;
+		margin-top: 4px;
+		color: var(--MI_THEME-fgTransparentWeak);
 	}
 }
 

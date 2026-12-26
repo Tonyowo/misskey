@@ -110,8 +110,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 						</div>
 					</div>
-					<div v-if="editorialTopics.length && (!hasCw || showContent)" :class="$style.editorialTopics">
-						<Mfm :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
+					<div v-if="(editorialTopics.length || workSearch) && (!hasCw || showContent)" :class="$style.editorialTopics">
+						<Mfm v-if="editorialTopics.length" :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
+						<MkA v-if="workSearch" class="_link" :class="$style.workSearch" :to="workSearch">
+							<i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}
+						</MkA>
 					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0">
 						<MkMediaList ref="galleryEl" :prioritizeCover="standalone" :class="$style.gallery" :mediaList="appearNote.files" :user="appearNote.user"/>
@@ -133,6 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkUrlPreview v-else :url="link" :caption="caption" :leadImage="leadImage" compact detail style="margin-top: 8px;" @available="previewReady(link, $event)"/>
 						</template>
 					</div>
+					<MkWorkCard v-if="relatedWork && publicNews" :key="relatedWork.id" :path="'/works/' + relatedWork.id" :match="relatedWork"/>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote"><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>
 				</div>
 				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
@@ -337,6 +341,7 @@ import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
 import { discussionTopic, orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
+import { editorialTitle, editorialWorkSearch, exactEditorialWork } from '@/utility/work-path.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
@@ -422,17 +427,42 @@ const { hidden, reveal } = useTemporaryHide(() => note);
 
 const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin && !isDeleted.value && !appearNote.deletedAt && !appearNote.isHidden && !(isRenote && !note.renote));
 
-const relatedTopic = computed(() => $i && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
+const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
+const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
+const publicNews = computed(() => $i && visible.value && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
 	appearNote.visibility === 'public' && !appearNote.replyId && !appearNote.renoteId && !appearNote.channelId &&
-	!appearNote.isHidden && !appearNote.hasReplyVisibleContent && !hasCw.value ? discussionTopic(appearNote.tags ?? []) : null);
+	!appearNote.hasReplyVisibleContent && !hasCw.value && !appearNote.tags?.some(tag => /_ep\d+$/iu.test(tag)));
+const relatedTopic = computed(() => publicNews.value ? discussionTopic(appearNote.tags ?? []) : null);
+const candidate = computed(() => {
+	if (!publicNews.value || prefer.r.dataSaver.value.disableUrlPreview || !props.standalone || !appearNote.text || appearNote.text.includes('/works/') || previews.value.length >= 3) return null;
+	return editorialTitle(appearNote.user.username, appearNote.text);
+});
+const relatedWork = ref<Misskey.entities.WorksSearchResponse[number]>();
+watch(candidate, async (query, _, cleanup) => {
+	relatedWork.value = undefined;
+	if (!query) return;
+	const controller = new AbortController();
+	const timer = window.setTimeout(() => controller.abort(), 8000);
+	cleanup(() => {
+		window.clearTimeout(timer);
+		controller.abort();
+	});
+	try {
+		const rows = await misskeyApi('works/search', { ...query, limit: 2 }, undefined, controller.signal);
+		if (!controller.signal.aborted) relatedWork.value = exactEditorialWork(query, rows, appearNote.text ?? '');
+	} catch {
+		// Preserve the article and its search link when the catalogue is unavailable.
+	} finally {
+		window.clearTimeout(timer);
+	}
+}, { immediate: true });
+const workSearch = computed(() => relatedWork.value ? null : editorialWorkSearch(candidate.value?.query ?? relatedTopic.value, appearNote.text ?? ''));
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
 const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
 const reactionLabel = computed(() => selectedEmoji.value
 	? i18n.ts._communityContent.changeReaction + ' ' + selectedEmoji.value
 	: liked.value ? i18n.ts._community.unlike : i18n.ts._community.like);
 const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, false, clip);
-const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
-const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
 const readable = computed(() => visible.value && !appearNote.isHidden && (!hasCw.value || showContent.value));
 defineExpose({ archived, reply, visible, readable });
 
@@ -620,10 +650,22 @@ const keymap = {
 @use './note-actions.scss' as actions;
 
 .editorialTopics {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 14px;
 	margin-top: 8px;
 	font-size: .94em;
 	line-height: 1.6;
 	overflow-wrap: anywhere;
+}
+
+.workSearch {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	font-size: .92em;
 }
 
 .root {

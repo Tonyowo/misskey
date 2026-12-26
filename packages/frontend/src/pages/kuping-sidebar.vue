@@ -67,6 +67,7 @@ import { useRouter } from '@/router.js';
 import { watchlist, watchFailed, refreshProgress } from '@/composables/use-watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { catalogueCategories, workTags } from '@/utility/interest-directory.js';
+import { libraryCounts, loadRecentInterests } from '@/composables/use-work-interest.js';
 import { sidebarScoreKey } from '@/composables/work-score.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XDistribution from './kuping-distribution.vue';
@@ -81,7 +82,6 @@ const hub = computed(() => ['/works/library', '/works/calendar'].includes(path.v
 	(path.value === '/works' && !router.currentRef.value.props.get('featured')));
 const previewBoard = computed(() => path.value === '/works/ranking' && !['hot', 'month', 'year'].includes(String(router.currentRef.value.props.get('board'))) ? 'hot' : 'top');
 const labels = { want: kp.planned, doing: kp.activeShelf, done: kp.completed, rated: kp.rated };
-const stats = shallowRef<Pick<entities.WorksLibraryResponse, keyof typeof labels>>();
 const ranked = shallowRef<entities.WorksRankingResponse['items']>([]);
 
 const category = computed(() => {
@@ -97,20 +97,9 @@ function rankingPath(board?: string) {
 	return '/works/ranking' + (params.size ? '?' + params : '');
 }
 
-watch(path, (page, _, onCleanup) => {
-	stats.value = undefined;
-	if (page !== '/works' && page !== '/works/ranking') return;
-	const controller = new AbortController();
-	const timer = window.setTimeout(() => controller.abort(), 12000);
-	onCleanup(() => {
-		window.clearTimeout(timer);
-		controller.abort();
-	});
-	if ($i) {
-		misskeyApi('works/library', {}, undefined, controller.signal).then(({ want, doing, done, rated }) => {
-			if (!controller.signal.aborted) stats.value = { want, doing, done, rated };
-		}).catch(() => { /* Keep the library link on failure. */ });
-	}
+const stats = computed(() => path.value === '/works' || path.value === '/works/ranking' ? libraryCounts.value : undefined);
+watch(path, page => {
+	if ($i && (page === '/works' || page === '/works/ranking')) void loadRecentInterests();
 }, { immediate: true });
 
 watch([path, category, previewBoard], ([page, id, board], _, onCleanup) => {

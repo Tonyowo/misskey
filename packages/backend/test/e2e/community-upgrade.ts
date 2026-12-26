@@ -8,8 +8,11 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import WebSocket from 'ws';
 import { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { WorkSyncService } from '@/core/WorkSyncService.js';
 import { MiChatRoom } from '@/models/ChatRoom.js';
+import { MiRole } from '@/models/Role.js';
+import { MiRoleAssignment } from '@/models/RoleAssignment.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import { IdService } from '@/core/IdService.js';
@@ -21,6 +24,7 @@ import UpdateWork from '@/server/api/endpoints/admin/update-work.js';
 import type { DataSource } from 'typeorm';
 import type * as Misskey from 'misskey-js';
 import { api, createAppToken, castAsError, connectStream, initTestDb, post, role, signup, uploadFile, port } from '../utils.js';
+import { editorialGames } from '@/misc/work-source.js';
 import { measureObjects } from '@/misc/media-storage.js';
 import { claimMedia, leaseMediaJobs } from '@/misc/media-cleanup.js';
 import { MiDriveFile } from '@/models/DriveFile.js';
@@ -487,6 +491,83 @@ describe('community upgrade', () => {
 		for (const noteId of [comment.id, note.id]) expect((await api('notes/delete', { noteId }, staff)).status).toBe(204);
 		expect((await api('admin/roles/unassign', params, rootUser)).status).toBe(204);
 		expect((await api('users/show', { userId: staff.id }, observer)).body.isStaff).toBe(false);
+	});
+
+	test('only the creator can administer the site and only manual staff roles can be created', async () => {
+		const denied = { status: 403, body: { error: { code: 'ACCESS_DENIED', kind: 'permission' } } };
+		const params: Misskey.entities.AdminRolesCreateRequest = {
+			name: 'Team', description: '', color: null, iconUrl: null, target: 'manual', condFormula: {},
+			isPublic: false, isModerator: false, isAdministrator: false, asBadge: false,
+			canEditMembersByModerator: false, displayOrder: 0, policies: {},
+		};
+		for (const target of ['manual', 'conditional'] as const) {
+			expect(await api('admin/roles/create', { ...params, target, isAdministrator: true }, rootUser)).toMatchObject(denied);
+		}
+		expect(await api('admin/roles/create', { ...params, target: 'conditional', isModerator: true }, rootUser)).toMatchObject(denied);
+		const member = await signup();
+		const ordinary = await role(rootUser);
+		expect((await api('admin/roles/assign', { roleId: ordinary.id, userId: member.id }, rootUser)).status).toBe(204);
+		for (const permissions of [{ isAdministrator: true }, { isModerator: true }]) {
+			expect(await api('admin/roles/update', { roleId: ordinary.id, ...permissions }, rootUser)).toMatchObject(denied);
+		}
+		const staff = await role(rootUser, { isModerator: true });
+		expect(await api('admin/roles/update', { roleId: staff.id, target: 'conditional' }, rootUser)).toMatchObject(denied);
+		expect((await api('i', {}, member)).body).toMatchObject({ isAdmin: false, isModerator: false });
+	});
+
+	test('legacy grants retain ordinary policies without granting admin or automatic staff access', async ({ onTestFinished }) => {
+		// The owner signed up as @root. A later account named @admin has no special status.
+		const member = (await api('admin/accounts/create', { username: 'admin', password: 'test' }, rootUser)).body;
+		expect(member).toMatchObject({ isAdmin: false, isModerator: false });
+		const roleId = idService.gen();
+		const now = new Date();
+		const roles = db.getRepository(MiRole);
+		const events = new GlobalEventService(loadConfig(), redis);
+		const legacy = await roles.save({
+			id: roleId, name: 'Legacy admin', description: '', updatedAt: now, lastUsedAt: now, isAdministrator: true,
+			target: 'manual', canEditMembersByModerator: true, policies: { canPublicNote: { priority: 1, useDefault: false, value: false } },
+		});
+		const automatic = await roles.save({
+			id: idService.gen(), name: 'Automatic staff', description: '', updatedAt: now, lastUsedAt: now,
+			isModerator: true, target: 'conditional', condFormula: { id: idService.gen(), type: 'roleAssignedTo', roleId },
+			policies: { pinLimit: { priority: 1, useDefault: false, value: 3 } },
+		});
+		const userId = member.id;
+		const assignments = db.getRepository(MiRoleAssignment);
+		const grant = await assignments.save({ id: idService.gen(), userId, roleId, expiresAt: null });
+		onTestFinished(async () => {
+			await roles.delete([roleId, automatic.id]);
+			events.publishInternalEvent('userRoleUnassigned', grant);
+			events.publishInternalEvent('roleDeleted', automatic);
+			events.publishInternalEvent('roleDeleted', legacy);
+		});
+		// Refresh the running server's caches and verify both roles actually took effect.
+		events.publishInternalEvent('roleCreated', legacy);
+		events.publishInternalEvent('roleCreated', automatic);
+		events.publishInternalEvent('userRoleAssigned', grant);
+		await vi.waitFor(async () => {
+			expect((await api('i', {}, member)).body).toMatchObject({
+				isAdmin: false, isModerator: false, isStaff: false, policies: { canPublicNote: false, pinLimit: 3 },
+			});
+		});
+		expect((await api('admin/show-user', { userId }, rootUser)).body).toMatchObject({ isAdministrator: false, isModerator: false });
+		for (const state of ['admin', 'root'] as const) {
+			expect((await api('admin/show-users', { state }, rootUser)).body.map(u => u.id)).toEqual([rootUser.id]);
+		}
+		const team = (await api('admin/show-users', { state: 'adminOrModerator', limit: 100 }, rootUser)).body.map(u => u.id);
+		expect(team).toContain(rootUser.id);
+		expect(team).not.toContain(userId);
+		expect((await api('admin/show-user', { userId: alice.id }, member)).status).toBe(403);
+		expect((await api('admin/update-verification', { userId, revision: null, kind: 'official', description: 'Test' }, member)).status).toBe(403);
+		expect((await api('admin/accounts/create', { username: 'anotheruser', password: 'test' }, member)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		const denied = { status: 403, body: { error: { code: 'ACCESS_DENIED', kind: 'permission' } } };
+		expect(await api('admin/roles/update', { roleId, isAdministrator: false }, rootUser)).toMatchObject(denied);
+		expect(await api('admin/roles/update', { roleId: automatic.id, target: 'manual' }, rootUser)).toMatchObject(denied);
+		expect(await api('admin/roles/delete', { roleId }, rootUser)).toMatchObject(denied);
+		expect((await api('admin/roles/assign', { roleId, userId: bob.id }, rootUser)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		expect((await api('admin/roles/assign', { roleId: automatic.id, userId: bob.id }, rootUser)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		expect((await api('admin/roles/unassign', { roleId, userId }, rootUser)).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
+		expect(await assignments.existsBy({ roleId, userId })).toBe(true);
 	});
 
 	test('profile display requires earned public achievements, independently of roles', async () => {
@@ -1164,6 +1245,8 @@ describe('community upgrade', () => {
 			async send(url: string) {
 				if (url.includes('/search?')) return { json: async () => ({ data: first ? [entries[0]] : [] }) };
 				if (url.includes('/trending/')) return { json: async () => first ? entries.slice(1) : [] };
+				// Editorial suggestions share this feed. Skip incomplete metadata without consuming a retry slot.
+				if (editorialGames.has(url.replace('/api/', '/'))) return { json: async () => ({ uuid: url.split('/').pop(), type: 'Game' }) };
 				const entry = entries.find(item => url.endsWith(item.uuid))!;
 				if (entry === entries[2]) outages++;
 				if (first || entry === entries[2]) throw new Error('unavailable');
@@ -2264,11 +2347,8 @@ describe('community upgrade', () => {
 	test('daily permissions are inherited by members and staff, invitation issuance requires explicit permission', async () => {
 		const member = await signup();
 		const moderator = await signup();
-		const admin = await signup();
-		for (const [user, permissions] of [[moderator, { isModerator: true }], [admin, { isAdministrator: true }]] as const) {
-			const staff = await role(rootUser, permissions);
-			expect((await api('admin/roles/assign', { userId: user.id, roleId: staff.id }, rootUser)).status).toBe(204);
-		}
+		const staff = await role(rootUser, { isModerator: true });
+		expect((await api('admin/roles/assign', { userId: moderator.id, roleId: staff.id }, rootUser)).status).toBe(204);
 		const query = '日常权限测试';
 		const visible = await post(member, { text: query });
 		const hidden = await post(member, { text: query, visibility: 'specified', visibleUserIds: [bob.id] });
@@ -2277,9 +2357,9 @@ describe('community upgrade', () => {
 		expect(memberResults).toContain(visible.id);
 		expect(memberResults).not.toContain(hidden.id);
 		expect((await api('notes/search', { query: '  ' }, observer)).status).toBe(400);
-		for (const user of [member, moderator, admin, rootUser]) {
+		for (const user of [member, moderator, rootUser]) {
 			const account = (await api('i', {}, user)).body;
-			expect(account.isAdmin).toBe(user === admin || user === rootUser);
+			expect(account.isAdmin).toBe(user === rootUser);
 			expect(account.isModerator).toBe(user !== member);
 			expect(account.policies).toMatchObject({
 				canSearchNotes: true, canSearchUsers: true, canInvite: false, canPublicNote: true,
@@ -2302,14 +2382,21 @@ describe('community upgrade', () => {
 		await api('admin/roles/assign', { userId: member.id, roleId: limited.id }, rootUser);
 		expect((await api('notes/search', { query }, member)).body).toMatchObject({ error: { code: 'UNAVAILABLE' } });
 		const issuer = await role(rootUser, {}, { canInvite: { priority: 1, useDefault: false, value: true } });
-		for (const user of [member, admin]) await api('admin/roles/assign', { userId: user.id, roleId: issuer.id }, rootUser);
+		expect((await api('admin/roles/assign', { userId: member.id, roleId: issuer.id }, rootUser)).status).toBe(204);
 		expect((await api('admin/invite/create', {}, member)).status).toBe(403);
 		const ticket = (await api('invite/create', {}, member)).body;
 		expect(ticket.code).toBeTruthy();
-		expect((await api('admin/invite/create', { count: 2 }, admin)).body).toHaveLength(2);
 		expect((await api('invite/delete', { inviteId: ticket.id }, moderator)).status).toBe(204);
-		await api('admin/roles/unassign', { userId: admin.id, roleId: issuer.id }, rootUser);
-		expect((await api('admin/invite/create', {}, admin)).status).toBe(403);
+		for (const user of [moderator, rootUser]) {
+			const params = { userId: user.id, roleId: issuer.id };
+			expect((await api('admin/roles/assign', params, rootUser)).status).toBe(204);
+			try {
+				expect((await api('admin/invite/create', { count: 2 }, user)).body).toHaveLength(2);
+			} finally {
+				expect((await api('admin/roles/unassign', params, rootUser)).status).toBe(204);
+			}
+			expect((await api('admin/invite/create', {}, user)).status).toBe(403);
+		}
 	});
 
 	test('cloud drafts preserve ordered attachments and reject late cleanup or updates from another device', async () => {

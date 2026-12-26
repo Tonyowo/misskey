@@ -18,6 +18,12 @@ export const meta = {
 	kind: 'write:admin:roles',
 
 	errors: {
+		accessDenied: {
+			message: 'Only the site owner can administer the site. Staff appointments must be manual.',
+			code: 'ACCESS_DENIED',
+			kind: 'permission',
+			id: 'f9323f1c-99d5-4752-a18c-ecc85b37fe22',
+		},
 		noSuchRole: {
 			message: 'No such role.',
 			code: 'NO_SUCH_ROLE',
@@ -65,6 +71,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const role = await this.rolesRepository.findOneBy({ id: ps.roleId });
 			if (role == null) {
 				throw new ApiError(meta.errors.noSuchRole);
+			}
+
+			if (role.isAdministrator || ps.isAdministrator || (ps.isModerator && !role.isModerator) || (role.isModerator && ps.target != null && ps.target !== role.target)) {
+				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			await this.roleService.update(role, {

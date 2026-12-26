@@ -10,7 +10,6 @@ import {
 	api,
 	captureWebhook,
 	randomString,
-	role,
 	signup,
 	startJobQueue,
 	UserToken,
@@ -44,7 +43,7 @@ describe('[シナリオ] ユーザ作成', () => {
 		queue = await startJobQueue();
 		admin = await signup({ username: 'admin' });
 
-		await role(admin, { isAdministrator: true });
+		expect((await api('i', {}, admin)).body.isAdmin).toBe(true);
 	}, 1000 * 60 * 2);
 
 	afterAll(async () => {

@@ -525,6 +525,7 @@ export const ROUTE_DEF = [{
 	}, {
 		path: '/verification',
 		name: 'verification',
+		query: { userId: 'userId' },
 		component: page(() => import('@/pages/admin/verification.vue')),
 	}, {
 		path: '/roles/:id/edit',

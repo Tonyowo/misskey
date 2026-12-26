@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<h2>{{ announcement.title }}</h2>
 						<p>{{ announcement.text.replace(/\*\*(.+?)\*\*/g, '$1') }}</p>
 					</div>
-					<img v-if="announcement.imageUrl && !prefer.s.dataSaver.media" :src="announcement.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
+					<XDiscoveryCover :src="announcement.imageUrl" lazy/>
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
 				<button v-if="unread(announcement)" class="_textButton" :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._communityGuide.markRead }}</button>
@@ -29,11 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkPagination from '@/components/MkPagination.vue';
 import feed from './community-feed.module.scss';
-import { prefer } from '@/preferences.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';

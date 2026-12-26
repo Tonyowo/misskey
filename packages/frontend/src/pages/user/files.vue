@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
+import { useLibraryFilters } from '../library/filters.js';
 import MkNoteMediaGrid from '@/components/MkNoteMediaGrid.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
@@ -30,6 +31,7 @@ const paginator = markRaw(new Paginator('users/notes', {
 		withFiles: true,
 	})),
 }));
+useLibraryFilters(paginator, computed(() => props.withControl));
 </script>
 
 <style lang="scss" module>

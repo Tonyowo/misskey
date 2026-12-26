@@ -124,7 +124,7 @@ watch(mobileChat, (active, _, onCleanup) => {
 	});
 }, { immediate: true });
 
-const widgetsAllowed = computed(() => ((!libraryDetail.value && !toolPage.value) || mainRouter.currentRoute.value.path === '/my/favorites') && !isMobile.value && !pageMetadata.value?.needWideArea &&
+const widgetsAllowed = computed(() => ((!libraryDetail.value && !toolPage.value) || ['/my/favorites', '/my/clips'].includes(mainRouter.currentRoute.value.path)) && !isMobile.value && !pageMetadata.value?.needWideArea &&
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
 provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value));

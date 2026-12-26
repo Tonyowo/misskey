@@ -57,8 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else>
 				<div v-for="tag in results" :key="tag" :class="$style.row">
 					<MkA :to="topicPath(tag)" :class="$style.name">
-						<img v-if="covers.get(tag)?.image" :src="covers.get(tag)?.image ?? undefined" :class="styles.cover" alt="" referrerpolicy="no-referrer" loading="lazy"/>
-						<i v-else class="ti ti-hash" aria-hidden="true"></i>
+						<XDiscoveryCover :src="covers.get(tag)?.image" :class="styles.cover" icon="ti ti-hash" lazy/>
 						<b class="_nowrap">{{ tag }}</b>
 					</MkA>
 					<button
@@ -85,6 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { discussionLabel } from '@/utility/discussion-post.js';
 import XPicks from './explore.picks.vue';
 import XUpdates from './discussion-updates.vue';
@@ -272,13 +272,6 @@ onUnmounted(() => {
 	min-width: 0;
 	flex: 1;
 	min-height: 44px;
-
-	i {
-		border-radius: 12px;
-		padding: 10px;
-		background: var(--MI_THEME-accentedBg);
-		color: var(--MI_THEME-accent);
-	}
 }
 
 .follow {

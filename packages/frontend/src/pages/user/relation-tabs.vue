@@ -4,11 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.tabs">
+<div v-if="tabs.some(item => item.key !== current)" :class="$style.tabs">
 	<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="current === item.key" @click="current !== item.key && router.replaceByPath(item.to)">
 		{{ item.title }}
-		<small v-if="current !== 'requests' && item.count != null">{{ item.count }}</small>
-		<i v-if="current !== 'requests' && item.key === 'requests' && $i?.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests"></i>
+		<i v-if="current !== 'requests' && item.key === 'requests' && $i?.hasPendingReceivedFollowRequest" class="ti ti-point-filled" role="img" :aria-label="i18n.ts.followRequests"></i>
 	</button>
 </div>
 </template>
@@ -29,8 +28,8 @@ const tabs = computed(() => {
 	const user = props.user;
 	const following = userPage(user, 'following');
 	return [
-		{ key: 'following', count: user.followingCount, title: i18n.ts._communityProfile.following, to: following, visible: isFollowingVisibleForMe(user) },
-		{ key: 'followers', count: user.followersCount, title: i18n.ts._communityProfile.followers, to: userPage(user, 'followers'), visible: isFollowersVisibleForMe(user) },
+		{ key: 'following', title: i18n.ts._communityProfile.following, to: following, visible: isFollowingVisibleForMe(user) },
+		{ key: 'followers', title: i18n.ts._communityProfile.followers, to: userPage(user, 'followers'), visible: isFollowersVisibleForMe(user) },
 		{ key: 'mutual', title: labels.mutual, to: following + '#mutual', visible: user.id === $i?.id },
 		{ key: 'requests', title: labels.requests, to: '/my/follow-requests', visible: user.id === $i?.id },
 	].filter(item => item.visible);
@@ -39,17 +38,18 @@ const tabs = computed(() => {
 
 <style lang="scss" module>
 .tabs {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	border-bottom: 1px solid var(--MI_THEME-divider);
 	margin-bottom: 12px;
 
 	button {
-		flex: 1 0 auto;
 		min-height: 44px;
-		padding-inline: 6px;
+		padding: 6px 2px;
 		position: relative;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		@media (max-width: 400px) { font-size: .9rem; }
 
 		&:hover, &[aria-pressed=true] { color: var(--MI_THEME-accent); }
 		&[aria-pressed=true] {
@@ -68,7 +68,6 @@ const tabs = computed(() => {
 		}
 	}
 
-	small { font-variant-numeric: tabular-nums; }
-	i { color: var(--MI_THEME-accent); }
+	i { position: absolute; inset: 0 0 auto auto; color: var(--MI_THEME-accent); }
 }
 </style>

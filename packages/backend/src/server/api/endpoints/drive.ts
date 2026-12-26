@@ -6,7 +6,6 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
-import { RoleService } from '@/core/RoleService.js';
 
 export const meta = {
 	tags: ['drive', 'account'],
@@ -20,6 +19,7 @@ export const meta = {
 		optional: false, nullable: false,
 		properties: {
 			capacity: {
+				description: 'Total storage limit in bytes, or zero for unlimited storage.',
 				type: 'number',
 				optional: false, nullable: false,
 			},
@@ -41,15 +41,13 @@ export const paramDef = {
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
 		private driveFileEntityService: DriveFileEntityService,
-		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const usage = await this.driveFileEntityService.calcDriveUsageOf(me.id);
 
-			const policies = await this.roleService.getUserPolicies(me.id);
-
+			// Zero denotes unmetered local storage. Keep reporting actual usage.
 			return {
-				capacity: 1024 * 1024 * policies.driveCapacityMb,
+				capacity: 0,
 				usage: usage,
 			};
 		});

@@ -30,10 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #caption>{{ i18n.ts._role.descriptionOfDisplayOrder }}</template>
 	</MkInput>
 
-	<MkSelect v-model="rolePermission" :items="rolePermissionDef" :readonly="readonly">
-		<template #label><i class="ti ti-shield-lock"></i> {{ i18n.ts._role.permission }}</template>
-		<template #caption><div v-html="i18n.ts._role.descriptionOfPermission.replaceAll('\n', '<br>')"></div></template>
-	</MkSelect>
+	<FormSlot>
+		<template #label><i class="ti ti-shield-lock" aria-hidden="true"></i> {{ i18n.ts._role.permission }}</template>
+		{{ role.isAdministrator ? i18n.ts.administrator : role.isModerator ? i18n.ts._team.staff : i18n.ts.normalUser }}
+	</FormSlot>
 
 	<MkSelect v-model="role.target" :items="[{ label: i18n.ts._role.manual, value: 'manual' }, { label: i18n.ts._role.conditional, value: 'conditional' }]" :readonly="readonly">
 		<template #label><i class="ti ti-users"></i> {{ i18n.ts._role.assignTarget }}</template>
@@ -91,7 +91,6 @@ import { watch, ref, computed } from 'vue';
 import { throttle } from 'throttle-debounce';
 import * as Misskey from 'misskey-js';
 import RolesEditorFormula from './RolesEditorFormula.vue';
-import type { MkSelectItem, GetMkSelectValueTypesFromDef } from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkColorInput from '@/components/MkColorInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -164,20 +163,6 @@ const rolePolicyMeta = computed<any>({
 				role.value.policies[k].priority = val.priority;
 			}
 		}
-	},
-});
-
-const rolePermissionDef = [
-	{ label: i18n.ts.normalUser, value: 'normal' },
-	{ label: i18n.ts.moderator, value: 'moderator' },
-	{ label: i18n.ts.administrator, value: 'administrator' },
-] as const satisfies MkSelectItem[];
-
-const rolePermission = computed<GetMkSelectValueTypesFromDef<typeof rolePermissionDef>>({
-	get: () => role.value.isAdministrator ? 'administrator' : role.value.isModerator ? 'moderator' : 'normal',
-	set: (val) => {
-		role.value.isAdministrator = (val === 'administrator');
-		role.value.isModerator = (val === 'moderator');
 	},
 });
 

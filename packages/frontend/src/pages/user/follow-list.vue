@@ -67,6 +67,7 @@ import { Paginator } from '@/utility/paginator.js';
 import { isFollowersVisibleForMe, isFollowingVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
+import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
@@ -80,19 +81,24 @@ const oldest = ref(false);
 const mine = computed(() => !!$i && user.value?.id === $i.id);
 const current = computed(() => mine.value && props.type === 'following' && props.section === 'mutual' ? 'mutual' : props.type);
 const scope = computed(() => props.type === 'followers' ? user.value?.followersVisibility : user.value?.followingVisibility);
+const visible = computed(() => !!user.value && (props.type === 'followers' ? isFollowersVisibleForMe(user.value) : isFollowingVisibleForMe(user.value)));
 const search = ref('');
 const version = ref(0);
 const listKey = computed(() => JSON.stringify([props.type, current.value, search.value, oldest.value, version.value]));
 const title = computed(() => {
-	const name = current.value === 'mutual' ? labels.mutual : i18n.ts._communityProfile[props.type];
-	return user.value && !mine.value ? name + ' · @' + props.acct : name;
+	if (current.value === 'mutual') return labels.mutual;
+	const target = user.value;
+	const name = i18n.ts._communityProfile[props.type];
+	if (!target) return name;
+	const count = props.type === 'followers' ? target.followersCount : target.followingCount;
+	const heading = visible.value && count != null ? name + ' ' + number(count) : name;
+	return mine.value ? heading : heading + ' · @' + props.acct;
 });
 const list = computed(() => {
 	const target = user.value;
-	if (!target) return null;
+	if (!target || !visible.value) return null;
 	const userId = target.id;
 	const followers = current.value === 'followers';
-	if (!(followers ? isFollowersVisibleForMe(target) : isFollowingVisibleForMe(target))) return null;
 	const paginator = followers
 		? new Paginator('users/followers', { limit: 20, params: { userId } })
 		: new Paginator('users/following', { limit: 20, params: { userId, mutualOnly: current.value === 'mutual' || undefined } });

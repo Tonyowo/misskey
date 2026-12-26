@@ -4,22 +4,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.shell, { [$style.split]: tab === 'conversation' && !side, [$style.side]: side }]">
+<div :class="[$style.shell, { [$style.side]: side }]">
 	<PageWithHeader v-model:tab="primaryTab" :class="$style.page" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true">
 		<template #header>
-			<div :class="$style.bar">
-				<button v-for="item in headerTabs" :key="item.key" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" @click="primaryTab = item.key">{{ item.title }}</button>
+			<div ref="bar" :class="$style.bar">
+				<button v-for="item in headerTabs" :key="item.key" type="button" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" :title="item.title" @click="primaryTab = item.key">
+					<span class="_nowrap">{{ item.title }}</span>
+					<span v-if="item.count > 0" :class="$style.count">{{ item.count > 99 ? '99+' : item.count }}</span>
+				</button>
 				<button v-for="action in headerActions" :key="action.icon" class="_button" :class="$style.action" :aria-label="action.text" :title="action.text" @click="action.handler"><i :class="action.icon" aria-hidden="true"></i></button>
 			</div>
 		</template>
-		<div :class="[$style.body, { [$style.conversations]: tab === 'conversation' }]">
+		<div :class="$style.body">
 			<div v-if="tab === 'groups' && groupsFocusTarget && groupsFocusTarget !== 'discover'" :class="$style.shortcuts">
 				<button type="button" class="_button" @click="tab = 'conversation'"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ i18n.ts._messageCenter.backToChats }}</button>
 				<button type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._community.groups }}</button>
-			</div>
-			<div v-else-if="tab === 'notifications'" :class="$style.links">
-				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" :class="$style.unseen" :aria-label="i18n.ts.youHaveUnreadAnnouncements">{{ i18n.ts.unread }}</span></MkA>
-				<MkA to="/my/reports"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
 			</div>
 			<template v-else-if="primaryTab === 'interactions'">
 				<div :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
@@ -32,6 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="tab === 'notifications'" :class="$style.filters" role="group" :aria-label="i18n.ts.notificationType">
 				<button v-for="item in systemCategories" :key="item.key" type="button" class="_button" :aria-pressed="systemCategory === item.key" @click="systemCategory = item.key">{{ item.label }}</button>
 			</div>
+			<div v-if="tab === 'notifications'" :class="$style.links">
+				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" :class="$style.unseen" :aria-label="i18n.ts.youHaveUnreadAnnouncements">{{ i18n.ts.unread }}</span></MkA>
+				<MkA to="/my/reports"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
+			</div>
 			<XWorkAlerts v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="workAlerts" @count="workCount = $event"/>
 			<XSeriesUpdates v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="seriesUpdates" @count="seriesCount = $event"/>
 			<MkInfo v-if="summaryFailed && primaryTab === 'conversation'" warn>
@@ -42,13 +45,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:filter="filter"
 				:query="q"
 				@unread="historyUnread = $event"
-				@start="startChat"
-				@empty="emptyInbox = $event"
 				@update:filter="filter = $event"
 				@update:query="q = $event"
 			>
-				<template #tools="{ empty }">
-					<button v-if="!empty && $i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
+				<template #tools>
+					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
 					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" :aria-label="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i></button>
 				</template>
 				<div v-if="tasks.length" :class="$style.tasks">
@@ -68,16 +69,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</PageWithHeader>
-	<div v-if="tab === 'conversation' && !side" :class="$style.empty">
-		<template v-if="emptyInbox && !q && $i?.policies.chatAvailability === 'available'">
-			<i class="ti ti-user-search" aria-hidden="true"></i>
-			<MkA class="_link" to="/explore#users">{{ i18n.ts._community.explorePeople }}</MkA>
-		</template>
-		<template v-else>
-			<i class="ti ti-messages" aria-hidden="true"></i>
-			{{ i18n.ts._messageCenter.pickChat }}
-		</template>
-	</div>
 </div>
 </template>
 
@@ -133,9 +124,20 @@ const router = useRouter();
 
 const chatAvailable = computed(() => $i?.policies.chatAvailability !== 'unavailable');
 const tab = ref<ChatHomeTab>(availableChatHomeTab(props.tab, chatAvailable.value));
+const bar = useTemplateRef('bar');
 const primaryTab = computed<ChatHomeTab>({
 	get: () => primaryChatTab(tab.value),
-	set: value => { tab.value = availableChatHomeTab(value, chatAvailable.value); },
+	set: value => {
+		const next = availableChatHomeTab(value, chatAvailable.value);
+		if (next === tab.value) return;
+		if (props.side) {
+			navigateToInbox(next);
+			return;
+		}
+		const page = bar.value?.closest<HTMLElement>('._pageScrollable');
+		if (page) page.scrollTop = 0;
+		tab.value = next;
+	},
 });
 const filter = ref<ChatConversationFilter>(parseChatHomeFilter(props.filter));
 const q = ref(props.q ?? '');
@@ -160,7 +162,6 @@ const workCount = ref(0);
 const seriesCount = ref(0);
 const labels = i18n.ts._communityContent;
 const historyUnread = ref(0);
-const emptyInbox = ref(false);
 const tasks = computed(() => [
 	{ target: 'approvals' as const, label: i18n.ts._community.approvals, count: summary.value.pendingRequests },
 	{ target: 'invitations' as const, label: i18n.ts._community.invitations, count: summary.value.invitations },
@@ -247,10 +248,6 @@ async function startChat() {
 	router.push('/chat/user/:userId', { params: { userId: user.id } });
 }
 
-function withCount(label: string, count: number) {
-	return count > 0 ? `${label} ${count > 99 ? '99+' : count}` : label;
-}
-
 // Only split the global unread total if the snapshot accounts for every receipt.
 const countsByTab = ref<ReturnType<typeof unreadGroups>>(null);
 watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount] as const, ([hasUnread, total], _, onCleanup) => {
@@ -269,33 +266,40 @@ watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount] as const, 
 }, { immediate: true });
 
 const chatCount = computed(() => summaryFailed.value ? historyUnread.value : summary.value.unreadConversations);
-const headerTabs = computed<{ key: ChatHomeTab; title: string }[]>(() => [
+const headerTabs = computed<{ key: ChatHomeTab; title: string; count: number }[]>(() => [
 	...(chatAvailable.value ? [{
 		key: 'conversation' as const,
-		title: withCount(labels.chat, chatCount.value),
+		title: labels.chat,
+		count: chatCount.value,
 	}] : []),
-	{ key: 'interactions', title: withCount(i18n.ts._community.interactions, countsByTab.value?.activity ?? 0) },
-	{ key: 'notifications', title: withCount(i18n.ts.notifications, seriesCount.value + workCount.value + (countsByTab.value?.system ?? 0)) },
+	{ key: 'interactions', title: i18n.ts._community.interactions, count: countsByTab.value?.activity ?? 0 },
+	{ key: 'notifications', title: i18n.ts.notifications, count: seriesCount.value + workCount.value + (countsByTab.value?.system ?? 0) },
 ]);
 
 let syncingRoute = false;
 
-function syncRoute() {
-	if (syncingRoute || !active) return;
-
-	const nextQuery = buildChatHomeQuery({
-		tab: tab.value,
+function homeQuery(target: ChatHomeTab) {
+	return buildChatHomeQuery({
+		tab: target,
 		category: category.value,
 		filter: filter.value,
 		q: q.value,
 		focus: groupsFocusTarget.value,
 	});
+}
 
+function navigateToInbox(target: ChatHomeTab) {
+	router.push('/my/messages', { query: homeQuery(target) });
+}
+
+function syncRoute() {
+	if (syncingRoute || !active) return;
 	if (props.side) {
-		if (tab.value !== 'conversation') router.push('/my/messages', { query: nextQuery });
+		if (tab.value !== 'conversation') navigateToInbox(tab.value);
 		return;
 	}
 
+	const nextQuery = homeQuery(tab.value);
 	const currentQuery = buildChatHomeQuery({
 		tab: parseChatHomeTab(props.tab),
 		category: parseCategory(props.category),
@@ -333,7 +337,8 @@ async function fetchCounts() {
 
 function openGroups(target: GroupFocusTarget) {
 	groupsFocusTarget.value = target;
-	tab.value = 'groups';
+	if (props.side) navigateToInbox('groups');
+	else tab.value = 'groups';
 }
 
 let active = false;
@@ -453,9 +458,8 @@ if (!props.side) definePage(() => ({
 	flex: 1;
 	background: var(--MI_THEME-panel);
 	overflow-y: auto;
+	scrollbar-gutter: stable;
 }
-
-.empty { display: none; }
 
 @media (min-width: 961px) {
 	.shell:not(.side) {
@@ -467,40 +471,6 @@ if (!props.side) definePage(() => ({
 		box-shadow: var(--home-shadow);
 		overflow: clip;
 	}
-
-	.shell.split { max-width: var(--home-chat-width, 1020px); }
-
-	.split .page {
-		flex: 0 0 clamp(284px, 32%, 360px);
-		border-inline-end: 1px solid var(--MI_THEME-divider);
-	}
-
-	.empty {
-		display: flex;
-		flex: 1;
-		align-items: center;
-		justify-content: center;
-		flex-direction: column;
-		gap: 16px;
-		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-		background: var(--MI_THEME-bg);
-		i {
-			display: grid;
-			place-items: center;
-			width: 64px;
-			height: 64px;
-			border-radius: 50%;
-			font-size: 30px;
-			background: var(--MI_THEME-accentedBg);
-			color: var(--MI_THEME-accent);
-		}
-		button { color: var(--MI_THEME-accent); min-height: 44px; }
-	}
-}
-
-@container (max-width: 719px) {
-	.shell.split .page { flex: 1; border: 0; }
-	.shell .empty { display: none; }
 }
 
 .bar {
@@ -510,24 +480,27 @@ if (!props.side) definePage(() => ({
 	align-items: center;
 	justify-content: center;
 	min-height: var(--community-header-height, 54px);
-	padding-inline: 48px;
+	padding-inline: 44px;
 }
 
 .tab {
 	position: relative;
+	flex: 0 1 112px;
+	min-width: 0;
+	padding-inline: 4px;
 	font-size: 1rem;
-	padding-inline: clamp(5px, 2cqi, 14px);
-	white-space: nowrap;
 	min-height: var(--community-header-height, 54px);
-	min-width: 48px;
 	align-self: stretch;
+	> span:first-child { display: block; }
 	&[aria-pressed=true] {
 		color: var(--MI_THEME-accent);
 		font-weight: 600;
 		&::after {
 			content: '';
 			position: absolute;
-			inset: auto 10px 1px;
+			inset: auto 0 1px;
+			margin-inline: auto;
+			width: 42px;
 			height: 3px;
 			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
 			border-radius: 4px;
@@ -535,9 +508,20 @@ if (!props.side) definePage(() => ({
 	}
 }
 
+.count {
+	position: absolute;
+	inset-block-start: 3px;
+	inset-inline-end: max(1px, 50% - 40px);
+	font-size: .72rem;
+	line-height: 1.2;
+	font-weight: 600;
+	color: var(--MI_THEME-accent);
+	font-variant-numeric: tabular-nums;
+}
+
 .action {
 	position: absolute;
-	right: 10px;
+	inset-inline-end: 0;
 	width: 44px;
 	height: 44px;
 	font-size: 18px;
@@ -549,8 +533,7 @@ if (!props.side) definePage(() => ({
 
 }
 
-.body { padding: 0 18px 18px; }
-.conversations { padding-inline: 14px; }
+.body { padding: 6px clamp(14px, 3cqi, 18px) 18px; }
 
 .tool {
 	width: 44px;
@@ -593,7 +576,7 @@ if (!props.side) definePage(() => ({
 .filters {
 	display: flex;
 	gap: 8px;
-	padding: 6px 0;
+	padding-bottom: 6px;
 	flex-wrap: wrap;
 	button {
 		white-space: nowrap;

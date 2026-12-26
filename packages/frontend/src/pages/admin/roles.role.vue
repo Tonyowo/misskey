@@ -7,7 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 700px;">
 		<div class="_gaps">
-			<div v-if="iAmAdmin" class="_buttons">
+			<MkInfo v-if="role.isAdministrator">{{ i18n.ts._team.admin }}</MkInfo>
+			<MkA v-else-if="role.isModerator && iAmAdmin" class="_link" to="/admin/team">{{ i18n.ts._team.title }}</MkA>
+			<div v-else-if="iAmAdmin" class="_buttons">
 				<MkButton primary rounded @click="edit"><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</MkButton>
 				<MkButton danger rounded @click="del"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 			</div>
@@ -90,9 +92,11 @@ const role = reactive(await misskeyApi('admin/roles/show', {
 	roleId: props.id,
 }));
 
-const canEditMembers = computed(() => iAmAdmin || (!role.isAdministrator && !role.isModerator && role.canEditMembersByModerator));
+const ordinaryRole = computed(() => !role.isAdministrator && !role.isModerator);
+const canEditMembers = computed(() => ordinaryRole.value && role.target === 'manual' && (iAmAdmin || role.canEditMembersByModerator));
 
 function edit() {
+	if (!iAmAdmin || !ordinaryRole.value) return;
 	router.push('/admin/roles/:id/edit', {
 		params: {
 			id: role.id,
@@ -101,6 +105,7 @@ function edit() {
 }
 
 async function del() {
+	if (!iAmAdmin || !ordinaryRole.value) return;
 	const { canceled } = await os.confirm({
 		type: 'warning',
 		danger: true,
@@ -118,12 +123,12 @@ async function del() {
 }
 
 function canChange(user: Misskey.entities.UserLite) {
-	if (role.isAdministrator || role.isModerator) return user.id !== $i?.id && user.host == null;
-	return iAmAdmin || (!user.isStaff && user.id !== $i?.id);
+	return canEditMembers.value && (iAmAdmin || (!user.isStaff && user.id !== $i?.id));
 }
 
 async function assign() {
-	const user = await os.selectUser({ includeSelf: !!iAmAdmin && !role.isAdministrator && !role.isModerator });
+	if (!canEditMembers.value) return;
+	const user = await os.selectUser({ includeSelf: !!iAmAdmin });
 	if (!canChange(user)) {
 		await os.alert({ type: 'info', text: i18n.ts._communityPanel.protectedAccount });
 		return;
@@ -144,7 +149,7 @@ async function assign() {
 		}],
 		default: 'indefinitely',
 	});
-	if (canceled2) return;
+	if (canceled2 || !canChange(user)) return;
 
 	const expiresAt = period === 'indefinitely' ? null
 		: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
@@ -164,6 +169,7 @@ async function unassign(userId: Misskey.entities.User['id'], ev: PointerEvent) {
 		icon: 'ti ti-x',
 		danger: true,
 		action: async () => {
+			if (!canEditMembers.value) return;
 			await os.apiWithDialog('admin/roles/unassign', { roleId: role.id, userId: userId });
 			if (userId === $i?.id) await refreshCurrentAccount();
 			usersPaginator.reload();

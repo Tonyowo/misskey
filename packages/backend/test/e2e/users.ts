@@ -29,6 +29,12 @@ describe('ユーザー', () => {
 		return successfulApiCall({ endpoint: 'users/show', parameters: { userId: id }, user: me });
 	};
 
+	const credentialRequired = {
+		status: 401,
+		code: 'CREDENTIAL_REQUIRED',
+		id: '1384574d-a912-4b81-8601-c7b1c4085df1',
+	};
+
 	// UserLiteのキーが過不足なく入っている？
 	const userLite = (user: misskey.entities.UserLite): Partial<misskey.entities.UserLite> => {
 		return stripUndefined({
@@ -121,6 +127,7 @@ describe('ユーザー', () => {
 			followedMessage: user.followedMessage,
 			isModerator: user.isModerator,
 			isAdmin: user.isAdmin,
+			canPublishSubtitles: user.canPublishSubtitles,
 			injectFeaturedNote: user.injectFeaturedNote,
 			receiveAnnouncementEmail: user.receiveAnnouncementEmail,
 			alwaysMarkNsfw: user.alwaysMarkNsfw,
@@ -183,8 +190,6 @@ describe('ユーザー', () => {
 	let userNoNote: misskey.entities.SignupResponse;
 	let userNotExplorable: misskey.entities.SignupResponse;
 	let userLocking: misskey.entities.SignupResponse;
-	let userAdmin: misskey.entities.SignupResponse;
-	let roleAdmin: misskey.entities.Role;
 	let userModerator: misskey.entities.SignupResponse;
 	let roleModerator: misskey.entities.Role;
 	let userRolePublic: misskey.entities.SignupResponse;
@@ -233,9 +238,6 @@ describe('ユーザー', () => {
 		userLocking = await signup({ username: 'userLocking' });
 		await post(userLocking, { text: 'test' });
 		await api('i/update', { isLocked: true }, userLocking);
-		userAdmin = await signup({ username: 'userAdmin' });
-		roleAdmin = await role(root, { isAdministrator: true, name: 'Admin Role' });
-		await api('admin/roles/assign', { userId: userAdmin.id, roleId: roleAdmin.id }, root);
 		userModerator = await signup({ username: 'userModerator' });
 		roleModerator = await role(root, { isModerator: true, name: 'Moderator Role' });
 		await api('admin/roles/assign', { userId: userModerator.id, roleId: roleModerator.id }, root);
@@ -374,6 +376,7 @@ describe('ユーザー', () => {
 		assert.strictEqual(response.followedMessage, null);
 		assert.strictEqual(response.isModerator, false);
 		assert.strictEqual(response.isAdmin, false);
+		assert.strictEqual(response.canPublishSubtitles, false);
 		assert.strictEqual(response.injectFeaturedNote, true);
 		assert.strictEqual(response.receiveAnnouncementEmail, true);
 		assert.strictEqual(response.alwaysMarkNsfw, false);
@@ -638,19 +641,24 @@ describe('ユーザー', () => {
 	test.each([
 		{ label: 'ID指定で自分自身を', parameters: () => ({ userId: alice.id }), user: () => alice, type: meDetailed },
 		{ label: 'ID指定で他人を', parameters: () => ({ userId: alice.id }), user: () => bob, type: userDetailedNotMeWithRelations },
-		{ label: 'ID指定かつ未認証', parameters: () => ({ userId: alice.id }), user: undefined, type: userDetailedNotMe },
 		{ label: '@指定で自分自身を', parameters: () => ({ username: alice.username }), user: () => alice, type: meDetailed },
 		{ label: '@指定で他人を', parameters: () => ({ username: alice.username }), user: () => bob, type: userDetailedNotMeWithRelations },
-		{ label: '@指定かつ未認証', parameters: () => ({ username: alice.username }), user: undefined, type: userDetailedNotMe },
 	] as const)('を取得することができる（$label）', async ({ parameters, user, type }) => {
-		const response = await successfulApiCall({ endpoint: 'users/show', parameters: parameters(), user: user?.() });
+		const response = await successfulApiCall({ endpoint: 'users/show', parameters: parameters(), user: user() });
 		const expected = type({ ...alice, honorSettings: undefined });
 		assert.deepStrictEqual(response, expected);
 	});
 	test.each([
-		{ label: 'Administratorになっている', user: () => userAdmin, me: () => userAdmin, selector: (user: misskey.entities.MeDetailed) => user.isAdmin },
+		{ label: 'ID指定', parameters: () => ({ userId: alice.id }) },
+		{ label: '@指定', parameters: () => ({ username: alice.username }) },
+	])('を未認証で取得できない（$label）', async ({ parameters }) => {
+		await failedApiCall({ endpoint: 'users/show', parameters: parameters(), user: undefined }, credentialRequired);
+	});
+	test.each([
+		{ label: 'サイト作成者はAdministratorになっている', user: () => root, me: () => root, selector: (user: misskey.entities.MeDetailed) => user.isAdmin },
+		{ label: 'ModeratorはAdministratorではない', user: () => userModerator, me: () => userModerator, selector: (user: misskey.entities.MeDetailed) => user.isAdmin, expected: () => false },
 		// @ts-expect-error UserDetailedNotMe doesn't include isAdmin
-		{ label: '自分以外から見たときはAdministratorか判定できない', user: () => userAdmin, selector: (user: misskey.entities.UserDetailedNotMe) => user.isAdmin, expected: () => undefined },
+		{ label: '自分以外から見たときはAdministratorか判定できない', user: () => root, selector: (user: misskey.entities.UserDetailedNotMe) => user.isAdmin, expected: () => undefined },
 		{ label: 'Moderatorになっている', user: () => userModerator, me: () => userModerator, selector: (user: misskey.entities.MeDetailed) => user.isModerator },
 		// @ts-expect-error UserDetailedNotMe doesn't include isModerator
 		{ label: '自分以外から見たときはModeratorか判定できない', user: () => userModerator, selector: (user: misskey.entities.UserDetailedNotMe) => user.isModerator, expected: () => undefined },
@@ -754,11 +762,9 @@ describe('ユーザー', () => {
 		const expected = [await show(carol.id, alice)];
 		assert.deepStrictEqual(response, expected);
 	});
-	test('を検索することができる(未認証)', async () => {
+	test('を未認証で検索できない', async () => {
 		const parameters = { query: 'carol', limit: 10 };
-		const response = await successfulApiCall({ endpoint: 'users/search', parameters, user: undefined });
-		const expected = [await successfulApiCall({ endpoint: 'users/show', parameters: { userId: carol.id }, user: undefined })];
-		assert.deepStrictEqual(response, expected);
+		await failedApiCall({ endpoint: 'users/search', parameters, user: undefined }, credentialRequired);
 	});
 	test('を検索することができる(UserLite)', async () => {
 		const parameters = { query: 'carol', detail: false, limit: 10 };
@@ -824,6 +830,11 @@ describe('ユーザー', () => {
 	//#endregion
 	//#region ID指定検索(users/get-frequently-replied-users)
 
+	test('の投稿とよくリプライをするユーザーのリストを未認証で取得できない', async () => {
+		const parameters = { userId: alice.id };
+		await failedApiCall({ endpoint: 'users/notes', parameters, user: undefined }, credentialRequired);
+		await failedApiCall({ endpoint: 'users/get-frequently-replied-users', parameters, user: undefined }, credentialRequired);
+	});
 	test('がよくリプライをするユーザーのリストを取得できる', async () => {
 		const parameters = { userId: alice.id, limit: 5 };
 		const response = await successfulApiCall({ endpoint: 'users/get-frequently-replied-users', parameters, user: alice });
@@ -844,7 +855,7 @@ describe('ユーザー', () => {
 		{ label: '削除済ユーザーが含まれる', user: () => userDeletedBySelf },
 		{ label: '削除済(byAdmin)ユーザーが含まれる', user: () => userDeletedByAdmin },
 	] as const)('がよくリプライをするユーザーのリストを取得でき、結果に$label', async ({ user, excluded }) => {
-		const replyTo = (await successfulApiCall({ endpoint: 'users/notes', parameters: { userId: user().id }, user: undefined }))[0];
+		const replyTo = (await successfulApiCall({ endpoint: 'users/notes', parameters: { userId: user().id }, user: carol }))[0];
 		await post(alice, { text: `@${user().username} test`, replyId: replyTo.id });
 		const parameters = { userId: alice.id, limit: 100 };
 		const response = await successfulApiCall({ endpoint: 'users/get-frequently-replied-users', parameters, user: alice });

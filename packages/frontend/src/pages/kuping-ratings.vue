@@ -19,9 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</div>
-	<MkLoading v-if="loading"/>
-	<MkError v-else-if="failed" @retry="load"/>
-	<template v-else-if="summary">
+	<template v-if="summary && !failed">
 		<XDistribution v-if="inlineScore && expanded && summary.count" :ratings="summary"/>
 		<button v-if="$i && summary.followingReviews" class="_button" :class="$style.friends" :disabled="busy || loading" @click="showFriends">
 			<i class="ti ti-users" aria-hidden="true"></i>
@@ -29,11 +27,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="summary.followingVotes">{{ i18n.tsx._kuping.friendsMean({ n: summary.followingVotes }) }} <b>★ {{ summary.followingAverage.toFixed(1) }}</b></span>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</button>
+	</template>
+	<MkLoading v-if="libraryLoading && !editing"/>
+	<p v-else-if="libraryFailed" role="alert" :class="$style.hint">
+		{{ kp.library }} · {{ i18n.ts.cannotLoad }}
+		<button class="_textButton" :disabled="busy || libraryLoading" @click="reloadLibrary">{{ i18n.ts.retry }}</button>
+	</p>
+	<template v-if="editing || (!libraryLoading && !libraryFailed)">
 		<div :class="$style.actions">
-			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="busy || stale" :aria-pressed="entry.status === state" @click="mark(state)">
+			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="locked" :aria-pressed="entry.status === state" @click="mark(state)">
 				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-eye'][i]" aria-hidden="true"></i>{{ labels[i] }}
 			</button>
-			<button class="_button" :aria-label="entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="busy || stale" :aria-expanded="editing" @click="edit">
+			<button class="_button" :aria-label="entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="locked" :aria-expanded="editing" @click="edit">
 				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
 			</button>
 		</div>
@@ -63,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<textarea ref="reviewInput" v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
 			<div :class="$style.line">
 				<label v-if="draft.review.trim()"><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
-				<button class="_button _link" type="button" :disabled="busy" @click="writeEssay"><i class="ti ti-file-description" aria-hidden="true"></i> {{ kp.writeEssay }}</button>
+				<button class="_button _link" type="button" :disabled="busy || !summary || failed" @click="writeEssay"><i class="ti ti-file-description" aria-hidden="true"></i> {{ kp.writeEssay }}</button>
 				<small :class="[$style.counter, { [$style.over]: length > 500 }]">{{ length }} / 500</small>
 			</div>
 			<small>{{ kp.publicHint }}</small>
@@ -83,15 +88,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</details>
 			<div class="_buttons" :class="$style.submit">
-				<MkButton v-if="entry.score || entry.review" rounded danger :disabled="busy || stale" @click="remove">{{ kp.deleteReview }}</MkButton>
+				<MkButton v-if="entry.score || entry.review" rounded danger :disabled="locked" @click="remove">{{ kp.deleteReview }}</MkButton>
 				<MkButton rounded :disabled="busy" @click="closeEditor">{{ i18n.ts.cancel }}</MkButton>
-				<MkButton rounded primary type="submit" :disabled="busy || stale || (!dirty && !share) || length > 500 || (!draft.score && !draft.review.trim())">{{ entry.score || entry.review ? i18n.ts.save : kp.publishReview }}</MkButton>
+				<MkButton rounded primary type="submit" :disabled="!canSubmit">{{ draft.review.trim() && !entry.review ? kp.publishReview : i18n.ts.save }}</MkButton>
 			</div>
 		</form>
-		<p v-if="stale" role="alert">{{ kp.ratingStale }} <button class="_button _link" @click="load">{{ i18n.ts.reload }}</button></p>
+		<p v-if="stale && !libraryFailed" role="alert">
+			{{ stale === 'changed' ? kp.ratingStale : i18n.ts._communityLayout.networkFailure }}
+			<button class="_textButton" :disabled="busy || libraryLoading" @click="reloadLibrary">{{ i18n.ts.reload }}</button>
+		</p>
 	</template>
 	<div v-if="$i" :class="$style.tools">
-		<button v-if="summary && !failed && !loading && entry.version && !editing" class="_textButton" :class="$style.record" :disabled="busy" @click="openJournal(workId, load)">
+		<button v-if="!libraryLoading && !libraryFailed && entry.version && !editing" class="_textButton" :class="$style.record" :disabled="locked" @click="openJournal(workId, load)">
 			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
 		</button>
 		<slot name="alerts"/>
@@ -104,11 +112,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 <XSubtitles v-if="section === 'subtitles'" :key="work.id" :workId="work.id"/>
 <XEssays v-else-if="section === 'discussion'" :work="work" discussion/>
+<MkLoading v-else-if="loading && !summary"/>
+<MkError v-else-if="failed && !summary" @retry="loadReviews()"/>
 <XEssays v-else-if="summary" ref="essays" :work="work" :order="sort">
 	<template #default="{ notes, busy: fetching, failed: error, more: hasMore, load: loadMore, footer }">
 		<section v-if="summary" class="_panel" :class="$style.panel">
+			<MkError v-if="failed" @retry="loadReviews(true)"/>
 			<div :class="[$style.line, $style.reviewActions]">
-				<button class="_button" :class="feed.pill" :disabled="busy || stale || loading || failed" @click="writeReview"><i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
+				<button class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
 				<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 			</div>
 			<div v-if="sort === 'following'" :class="$style.hint">
@@ -131,7 +142,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<XSpoiler v-if="item.spoiler" :body="item.review"/>
 					<p v-else>{{ item.review }}</p>
-					<XInteractions :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="load" @report="(user, id) => report(user, item.reviewId, id)"/>
+					<XInteractions :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="loadReviews()" @report="(user, id) => report(user, item.reviewId, id)"/>
 				</div>
 			</article>
 		</template>
@@ -150,6 +161,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { changedWorkScore, sidebarScoreKey } from '@/composables/work-score.js';
+import { rememberWorkStatus } from '@/composables/use-work-interest.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import * as os from '@/os.js';
 import XSpoiler from './kuping-spoiler.vue';
@@ -166,6 +178,7 @@ import XDistribution from './kuping-distribution.vue';
 import XInteractions from './kuping-interactions.vue';
 
 const kp = i18n.ts._kuping;
+const router = useRouter();
 const sections = { reviews: kp.threadTitle, discussion: kp.discussion, subtitles: i18n.ts._subtitles.title };
 const section = ref<keyof typeof sections>('reviews');
 const essays = ref<InstanceType<typeof XEssays>>();
@@ -228,14 +241,19 @@ let offset = 0;
 const summary = shallowRef<entities.WorksRatingsResponse>();
 // works/show already includes the public score. Distribution and personal
 // actions still require the separate reviews and library requests.
-const score = computed(() => summary.value ?? props.work);
+const score = computed(() => !failed.value && summary.value ? summary.value : props.work);
 const loading = ref(false);
 let request: AbortController | undefined;
+const libraryLoading = ref(false);
+const libraryFailed = ref(false);
+let libraryRequest: AbortController | undefined;
 let scoreChanged = false;
 const busy = ref(false);
 const failed = ref(false);
-const stale = ref(false);
+const stale = ref<'changed' | 'unknown' | null>(null);
 const editing = ref(false);
+const locked = computed(() => busy.value || !!stale.value || libraryLoading.value || libraryFailed.value);
+const canSubmit = computed(() => !locked.value && (dirty.value || share.value) && length.value <= 500 && (draft.value.score > 0 || length.value > 0));
 
 const target = shallowRef<HTMLElement | null>(null);
 const history = shallowRef<entities.WorksScoreHistoryResponse>([]);
@@ -259,40 +277,71 @@ async function loadHistory() {
 }
 
 async function load() {
-	await refreshRatings(false);
+	await Promise.all([loadLibrary(), loadReviews()]);
 }
 
-async function refreshRatings(returningToWork: boolean) {
+// Personal edits depend on a known version, never on a public review request.
+async function loadLibrary() {
+	if (!$i) return;
+	libraryRequest?.abort();
+	const current = new AbortController();
+	libraryRequest = current;
+	const timeout = window.setTimeout(() => current.abort(), 15000);
+	libraryLoading.value = true;
+	try {
+		const library = await misskeyApi('works/library', { workId }, undefined, current.signal);
+		if (current !== libraryRequest) return;
+		const mine = library.items[0];
+		if (mine && (mine.work.id !== workId || !mine.version)) throw new Error('Unexpected work entry');
+		const changed = (mine?.version ?? null) !== entry.value.version;
+		if (changed) history.value = [];
+		hasMemo.value = !!mine?.memo;
+		entry.value = mine ? { workId, status: mine.status, version: mine.version, score: mine.score, review: mine.review, spoiler: mine.spoiler, showcase: mine.showcase } : empty;
+		rememberWorkStatus(workId, entry.value.status);
+		libraryFailed.value = false;
+		stale.value = null;
+		return changed;
+	} catch {
+		if (current === libraryRequest) libraryFailed.value = true;
+		return;
+	} finally {
+		window.clearTimeout(timeout);
+		if (current === libraryRequest) {
+			libraryRequest = undefined;
+			libraryLoading.value = false;
+		}
+	}
+}
+
+function reloadLibrary() {
+	if (stale.value) void load();
+	else void loadLibrary();
+}
+
+async function loadReviews(returning = false) {
 	request?.abort();
 	const current = new AbortController();
 	request = current;
 	const timeout = window.setTimeout(() => current.abort(), 15000);
 	loading.value = true;
+	failed.value = false;
 	try {
-		const [ratings, library] = await Promise.all([
+		const [ratings, changed] = await Promise.all([
 			misskeyApi('works/ratings', { workId, sort: sort.value, ...location }, undefined, current.signal),
-			$i ? misskeyApi('works/library', { workId }, undefined, current.signal) : null,
+			returning && (!busy.value || libraryLoading.value) ? loadLibrary() : undefined,
 		]);
 		if (current !== request) return;
-		const mine = library?.items[0];
-		const unchanged = (mine?.version ?? null) === entry.value.version;
-		if (returningToWork) essays.value?.refreshFollowing();
-		if (returningToWork && unchanged && summary.value && sort.value !== 'following') {
+		if (returning) essays.value?.refreshFollowing();
+		if (returning && !changed && !scoreChanged && summary.value && sort.value !== 'following') {
 			summary.value = { ...ratings, reviews: summary.value.reviews, more: summary.value.more };
 		} else {
 			offset = ratings.reviews.length;
 			summary.value = ratings;
 		}
-		if (!unchanged) history.value = [];
 		if (scoreChanged) {
 			changedWorkScore.value = { id: workId, count: ratings.count, average: ratings.average };
 			scoreChanged = false;
 		}
-		hasMemo.value = !!mine?.memo;
-		entry.value = mine ? { workId, status: mine.status, version: mine.version, score: mine.score, review: mine.review, spoiler: mine.spoiler, showcase: mine.showcase } : empty;
-		failed.value = false;
-		// Never silently rebase an unsaved review onto a newer record.
-		stale.value = returningToWork && editing.value && (stale.value || !unchanged);
 		if (focus && !located) {
 			await nextTick();
 			target.value?.scrollIntoView({ block: 'center' });
@@ -300,7 +349,11 @@ async function refreshRatings(returningToWork: boolean) {
 		}
 	} catch {
 		current.abort();
-		if (request === current) failed.value = true;
+		if (request === current) {
+			// A background refresh must not unmount paged reviews and their unsent replies.
+			if (!returning) summary.value = undefined;
+			failed.value = true;
+		}
 	} finally {
 		window.clearTimeout(timeout);
 		if (request === current) {
@@ -311,12 +364,17 @@ async function refreshRatings(returningToWork: boolean) {
 }
 
 async function save(data: entities.WorksRateRequest, refresh: boolean, publish = false) {
-	if (busy.value || stale.value) return;
+	if (locked.value || data.version !== entry.value.version) return;
 	busy.value = true;
 	try {
-		const { version, reviewId: savedReview } = await misskeyApi('works/rate', data);
+		const { version, reviewId: savedReview } = await misskeyApi('works/rate', data, undefined, AbortSignal.timeout(15000));
+		if (!version && (version !== null || data.status !== 'none' || data.score || data.review || hasMemo.value)) throw new TypeError('Missing work version');
 		entry.value = { ...data, version };
-		if (editing.value && !refresh) draft.value.version = version;
+		rememberWorkStatus(workId, version ? data.status : 'none');
+		if (!refresh) {
+			if (editing.value && draft.value.version === data.version) draft.value.version = version;
+			os.toast(i18n.ts.saved, data.status !== 'none' ? { label: kp.library, run: () => router.push('/works/library') } : undefined, 'work-status');
+		}
 		if (refresh) {
 			if (data.review) {
 				section.value = 'reviews';
@@ -331,10 +389,11 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 				void os.post({ localDraftKey: `kuping:${workId}:${version}:${$i.id}`, initialText, initialCw: data.review && data.spoiler ? kp.spoiler : undefined });
 			}
 			scoreChanged = true;
-			await load();
+			void loadReviews();
 		}
 	} catch (err) {
-		if (err && typeof err === 'object' && 'code' in err && err.code === 'RATING_CHANGED') stale.value = true;
+		if (err && typeof err === 'object' && 'code' in err && err.code === 'RATING_CHANGED') stale.value = 'changed';
+		else if (err instanceof TypeError || (err instanceof DOMException && ['TimeoutError', 'AbortError'].includes(err.name))) stale.value = 'unknown';
 		else os.alert({ type: 'error', text: i18n.ts.error });
 	} finally {
 		busy.value = false;
@@ -342,11 +401,12 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 }
 
 async function mark(state: typeof states[number]) {
-	if (!await pleaseLogin()) return;
-	const next = entry.value.status === state ? 'none' : state;
-	if (next === 'none' && !entry.value.score && !entry.value.review && !hasMemo.value &&
+	if (locked.value || !await pleaseLogin()) return;
+	const current = entry.value;
+	const next = current.status === state ? 'none' : state;
+	if (next === 'none' && !current.score && !current.review && !hasMemo.value &&
 		(await os.confirm({ type: 'warning', text: kp.journalRemove })).canceled) return;
-	await save({ ...entry.value, status: next }, false);
+	await save({ ...current, status: next }, false);
 }
 
 async function closeEditor() {
@@ -389,14 +449,19 @@ async function writeReview() {
 }
 
 async function submit() {
-	if (busy.value || stale.value || (!dirty.value && !share.value) || length.value > 500 || (!draft.value.score && !draft.value.review.trim())) return;
-	if (entry.value.review && !draft.value.review.trim() && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
-	await save({ ...entry.value, score: draft.value.score, review: draft.value.review.trim(), spoiler: !!draft.value.review.trim() && draft.value.spoiler, showcase: !!draft.value.review.trim() && !!draft.value.showcase }, true, share.value);
+	if (!canSubmit.value) return;
+	const current = entry.value;
+	const review = draft.value.review.trim();
+	// Reloading another device's record must not silently rebase an unsaved review.
+	if (current.version !== draft.value.version && dirty.value && (await os.confirm({ type: 'warning', text: i18n.ts.overwriteContentConfirm })).canceled) return;
+	if (current.review && !review && (await os.confirm({ type: 'warning', text: kp.removeHint })).canceled) return;
+	await save({ ...current, score: draft.value.score, review, spoiler: !!review && draft.value.spoiler, showcase: !!review && !!draft.value.showcase }, true, share.value);
 }
 
 async function remove() {
+	const current = entry.value;
 	if (!(await os.confirm({ type: 'warning', text: kp.removeAll })).canceled) {
-		await save({ ...entry.value, score: 0, review: '', spoiler: false }, true);
+		await save({ ...current, score: 0, review: '', spoiler: false }, true);
 	}
 }
 
@@ -412,7 +477,7 @@ const sidebar = inject(sidebarScoreKey, null);
 const rail = inject('kupingRail', ref(false));
 const inlineScore = computed(() => !!summary.value && !failed.value && !(rail.value && sidebar?.value?.id === workId));
 const active = ref(true);
-if (sidebar && useRouter() === mainRouter) {
+if (sidebar && router === mainRouter) {
 	watchEffect(onCleanup => {
 		const route = mainRouter.currentRef.value;
 		if (!active.value || !summary.value || route.route.path !== '/works/:workId' || route.props.get('workId') !== workId) return;
@@ -428,6 +493,8 @@ if (sidebar && useRouter() === mainRouter) {
 function cancelLoad() {
 	request?.abort();
 	request = undefined;
+	libraryRequest?.abort();
+	libraryRequest = undefined;
 }
 
 onUnmounted(cancelLoad);
@@ -439,15 +506,11 @@ onDeactivated(() => {
 });
 onActivated(() => {
 	active.value = true;
-	if (returning && loading.value) {
-		void refreshRatings(true);
-	} else if ($i && returning) {
-		if (!busy.value) {
-			const scroll = returnToFriends.value && sort.value === 'following';
-			void refreshRatings(true).then(() => {
-				if (scroll && active.value) thread.value?.scrollIntoView({ block: 'start' });
-			});
-		}
+	if (returning && (loading.value || libraryLoading.value || ($i && !busy.value))) {
+		const scroll = returnToFriends.value && sort.value === 'following';
+		void loadReviews(true).then(() => {
+			if (scroll && active.value) thread.value?.scrollIntoView({ block: 'start' });
+		});
 	}
 	returnToFriends.value = false;
 	returning = false;
@@ -715,7 +778,10 @@ void load();
 		width: min(4.5vw, 22px);
 		overflow: hidden;
 		font-size: min(8.7vw, 36px);
-		&:focus-within { outline: 2px solid var(--MI_THEME-accent); }
+		&:has(input:focus-visible) {
+			outline: 2px solid var(--MI_THEME-accent);
+			border-radius: 6px;
+		}
 		svg { position: absolute; width: 1em; height: 1em; pointer-events: none; }
 		&:nth-child(odd) svg { right: -0.5em; }
 		&:nth-child(even) svg { left: -0.5em; }

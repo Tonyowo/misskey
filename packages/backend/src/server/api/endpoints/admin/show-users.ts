@@ -63,7 +63,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			switch (ps.state) {
 				case 'root': {
 					if (!await this.roleService.isAdministrator(me)) return [];
-					query.where('user.id = (SELECT "rootUserId" FROM "meta" LIMIT 1)');
+					query.where('user.id = :ownerId', { ownerId: me.id });
 					break;
 				}
 				case 'verified': query.where("user.verification ->> 'kind' IS NOT NULL AND user.host IS NULL AND NOT user.isDeleted"); break;
@@ -77,13 +77,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					break;
 				}
 				case 'moderator': {
-					const moderatorIds = await this.roleService.getModeratorIds({ includeAdmins: false });
+					const moderatorIds = await this.roleService.getModeratorIds({ includeAdmins: false, excludeExpire: true });
 					if (moderatorIds.length === 0) return [];
 					query.where('user.id IN (:...moderatorIds)', { moderatorIds: moderatorIds });
 					break;
 				}
 				case 'adminOrModerator': {
-					const adminOrModeratorIds = await this.roleService.getModeratorIds({ includeAdmins: true });
+					const adminOrModeratorIds = await this.roleService.getModeratorIds({ includeAdmins: true, excludeExpire: true });
 					if (adminOrModeratorIds.length === 0) return [];
 					query.where('user.id IN (:...adminOrModeratorIds)', { adminOrModeratorIds: adminOrModeratorIds });
 					break;

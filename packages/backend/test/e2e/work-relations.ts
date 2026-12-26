@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
 import { WorkSyncService } from '@/core/WorkSyncService.js';
@@ -15,6 +15,16 @@ import { MiCommunityPerson } from '@/models/CommunityPerson.js';
 import { MiCommunityWorkCredit } from '@/models/CommunityWorkCredit.js';
 import { MiMeta } from '@/models/Meta.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
+
+let admin: Awaited<ReturnType<typeof signup>>;
+let member: Awaited<ReturnType<typeof signup>>;
+const guestDenied = { status: 401, body: { error: { code: 'CREDENTIAL_REQUIRED' } } };
+
+beforeAll(async () => {
+	// All tests in this file borrow the same database. Create the site owner first.
+	admin = await signup({ username: 'root' });
+	member = await signup();
+});
 
 // Exercise the historical enrichment path against mock providers only.
 class CreditFixtureService extends WorkSyncService {
@@ -71,10 +81,11 @@ test('person credits follow only the effective public edition, and volume links 
 		await insert(310, { matchState: 'linked', matchId: conflict, castData: [role] });
 		await insert(311, { matchState: 'linked', matchId: conflict, year: 2020, staffData: [credit] });
 		const show = async (workId: string, personKey = credit.key) => {
-			const result = await api('works/show', { workId, personKey });
+			const result = await api('works/show', { workId, personKey }, member);
 			expect(result.status).toBe(200);
 			return result.body;
 		};
+		expect(await api('works/show', { workId: series, personKey: credit.key })).toMatchObject(guestDenied);
 		const detail = await show(series);
 		expect(detail.credits).toEqual([credit]);
 		expect(detail.volumes).toMatchObject([
@@ -101,7 +112,8 @@ test('person credits follow only the effective public edition, and volume links 
 			birthDate: '1980-01-02', image: '', summary: '人物简介', sourceUrl: 'https://bgm.tv/person/81',
 			searchText: '小林 小林老师 小林原名 k', fetchedAt: new Date(), sourceAvailable: true,
 		});
-		const person = await api('works/person', { personKey: credit.key });
+		expect(await api('works/person', { personKey: credit.key })).toMatchObject(guestDenied);
+		const person = await api('works/person', { personKey: credit.key }, member);
 		expect(person.status).toBe(200);
 		expect(person.body).toMatchObject({
 			person: { key: credit.key, name: '小林', localizedName: '小林老师', originalName: '小林原名', aliases: ['K'], birthDate: '1980-01-02', summary: '人物简介' },
@@ -109,13 +121,14 @@ test('person credits follow only the effective public edition, and volume links 
 			categories: [{ value: 'anime', name: '动画' }, { value: 'manga', name: '漫画' }],
 		});
 		expect(person.body.works.map(work => work.id).sort()).toEqual([series, first, voiced, designed, theme].sort());
-		expect((await api('works/person', { personKey: credit.key, job: 'voice' })).body.works.map(work => work.id)).toEqual([voiced]);
-		expect((await api('works/person', { personKey: credit.key, job: 'characterDesign' })).body.works.map(work => work.id)).toEqual([designed]);
-		expect((await api('works/person', { personKey: credit.key, job: '主题歌演出' })).body.works.map(work => work.id)).toEqual([theme]);
-		expect((await api('works/person', { personKey: credit.key, category: 'anime' })).body.works.map(work => work.id)).toEqual([voiced]);
-		expect((await api('works/person', { personKey: credit.key, category: 'anime', job: 'author' })).body.works).toEqual([]);
-		expect((await api('works/person', { personKey: credit.key, year: 2024 })).body.works.map(work => work.id)).toEqual([first]);
-		expect((await api('works/people', { query: '小林老师' })).body).toMatchObject([{
+		expect((await api('works/person', { personKey: credit.key, job: 'voice' }, member)).body.works.map(work => work.id)).toEqual([voiced]);
+		expect((await api('works/person', { personKey: credit.key, job: 'characterDesign' }, member)).body.works.map(work => work.id)).toEqual([designed]);
+		expect((await api('works/person', { personKey: credit.key, job: '主题歌演出' }, member)).body.works.map(work => work.id)).toEqual([theme]);
+		expect((await api('works/person', { personKey: credit.key, category: 'anime' }, member)).body.works.map(work => work.id)).toEqual([voiced]);
+		expect((await api('works/person', { personKey: credit.key, category: 'anime', job: 'author' }, member)).body.works).toEqual([]);
+		expect((await api('works/person', { personKey: credit.key, year: 2024 }, member)).body.works.map(work => work.id)).toEqual([first]);
+		expect(await api('works/people', { query: '小林老师' })).toMatchObject(guestDenied);
+		expect((await api('works/people', { query: '小林老师' }, member)).body).toMatchObject([{
 			key: credit.key, name: '小林', jobs: ['author', 'characterDesign', 'voice', '主题歌演出'], workId: series,
 		}]);
 		const cachedSync = await sync.findOneBy({ provider: 'bangumi' });
@@ -124,7 +137,8 @@ test('person credits follow only the effective public edition, and volume links 
 		await redis.set('work-volume:307', JSON.stringify({
 			id: 307, title: '远行 7', cover: '', releaseDate: '2025-03', isbn: '9784044199029', pages: 180, summary: '第七卷简介',
 		}), 'EX', 60);
-		expect((await api('works/volume', { workId: series, volumeId: 307 })).body).toEqual({
+		expect(await api('works/volume', { workId: series, volumeId: 307 })).toMatchObject(guestDenied);
+		expect((await api('works/volume', { workId: series, volumeId: 307 }, member)).body).toEqual({
 			id: 307, title: '远行 7', cover: '', releaseDate: '2025-03', isbn: '9784044199029', pages: 180, summary: '第七卷简介',
 		});
 		await redis.del('work-volume:307');
@@ -202,7 +216,8 @@ test('works/show attaches curated voice editions only to the adopted public subj
 	try {
 		const entry = await insert(7500, { castData: [] });
 		const linked = await insert(400602, { matchState: 'linked', matchId: entry, castData: [role] });
-		const result = await api('works/show', { workId: entry });
+		expect(await api('works/show', { workId: entry })).toMatchObject(guestDenied);
+		const result = await api('works/show', { workId: entry }, member);
 		expect(result.status).toBe(200);
 		expect(result.body.fieldSources).toContainEqual({ field: 'cast', sourceUrl: 'https://bgm.tv/subject/400602' });
 		expect(result.body.cast[0].actors).toMatchObject([
@@ -225,8 +240,6 @@ test('works/show attaches curated voice editions only to the adopted public subj
 				],
 			},
 		]);
-		const admin = await signup({ username: 'root' });
-		const member = await signup();
 		const request = { state: 'linked', voiceWorkId: linked } as const;
 		expect((await api('admin/work-links', request, member)).status).toBe(403);
 		const read = async () => (await api('admin/work-links', request, admin)).body[0];
@@ -245,7 +258,7 @@ test('works/show attaches curated voice editions only to the adopted public subj
 		}
 		expect((await api('admin/update-work', change, admin)).status).toBe(204);
 		expect((await api('admin/update-work', change, admin)).status).toBe(400);
-		const currentCast = async () => (await api('works/show', { workId: entry })).body.cast[0].actors;
+		const currentCast = async () => (await api('works/show', { workId: entry }, member)).body.cast[0].actors;
 		expect((await currentCast())[0].voiceVerifications).toMatchObject([item]);
 		expect((await currentCast())[1]).toEqual(result.body.cast[0].actors[1]);
 		const edited = await read();
@@ -307,7 +320,7 @@ test('works/show attaches curated voice editions only to the adopted public subj
 				}],
 			}],
 		});
-		const wrongResult = await api('works/show', { workId: wrong });
+		const wrongResult = await api('works/show', { workId: wrong }, member);
 		expect(wrongResult.status).toBe(200);
 		expect(wrongResult.body.cast[0].actors[0]).toMatchObject({ id: 78953, creditType: '中配' });
 		expect(wrongResult.body.cast[0].actors[0].voiceVerifications).toBeUndefined();
@@ -339,7 +352,7 @@ test('works/show attaches curated voice editions only to the adopted public subj
 			],
 		};
 		const spiritedAway = await insert(311, { castData: [spiritedAwayRole, spiritedAwayFatherRole, spiritedAwayNoFaceRole] });
-		const spiritedAwayResult = await api('works/show', { workId: spiritedAway });
+		const spiritedAwayResult = await api('works/show', { workId: spiritedAway }, member);
 		expect(spiritedAwayResult.status).toBe(200);
 		expect(spiritedAwayResult.body.cast[0].actors).toMatchObject([
 			{
@@ -407,7 +420,7 @@ test('works/show attaches curated voice editions only to the adopted public subj
 			key: '312:5087:7296', role: 'ハウル', actor: '王凯', labels: ['中配'], kind: 'ambiguous',
 		});
 		expect(pending.body[0].voiceIssues?.some(issue => issue.actor === 'Christian Bale')).toBe(false);
-		const howlResult = await api('works/show', { workId: howl });
+		const howlResult = await api('works/show', { workId: howl }, member);
 		expect(howlResult.status).toBe(200);
 		expect(howlResult.body.cast[0].actors).toMatchObject([
 			{
@@ -467,7 +480,8 @@ test('complete animation credits are grouped, filterable and searchable beyond t
 			{ id: randomUUID(), workId: main, key: 'bgm-103', name: '制作丙', job: '制作进行', character: '', image: '', position: 3 },
 			{ id: randomUUID(), workId: related, key: 'bgm-102', name: '作画乙', job: 'keyAnimation', character: '', image: '', position: 0 },
 		]);
-		const first = await api('works/credits', { workId: main, offset: 0, limit: 2 });
+		expect(await api('works/credits', { workId: main, offset: 0, limit: 2 })).toMatchObject(guestDenied);
+		const first = await api('works/credits', { workId: main, offset: 0, limit: 2 }, member);
 		expect(first.status).toBe(200);
 		expect(first.body).toMatchObject({
 			total: 3,
@@ -485,16 +499,16 @@ test('complete animation credits are grouped, filterable and searchable beyond t
 			],
 		});
 		expect(first.body.items.flatMap((person: { key: string }) => person.key)).not.toContain('bgm-999');
-		const second = await api('works/credits', { workId: main, offset: 2, limit: 2 });
+		const second = await api('works/credits', { workId: main, offset: 2, limit: 2 }, member);
 		expect(second.body).toMatchObject({
 			total: 3, items: [{ key: 'bgm-103', jobs: ['制作进行'] }],
 		});
-		const filtered = await api('works/credits', { workId: main, job: '主题歌演出', offset: 0, limit: 20 });
+		const filtered = await api('works/credits', { workId: main, job: '主题歌演出', offset: 0, limit: 20 }, member);
 		expect(filtered.body).toMatchObject({
 			total: 1, jobs: ['director', '主题歌演出', '作画监督助理', '制作进行'],
 			items: [{ key: 'bgm-101', jobs: ['主题歌演出'], credits: [{ job: '主题歌演出' }] }],
 		});
-		const creative = await api('works/credits', { workId: main, group: 'creative', offset: 0, limit: 20 });
+		const creative = await api('works/credits', { workId: main, group: 'creative', offset: 0, limit: 20 }, member);
 		expect(creative.body).toMatchObject({
 			total: 2,
 			items: [
@@ -502,30 +516,30 @@ test('complete animation credits are grouped, filterable and searchable beyond t
 				{ key: 'bgm-102', jobs: ['作画监督助理'] },
 			],
 		});
-		const music = await api('works/credits', { workId: main, group: 'music', offset: 0, limit: 20 });
+		const music = await api('works/credits', { workId: main, group: 'music', offset: 0, limit: 20 }, member);
 		expect(music.body).toMatchObject({
 			total: 1,
 			items: [{ key: 'bgm-101', jobs: ['主题歌演出'] }],
 		});
-		const production = await api('works/credits', { workId: main, group: 'production', offset: 0, limit: 20 });
+		const production = await api('works/credits', { workId: main, group: 'production', offset: 0, limit: 20 }, member);
 		expect(production.body).toMatchObject({
 			total: 1,
 			items: [{ key: 'bgm-103', jobs: ['制作进行'] }],
 		});
-		const searched = await api('works/credits', { workId: main, query: '乙', offset: 0, limit: 20 });
+		const searched = await api('works/credits', { workId: main, query: '乙', offset: 0, limit: 20 }, member);
 		expect(searched.body).toMatchObject({
 			total: 1,
 			items: [{ key: 'bgm-102', name: '作画乙' }],
 		});
-		const combined = await api('works/credits', { workId: main, group: 'creative', job: '主题歌演出', offset: 0, limit: 20 });
+		const combined = await api('works/credits', { workId: main, group: 'creative', job: '主题歌演出', offset: 0, limit: 20 }, member);
 		expect(combined.body).toMatchObject({ total: 0, items: [] });
-		const detail = await api('works/show', { workId: main, personKey: 'bgm-102' });
+		const detail = await api('works/show', { workId: main, personKey: 'bgm-102' }, member);
 		expect(detail.status).toBe(200);
 		expect(detail.body.credits).toContainEqual({
 			key: 'bgm-102', name: '作画乙', job: '作画监督助理', character: '', image: '',
 		});
 		expect(detail.body.relatedWorks).toMatchObject([{ id: related }]);
-		const person = await api('works/person', { personKey: 'bgm-102' });
+		const person = await api('works/person', { personKey: 'bgm-102' }, member);
 		expect(person.status).toBe(200);
 		expect(person.body.works.map((work: { id: string }) => work.id).sort()).toEqual([main, related].sort());
 		expect(person.body.jobs).toEqual(['keyAnimation', '作画监督助理']);
@@ -703,7 +717,8 @@ test('existing animations refresh complete credits on demand with single-flight,
 		expect(stored[119]).toMatchObject({ key: 'bgm-930119', job: 'keyAnimation', position: 119 });
 		const legacy = await works.createQueryBuilder('w').addSelect('w.staffData').where('w.id = :id', { id: existing }).getOneOrFail();
 		expect(legacy.staffData).toHaveLength(1);
-		const listed = await api('works/credits', { workId: existing, offset: 0, limit: 100 });
+		expect(await api('works/credits', { workId: existing, offset: 0, limit: 100 })).toMatchObject(guestDenied);
+		const listed = await api('works/credits', { workId: existing, offset: 0, limit: 100 }, member);
 		expect(listed.status).toBe(200);
 		expect(listed.body).toMatchObject({ total: 120, refreshPending: false });
 
@@ -729,7 +744,7 @@ test('existing animations refresh complete credits on demand with single-flight,
 		expect(await credits.countBy({ workId: empty })).toBe(0);
 		expect(await service.requestCreditsRefresh(empty)).toBe('backoff');
 		expect(calls).toBe(3);
-		const legacyEmpty = await api('works/credits', { workId: empty, offset: 0, limit: 60 });
+		const legacyEmpty = await api('works/credits', { workId: empty, offset: 0, limit: 60 }, member);
 		expect(legacyEmpty.status).toBe(200);
 		expect(legacyEmpty.body).toMatchObject({ total: 1, refreshPending: false });
 		expect(legacyEmpty.body.items[0]).toMatchObject({ key: 'bgm-930000', jobs: ['director'] });

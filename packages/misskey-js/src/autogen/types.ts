@@ -24526,6 +24526,7 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
+                        /** @description Total storage limit in bytes, or zero for unlimited storage. */
                         capacity: number;
                         usage: number;
                     };

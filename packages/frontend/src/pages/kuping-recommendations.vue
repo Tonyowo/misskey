@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section v-if="failed || result?.categories.length" class="_panel _gaps_s" :class="$style.panel" :aria-busy="busy">
 	<header>
 		<h2><i class="ti ti-sparkles" aria-hidden="true"></i> {{ result?.cold ? kp.startHere : kp.forYou }}</h2>
-		<button v-if="!failed && result && result.items.length > size" class="_button" :disabled="busy" @click="next">
+		<button v-if="!failed && result && distinct.length > size" class="_button" :disabled="busy" @click="next">
 			<i class="ti ti-refresh" aria-hidden="true"></i> {{ kp.nextBatch }}
 		</button>
 		<button v-if="result && !failed" class="_button" :aria-label="kp.tune" :title="kp.tune" :aria-expanded="editing" @click="editing = !editing">
@@ -54,7 +54,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<small :class="$style.reason" :title="reason(item)">{{ reason(item) }}</small>
 					</div>
 				</MkA>
-				<button class="_button" :disabled="busy" :aria-label="fmt.pickFeedback({ title: item.title })" @click="menu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<MkWorkInterest :work="item"/>
+				<button class="_button" :class="$style.feedback" :disabled="busy" :aria-label="fmt.pickFeedback({ title: item.title })" @click="menu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
 		</div>
 		<small v-else>{{ kp.noPicks }}</small>
@@ -64,11 +65,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { catalogueName } from '@/utility/interest-directory.js';
-import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue';
+import { computed, watch, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
+import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import XCover from './kuping-cover.vue';
 
 type Result = entities.WorksRecommendationsResponse;
@@ -86,12 +88,13 @@ const size = 3;
 const offset = ref(0);
 const result = shallowRef<Result>();
 const props = defineProps<{ hotIds: string[] }>();
-const shown = computed(() => {
-	const data = result.value;
-	if (!data) return [];
-	// Keep the starter shelf distinct from the hot chart without burying personal matches.
-	const items = data.cold ? [...data.items].sort((a, b) => Number(props.hotIds.includes(a.id)) - Number(props.hotIds.includes(b.id))) : data.items;
-	return items.slice(offset.value, offset.value + size);
+const distinct = computed(() => {
+	const items = result.value?.items ?? [];
+	return items.filter(item => !props.hotIds.includes(item.id));
+});
+const shown = computed(() => distinct.value.slice(offset.value, offset.value + size));
+watch(distinct, items => {
+	if (offset.value >= items.length) offset.value = 0;
 });
 const feedback = shallowRef<{ message: string; undo?: Change }>();
 const editing = ref(false);
@@ -114,7 +117,7 @@ function reason(item: Item) {
 
 function next() {
 	if (!result.value) return;
-	offset.value = offset.value + size < result.value.items.length ? offset.value + size : 0;
+	offset.value = offset.value + size < distinct.value.length ? offset.value + size : 0;
 }
 
 async function load() {
@@ -124,7 +127,7 @@ async function load() {
 		const data = await misskeyApi('works/recommendations', {}, undefined, AbortSignal.timeout?.(15000));
 		if (!result.value) starter.value = data.cold;
 		result.value = data;
-		offset.value = Math.min(offset.value, Math.max(0, Math.floor((data.items.length - 1) / size) * size));
+		offset.value = Math.min(offset.value, Math.max(0, Math.floor((distinct.value.length - 1) / size) * size));
 		failed.value = false;
 	} catch {
 		failed.value = true;
@@ -218,6 +221,9 @@ onActivated(() => {
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; button { flex: none; } }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tile {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
 	position: relative;
 	a { display: flex; align-items: center; gap: 10px; }
 	a > div { min-width: 0; }
@@ -231,7 +237,8 @@ onActivated(() => {
 	strong { font-size: 15px; margin-bottom: 4px; }
 	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); }
 	.reason { margin-top: 4px; opacity: .84; }
-	> button {
+	> button:not(.feedback) { margin-top: auto; }
+	.feedback {
 		position: absolute;
 		top: 0;
 		left: 0;

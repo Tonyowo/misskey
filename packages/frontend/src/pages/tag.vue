@@ -20,10 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="tagName" class="_panel" :class="$style.panel">
 			<div :class="[$style.heading, role && $style.character]">
 				<XFace v-if="role" :class="$style.portrait" :role="role" variant="portrait"/>
-				<img v-else-if="overview?.cover && broken !== overview.cover" :class="feed.cover" :src="overview.cover" alt="" @error="broken = overview.cover"/>
+				<img v-else-if="overview?.cover && !prefer.s.dataSaver.media && broken !== overview.cover" :class="feed.cover" :src="overview.cover" alt="" @error="broken = overview.cover"/>
 				<MkA v-else-if="work?.cover" :to="'/works/' + work.id" :aria-label="work.title"><XCover :work="work" :class="$style.poster"/></MkA>
-				<img v-else-if="image && broken !== image" :class="feed.cover" :src="image" alt="" referrerpolicy="no-referrer" @error="broken = image"/>
-				<i v-else :class="[feed.cover, match ? categoryIcon(match.category.icon) : 'ti ti-hash']" aria-hidden="true"></i>
+				<XDiscoveryCover v-else :src="image === broken ? null : image" :class="feed.cover" :icon="match ? categoryIcon(match.category.icon) : 'ti ti-hash'"/>
 				<div :class="$style.name">
 					<template v-if="role">
 						<div :class="$style.roleHeading">
@@ -169,6 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { topicGallery } from './gallery/portfolio.js';
 import XArt from './gallery/discovery.vue';
 import { computed, defineAsyncComponent, inject, ref, shallowRef, watch } from 'vue';

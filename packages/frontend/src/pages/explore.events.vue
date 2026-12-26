@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #default>
 			<div v-if="first">
 				<MkA :class="ui.hero" :to="'/announcements/' + first.id">
-					<img v-if="first.imageUrl && !prefer.s.dataSaver.media" :class="ui.cover" :src="first.imageUrl" alt="" referrerpolicy="no-referrer"/>
+					<XDiscoveryCover :class="ui.cover" :src="first.imageUrl"/>
 					<div :class="ui.info">
 						<small>{{ i18n.ts._communityLayout.eventLabel }} · <MkTime :time="first.createdAt"/></small>
 						<h2>{{ first.title.slice(4).trim() || labels.eventsTitle }}</h2>
@@ -36,13 +36,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XDiscoveryCover from './discovery-cover.vue';
 import { computed, markRaw } from 'vue';
 import XRow from './discovery-row.vue';
 import ui from './discovery.module.scss';
 import frame from './library/library.module.scss';
 import MkPagination from '@/components/MkPagination.vue';
 import { i18n } from '@/i18n.js';
-import { prefer } from '@/preferences.js';
 import { isCommunityEvent } from '@/utility/community-growth.js';
 import { Paginator } from '@/utility/paginator.js';
 

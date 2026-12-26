@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@showMenuViaContextmenu="(item, ev) => showPerItemMenuViaContextmenu(item, ev)"
 			/>
 
-			<div>{{ i18n.tsx._uploader.maxFileSizeIsX({ x: $i.policies.maxFileSizeMb + 'MB' }) }}</div>
+			<div>{{ formatUploadLimit($i.policies.maxFileSizeMb) }}</div>
 
 			<!-- クライアントで検出するMIME typeとサーバーで検出するMIME typeが異なる場合があり、混乱の元になるのでとりあえず隠しとく -->
 			<!-- https://github.com/misskey-dev/misskey/issues/16091 -->
@@ -73,6 +73,7 @@ import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { ensureSignin } from '@/i.js';
+import { formatUploadLimit } from '@/utility/drive-limits.js';
 import { useUploader } from '@/composables/use-uploader.js';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
 

@@ -20,5 +20,7 @@ export function canOpenPanel(path: string, admin: boolean): boolean {
 
 export function showPanelEntry(path: string, admin: boolean): boolean {
 	const [base] = path.split(/[?#]/);
+	// Keep existing role URLs and their access checks, but omit them from navigation and search.
+	if (base === '/admin/roles' || base.startsWith('/admin/roles/')) return false;
 	return canOpenPanel(path, admin) && !['/admin/emojis2', '/admin/ads', '/admin/relays'].includes(base);
 }

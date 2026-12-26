@@ -148,7 +148,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div>{{ defaultPolicies.rateLimitFactor }}</div>
 			</div>
 			<div>
-				<div><b>{{ i18n.ts._role.baseRole }}/{{ i18n.ts._role._options.driveCapacity }}:</b></div>
+				<div><b>{{ i18n.ts._role.baseRole }}/{{ i18n.ts.driveCapacityPerRemoteAccount }}:</b></div>
 				<div>{{ defaultPolicies.driveCapacityMb }} MB</div>
 			</div>
 			<div>

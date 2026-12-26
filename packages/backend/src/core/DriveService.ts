@@ -578,26 +578,17 @@ export class DriveService {
 					throw new IdentifiableError('bd71c601-f9b0-4808-9137-a330647ced9b', `Unallowed file type: ${info.type.mime}`);
 				}
 
-				const driveCapacity = 1024 * 1024 * policies.driveCapacityMb;
-				const maxFileSize = 1024 * 1024 * policies.maxFileSizeMb;
-
-				if (maxFileSize < info.size) {
-					if (isLocalUser) {
+				if (isLocalUser) {
+					if (info.size > 1024 * 1024 * policies.maxFileSizeMb) {
 						throw new IdentifiableError('f9e4e5f3-4df4-40b5-b400-f236945f7073', 'Max file size exceeded.');
 					}
-				}
-
-				const usage = await this.driveFileEntityService.calcDriveUsageOf(user);
-
-				this.registerLogger.debug('drive capacity override applied');
-				this.registerLogger.debug(`overrideCap: ${driveCapacity}bytes, usage: ${usage}bytes, u+s: ${usage + info.size}bytes`);
-
-				// If usage limit exceeded
-				if (driveCapacity < usage + info.size) {
-					if (isLocalUser) {
-						throw new IdentifiableError('c6244ed2-a39a-4e1c-bf93-f0fbd7764fa6', 'No free space.');
+				} else {
+					// Only cached remote media has a cumulative storage budget.
+					const driveCapacity = 1024 * 1024 * policies.driveCapacityMb;
+					const usage = await this.driveFileEntityService.calcDriveUsageOf(user);
+					if (usage + info.size > driveCapacity) {
+						await this.expireOldFile(await this.usersRepository.findOneByOrFail({ id: user.id }) as MiRemoteUser, driveCapacity - info.size);
 					}
-					await this.expireOldFile(await this.usersRepository.findOneByOrFail({ id: user.id }) as MiRemoteUser, driveCapacity - info.size);
 				}
 			}
 		}

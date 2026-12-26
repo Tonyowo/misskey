@@ -4,10 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
-	<template #header>
-		<XNav current="calendar"/>
-	</template>
+<XFrame current="calendar">
 	<div ref="rootEl" :class="feed.feed">
 		<MkError v-if="failed || watchFailed" @retry="retry"/>
 		<MkLoading v-else-if="!result"/>
@@ -72,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small :class="$style.hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.calendarHelp }}</small>
 		</template>
 	</div>
-</PageWithHeader>
+</XFrame>
 </template>
 
 <script setup lang="ts">
@@ -90,7 +87,7 @@ import { episodeTag } from '@/utility/watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { calendarLabel, unreadLabels } from './kuping-calendar-label.js';
 import XCover from './kuping-cover.vue';
-import XNav from './kuping-nav.vue';
+import XFrame from './kuping-frame.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;

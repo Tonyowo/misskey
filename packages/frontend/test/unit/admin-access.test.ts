@@ -40,6 +40,23 @@ test.each(['ads', 'relays', 'emojis2'])('keeps %s addressable without a second n
 	expect(canOpenPanel(path, true)).toBe(true);
 });
 
+test.each([true, false])('hides role shortcuts and search descendants but preserves routes (admin=%s)', admin => {
+	const fields = { label: '', keywords: [], texts: [] };
+	const items = [
+		{ ...fields, id: 'roles', path: '/admin/roles' },
+		{ ...fields, id: 'child', parentId: 'roles' },
+		{ ...fields, id: 'grant', path: '/admin/roles/123?section=users' },
+		{ ...fields, id: 'edit', path: '/admin/roles/123/edit#settings' },
+		{ ...fields, id: 'new', path: '/admin/roles/new' },
+		{ ...fields, id: 'users', path: '/admin/users' },
+		{ ...fields, id: 'verification', path: '/admin/verification' },
+		{ ...fields, id: 'team', path: '/admin/team' },
+	];
+	expect(filterSearchIndexes(items, item => !item.path || showPanelEntry(item.path, admin))).toEqual(admin ? items.slice(5) : [items[5]]);
+	expect(canOpenPanel('/admin/roles/123', admin)).toBe(true);
+	expect(canOpenPanel('/admin/roles/123/edit', admin)).toBe(admin);
+});
+
 test.each(['future-tool', 'roles/123/delete', 'users/settings', 'federation'])('does not grant implicit moderator access to %s', section => {
 	expect(canOpenPanel('/admin/' + section, false)).toBe(false);
 });

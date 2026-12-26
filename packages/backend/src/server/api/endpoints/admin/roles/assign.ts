@@ -31,7 +31,7 @@ export const meta = {
 		},
 
 		accessDenied: {
-			message: 'Only administrators can edit members of the role.',
+			message: 'You cannot change membership of this role.',
 			code: 'ACCESS_DENIED',
 			id: '25b5bc31-dc79-4ebd-9bd2-c84978fd052c',
 		},
@@ -72,12 +72,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const admin = await this.roleService.isAdministrator(me);
-			if ((role.isAdministrator || role.isModerator || !role.canEditMembersByModerator) && !admin) {
+			if (role.isAdministrator || (role.isModerator && role.target !== 'manual') || (!admin && (role.isModerator || !role.canEditMembersByModerator))) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
-			if (user == null || ((role.isAdministrator || role.isModerator) && (user.host != null || user.id === me.id || user.isSuspended || user.isDeleted))) {
+			if (user == null || (role.isModerator && (user.host != null || user.username.includes('.') || user.id === me.id || user.isSuspended || user.isDeleted))) {
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 			if (!admin && (user.id === me.id || await this.roleService.isModerator(user))) {

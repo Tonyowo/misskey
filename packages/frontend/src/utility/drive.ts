@@ -13,7 +13,7 @@ import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
-import { instance } from '@/instance.js';
+import { maxUploadBytes } from '@/utility/drive-limits.js';
 import { globalEvents } from '@/events.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { genId } from '@/utility/id.js';
@@ -76,7 +76,7 @@ export function uploadFile(file: File | Blob, options: {
 			return reject();
 		}
 
-		if ((file.size > instance.maxFileSize) || (file.size > ($i.policies.maxFileSizeMb * 1024 * 1024))) {
+		if (file.size > maxUploadBytes($i.policies.maxFileSizeMb)) {
 			os.alert({
 				type: 'error',
 				title: i18n.ts.failedToUpload,

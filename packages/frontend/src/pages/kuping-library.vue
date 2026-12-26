@@ -4,10 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
-	<template #header>
-		<XNav current="library"/>
-	</template>
+<XFrame current="library">
 	<div ref="rootEl" :class="feed.feed">
 		<section v-if="$i" class="_panel" :class="$style.card">
 			<div :class="$style.owner">
@@ -108,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-else-if="result?.more" rounded full :disabled="loading" @click="load(true)">{{ i18n.ts.showMore }}</MkButton>
 		</section>
 	</div>
-</PageWithHeader>
+</XFrame>
 <MkModalWindow v-if="game" ref="dialog" :width="460" :height="490" @click="closeGame" @esc="closeGame" @close="closeGame" @closed="activeGame = ''">
 	<template #header>{{ game.title }}</template>
 	<XProgress ref="log" :key="game.id" :workId="game.id" game startEditing :platforms="mediaProfile(game.mediaInfo ?? '').platforms"/>
@@ -126,6 +123,7 @@ import type { entities } from 'misskey-js';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { rememberWorkStatus } from '@/composables/use-work-interest.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useRouter } from '@/router.js';
@@ -135,7 +133,7 @@ import MkButton from '@/components/MkButton.vue';
 import { mediaProfile } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XCover from './kuping-cover.vue';
-import XNav from './kuping-nav.vue';
+import XFrame from './kuping-frame.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;
@@ -251,6 +249,7 @@ async function apply() {
 	try {
 		if ((await os.confirm({ type: 'question', text: i18n.tsx._kuping.journalBatchAsk({ n: items.length, state: filterLabels.value[status] }) })).canceled) return;
 		await misskeyApi('works/update-library', { items });
+		for (const item of items) rememberWorkStatus(item.workId, item.status);
 		manage(false);
 		os.success();
 		await load();

@@ -170,20 +170,15 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/users',
 		active: currentPage.value?.route.name === 'users',
 	}, {
-		icon: 'ti ti-shield-check',
-		text: i18n.ts._team.title,
-		to: '/admin/team',
-		active: currentPage.value?.route.name === 'team',
-	}, {
 		icon: 'ti ti-circle-check',
 		text: i18n.ts._accountVerification.title,
 		to: '/admin/verification',
 		active: currentPage.value?.route.name === 'verification',
 	}, {
-		icon: 'ti ti-badges',
-		text: i18n.ts.roles,
-		to: '/admin/roles',
-		active: currentPage.value?.route.name === 'roles',
+		icon: 'ti ti-shield-check',
+		text: i18n.ts._team.title,
+		to: '/admin/team',
+		active: currentPage.value?.route.name === 'team',
 	}, {
 		icon: 'ti ti-user-plus',
 		text: i18n.ts.invite,

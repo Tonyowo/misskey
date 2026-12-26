@@ -10,7 +10,9 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, afterEach, describe, test, vi } from 'vitest';
 import { loadConfig } from '@/config.js';
-import { MiRepository, MiUser, UsersRepository, miRepository } from '@/models/_.js';
+import { MiRepository, MiRole, MiRoleAssignment, MiUser, UsersRepository, miRepository } from '@/models/_.js';
+import { IdService } from '@/core/IdService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { jobQueue } from '@/boot/common.js';
 import { api, castAsError, initTestDb, signup, successfulApiCall, uploadFile } from '../utils.js';
@@ -248,6 +250,41 @@ describe('Account Move', () => {
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'NOT_ROOT_FORBIDDEN');
 			assert.strictEqual(castAsError(res.body).error.id, '4362e8dc-731f-4ad8-a694-be2a88922a24');
+		});
+
+		test('only ordinary transferable grants move between local accounts', async () => {
+			const from = await signup();
+			const to = await signup();
+			const ids = jq.get(IdService);
+			const events = jq.get(GlobalEventService);
+			const now = new Date();
+			const transferable = ids.gen();
+			const admin = ids.gen();
+			const staff = ids.gen();
+			const assignments = Users.manager.getRepository(MiRoleAssignment);
+			// Older deployments could enable role transfer even for staff and administrators.
+			for (const id of [admin, staff, transferable]) {
+				const role = await Users.manager.getRepository(MiRole).save({
+					id, name: id, description: '', updatedAt: now, lastUsedAt: now, target: 'manual', policies: {},
+					isAdministrator: id === admin, isModerator: id === staff, preserveAssignmentOnMoveAccount: true,
+				});
+				const grant = await assignments.save({ id: ids.gen(), userId: from.id, roleId: id, expiresAt: null });
+				events.publishInternalEvent('roleCreated', role);
+				events.publishInternalEvent('userRoleAssigned', grant);
+			}
+			await vi.waitFor(async () => {
+				const info = (await api('admin/show-user', { userId: from.id }, root)).body;
+				assert.deepStrictEqual(info.roles.map(r => r.id).sort(), [admin, staff, transferable].sort());
+				assert.strictEqual(info.isModerator, true);
+				assert.strictEqual(info.isAdministrator, false);
+			}, waitForMoveJobOptions);
+			await successfulApiCall({ endpoint: 'i/update', parameters: { alsoKnownAs: ['@' + from.username] }, user: to });
+			await successfulApiCall({ endpoint: 'i/move', parameters: { moveToAccount: '@' + to.username }, user: from });
+			const copied = await assignments.findBy({ userId: to.id });
+			assert.deepStrictEqual(copied.map(grant => grant.roleId), [transferable]);
+			const account = (await api('i', {}, to)).body;
+			assert.strictEqual(account.isModerator, false);
+			assert.strictEqual(account.isAdmin, false);
 		});
 
 		test('Unable to move to a nonexisting local account', async () => {
